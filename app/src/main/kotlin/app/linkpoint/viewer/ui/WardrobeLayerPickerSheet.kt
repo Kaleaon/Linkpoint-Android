@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -173,13 +172,12 @@ fun WardrobeLayerPickerSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.bom_wardrobe_picker_pane_title),
         modifier = Modifier.testTag("bom_wardrobe_picker_sheet"),
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

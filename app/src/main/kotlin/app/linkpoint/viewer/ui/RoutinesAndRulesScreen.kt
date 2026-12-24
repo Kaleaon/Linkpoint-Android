@@ -93,6 +93,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -272,6 +273,7 @@ fun RoutinesAndRulesDialog(
         showCloseButton = true,
         closeTestTag = "routines_rules_close_button",
         scrollableBody = false,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("routines_rules_dialog"),

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.scene.FaceAppearance
@@ -25,9 +27,12 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -169,7 +174,7 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun shapeXmlImportPreviewSheetUsesFullStudioWidthInPress() {
+    fun shapeXmlImportPreviewSheetCapsAtPress520dpMeasure() {
         val headSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEAD_SIZE }
         val current = VisualParams.defaultParams().also {
             it[headSpec.paramIndex] = 128.toByte()
@@ -200,8 +205,80 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
             .getUnclippedBoundsInRoot()
             .width
         assertTrue(
-            "Expected ShapeXmlImportPreviewSheet body ($listWidth) to exceed Press 520.dp measure",
-            listWidth > 520.dp,
+            "Expected ShapeXmlImportPreviewSheet CONTENT_READER body ($listWidth) to stay within Press 520.dp measure",
+            listWidth <= 520.dp + 1.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun snapshotPreviewSheetUsesFullStudioWidthInPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bitmap = createBitmap(64, 36, Bitmap.Config.ARGB_8888)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                    SnapshotPreviewSheet(
+                        host = app.host,
+                        rawBitmap = bitmap,
+                        selectedFormat = SnapshotFormat.PNG,
+                        selectedResolution = SnapshotResolution.NATIVE,
+                        hideHudBeforeCapture = false,
+                        retaking = false,
+                        onSelectFormat = {},
+                        onSelectResolution = {},
+                        onHideHudBeforeCaptureChange = {},
+                        onRetake = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val sheetWidth = composeRule.onNodeWithTag("snapshot_preview_sheet", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected SnapshotPreviewSheet CREATIVE_STUDIO body ($sheetWidth) to exceed Press 520.dp measure",
+                sheetWidth > 520.dp,
+            )
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun creativeStudioThemedDialogExceedsPress520dpMeasure() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                ThemedDialog(
+                    title = "Creative Studio Dialog",
+                    onDismissRequest = {},
+                    archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+                    playTransitionSound = false,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .testTag("studio_dialog_body"),
+                    ) {
+                        Text("Studio Dialog Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogBodyWidth = composeRule.onNodeWithTag("studio_dialog_body", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected CREATIVE_STUDIO ThemedDialog body ($dialogBodyWidth) to exceed Press 520.dp measure and respect 860.dp cap",
+            dialogBodyWidth > 520.dp && dialogBodyWidth <= 860.dp + 1.dp,
         )
     }
 

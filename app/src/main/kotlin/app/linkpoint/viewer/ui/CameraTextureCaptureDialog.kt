@@ -97,6 +97,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -591,6 +592,7 @@ internal fun CameraTextureCaptureDialog(
             }
         },
         canDismiss = !isConfirmBusy,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         restoreFocusRequester = restoreFocusRequester,
         dismissButton = {
             ThemedButton(

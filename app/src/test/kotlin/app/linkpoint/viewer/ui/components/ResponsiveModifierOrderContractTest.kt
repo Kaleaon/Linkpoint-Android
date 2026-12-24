@@ -244,6 +244,122 @@ class ResponsiveModifierOrderContractTest {
     }
 
     @Test
+    fun adaptiveDialogBreakpointsMatchStandardAndStudioSpecs() {
+        // STANDARD stays 460.dp with applyReadingMeasure = true across phone, portrait tablet,
+        // landscape tablet, and compact height viewports.
+        for ((width, height) in listOf(
+            390.dp to 844.dp,
+            840.dp to 1280.dp,
+            1280.dp to 800.dp,
+            840.dp to 400.dp,
+        )) {
+            val standard = resolveAdaptiveDialogSpec(
+                windowWidthDp = width,
+                archetype = AdaptiveDialogArchetype.STANDARD,
+                windowHeightDp = height,
+            )
+            assertEquals(460.dp, standard.maxWidth)
+            assertEquals(680.dp, standard.maxHeight)
+            assertTrue(standard.applyReadingMeasure)
+        }
+
+        // CREATIVE_STUDIO: phone (< 600.dp) -> 460.dp, portrait tablet (600..1023.dp) -> 720.dp,
+        // landscape tablet / desktop (>= 1024.dp) -> 860.dp, always applyReadingMeasure = false.
+        val phoneStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 390.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 844.dp,
+        )
+        assertEquals(460.dp, phoneStudio.maxWidth)
+        assertEquals(680.dp, phoneStudio.maxHeight)
+        assertFalse(phoneStudio.applyReadingMeasure)
+
+        val tabletEdgeBelow = resolveAdaptiveDialogSpec(
+            windowWidthDp = 599.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(460.dp, tabletEdgeBelow.maxWidth)
+
+        val tabletMinStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 600.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(720.dp, tabletMinStudio.maxWidth)
+        assertFalse(tabletMinStudio.applyReadingMeasure)
+
+        val portraitTabletStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 1280.dp,
+        )
+        assertEquals(720.dp, portraitTabletStudio.maxWidth)
+        assertEquals(680.dp, portraitTabletStudio.maxHeight)
+        assertFalse(portraitTabletStudio.applyReadingMeasure)
+
+        val desktopEdgeBelow = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1023.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(720.dp, desktopEdgeBelow.maxWidth)
+
+        val desktopMinStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1024.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 768.dp,
+        )
+        assertEquals(860.dp, desktopMinStudio.maxWidth)
+        assertFalse(desktopMinStudio.applyReadingMeasure)
+
+        val landscapeTabletStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(860.dp, landscapeTabletStudio.maxWidth)
+        assertEquals(680.dp, landscapeTabletStudio.maxHeight)
+        assertFalse(landscapeTabletStudio.applyReadingMeasure)
+
+        // Compact height (< 480.dp) keeps narrow 460.dp studio dialog width.
+        val compactHeightStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 400.dp,
+        )
+        assertEquals(460.dp, compactHeightStudio.maxWidth)
+        assertFalse(compactHeightStudio.applyReadingMeasure)
+
+        // Separating foldable safePaneWidthDp clamps both STANDARD and CREATIVE_STUDIO widths.
+        val foldableStandard = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.STANDARD,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 352.dp,
+        )
+        assertEquals(352.dp, foldableStandard.maxWidth)
+        assertTrue(foldableStandard.applyReadingMeasure)
+
+        val foldableStudioBook = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 504.dp,
+        )
+        assertEquals(504.dp, foldableStudioBook.maxWidth)
+        assertFalse(foldableStudioBook.applyReadingMeasure)
+
+        val foldableStudioWidePane = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 840.dp,
+        )
+        assertEquals(720.dp, foldableStudioWidePane.maxWidth)
+    }
+
+    @Test
     fun adaptiveSheetScrimColorLeavesWorldHudDrawerTransparentAndKeepsOtherScrimsDimmed() {
         val baseScrim = Color.Black
         assertEquals(
