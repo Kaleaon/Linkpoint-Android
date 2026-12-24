@@ -289,6 +289,17 @@ class AvatarSystemTest {
         assertFalse(AvatarTextureSlots.isBomSentinel(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
         assertFalse(AvatarTextureSlots.isBomSentinel(UUID.randomUUID()))
 
+        // isUnsetTexture is exactly null + default-avatar: blank is a real
+        // fetchable texture, and invisible/transparent/BoM sentinels carry
+        // their own resolution paths, so none of them count as unset.
+        assertTrue(AvatarTextureSlots.isUnsetTexture(FaceAppearance.NULL_ID))
+        assertTrue(AvatarTextureSlots.isUnsetTexture(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
+        assertFalse(AvatarTextureSlots.isUnsetTexture(FaceAppearance.BLANK_ID))
+        assertFalse(AvatarTextureSlots.isUnsetTexture(AvatarTextureSlots.IMG_INVISIBLE))
+        assertFalse(AvatarTextureSlots.isUnsetTexture(AvatarTextureSlots.IMG_TRANSPARENT))
+        assertFalse(AvatarTextureSlots.isUnsetTexture(AvatarTextureSlots.BOM_HEAD))
+        assertFalse(AvatarTextureSlots.isUnsetTexture(UUID.randomUUID()))
+
         // Classic fallback resolution against raw ETextureIndex face numbers (legacy OpenSim grids).
         val classicFallbacks = listOf(
             Triple(AvatarTextureSlots.BOM_HEAD, 0, UUID.randomUUID()),

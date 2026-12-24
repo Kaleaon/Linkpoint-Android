@@ -162,7 +162,6 @@ internal fun GroupListCard(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) { onSelectGroup() }
             .testTag("group_row_${group.id}"),
     ) {
         Column(
@@ -172,7 +171,10 @@ internal fun GroupListCard(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .audioClickable(role = Role.Button) { onSelectGroup() },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
