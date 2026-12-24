@@ -2,11 +2,13 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.util.Size
 import android.view.SurfaceView
 import android.view.TextureView
 import android.widget.FrameLayout
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -26,6 +28,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -101,7 +104,7 @@ class WorldCameraPassthroughComposeRobolectricTest {
         var hudTick by mutableIntStateOf(0)
         val errorsByTick = ArrayList<Pair<Int, String?>>()
 
-        val fakeBinder: PassthroughCameraSessionBinder = { previewView, _, _, onError ->
+        val fakeBinder: PassthroughCameraSessionBinder = { previewView, _, _, _, onError ->
             val _ = bindCalls.incrementAndGet()
             capturedPreviewView = previewView
             capturedErrorCallback = onError
@@ -167,12 +170,14 @@ class WorldCameraPassthroughComposeRobolectricTest {
 
         val boundLenses = ArrayList<CameraPassthroughLens>()
         val boundOwners = ArrayList<LifecycleOwner>()
+        val boundTiers = ArrayList<DeviceTier>()
         val disposeCalls = AtomicInteger(0)
         val previewViewUpdates = ArrayList<PreviewView?>()
 
-        val fakeBinder: PassthroughCameraSessionBinder = { _, lens, owner, _ ->
+        val fakeBinder: PassthroughCameraSessionBinder = { _, lens, owner, tier, _ ->
             boundLenses += lens
             boundOwners += owner
+            boundTiers += tier
             {
                 val _ = disposeCalls.incrementAndGet()
             }
@@ -327,13 +332,16 @@ class WorldCameraPassthroughComposeRobolectricTest {
             eraseColor(Color.rgb(10, 90, 180))
         }
         var copiedSurfaceView: SurfaceView? = null
+        var copiedMaxLongEdge = -1
         var fallbackCalls = 0
 
         val captured = capturePassthroughPreviewBitmap(
             previewView = previewView,
-            captureSurface = { sv ->
+            maxLongEdgePx = 1280,
+            captureSurface = { sv, maxEdge ->
                 yield()
                 copiedSurfaceView = sv
+                copiedMaxLongEdge = maxEdge
                 expectedBitmap
             },
             fallbackTextureBitmap = {
@@ -343,6 +351,7 @@ class WorldCameraPassthroughComposeRobolectricTest {
         )
         try {
             assertSame(childSurfaceView, copiedSurfaceView)
+            assertEquals(1280, copiedMaxLongEdge)
             assertSame(expectedBitmap, captured)
             assertEquals("TextureView fallback must not be called when SurfaceView child exists", 0, fallbackCalls)
         } finally {
@@ -360,7 +369,7 @@ class WorldCameraPassthroughComposeRobolectricTest {
 
         val captured = capturePassthroughPreviewBitmap(
             previewView = previewView,
-            captureSurface = {
+            captureSurface = { _, _ ->
                 yield()
                 captureSurfaceCalls++
                 null
@@ -389,7 +398,7 @@ class WorldCameraPassthroughComposeRobolectricTest {
 
         val captured = capturePassthroughPreviewBitmap(
             previewView = previewView,
-            captureSurface = {
+            captureSurface = { _, _ ->
                 captureSurfaceCalls++
                 null
             },
@@ -408,6 +417,32 @@ class WorldCameraPassthroughComposeRobolectricTest {
     }
 
     @Test
+    fun capturePassthroughPreviewBitmapScalesOversizedTextureViewFallbackToMaxLongEdge() = runTest {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previewView = PreviewView(app)
+        previewView.addView(TextureView(app))
+        val oversizedFallback = createBitmap(2560, 1440, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(40, 160, 80))
+        }
+
+        val captured = capturePassthroughPreviewBitmap(
+            previewView = previewView,
+            maxLongEdgePx = 1280,
+            captureSurface = { _, _ -> null },
+            fallbackTextureBitmap = { oversizedFallback },
+        )
+        assertNotNull(captured)
+        val bmp = captured!!
+        try {
+            assertEquals(1280, bmp.width)
+            assertEquals(720, bmp.height)
+            assertTrue("Original oversized TextureView bitmap must be recycled after scaling", oversizedFallback.isRecycled)
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+    }
+
+    @Test
     fun capturePassthroughPreviewBitmapFindsNestedSurfaceViewChild() = runTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val previewView = PreviewView(app)
@@ -419,7 +454,7 @@ class WorldCameraPassthroughComposeRobolectricTest {
 
         val captured = capturePassthroughPreviewBitmap(
             previewView = previewView,
-            captureSurface = { sv ->
+            captureSurface = { sv, _ ->
                 copiedSurfaceView = sv
                 null
             },
@@ -428,6 +463,57 @@ class WorldCameraPassthroughComposeRobolectricTest {
 
         assertNull(captured)
         assertSame(nestedSurfaceView, copiedSurfaceView)
+    }
+
+    @Test
+    fun defaultPassthroughCameraSessionBinderAppliesTierBasedResolutionSelector() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previewView = PreviewView(app)
+        val owner = FakeLifecycleOwner().apply { registry.currentState = Lifecycle.State.RESUMED }
+
+        val constrainedProvider = FakePassthroughCameraProvider()
+        val disposeConstrained = defaultPassthroughCameraSessionBinder(
+            previewView = previewView,
+            lens = CameraPassthroughLens.REAR,
+            lifecycleOwner = owner,
+            onCameraError = {},
+            deviceTier = DeviceTier.CONSTRAINED,
+            providerLoader = PassthroughCameraProviderLoader { _, _, onReady ->
+                onReady { constrainedProvider }
+            },
+            mainExecutorProvider = { Executor { it.run() } },
+        )
+        try {
+            val preview = constrainedProvider.boundPreviews.single()
+            val strategy = preview.resolutionSelector?.resolutionStrategy
+            assertNotNull("Expected ResolutionStrategy on constrained Preview", strategy)
+            assertEquals(Size(1280, 720), strategy?.boundSize)
+            assertEquals(ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER, strategy?.fallbackRule)
+        } finally {
+            disposeConstrained()
+        }
+
+        val standardProvider = FakePassthroughCameraProvider()
+        val disposeStandard = defaultPassthroughCameraSessionBinder(
+            previewView = previewView,
+            lens = CameraPassthroughLens.REAR,
+            lifecycleOwner = owner,
+            onCameraError = {},
+            deviceTier = DeviceTier.STANDARD,
+            providerLoader = PassthroughCameraProviderLoader { _, _, onReady ->
+                onReady { standardProvider }
+            },
+            mainExecutorProvider = { Executor { it.run() } },
+        )
+        try {
+            val preview = standardProvider.boundPreviews.single()
+            val strategy = preview.resolutionSelector?.resolutionStrategy
+            assertNotNull("Expected ResolutionStrategy on standard Preview", strategy)
+            assertEquals(Size(1920, 1080), strategy?.boundSize)
+            assertEquals(ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER, strategy?.fallbackRule)
+        } finally {
+            disposeStandard()
+        }
     }
 
     @Test

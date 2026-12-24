@@ -90,6 +90,7 @@
     <string name="automation_match_parcel_label">Фильтр участка (пусто — любой)</string>
     <string name="automation_match_region_label">Фильтр региона (пусто — любой)</string>
     <string name="automation_maturity_adult">Для взрослых</string>
+    <string name="automation_maturity_any">Любой рейтинг</string>
     <string name="automation_maturity_general">Общий</string>
     <string name="automation_maturity_moderate">Умеренный</string>
     <string name="automation_maturity_tiers_label">Уровни рейтинга региона</string>
@@ -203,6 +204,11 @@
     <string name="block_keypad_bounds_min_error">Значение должно быть не меньше %1$s</string>
     <string name="block_keypad_bounds_range_error">Введите значение от %1$s до %2$s</string>
     <string name="block_keypad_clear_value_cd">Очистить значение</string>
+    <string name="block_keypad_decimal_cd">Десятичная точка</string>
+    <string name="block_keypad_hardware_hint">Вводите цифры с клавиатуры • Enter для подтверждения</string>
+    <string name="block_keypad_hide_onscreen_pad">Скрыть экранную клавиатуру</string>
+    <string name="block_keypad_next_axis">Следующая ось</string>
+    <string name="block_keypad_show_onscreen_pad">Показать экранную клавиатуру</string>
     <string name="bom_layer_channel_clear_local_preview">Очистить предпросмотр</string>
     <string name="bom_layer_channel_local_preview_active">Локальный предпросмотр активен (L$0, только клиент)</string>
     <string name="bom_layer_sketch_bom">Эскиз BoM</string>
@@ -973,6 +979,7 @@
     <string name="world_action_derender_temp">Скрыть (врем.)</string>
     <string name="world_action_drop_desc">Бросить на землю в мире</string>
     <string name="world_action_error_request_failed">Ошибка запроса</string>
+    <string name="world_action_inspect_attachments">Осмотреть вложения</string>
     <string name="world_action_object_blocked">Объект заблокирован</string>
     <string name="world_action_object_unblocked">Объект разблокирован</string>
     <string name="world_action_owner_fallback">Владелец</string>
@@ -1008,6 +1015,10 @@
     <string name="world_action_status_friend_request_sent">Запрос в друзья отправлен</string>
     <string name="world_action_status_move_to_trash_sent">Запрос на перемещение в корзину отправлен</string>
     <string name="world_action_status_no_textures_to_refresh">Нет текстур для обновления</string>
+    <string name="world_action_status_resident_ejected">%1$s выгнан с участка</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s выгнан и забанен на участке</string>
+    <string name="world_action_status_resident_frozen">%1$s заморожен на участке</string>
+    <string name="world_action_status_resident_unfrozen">%1$s разморожен на участке</string>
     <string name="world_action_status_return_sent">Запрос на возврат отправлен</string>
     <string name="world_action_status_take_copy_sent">Запрос на взятие копии отправлен</string>
     <string name="world_action_status_take_sent">Запрос на взятие отправлен</string>
@@ -1518,6 +1529,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Переподключитесь к региону перед созданием плана студии.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">В этом плане студии нет примов для создания.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Количество примов в наборе (%1$d) превышает допустимый максимум (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">Ожидание вашей позиции в регионе перед созданием объекта.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Ожидание данных активного участка от симулятора.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Создание объектов сейчас ограничено правилами RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Целевой бюджет: %1$d LI (осталось %2$d)</string>
@@ -1557,6 +1569,12 @@
         <item quantity="many">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="one">Удалён %1$d убранный прим в мире.</item>
+        <item quantity="few">Удалены %1$d убранных прима в мире.</item>
+        <item quantity="many">Удалены %1$d убранных примов в мире.</item>
+        <item quantity="other">Удалены %1$d убранных примов в мире.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Создан и связан %1$d прим.</item>
         <item quantity="few">Создано и связано %1$d прима.</item>
@@ -1575,6 +1593,12 @@
         <item quantity="many">Создано %1$d примов.</item>
         <item quantity="other">Создано %1$d примов.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="one">Снято отслеживание %1$d убранного прима из манифеста синхронизации.</item>
+        <item quantity="few">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
+        <item quantity="many">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
+        <item quantity="other">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Перезаписать удалённые</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Пропустить конфликты</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1584,6 +1608,8 @@
         <item quantity="other">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">Справочная оценка (~%1$d LI) превышает свободную ёмкость участка (%2$d). Проверьте GetObjectCost после создания.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">Удалять убранные примы в мире</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Отвязать и удалить убранные примы из региона; если выключено, они только удаляются из манифеста синхронизации.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
@@ -1661,7 +1687,10 @@
         <item quantity="other">%1$d примов</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Шаг %1$d из %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Недостаточно свободного места на устройстве, чтобы поставить эту постройку Studio в автономную очередь.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">В очередь синхронизации</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Достигнут лимит хранилища для построек Studio в очереди. Синхронизируйте или удалите постройки из очереди, чтобы освободить место.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Не удалось подготовить эту постройку Studio для автономной синхронизации.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">«%1$s» добавлен в исходящие для синхронизации при переподключении.</string>
     <string name="world_build_rez_studio_plan_quote_button">Оценить стоимость загрузки</string>
     <string name="world_build_rez_studio_plan_quote_error">Не удалось оценить стоимость загрузки: %1$s</string>
@@ -1673,9 +1702,16 @@
         <item quantity="many">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
         <item quantity="other">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="one">%1$d прим был удалён из этого плана с момента последней синхронизации.</item>
+        <item quantity="few">%1$d прима были удалены из этого плана с момента последней синхронизации.</item>
+        <item quantity="many">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
+        <item quantity="other">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
     <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>
     <string name="world_build_rez_studio_plan_section_preflight">Проверка участка</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">Удалённые примы</string>
     <string name="world_build_rez_studio_plan_section_textures">Локальные текстуры</string>
     <string name="world_build_rez_studio_plan_subtitle">Передача локального плана .pfs напрямую на этот участок</string>
     <string name="world_build_rez_studio_plan_title">Создать план студии здесь</string>
@@ -1866,6 +1902,14 @@
     <string name="world_build_studio_features_section_physics">Физика</string>
     <string name="world_build_studio_features_section_projector">Проектор света</string>
     <string name="world_build_studio_features_section_reflection_probe">Зонд отражений</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">Макс. дистанция</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">Лимит: %1$sм</string>
+    <string name="world_build_studio_filter_movable_chip">Перемещаемые</string>
+    <string name="world_build_studio_filter_my_objects_chip">Мои объекты</string>
+    <string name="world_build_studio_filter_rejected_generic">Пропущено активными фильтрами выбора</string>
+    <string name="world_build_studio_filter_rejected_not_movable">Пропущено: объект заблокирован или неперемещаем</string>
+    <string name="world_build_studio_filter_rejected_not_owned">Пропущено: объект вам не принадлежит</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">Пропущено: объект дальше лимита выбора (%1$sм)</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Исправьте недопустимые числовые поля перед применением</string>
     <string name="world_build_studio_flag_locked">Заблокирован</string>
     <string name="world_build_studio_flag_phantom">Фантомный</string>
@@ -1882,13 +1926,14 @@
     <string name="world_build_studio_grid_frame_world">Мир</string>
     <string name="world_build_studio_grid_options">Параметры сетки</string>
     <string name="world_build_studio_grid_options_saved_status">Параметры сетки сохранены</string>
-    <string name="world_build_studio_grid_options_title">Параметры сетки</string>
+    <string name="world_build_studio_grid_options_title">Параметры сетки и выбора</string>
     <string name="world_build_studio_grid_precision_dec_cd">Уменьшить точность</string>
     <string name="world_build_studio_grid_precision_inc_cd">Увеличить точность</string>
     <string name="world_build_studio_grid_reference_label">Опорный объект</string>
     <string name="world_build_studio_grid_reference_none">Выберите прим в качестве опорного</string>
     <string name="world_build_studio_grid_rotation_step_label">Шаг вращения (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">Введите значение от 0,01 до 359,99</string>
+    <string name="world_build_studio_grid_section_title">Сетка</string>
     <string name="world_build_studio_grid_snap_off">Привязка</string>
     <string name="world_build_studio_grid_snap_on">Привязка: %1$sм</string>
     <string name="world_build_studio_grid_sub_units_label">Привязка к долям</string>
@@ -1900,6 +1945,7 @@
     <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
     <string name="world_build_studio_legacy_tint_color">Цвет оттенка</string>
+    <string name="world_build_studio_limit_select_distance_label">Ограничить дистанцию выбора</string>
     <string name="world_build_studio_link">Связать</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">Связано %1$d прим (корень #%2$d)</item>
@@ -1937,6 +1983,9 @@
     <string name="world_build_studio_mapping">Проекция</string>
     <string name="world_build_studio_mapping_default">По умолчанию</string>
     <string name="world_build_studio_mapping_planar">Планарная</string>
+    <string name="world_build_studio_max_select_distance_label">Макс. дистанция выбора (м)</string>
+    <string name="world_build_studio_max_select_distance_range_error">Введите значение от 1 до 256</string>
+    <string name="world_build_studio_max_select_distance_range_hint">Диапазон: от 1 до 256 м от аватара</string>
     <string name="world_build_studio_media_active_title">Активное медиа · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Активное медиа · Авторазмер</string>
     <string name="world_build_studio_media_align_uv">Выровнять UV</string>
@@ -2204,6 +2253,11 @@
         <item quantity="many">Остановлены скрипты (%1$d) в %2$s</item>
         <item quantity="other">Остановлены скрипты (%1$d) в %2$s</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">Выбирать только перемещаемые объекты</string>
+    <string name="world_build_studio_select_movable_only_summary">Пропускать заблокированные и неперемещаемые объекты</string>
+    <string name="world_build_studio_select_owned_only_label">Выбирать только мои объекты</string>
+    <string name="world_build_studio_select_owned_only_summary">Игнорировать примы других жителей</string>
+    <string name="world_build_studio_selection_filters_section_title">Фильтры выбора</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">Выбран %1$d прим · #%2$d</item>
         <item quantity="few">Выбраны %1$d прима · Корень #%2$d</item>
@@ -2842,6 +2896,31 @@
     <string name="world_inline_gfx_shadows_sun">СОЛНЦЕ</string>
     <string name="world_inline_subview_cam_cd">Пресеты камеры</string>
     <string name="world_inline_subview_gfx_cd">Быстрые настройки графики</string>
+    <string name="world_inspect_attachments_blacklist">Чёрный список</string>
+    <string name="world_inspect_attachments_clear_search_cd">Очистить поиск</string>
+    <string name="world_inspect_attachments_close_cd">Закрыть осмотр вложений</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s треуг. · автор: %4$s</string>
+    <string name="world_inspect_attachments_creator_label">Создатель: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">Профиль создателя</string>
+    <string name="world_inspect_attachments_derender_cd">Скрыть %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">Скрыть временно</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="one">%1$s · %2$s ARC · %3$d вложение</item>
+        <item quantity="few">%1$s · %2$s ARC · %3$d вложения</item>
+        <item quantity="many">%1$s · %2$s ARC · %3$d вложений</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d вложения</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">Скрыто</string>
+    <string name="world_inspect_attachments_loading">Загрузка…</string>
+    <string name="world_inspect_attachments_mesh_badge">Меш</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s треуг.</string>
+    <string name="world_inspect_attachments_no_matches">Подходящих вложений нет.</string>
+    <string name="world_inspect_attachments_owner_profile">Профиль владельца</string>
+    <string name="world_inspect_attachments_search_placeholder">Поиск вложений или создателей</string>
+    <string name="world_inspect_attachments_sort_attach_point">Точка крепления</string>
+    <string name="world_inspect_attachments_sort_complexity">Сложность</string>
+    <string name="world_inspect_attachments_sort_name">Название</string>
+    <string name="world_inspect_attachments_title">Осмотреть вложения</string>
     <string name="world_inspector_action_derender">Скрыть</string>
     <string name="world_inspector_action_reset_scripts">Сбросить скрипты</string>
     <string name="world_inspector_card_geometry">Трансформация и геометрия</string>
@@ -2865,6 +2944,26 @@
         <item quantity="other">Сброшено %1$d скрипта</item>
     </plurals>
     <string name="world_inspector_uuid_label">UUID объекта</string>
+    <string name="world_inventory_restore_no_copy_blocked">Восстановление некопируемого объекта \"%1$s\" на прежнее место заблокировано в Second Life для предотвращения безвозвратной потери. Используйте «Поставить в мире».</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранный объект без права копирования (%2$s).</item>
+        <item quantity="few">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранных объекта без права копирования (%2$s).</item>
+        <item quantity="many">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранных объектов без права копирования (%2$s).</item>
+        <item quantity="other">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранного объекта без права копирования (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. Объект %1$s без права копирования.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Некопируемый объект защищён в Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">Восстановить %1$d копируемый объект</item>
+        <item quantity="few">Восстановить %1$d копируемых объекта</item>
+        <item quantity="many">Восстановить %1$d копируемых объектов</item>
+        <item quantity="other">Восстановить %1$d копируемого объекта</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Поставить в мире вместо этого</string>
+    <string name="world_inventory_restore_to_last_position">Восстановить на прежнее место</string>
+    <string name="world_inventory_restore_to_last_position_desc">Вернуть объект к прежним координатам и повороту в регионе</string>
+    <string name="world_inventory_restore_to_world">Восстановить в мире</string>
+    <string name="world_inventory_restored_to_last_position">Объект %1$s восстановлен на прежнее место</string>
     <string name="world_inventory_rez_in_world">Поставить в мире</string>
     <string name="world_inventory_rez_in_world_desc">Разместить объект перед вашим аватаром</string>
     <string name="world_joystick_mode_strafe">Шаг вбок</string>
@@ -2943,6 +3042,50 @@
     <string name="world_lsl_preproc_button">Препроцессор</string>
     <string name="world_lsl_preproc_chip_lazy_lists">Ленивые списки</string>
     <string name="world_lsl_preproc_chip_optimizer">Оптимизатор</string>
+    <string name="world_lsl_preproc_diag_circular_include">Обнаружено циклическое #include: %1$s</string>
+    <string name="world_lsl_preproc_diag_duplicate_else">Повторяющаяся директива #else в условном блоке</string>
+    <string name="world_lsl_preproc_diag_elif_after_else">#elif не может следовать за #else</string>
+    <string name="world_lsl_preproc_diag_empty_if_expression">Пустое выражение #if/#elif</string>
+    <string name="world_lsl_preproc_diag_error_directive_empty">Сработала директива ошибки</string>
+    <string name="world_lsl_preproc_diag_expansion_char_budget_exceeded">Раскрытие макросов превысило лимит безопасности в %1$d символов</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifdef">Ожидалось имя макроса после #ifdef</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifndef">Ожидалось имя макроса после #ifndef</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_undef">Ожидалось имя макроса после #undef</string>
+    <string name="world_lsl_preproc_diag_if_expr_division_by_zero">Недопустимое выражение #if/#elif: деление на ноль</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_expression">Недопустимое выражение #if/#elif: ожидалось выражение</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_ternary_colon">Недопустимое выражение #if/#elif: ожидалось \':\' в тернарном выражении</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_hex_literal">Недопустимое выражение #if/#elif: неверный шестнадцатеричный литерал 0x%1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_int_literal">Недопустимое выражение #if/#elif: неверный целочисленный литерал %1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_missing_closing_paren">Недопустимое выражение #if/#elif: отсутствует закрывающая \')\'</string>
+    <string name="world_lsl_preproc_diag_if_expr_modulo_by_zero">Недопустимое выражение #if/#elif: остаток от деления на ноль</string>
+    <string name="world_lsl_preproc_diag_if_expr_unexpected_token">Недопустимое выражение #if/#elif: неожиданный токен \'%1$s\'</string>
+    <string name="world_lsl_preproc_diag_include_load_failed">Не удалось загрузить #include \"%1$s\": %2$s</string>
+    <string name="world_lsl_preproc_diag_include_not_found">Не удалось найти #include \"%1$s\"</string>
+    <string name="world_lsl_preproc_diag_include_not_found_with_locations">Не удалось найти #include \"%1$s\" (поиск выполнялся в: %2$s)</string>
+    <string name="world_lsl_preproc_diag_invalid_define_directive">Недопустимая директива #define</string>
+    <string name="world_lsl_preproc_diag_invalid_include_syntax">Неверный синтаксис #include: ожидалось \"name\" или &lt;name&gt;</string>
+    <string name="world_lsl_preproc_diag_invalid_macro_param">Недопустимый параметр макроса в #define %1$s</string>
+    <plurals name="world_lsl_preproc_diag_macro_arg_count_mismatch">
+        <item quantity="one">Макрос %1$s ожидает %2$d аргумент, получено %3$d</item>
+        <item quantity="few">Макрос %1$s ожидает %2$d аргумента, получено %3$d</item>
+        <item quantity="many">Макрос %1$s ожидает %2$d аргументов, получено %3$d</item>
+        <item quantity="other">Макрос %1$s ожидает %2$d аргумента, получено %3$d</item>
+    </plurals>
+    <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Превышена максимальная глубина #include (%1$d) при включении \"%2$s\"</string>
+    <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Превышено максимальное общее число включений #include (%1$d) при включении \"%2$s\"</string>
+    <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Превышено максимальное число раскрытий макросов (%1$d) при раскрытии %2$s</string>
+    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Размер скрипта после препроцессинга (%1$d байт) превышает лимит загрузки %2$d байт (64 КиБ)</string>
+    <string name="world_lsl_preproc_diag_switch_duplicate_default">Повторяющаяся метка default: в switch(%1$s)</string>
+    <string name="world_lsl_preproc_diag_switch_expected_open_brace">Ожидалась \'{\' после switch(%1$s)</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_block">Незавершённый блок switch (отсутствует \'}\')</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Незавершённое выражение switch(...)</string>
+    <string name="world_lsl_preproc_diag_unexpected_elif">Неожиданная директива #elif без соответствующего #if</string>
+    <string name="world_lsl_preproc_diag_unexpected_else">Неожиданная директива #else без соответствующего #if</string>
+    <string name="world_lsl_preproc_diag_unexpected_endif">Неожиданная директива #endif без соответствующего #if</string>
+    <string name="world_lsl_preproc_diag_unknown_directive">Неизвестная директива препроцессора #%1$s</string>
+    <string name="world_lsl_preproc_diag_unterminated_conditional">Незавершённая условная директива (отсутствует #endif)</string>
+    <string name="world_lsl_preproc_diag_unterminated_macro_param_list">Незавершённый список параметров в #define %1$s</string>
+    <string name="world_lsl_preproc_diag_warning_directive_empty">Сработала директива предупреждения</string>
     <plurals name="world_lsl_preproc_includes_resolved">
         <item quantity="one">Подключён %1$d файл</item>
         <item quantity="few">Подключено %1$d файла</item>
@@ -2953,6 +3096,8 @@
     <string name="world_lsl_preproc_menu_hide_bar">Скрыть панель параметров</string>
     <string name="world_lsl_preproc_menu_show_bar">Показать панель параметров</string>
     <string name="world_lsl_preproc_running">Предобработка скрипта…</string>
+    <string name="world_lsl_preproc_severity_error">Ошибка препроцессора</string>
+    <string name="world_lsl_preproc_severity_warning">Предупреждение препроцессора</string>
     <string name="world_lsl_preproc_status_clean">Обработано без ошибок · %1$s КБ / %2$s КБ</string>
     <string name="world_lsl_preproc_status_disabled">Препроцессор отключён</string>
     <plurals name="world_lsl_preproc_status_errors">
@@ -3684,6 +3829,8 @@
     <string name="world_phototools_panel_title">Фотостудия</string>
     <string name="world_phototools_passthrough_camera_error">Не удалось запустить предпросмотр камеры.</string>
     <string name="world_phototools_passthrough_hint">Наклоняйте для кадрирования, тяните для поворота или подъёма, сводите пальцы для масштаба, коснитесь для центрирования.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Сквозная камера приостановлена в режиме энергосбережения.</string>
+    <string name="world_phototools_passthrough_paused_memory">Сквозная камера приостановлена для освобождения памяти.</string>
     <string name="world_phototools_passthrough_paused_thermal">Сквозная камера приостановлена из-за перегрева устройства.</string>
     <string name="world_phototools_passthrough_recenter">По центру</string>
     <string name="world_phototools_passthrough_switch_camera_front">Фронтальная камера</string>

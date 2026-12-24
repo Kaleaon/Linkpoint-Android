@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -70,7 +74,8 @@ import java.util.TimeZone
  *    [LocalWindowPosture] and [NonWorldSplitHost]
  * 3. `600dp` foldable `TABLETOP` posture (`w600dp-h800dp-port`) with realistic horizontal hinge
  *    bounds via [LocalWindowPosture] and [NonWorldSplitHost] (expanded and collapsed)
- * 4. `720dp` flat unfolded foldable (`w720dp-h900dp-port`) with wide horizontal split verification
+ * 4. `720dp` flat unfolded foldable (`w720dp-h900dp-port`) with single-pane flat verification
+ *    below the `768dp` split threshold
  * 5. `1024dp` tablet (`w1024dp-h768dp-land`) with wide split verification at `1.0x`, `1.5x`, and
  *    `2.0x` font scales
  * 6. `800dp` portrait tablet (`w800dp-h1280dp-port`) single-pane and `>= 600.dp` screen splits
@@ -201,6 +206,22 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w320dp-h533dp")
+    fun flipPhone320dpShellChromeAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "flip_phone_sc3218_320dp_shell_chrome",
+                viewportWidthDp = 320f,
+                viewportHeightDp = 533f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
     fun flipPhone320dpShellChromeKeypadAll23CanonicalScreensRenderWithoutOverflow() {
         runMatrixAcrossAll23CanonicalScreens(
             FormFactorMatrixConfig(
@@ -306,6 +327,23 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 fontScale = 2.0f,
                 useSplitHost = false,
                 useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpShellChromeM3ExpressiveFontScale200PercentAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.M3_EXPRESSIVE,
             ),
         )
     }
@@ -969,6 +1007,170 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerEnforcesHudOverlapsInnerHScrollClippingCousinOverlapsAndCriticalEllipsis() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_tightened_checks",
+            displayName = "Synthetic Tightened Checks",
+            tier = "tooling",
+            composableName = "SyntheticTightenedChecks",
+            primaryRootTag = "world_screen_hud_root",
+            primaryControlTags = listOf("critical_ellipsis_btn"),
+            content = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("world_screen_hud_root"),
+                ) {
+                    // 1. Overlapping HUD controls inside world_screen_hud_root must now be caught.
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 16.dp)
+                            .size(width = 64.dp, height = 48.dp)
+                            .clickable(onClick = {})
+                            .testTag("hud_control_a"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 40.dp, y = 16.dp)
+                            .size(width = 64.dp, height = 48.dp)
+                            .clickable(onClick = {})
+                            .testTag("hud_control_b"),
+                    )
+
+                    // 2. Cross-container (cousin) sibling overlap across wrapper containers.
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 96.dp)
+                            .size(width = 160.dp, height = 64.dp),
+                    ) {
+                        Box(modifier = Modifier.size(width = 80.dp, height = 48.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 64.dp, height = 48.dp)
+                                    .clickable(onClick = {})
+                                    .testTag("cousin_btn_a"),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 32.dp, y = 0.dp)
+                                .size(width = 80.dp, height = 48.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 64.dp, height = 48.dp)
+                                    .clickable(onClick = {})
+                                    .testTag("cousin_btn_b"),
+                            )
+                        }
+                    }
+
+                    // 3. Inner horizontal clipping inside a horizontalScroll viewport.
+                    Row(
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 192.dp)
+                            .width(240.dp)
+                            .height(64.dp)
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("synthetic_hscroll"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(60.dp)
+                                .height(48.dp)
+                                .clipToBounds(),
+                        ) {
+                            Text(
+                                text = "Inner clipped label",
+                                modifier = Modifier
+                                    .offset(x = 32.dp)
+                                    .size(width = 100.dp, height = 24.dp)
+                                    .testTag("hscroll_inner_clipped_text"),
+                            )
+                        }
+                        Box(modifier = Modifier.width(300.dp).height(48.dp))
+                    }
+
+                    // 4. Clipped TextOverflow.Ellipsis label on a critical control.
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 280.dp)
+                            .size(width = 56.dp, height = 48.dp)
+                            .semantics { role = Role.Button }
+                            .clickable(onClick = {})
+                            .testTag("critical_ellipsis_btn"),
+                    ) {
+                        Text(
+                            text = "Teleport Now",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .width(48.dp)
+                                .testTag("critical_ellipsis_label"),
+                        )
+                    }
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_tightened_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected HUD root sibling overlap between hud_control_a and hud_control_b; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.SIBLING_OVERLAP &&
+                    it.nodeDescriptor.contains("hud_control_a") &&
+                    it.nodeDescriptor.contains("hud_control_b")
+            },
+        )
+        assertTrue(
+            "Expected cross-container cousin overlap between cousin_btn_a and cousin_btn_b; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.SIBLING_OVERLAP &&
+                    it.nodeDescriptor.contains("cousin_btn_a") &&
+                    it.nodeDescriptor.contains("cousin_btn_b")
+            },
+        )
+        assertTrue(
+            "Expected inner horizontal clipping inside horizontalScroll; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor.contains("hscroll_inner_clipped_text")
+            },
+        )
+        assertTrue(
+            "Expected critical-control ellipsis clipping on critical_ellipsis_label; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.TEXT_VISUAL_OVERFLOW &&
+                    it.nodeDescriptor.contains("critical_ellipsis_label")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun syntheticMidWordWrapIsDetectedWhileCleanWrapHyphensAndTechnicalTokensPass() {
         val syntheticEntry = CatalogScreenEntry(
             id = "synthetic_mid_word_wrap",
@@ -1305,6 +1507,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.BOOK,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1320,6 +1523,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.TABLETOP,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
                 sidePaneVisible = true,
             ),
         )
@@ -1336,6 +1540,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.TABLETOP,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
                 sidePaneVisible = false,
             ),
         )
@@ -1352,6 +1557,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1382,6 +1588,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1669,6 +1876,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     private companion object {
         val KNOWN_MATRIX_CONFIG_NAMES = setOf(
             "flip_phone_sc3218_320dp",
+            "flip_phone_sc3218_320dp_shell_chrome",
             "flip_phone_sc3218_320dp_shell_chrome_keypad",
             "compact_phone_360dp",
             "standard_phone_412dp",

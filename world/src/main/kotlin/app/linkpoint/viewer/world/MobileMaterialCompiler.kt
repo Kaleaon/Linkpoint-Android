@@ -710,6 +710,8 @@ object MobileMaterialCompiler {
             .name(parsed.name)
             .shading(mapShading(parsed.shadingModel))
             .reflectionMode(mapReflectionMode(parsed.reflections))
+            .refractionMode(mapRefractionMode(parsed.refractionMode))
+            .refractionType(mapRefractionType(parsed.refractionType))
             .blending(mapBlending(parsed.blending))
             .transparencyMode(mapTransparencyMode(parsed.transparency))
             .vertexDomain(mapVertexDomain(parsed.vertexDomain))
@@ -807,6 +809,17 @@ object MobileMaterialCompiler {
     fun mapReflectionMode(raw: String): MaterialBuilder.ReflectionMode = when (raw.trim().lowercase()) {
         "screenspace", "screen_space" -> MaterialBuilder.ReflectionMode.SCREEN_SPACE
         else -> MaterialBuilder.ReflectionMode.DEFAULT
+    }
+
+    fun mapRefractionMode(raw: String): MaterialBuilder.RefractionMode = when (raw.trim().lowercase()) {
+        "screenspace", "screen_space" -> MaterialBuilder.RefractionMode.SCREEN_SPACE
+        "cubemap", "cube_map" -> MaterialBuilder.RefractionMode.CUBEMAP
+        else -> MaterialBuilder.RefractionMode.NONE
+    }
+
+    fun mapRefractionType(raw: String): MaterialBuilder.RefractionType = when (raw.trim().lowercase()) {
+        "thin" -> MaterialBuilder.RefractionType.THIN
+        else -> MaterialBuilder.RefractionType.SOLID
     }
 
     fun mapVariantFilterMask(variantFilter: List<String>): Int {

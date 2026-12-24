@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -50,11 +52,15 @@ internal fun HudMacroStripOverlay(
     val recordCd = stringResource(R.string.world_hud_macro_record_cd)
     val collapseCd = stringResource(R.string.world_hud_macro_strip_collapse_cd)
 
+    val stripContainerColor = cs.hudOverlaySurface(look)
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha),
+        containerColor = stripContainerColor,
         shape = look.chipShape,
-        borderColor = cs.outlineVariant.copy(alpha = look.hudOverlayBorderAlpha),
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            surfaceBackground = stripContainerColor,
+        ),
         modifier = modifier
             .widthIn(max = 380.dp)
             .testTag("world_hud_macro_strip"),

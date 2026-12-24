@@ -1,6 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">مؤقتة</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="zero">هل تريد استعادة %1$d عنصر مخفي مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="one">هل تريد استعادة %1$d عنصر مخفي مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="two">هل تريد استعادة %1$d عنصرين مخفيين مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="few">هل تريد استعادة %1$d عناصر مخفية مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="many">هل تريد استعادة %1$d عنصرًا مخفيًا مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="other">هل تريد استعادة %1$d عنصر مخفي مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">مسح الإخفاءات المؤقتة؟</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="zero">تم مسح %1$d إخفاء مؤقت</item>
+        <item quantity="one">تم مسح %1$d إخفاء مؤقت</item>
+        <item quantity="two">تم مسح %1$d إخفاءين مؤقتين</item>
+        <item quantity="few">تم مسح %1$d إخفاءات مؤقتة</item>
+        <item quantity="many">تم مسح %1$d إخفاءً مؤقتًا</item>
+        <item quantity="other">تم مسح %1$d إخفاء مؤقت</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">نسخ المعرف UUID للعنصر %1$s</string>
     <string name="blacklist_empty">لا توجد أشياء، أو أفاتار، أو أصول مُدرجة في القائمة السوداء.</string>
     <string name="blacklist_empty_filtered">لا توجد قيود مُدرجة في القائمة السوداء تطابق التصفية الحالية.</string>
     <string name="blacklist_filter_all">كل شيء</string>
@@ -8,6 +26,9 @@
     <string name="blacklist_filter_temporary">الموارد الخارجة عن الميزانية</string>
     <string name="blacklist_play_sound">تشغيل الصوت</string>
     <string name="blacklist_restore">استعادة</string>
+    <string name="blacklist_restore_permanent_confirm_message">هل تريد إزالة %1$s من القائمة السوداء الدائمة؟ سيتم عرضه مجددًا فورًا.</string>
+    <string name="blacklist_restore_permanent_confirm_title">استعادة عنصر في القائمة السوداء الدائمة؟</string>
+    <string name="blacklist_restored_snackbar">تمت استعادة %1$s</string>
     <string name="blacklist_scope_permanent">دائم</string>
     <string name="blacklist_scope_temporary">الموارد الخارجة عن الميزانية</string>
     <string name="blacklist_search_label">البحث بالاسم، جامعة الدول العربية، أو المنطقة</string>
@@ -30,6 +51,7 @@
         <item quantity="other">%1$d مؤقت</item>
     </plurals>
     <string name="blacklist_type_all">جميع الأنواع</string>
+    <string name="blacklist_unnamed_entry">%1$s بدون اسم</string>
     <string name="calendar_duration_custom_label">مخصص (دقيقة)</string>
     <string name="calendar_duration_label">المدة</string>
     <string name="calendar_duration_minutes_chip">%1$d د</string>
@@ -301,7 +323,7 @@
     <string name="experiences_refresh_cd">تحديث قائمة التجارب</string>
     <string name="experiences_retry">إعادة المحاولة</string>
     <string name="experiences_search_label">البحث بالاسم أو المالك أو UUID</string>
-    <string name="experiences_unsupported_body">لا تعلن هذه الشبكة عن AgentExperiences أو UpdateAgentExperiences. تجارب Second Life غير متوفرة في شبكات OpenSim والشبكات المحلية.</string>
+    <string name="experiences_unsupported_body">لا تعلن هذه الشبكة عن GetExperiences أو ExperiencePreferences. تجارب Second Life غير متوفرة في شبكات OpenSim والشبكات المحلية.</string>
     <string name="experiences_unsupported_title">التجارب غير مدعومة في هذه الشبكة</string>
     <string name="experiences_view_allowed">عرض المسموح بها</string>
     <string name="experiences_view_blocked">عرض المحظورة</string>
@@ -310,7 +332,10 @@
     <string name="hypergrid_hop_issue_both">خارج حقيبتي · إذن التصدير مفقود</string>
     <string name="hypergrid_hop_issue_no_export">إذن التصدير مفقود</string>
     <string name="hypergrid_hop_issue_outside_suitcase">خارج حقيبتي</string>
+    <string name="hypergrid_hop_issue_unresolved_link">رابط مظهر غير محلول (لم يتم تحميل العنصر الهدف)</string>
     <string name="hypergrid_hop_more_items">عناصر إضافية محددة: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">تعذر نقل العناصر إلى حقيبتي: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">تم نقل %1$s إلى حقيبتي؛ تعذر نقل %2$s أو كانت مقفلة</string>
     <string name="hypergrid_hop_teleport_anyway">الانتقال على أي حال</string>
     <string name="hypergrid_hop_warning_body">قد لا تنتقل بعض العناصر التي ترتديها إلى %1$s لأنها خارج حقيبتي أو تفتقر إلى إذن التصدير.</string>
     <string name="hypergrid_hop_warning_title">فحص زي Hypergrid</string>
@@ -479,11 +504,13 @@
         <item quantity="many">تم تصدير %1$d مجسمًا إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
         <item quantity="other">تم تصدير %1$d مجسم إلى حزمة LOD + فيزياء ‎.zip · ملفات: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">جارٍ تصدير COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s يتجاوز حد %3$d وجوه (عدد الوجوه: %2$d). اختر تقسيم الشبكات أو إعادة تعيين الفائض للتصدير.</string>
     <string name="offline_build_collada_face_policy_title">سياسة حد 8 وجوه</string>
     <string name="offline_build_collada_format_lod_zip">حزمة 4-LOD + فيزياء ‎.zip</string>
     <string name="offline_build_collada_format_single_dae">ملف ‎.dae واحد</string>
     <string name="offline_build_collada_format_title">التنسيق</string>
+    <string name="offline_build_collada_inspecting_faces">جارٍ فحص حدود وجوه العناصر…</string>
     <string name="offline_build_collada_policy_fail">فشل (&gt;8 وجوه)</string>
     <string name="offline_build_collada_policy_remap">إعادة تعيين الفائض</string>
     <string name="offline_build_collada_policy_split">تقسيم الشبكات</string>
@@ -534,6 +561,18 @@
     <string name="offline_build_li_download">التنزيل: %1$s</string>
     <string name="offline_build_li_physics">الفيزياء: %1$s</string>
     <string name="offline_build_li_server">الخادم: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">استبدال التعديلات البعيدة</string>
+    <string name="offline_build_outbox_conflict_pause">إيقاف مؤقت عند التعارض</string>
+    <string name="offline_build_outbox_conflict_policy_label">سياسة حل التعارض عند المزامنة</string>
+    <string name="offline_build_outbox_conflict_skip">تخطي التعارضات</string>
+    <string name="offline_build_outbox_dialog_subtitle">حزم المشهد النشط في أرشيف ‎.pfs‎ لتسجيل الدخول القادم إلى الشبكة</string>
+    <string name="offline_build_outbox_dialog_title">إضافة البناء إلى صندوق الصادر دون اتصال</string>
+    <string name="offline_build_outbox_error_empty_scene">أضف عنصراً واحداً على الأقل قبل الإضافة إلى صندوق الصادر دون اتصال.</string>
+    <string name="offline_build_outbox_error_project_name_required">أدخل اسم المشروع قبل الإضافة إلى القائمة.</string>
+    <string name="offline_build_outbox_no_account_notice">اختر حساباً محفوظاً في مركز المرافق دون اتصال قبل إضافة المباني إلى صندوق الصادر.</string>
+    <string name="offline_build_outbox_preflight_note">سيتم التحقق من أهلية القطعة والأذونات ورسوم الرفع عند إعادة الاتصال قبل الإنشاء.</string>
+    <string name="offline_build_outbox_project_name_label">اسم المشروع</string>
+    <string name="offline_build_outbox_target_region_label">المنطقة المستهدفة (اختياري)</string>
     <string name="offline_build_shape_box">مكعب</string>
     <string name="offline_build_shape_cylinder">أسطوانة</string>
     <string name="offline_build_shape_prism">منشور</string>
@@ -621,12 +660,20 @@
     <string name="offline_grid_iar_malformed_path">يحتوي الأرشيف على مسار غير آمن أو غير صالح.</string>
     <string name="offline_grid_iar_open_failed">تعذر فتح أرشيف .iar المحدد.</string>
     <string name="offline_grid_iar_select_folders">اختر المجلدات للاستيراد</string>
+    <string name="offline_grid_iar_server_required">ابدأ تشغيل خادم الشبكة المحلية قبل استيراد أرشيف .iar.</string>
     <string name="offline_grid_iar_summary">الإصدار %1$s · المجلدات: %2$s · العناصر: %3$s · الأصول: %4$s</string>
     <string name="offline_grid_iar_working">جارٍ قراءة أرشيف .iar…</string>
     <string name="offline_grid_pfs_open_btn">فتح .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">فتح واستبدال</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">استرداد واستبدال</string>
+    <string name="offline_grid_pfs_overwrite_open_message">سيؤدي فتح مشروع .pfs إلى استبدال المشهد الحالي، ومسح سجل التراجع، والكتابة فوق الحفظ التلقائي.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">استبدال المشهد الحالي؟</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">سيؤدي الاسترداد من الحفظ التلقائي إلى استبدال المشهد الحالي، ومسح سجل التراجع، والكتابة فوق التعديلات غير المحفوظة.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">استرداد المشروع المحفوظ؟</string>
     <string name="offline_grid_pfs_recover_btn">استرداد الحفظ التلقائي</string>
     <string name="offline_grid_pfs_recovery_available">تم اكتشاف حفظ تلقائي أو سجل تراجع غير محفوظ.</string>
     <string name="offline_grid_pfs_save_btn">حفظ .pfs</string>
+    <string name="offline_grid_pfs_working_status">جارٍ العمل على مشروع .pfs…</string>
     <string name="offline_hub_accounts_label">الحساب</string>
     <string name="offline_hub_chat_all_channel">الكل (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">كل القنوات</string>

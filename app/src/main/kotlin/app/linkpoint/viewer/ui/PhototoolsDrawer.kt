@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -66,6 +67,7 @@ import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
+import app.linkpoint.core.scene.CameraRailAnchorPose
 import app.linkpoint.core.scene.CameraRailDirection
 import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraRailPlaybackState
@@ -88,7 +90,12 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
+import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -668,152 +675,6 @@ fun PhototoolsDrawer(
             }
         }
     }
-}
-
-@Composable
-private fun PhototoolsCaptureTabContent(
-    host: ViewerHost,
-    deviceTier: DeviceTier,
-    backendCapability: PhototoolsBackendCapability,
-    offscreenPostEnabled: Boolean,
-    capturing: Boolean,
-    captureStatus: String?,
-    captureMode: PhototoolsCaptureMode,
-    onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
-    allowedSnapshotFormats: List<SnapshotFormat>,
-    effectiveSnapshotFormat: SnapshotFormat,
-    onSelectFormat: (SnapshotFormat) -> Unit,
-    allowedSnapshotResolutions: List<SnapshotResolution>,
-    effectiveSnapshotResolution: SnapshotResolution,
-    onSelectResolution: (SnapshotResolution) -> Unit,
-    compositionGuideMode: CompositionGuideMode,
-    onSelectCompositionGuideMode: (CompositionGuideMode) -> Unit,
-    showAspectFrameMask: Boolean,
-    onToggleAspectFrameMask: (Boolean) -> Unit,
-    customSnapshotSize: CustomSnapshotSize,
-    onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit,
-    videoRecordingSupported: Boolean,
-    videoRecordingState: VideoRecordingSnapshot,
-    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
-    allowedVideoResolutions: List<VideoResolution>,
-    effectiveVideoResolution: VideoResolution,
-    onSelectVideoResolution: (VideoResolution) -> Unit,
-    selectedVideoAudioMode: VideoAudioMode,
-    onSelectVideoAudioMode: (VideoAudioMode) -> Unit,
-    selectedReplayWindowSeconds: Int,
-    onSelectReplayWindowSeconds: (Int) -> Unit,
-    onShareVideoClip: (SavedVideoClip) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val capabilityLabel =
-        when (backendCapability.mode) {
-            PhototoolsCapabilityMode.FILAMENT_FULL -> {
-                stringResource(R.string.phototools_backend_filament_full)
-            }
-
-            PhototoolsCapabilityMode.GLES3_FULL -> {
-                stringResource(
-                    R.string.phototools_backend_gles_full,
-                    backendCapability.backendLabel,
-                )
-            }
-
-            PhototoolsCapabilityMode.GLES2_DIRECT -> {
-                stringResource(
-                    R.string.phototools_backend_gles2_direct,
-                    backendCapability.backendLabel,
-                )
-            }
-
-            PhototoolsCapabilityMode.BATTERY_SAVER -> {
-                stringResource(
-                    R.string.phototools_backend_battery_saver,
-                    backendCapability.backendLabel,
-                )
-            }
-
-            PhototoolsCapabilityMode.THERMAL_THROTTLING -> {
-                stringResource(
-                    R.string.phototools_backend_thermal_limit,
-                    backendCapability.backendLabel,
-                )
-            }
-        }
-    PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
-    // Snapshot & video capture settings
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedSectionTitle(
-            title = stringResource(R.string.world_phototools_section_capture_export),
-            modifier = Modifier.weight(1f),
-        )
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = LocalLinkpointLook.current.badgeShape,
-            containerColor =
-            if (offscreenPostEnabled) {
-                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
-            } else {
-                cs.surfaceVariant.copy(alpha = 0.7f)
-            },
-            border = LocalLinkpointLook.current.borderStroke(
-                if (offscreenPostEnabled) {
-                    cs.subtleContainerTint(ContainerTone.PRIMARY)
-                } else {
-                    cs.outlineVariant
-                },
-            ),
-            modifier = Modifier.testTag("phototools_backend_capability_chip"),
-        ) {
-            Text(
-                text = capabilityLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (offscreenPostEnabled) cs.primary else cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-        }
-    }
-    if (!captureStatus.isNullOrBlank()) {
-        Text(
-            text = captureStatus,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.primary,
-            modifier = Modifier.linkpointPoliteStatus(),
-        )
-    }
-    PhototoolsCaptureModeSection(
-        host = host,
-        deviceTier = deviceTier,
-        captureMode = captureMode,
-        capturing = capturing,
-        onSelectCaptureMode = onSelectCaptureMode,
-        allowedSnapshotFormats = allowedSnapshotFormats,
-        effectiveSnapshotFormat = effectiveSnapshotFormat,
-        onSelectFormat = onSelectFormat,
-        allowedSnapshotResolutions = allowedSnapshotResolutions,
-        effectiveSnapshotResolution = effectiveSnapshotResolution,
-        onSelectResolution = onSelectResolution,
-        compositionGuideMode = compositionGuideMode,
-        onSelectCompositionGuideMode = onSelectCompositionGuideMode,
-        showAspectFrameMask = showAspectFrameMask,
-        onToggleAspectFrameMask = onToggleAspectFrameMask,
-        customSnapshotSize = customSnapshotSize,
-        onCustomSnapshotSizeChange = onCustomSnapshotSizeChange,
-        videoRecordingSupported = videoRecordingSupported,
-        videoRecordingState = videoRecordingState,
-        videoRecordingStateFlow = videoRecordingStateFlow,
-        allowedVideoResolutions = allowedVideoResolutions,
-        effectiveVideoResolution = effectiveVideoResolution,
-        onSelectVideoResolution = onSelectVideoResolution,
-        selectedVideoAudioMode = selectedVideoAudioMode,
-        onSelectVideoAudioMode = onSelectVideoAudioMode,
-        selectedReplayWindowSeconds = selectedReplayWindowSeconds,
-        onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
-        onShareVideoClip = onShareVideoClip,
-    )
 }
 
 @Composable
@@ -2058,7 +1919,11 @@ private fun PhototoolsCameraTabContent(
             onSaveRail = { rail -> host.addCameraRail(rail) },
             onDeleteRail = { id -> host.removeCameraRail(id) },
             onPreviewRail = { rail ->
-                val _ = cameraRig.startCameraRail(rail, recordingActive = false)
+                val _ = cameraRig.startCameraRail(
+                    rail = rail,
+                    recordingActive = false,
+                    restorePoseOnEnd = true,
+                )
                 onPreviewCameraRail(rail)
             },
             onRecordRail = onRecordCameraRail,
@@ -2418,6 +2283,7 @@ private fun PhototoolsCameraRailSection(
 ) {
     val cs = MaterialTheme.colorScheme
     var selectedPreset by remember { mutableStateOf<CameraRailPreset?>(null) }
+    var draftAnchorPose by remember(cameraRig) { mutableStateOf<CameraRailAnchorPose?>(null) }
     var selectedDirection by remember { mutableStateOf(CameraRailDirection.CLOCKWISE) }
     var selectedIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var durationSeconds by remember { mutableFloatStateOf(CameraRail.DEFAULT_DURATION_SECONDS) }
@@ -2474,9 +2340,11 @@ private fun PhototoolsCameraRailSection(
                     onClick = {
                         if (isSelected) {
                             selectedPreset = null
+                            draftAnchorPose = null
                         } else {
                             selectedPreset = preset
                             selectedIds = emptyList()
+                            draftAnchorPose = cameraRig?.captureRailAnchorPose()
                         }
                     },
                     label = { Text(stringResource(preset.labelRes())) },
@@ -2511,6 +2379,7 @@ private fun PhototoolsCameraRailSection(
                         enabled = isSelected || selectedKeyframes.size < CameraRail.MAX_KEYFRAMES,
                         onClick = {
                             selectedPreset = null
+                            draftAnchorPose = null
                             selectedIds = if (isSelected) {
                                 selectedIds.filterNot { it == bookmark.id }
                             } else {
@@ -2552,28 +2421,35 @@ private fun PhototoolsCameraRailSection(
             durationSeconds.roundToInt(),
         )
         val presetLabelText = activePreset?.let { stringResource(it.labelRes()) }
+        val directionLabelText = stringResource(selectedDirection.labelRes())
         fun buildDraftRail(recordOnPlay: Boolean): CameraRail {
             val preset = selectedPreset
             if (preset != null) {
-                val presetName = "${presetLabelText ?: preset.label} (${durationSeconds.roundToInt()}s)"
-                return cameraRig?.buildProceduralRail(
-                    preset = preset,
-                    direction = selectedDirection,
-                    durationSeconds = durationSeconds,
-                    easing = selectedEasing,
-                    recordOnPlay = recordOnPlay,
-                    name = presetName,
-                ) ?: preset.buildRail(
-                    direction = selectedDirection,
-                    durationSeconds = durationSeconds,
-                    easing = selectedEasing,
-                    recordOnPlay = recordOnPlay,
-                    name = presetName,
-                )
+                val basePresetName = "${presetLabelText ?: preset.label} $directionLabelText (${durationSeconds.roundToInt()}s)"
+                val presetName = disambiguateCameraRailName(basePresetName, savedRails)
+                val anchor = draftAnchorPose ?: cameraRig?.captureRailAnchorPose()?.also { draftAnchorPose = it }
+                return if (anchor != null) {
+                    preset.buildRailFromAnchor(
+                        anchor = anchor,
+                        direction = selectedDirection,
+                        durationSeconds = durationSeconds,
+                        easing = selectedEasing,
+                        recordOnPlay = recordOnPlay,
+                        name = presetName,
+                    )
+                } else {
+                    preset.buildRail(
+                        direction = selectedDirection,
+                        durationSeconds = durationSeconds,
+                        easing = selectedEasing,
+                        recordOnPlay = recordOnPlay,
+                        name = presetName,
+                    )
+                }
             }
             return CameraRail(
                 id = UUID.randomUUID().toString(),
-                name = draftRailName,
+                name = disambiguateCameraRailName(draftRailName, savedRails),
                 keyframes = selectedKeyframes,
                 durationSeconds = durationSeconds,
                 easing = selectedEasing,
@@ -2644,6 +2520,7 @@ private fun PhototoolsCameraRailSection(
                 enabled = selectedPreset != null || selectedIds.isNotEmpty(),
                 onClick = {
                     selectedPreset = null
+                    draftAnchorPose = null
                     selectedIds = emptyList()
                 },
                 modifier = Modifier
@@ -2681,13 +2558,32 @@ private fun PhototoolsCameraRailSection(
     }
 }
 
+internal fun disambiguateCameraRailName(
+    baseName: String,
+    existingRails: List<CameraRail>,
+): String {
+    val trimmedBase = baseName.trim()
+    val existingLower = existingRails.mapTo(HashSet()) { it.name.trim().lowercase() }
+    if (trimmedBase.lowercase() !in existingLower) {
+        return trimmedBase
+    }
+    var suffix = 2
+    while (true) {
+        val candidate = "$trimmedBase #$suffix"
+        if (candidate.lowercase() !in existingLower) {
+            return candidate
+        }
+        suffix++
+    }
+}
+
 private fun formatSignedDegrees(value: Float): String {
     val rounded = value.roundToInt()
     return if (rounded > 0) "+$rounded°" else "$rounded°"
 }
 
 @Composable
-private fun PhototoolsCaptureModeSection(
+internal fun PhototoolsCaptureModeSection(
     host: ViewerHost,
     deviceTier: DeviceTier,
     captureMode: PhototoolsCaptureMode,
@@ -3001,11 +2897,17 @@ private fun PhototoolsDofControls(
                 .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS)
     }
 
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = LocalFrostedBackdropHost.current
+    val isFrostedDofSurface = (inFrostedHost || look.surfaceTreatment == SurfaceTreatment.FROSTED) &&
+        glassEnabled &&
+        look.surfaceTreatment == SurfaceTreatment.FROSTED
+
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         shape = look.segShape,
         containerColor = look.segInactiveContainer,
-        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_mode_selector"),
@@ -3023,7 +2925,11 @@ private fun PhototoolsDofControls(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     shape = look.segShape,
-                    containerColor = if (selected) look.segActiveContainer else look.segInactiveContainer,
+                    containerColor = when {
+                        selected -> look.segActiveContainer
+                        isFrostedDofSurface -> Color.Transparent
+                        else -> look.segInactiveContainer
+                    },
                     useDefaultBorder = false,
                     modifier = Modifier
                         .weight(1f)
@@ -3082,7 +2988,7 @@ private fun PhototoolsDofControls(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_status_row"),
@@ -3098,7 +3004,11 @@ private fun PhototoolsDofControls(
             Text(
                 text = stringResource(statusLabelRes),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = resolveFrostedSecondaryInk(
+                    isFrosted = isFrostedDofSurface,
+                    look = look,
+                    fallback = cs.onSurfaceVariant,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -3109,7 +3019,11 @@ private fun PhototoolsDofControls(
                 text = stringResource(R.string.world_phototools_dof_distance_meters, resolvedDisplayDistance),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = resolveFrostedPrimaryInk(
+                    isFrosted = isFrostedDofSurface,
+                    look = look,
+                    fallback = cs.onSurface,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("phototools_dof_distance_readout"),
@@ -3441,7 +3355,7 @@ internal fun CustomSnapshotDimensionsRow(
                 } else {
                     cs.surfaceContainerLow
                 },
-                borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else cs.outlineVariant.copy(alpha = 0.65f),
+                borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else cs.outlineVariant,
                 modifier = Modifier.size(48.dp),
             ) {
                 ThemedIconButton(
@@ -3468,7 +3382,7 @@ internal fun CustomSnapshotDimensionsRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant.copy(alpha = 0.65f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier.size(48.dp),
             ) {
                 ThemedIconButton(

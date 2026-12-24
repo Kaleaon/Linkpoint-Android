@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">清除临时</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="other">恢复 %1$d 个临时隐藏的项目？完成后可以立即撤销。</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">清除临时隐藏？</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="other">已清除 %1$d 个临时隐藏</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">复制 %1$s 的 UUID</string>
     <string name="blacklist_empty">任何物品、相机或资产均不列入黑名单。</string>
     <string name="blacklist_empty_filtered">无法匹配当前过滤器的黑名单条目 。</string>
     <string name="blacklist_filter_all">全部( A)</string>
@@ -8,6 +16,9 @@
     <string name="blacklist_filter_temporary">临时</string>
     <string name="blacklist_play_sound">播放声音</string>
     <string name="blacklist_restore">恢复</string>
+    <string name="blacklist_restore_permanent_confirm_message">要将 %1$s 从永久黑名单中移除吗？移除后会立即重新显示。</string>
+    <string name="blacklist_restore_permanent_confirm_title">恢复永久黑名单项目？</string>
+    <string name="blacklist_restored_snackbar">已恢复 %1$s</string>
     <string name="blacklist_scope_permanent">常设</string>
     <string name="blacklist_scope_temporary">临时</string>
     <string name="blacklist_search_label">按名称、 UUID 或区域搜索</string>
@@ -20,6 +31,7 @@
         <item quantity="other">%1$d临时</item>
     </plurals>
     <string name="blacklist_type_all">各类</string>
+    <string name="blacklist_unnamed_entry">未命名%1$s</string>
     <string name="calendar_duration_custom_label">自定义（分钟）</string>
     <string name="calendar_duration_label">时长</string>
     <string name="calendar_duration_minutes_chip">%1$d 分钟</string>
@@ -266,7 +278,7 @@
     <string name="experiences_refresh_cd">刷新体验列表</string>
     <string name="experiences_retry">重试</string>
     <string name="experiences_search_label">按名称、所有者或 UUID 搜索</string>
-    <string name="experiences_unsupported_body">此网格未提供 AgentExperiences 或 UpdateAgentExperiences。Second Life 体验在 OpenSim 和本地网格上不可用。</string>
+    <string name="experiences_unsupported_body">此网格未提供 GetExperiences 或 ExperiencePreferences。Second Life 体验在 OpenSim 和本地网格上不可用。</string>
     <string name="experiences_unsupported_title">此网格不支持体验功能</string>
     <string name="experiences_view_allowed">显示已允许</string>
     <string name="experiences_view_blocked">显示已屏蔽</string>
@@ -275,7 +287,10 @@
     <string name="hypergrid_hop_issue_both">位于我的行李箱之外 · 缺少导出权限</string>
     <string name="hypergrid_hop_issue_no_export">缺少导出权限</string>
     <string name="hypergrid_hop_issue_outside_suitcase">位于我的行李箱之外</string>
+    <string name="hypergrid_hop_issue_unresolved_link">未解析的装扮链接（目标尚未加载）</string>
     <string name="hypergrid_hop_more_items">其余标记物品：%1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">无法移至我的行李箱的物品：%1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">已将 %1$s 项移至我的行李箱；%2$s 项失败或被锁定</string>
     <string name="hypergrid_hop_teleport_anyway">仍然传送</string>
     <string name="hypergrid_hop_warning_body">部分已穿戴物品位于我的行李箱之外或缺少导出权限，可能无法带往 %1$s。</string>
     <string name="hypergrid_hop_warning_title">Hypergrid 装扮检查</string>
@@ -429,11 +444,13 @@
     <plurals name="offline_build_collada_exported_lod_zip">
         <item quantity="other">已将 %1$d 个图元导出为 LOD + 物理 .zip · 文件数：%2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">正在导出 COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s 超过 %3$d 面限制（面数：%2$d）。请选择拆分网格或重映射多余面后再导出。</string>
     <string name="offline_build_collada_face_policy_title">8 面限制策略</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + 物理 .zip</string>
     <string name="offline_build_collada_format_single_dae">单个 .dae</string>
     <string name="offline_build_collada_format_title">格式</string>
+    <string name="offline_build_collada_inspecting_faces">正在检查图元面数限制…</string>
     <string name="offline_build_collada_policy_fail">失败（&gt;8 面）</string>
     <string name="offline_build_collada_policy_remap">重映射多余面</string>
     <string name="offline_build_collada_policy_split">拆分网格</string>
@@ -464,6 +481,18 @@
     <string name="offline_build_li_download">下载：%1$s</string>
     <string name="offline_build_li_physics">物理：%1$s</string>
     <string name="offline_build_li_server">服务器：%1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">覆盖远程更改</string>
+    <string name="offline_build_outbox_conflict_pause">冲突时暂停</string>
+    <string name="offline_build_outbox_conflict_policy_label">同步冲突处理策略</string>
+    <string name="offline_build_outbox_conflict_skip">跳过冲突</string>
+    <string name="offline_build_outbox_dialog_subtitle">将当前场景打包为 .pfs 归档以供下次登录网格时同步</string>
+    <string name="offline_build_outbox_dialog_title">将建造加入离线发件箱</string>
+    <string name="offline_build_outbox_error_empty_scene">请至少添加一个图元后再加入离线发件箱。</string>
+    <string name="offline_build_outbox_error_project_name_required">加入队列前请输入项目名称。</string>
+    <string name="offline_build_outbox_no_account_notice">将建造加入发件箱前，请先在离线中心选择一个已保存的账号。</string>
+    <string name="offline_build_outbox_preflight_note">重新连接后将在放置前验证地块资格、权限与上传费用。</string>
+    <string name="offline_build_outbox_project_name_label">项目名称</string>
+    <string name="offline_build_outbox_target_region_label">目标区域（可选）</string>
     <string name="offline_build_shape_box">立方体</string>
     <string name="offline_build_shape_cylinder">圆柱体</string>
     <string name="offline_build_shape_prism">棱柱</string>
@@ -536,12 +565,20 @@
     <string name="offline_grid_iar_malformed_path">归档包含不安全或格式错误的路径。</string>
     <string name="offline_grid_iar_open_failed">无法打开所选 .iar 归档。</string>
     <string name="offline_grid_iar_select_folders">选择要导入的文件夹</string>
+    <string name="offline_grid_iar_server_required">导入 .iar 归档前请先启动本地网格服务器。</string>
     <string name="offline_grid_iar_summary">版本 %1$s · 文件夹：%2$s · 物品：%3$s · 资源：%4$s</string>
     <string name="offline_grid_iar_working">正在读取 .iar 归档…</string>
     <string name="offline_grid_pfs_open_btn">打开 .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">打开并替换</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">恢复并替换</string>
+    <string name="offline_grid_pfs_overwrite_open_message">打开 .pfs 项目将替换当前场景、清空撤销历史，并覆盖自动保存。</string>
+    <string name="offline_grid_pfs_overwrite_open_title">替换当前场景？</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">从自动保存恢复将替换当前场景、清空撤销历史，并覆盖未提交的编辑。</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">恢复已保存的项目？</string>
     <string name="offline_grid_pfs_recover_btn">恢复自动保存</string>
     <string name="offline_grid_pfs_recovery_available">检测到未提交的自动保存或撤销日志。</string>
     <string name="offline_grid_pfs_save_btn">保存 .pfs</string>
+    <string name="offline_grid_pfs_working_status">正在处理 .pfs 项目…</string>
     <string name="offline_hub_accounts_label">账号</string>
     <string name="offline_hub_chat_all_channel">全部 (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">全部频道</string>

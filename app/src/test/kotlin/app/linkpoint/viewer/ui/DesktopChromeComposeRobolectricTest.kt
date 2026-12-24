@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -16,11 +18,13 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -37,6 +41,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -66,6 +72,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -76,6 +85,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.DesktopTextTransform
@@ -320,13 +331,13 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Inline Nearby Chat form dimensions (260dp..340dp wide, 26dp high)
+        // Inline Nearby Chat form dimensions (260dp..340dp wide, >= 48dp high)
         val chatFormBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
         assertTrue(
             "Chat form width must be in 260..340dp, got ${chatFormBounds.width}",
             chatFormBounds.width in 260.dp..340.dp,
         )
-        assertEquals(26f, chatFormBounds.height.value, 1f)
+        assertEquals(48f, chatFormBounds.height.value, 1f)
 
         composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Hello Ahern")
         val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
@@ -346,6 +357,7 @@ class DesktopChromeComposeRobolectricTest {
         val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         DesktopDockButtonId.DEFAULT_DOCK_IDS.forEach { id ->
             val _ = composeRule.onNodeWithTag("desktop_dock_btn_${id.id}")
+                .performScrollTo()
                 .assertContentDescriptionEquals(appContext.getString(id.contentDescriptionRes))
                 .performClick()
         }
@@ -654,8 +666,8 @@ class DesktopChromeComposeRobolectricTest {
             assertEquals(Role.Button, semantics.getOrNull(SemanticsProperties.Role))
             assertEquals("Collapsed", semantics.getOrNull(SemanticsProperties.StateDescription))
             val bounds = node.getUnclippedBoundsInRoot()
-            assertTrue("${menu.testTagKey} header width must be >= 24.dp, got ${bounds.width}", bounds.width >= 24.dp)
-            assertTrue("${menu.testTagKey} header height must be >= 24.dp, got ${bounds.height}", bounds.height >= 24.dp)
+            assertTrue("${menu.testTagKey} header width must be >= 48.dp, got ${bounds.width}", bounds.width >= 48.dp)
+            assertTrue("${menu.testTagKey} header height must be >= 48.dp, got ${bounds.height}", bounds.height >= 48.dp)
         }
 
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
@@ -679,8 +691,8 @@ class DesktopChromeComposeRobolectricTest {
             val node = composeRule.onNodeWithTag(tag)
             val bounds = node.getUnclippedBoundsInRoot()
             assertEquals(Role.Button, node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
-            assertTrue("$tag width must be >= 24.dp, got ${bounds.width}", bounds.width >= 24.dp)
-            assertTrue("$tag height must be >= 24.dp, got ${bounds.height}", bounds.height >= 24.dp)
+            assertTrue("$tag width must be >= 48.dp, got ${bounds.width}", bounds.width >= 48.dp)
+            assertTrue("$tag height must be >= 48.dp, got ${bounds.height}", bounds.height >= 48.dp)
         }
     }
 
@@ -839,12 +851,12 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(listOf("Hello Ahern"), sentMessages)
 
-        // 2. Floater pills expose Role.Button, selection state, localized stateDescription, and >= 24.dp targets.
+        // 2. Floater pills expose Role.Button, selection state, localized stateDescription, and >= 48.dp targets.
         val activePill = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active")
         assertEquals(Role.Button, activePill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
         assertEquals(true, activePill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
         assertEquals("Active window", activePill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
-        assertTrue(activePill.getUnclippedBoundsInRoot().height >= 24.dp)
+        assertTrue(activePill.getUnclippedBoundsInRoot().height >= 48.dp)
 
         val openPill = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused")
         assertEquals(Role.Button, openPill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
@@ -865,8 +877,8 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(Role.Button, camHudNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
         assertEquals(ToggleableState.Off, camHudNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState))
         composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
-        assertTrue(camHudNode.getUnclippedBoundsInRoot().width >= 24.dp)
-        assertTrue(camHudNode.getUnclippedBoundsInRoot().height >= 24.dp)
+        assertTrue(camHudNode.getUnclippedBoundsInRoot().width >= 48.dp)
+        assertTrue(camHudNode.getUnclippedBoundsInRoot().height >= 48.dp)
 
         val _ = camHudNode.performClick()
         composeRule.waitForIdle()
@@ -895,8 +907,8 @@ class DesktopChromeComposeRobolectricTest {
                 composeRule.onNodeWithTag("desktop_dock_active_${dockId.id}", useUnmergedTree = true).assertDoesNotExist()
             }
             val bounds = btnNode.getUnclippedBoundsInRoot()
-            assertTrue("Dock button ${dockId.id} width must be >= 24.dp", bounds.width >= 24.dp)
-            assertTrue("Dock button ${dockId.id} height must be >= 24.dp", bounds.height >= 24.dp)
+            assertTrue("Dock button ${dockId.id} width must be >= 48.dp", bounds.width >= 48.dp)
+            assertTrue("Dock button ${dockId.id} height must be >= 48.dp", bounds.height >= 48.dp)
         }
     }
 
@@ -924,12 +936,12 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Desktop mode: DesktopMenuButtonsRow headers are >= 24.dp tall and expose expanded/collapsed semantics.
+        // Desktop mode: DesktopMenuButtonsRow headers are >= 48.dp tall and expose expanded/collapsed semantics.
         val desktopWorldHeader = composeRule.onNodeWithTag("desktop_menu_header_world")
         assertEquals(Role.Button, desktopWorldHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
         assertEquals("Collapsed", desktopWorldHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
         val desktopHeaderBounds = desktopWorldHeader.getUnclippedBoundsInRoot()
-        assertTrue("Win95 desktop menu header height must be >= 24.dp, got ${desktopHeaderBounds.height}", desktopHeaderBounds.height >= 24.dp)
+        assertTrue("Win95 desktop menu header height must be >= 48.dp, got ${desktopHeaderBounds.height}", desktopHeaderBounds.height >= 48.dp)
         val _ = desktopWorldHeader.performClick()
         composeRule.waitForIdle()
         assertEquals("Expanded", desktopWorldHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
@@ -1016,7 +1028,10 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
-        assertEquals(40f, taskbarBounds.height.value, 1f)
+        assertTrue(
+            "Winamp desktop taskbar height must be >= 48.dp, got ${taskbarBounds.height}",
+            taskbarBounds.height >= DESKTOP_CHROME_TASKBAR_HEIGHT - 1.dp,
+        )
         composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_dock").assertDoesNotExist()
@@ -1038,11 +1053,11 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(1, balanceClicks)
         assertEquals(1, themeClicks)
 
-        // Compact desktop LED strip keeps total Winamp top bar within 90dp at 1x font scale.
+        // Compact desktop LED strip keeps total Winamp top bar within 112dp at 1x font scale with 48dp menu bar.
         val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Winamp desktop top bar with titlebar must be <= 90.dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height <= 90.dp,
+            "Winamp desktop top bar with titlebar must be <= 112.dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height <= 112.dp,
         )
 
         // ThemedDropdownMenu opens from View header with dynamic floater checkmarks.
@@ -1138,8 +1153,8 @@ class DesktopChromeComposeRobolectricTest {
 
         val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Compact-height Winamp desktop top bar without titlebar must be <= 68.dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height <= 68.dp,
+            "Compact-height Winamp desktop top bar without titlebar must be <= 90.dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height <= 90.dp,
         )
     }
 
@@ -1737,11 +1752,11 @@ class DesktopChromeComposeRobolectricTest {
                     pillsBounds.width >= 100.dp,
                 )
                 assertTrue(
-                    "Taskbar height must be >= 40dp at $width / ${scale}x (was ${taskbarBounds.height})",
+                    "Taskbar height must be >= 48dp at $width / ${scale}x (was ${taskbarBounds.height})",
                     taskbarBounds.height >= DESKTOP_CHROME_TASKBAR_HEIGHT - 1.dp,
                 )
                 assertTrue(
-                    "Chat form height must be >= 26dp at $width / ${scale}x (was ${chatBounds.height})",
+                    "Chat form height must be >= 48dp at $width / ${scale}x (was ${chatBounds.height})",
                     chatBounds.height >= DESKTOP_CHAT_INPUT_HEIGHT - 1.dp,
                 )
                 assertTrue(
@@ -1753,12 +1768,15 @@ class DesktopChromeComposeRobolectricTest {
                     dockBtnBounds.height <= taskbarBounds.height + 1.dp,
                 )
                 if (scale == 1.0f) {
-                    assertEquals(40f, taskbarBounds.height.value, 1f)
-                    assertEquals(26f, chatBounds.height.value, 1f)
+                    assertTrue(
+                        "Taskbar height at 1.0x must stay compact (48..54dp), got ${taskbarBounds.height}",
+                        taskbarBounds.height in 47.dp..54.dp,
+                    )
+                    assertEquals(48f, chatBounds.height.value, 1f)
                 } else if (scale >= 2.0f) {
                     assertTrue(
-                        "Chat form must expand above 26dp at 2.0x font scale (was ${chatBounds.height})",
-                        chatBounds.height > DESKTOP_CHAT_INPUT_HEIGHT,
+                        "Chat form must remain >= 48dp without clipping at 2.0x font scale (was ${chatBounds.height})",
+                        chatBounds.height >= DESKTOP_CHAT_INPUT_HEIGHT - 1.dp,
                     )
                 }
             }
@@ -1810,18 +1828,21 @@ class DesktopChromeComposeRobolectricTest {
                     NavChrome.WIN95_CLASSIC -> "desktop_menu_buttons_row"
                     else -> "desktop_menu_bar"
                 }
-                val minFloor = if (chrome == NavChrome.WIN95_CLASSIC) 28.dp else DESKTOP_MENU_BAR_HEIGHT
+                val minFloor = DESKTOP_MENU_BAR_HEIGHT
                 val barBounds = composeRule.onNodeWithTag(barTag).getUnclippedBoundsInRoot()
                 assertTrue(
                     "$chrome menu bar height must be >= $minFloor at ${scale}x (was ${barBounds.height})",
                     barBounds.height >= minFloor - 1.dp,
                 )
                 if (scale == 1.0f) {
-                    assertEquals(minFloor.value, barBounds.height.value, 1f)
+                    assertTrue(
+                        "$chrome menu bar height at 1.0x must stay compact (48..54dp), got ${barBounds.height}",
+                        barBounds.height in 47.dp..54.dp,
+                    )
                 } else if (scale >= 2.0f) {
                     assertTrue(
-                        "$chrome menu bar must expand above $minFloor at 2.0x font scale (was ${barBounds.height})",
-                        barBounds.height > minFloor,
+                        "$chrome menu bar must remain >= $minFloor at 2.0x font scale (was ${barBounds.height})",
+                        barBounds.height >= minFloor - 1.dp,
                     )
                 }
                 DesktopMenuId.entries.forEach { menu ->
@@ -2142,7 +2163,7 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // 1.0x font scale preserves compact 32dp menu bar, 40dp taskbar, and 26dp taskbar controls.
+        // 1.0x font scale enforces >= 48dp touch targets across menu bar, taskbar, and taskbar controls.
         val menu1x = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         val taskbar1x = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
         val chatForm1x = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
@@ -2150,14 +2171,14 @@ class DesktopChromeComposeRobolectricTest {
         val camHud1x = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
         val dock1x = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
 
-        assertEquals(32f, menu1x.height.value, 1f)
-        assertEquals(40f, taskbar1x.height.value, 1f)
-        assertEquals(26f, chatForm1x.height.value, 1f)
-        assertEquals(26f, pill1x.height.value, 1f)
-        assertEquals(26f, camHud1x.height.value, 1f)
-        assertEquals(26f, dock1x.height.value, 1f)
+        assertEquals(48f, menu1x.height.value, 1f)
+        assertTrue("Taskbar height at 1.0x must be 48..54dp, got ${taskbar1x.height}", taskbar1x.height in 47.dp..54.dp)
+        assertEquals(48f, chatForm1x.height.value, 1f)
+        assertEquals(48f, pill1x.height.value, 1f)
+        assertEquals(48f, camHud1x.height.value, 1f)
+        assertEquals(48f, dock1x.height.value, 1f)
 
-        // 1.5x font scale expands bars and controls cleanly without clipping or filling the viewport.
+        // 1.5x font scale keeps bars and controls >= 48dp without clipping or filling the viewport.
         composeRule.runOnIdle { fontScale = 1.5f }
         composeRule.waitForIdle()
 
@@ -2169,18 +2190,18 @@ class DesktopChromeComposeRobolectricTest {
         val dock15x = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
         val headerFile15x = composeRule.onNodeWithTag("desktop_menu_header_file").getUnclippedBoundsInRoot()
 
-        assertTrue("Menu bar should expand at 1.5x font scale, got ${menu15x.height}", menu15x.height > 32.dp)
+        assertTrue("Menu bar must remain >= 48dp at 1.5x font scale, got ${menu15x.height}", menu15x.height >= 48.dp - 1.dp)
         assertTrue("Menu bar must not expand to viewport height, got ${menu15x.height}", menu15x.height < 160.dp)
-        assertTrue("Taskbar should expand at 1.5x font scale, got ${taskbar15x.height}", taskbar15x.height > 40.dp)
+        assertTrue("Taskbar must remain >= 48dp at 1.5x font scale, got ${taskbar15x.height}", taskbar15x.height >= 48.dp - 1.dp)
         assertTrue("Taskbar must not expand to viewport height, got ${taskbar15x.height}", taskbar15x.height < 160.dp)
-        assertTrue("Chat form should expand at 1.5x, got ${chatForm15x.height}", chatForm15x.height > 26.dp)
-        assertTrue("Floater pill should expand at 1.5x, got ${pill15x.height}", pill15x.height > 26.dp)
-        assertTrue("CAM HUD toggle should expand at 1.5x, got ${camHud15x.height}", camHud15x.height > 26.dp)
-        assertTrue("Dock button should expand at 1.5x, got ${dock15x.height}", dock15x.height > 26.dp)
+        assertTrue("Chat form must remain >= 48dp at 1.5x, got ${chatForm15x.height}", chatForm15x.height >= 48.dp - 1.dp)
+        assertTrue("Floater pill must remain >= 48dp at 1.5x, got ${pill15x.height}", pill15x.height >= 48.dp - 1.dp)
+        assertTrue("CAM HUD toggle must remain >= 48dp at 1.5x, got ${camHud15x.height}", camHud15x.height >= 48.dp - 1.dp)
+        assertTrue("Dock button must remain >= 48dp at 1.5x, got ${dock15x.height}", dock15x.height >= 48.dp - 1.dp)
         assertTrue("Menu header must fit inside menu bar at 1.5x", headerFile15x.bottom <= menu15x.bottom + 1.dp)
         assertTrue("Dock button must fit inside taskbar at 1.5x", dock15x.bottom <= taskbar15x.bottom + 1.dp)
 
-        // 2.0x font scale expands further monotonically without clipping.
+        // 2.0x font scale stays non-decreasing and fits cleanly without clipping.
         composeRule.runOnIdle { fontScale = 2.0f }
         composeRule.waitForIdle()
 
@@ -2192,14 +2213,14 @@ class DesktopChromeComposeRobolectricTest {
         val dock20x = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
         val headerFile20x = composeRule.onNodeWithTag("desktop_menu_header_file").getUnclippedBoundsInRoot()
 
-        assertTrue("Menu bar should grow at 2.0x over 1.5x (${menu20x.height} vs ${menu15x.height})", menu20x.height > menu15x.height)
+        assertTrue("Menu bar must remain >= 1.5x height at 2.0x (${menu20x.height} vs ${menu15x.height})", menu20x.height >= menu15x.height - 1.dp)
         assertTrue("Menu bar must not expand to viewport height at 2.0x, got ${menu20x.height}", menu20x.height < 160.dp)
-        assertTrue("Taskbar should grow at 2.0x over 1.5x (${taskbar20x.height} vs ${taskbar15x.height})", taskbar20x.height > taskbar15x.height)
+        assertTrue("Taskbar must remain >= 1.5x height at 2.0x (${taskbar20x.height} vs ${taskbar15x.height})", taskbar20x.height >= taskbar15x.height - 1.dp)
         assertTrue("Taskbar must not expand to viewport height at 2.0x, got ${taskbar20x.height}", taskbar20x.height < 160.dp)
-        assertTrue("Chat form should grow at 2.0x over 1.5x", chatForm20x.height > chatForm15x.height)
-        assertTrue("Floater pill should grow at 2.0x over 1.5x", pill20x.height > pill15x.height)
-        assertTrue("CAM HUD toggle should grow at 2.0x over 1.5x", camHud20x.height > camHud15x.height)
-        assertTrue("Dock button should grow at 2.0x over 1.5x", dock20x.height > dock15x.height)
+        assertTrue("Chat form must remain >= 1.5x height at 2.0x", chatForm20x.height >= chatForm15x.height - 1.dp)
+        assertTrue("Floater pill must remain >= 1.5x height at 2.0x", pill20x.height >= pill15x.height - 1.dp)
+        assertTrue("CAM HUD toggle must remain >= 1.5x height at 2.0x", camHud20x.height >= camHud15x.height - 1.dp)
+        assertTrue("Dock button must remain >= 1.5x height at 2.0x", dock20x.height >= dock15x.height - 1.dp)
         assertTrue("Menu header must fit inside menu bar at 2.0x", headerFile20x.bottom <= menu20x.bottom + 1.dp)
         assertTrue("Dock button must fit inside taskbar at 2.0x", dock20x.bottom <= taskbar20x.bottom + 1.dp)
     }
@@ -2234,15 +2255,18 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val menuBar1x = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").getUnclippedBoundsInRoot()
-        assertEquals(32f, menuBar1x.height.value, 1f)
+        assertTrue(
+            "Winamp desktop menu bar height at 1.0x must be 48..54dp, got ${menuBar1x.height}",
+            menuBar1x.height in 47.dp..54.dp,
+        )
 
         composeRule.runOnIdle { fontScale = 2.0f }
         composeRule.waitForIdle()
 
         val menuBar20x = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Winamp desktop menu bar should expand above 32.dp at 2.0x font scale, got ${menuBar20x.height}",
-            menuBar20x.height > 32.dp,
+            "Winamp desktop menu bar must remain >= 48.dp at 2.0x font scale, got ${menuBar20x.height}",
+            menuBar20x.height >= 48.dp - 1.dp,
         )
         assertTrue(
             "Winamp desktop menu bar must not expand to viewport height, got ${menuBar20x.height}",
@@ -2415,20 +2439,18 @@ class DesktopChromeComposeRobolectricTest {
                     val startOrbBounds = composeRule.onNodeWithTag("aero_start_orb_button").getUnclippedBoundsInRoot()
 
                     assertEquals(
-                        "FRUTIGER_AERO menu bar must measure 28dp at ${width}x$height (glass=$glass)",
-                        28f,
+                        "FRUTIGER_AERO menu bar must measure 48dp at ${width}x$height (glass=$glass)",
+                        48f,
                         menuBounds.height.value,
-                        0.5f,
+                        1f,
+                    )
+                    assertTrue(
+                        "FRUTIGER_AERO taskbar must measure 48..54dp at ${width}x$height (glass=$glass), got ${taskbarBounds.height}",
+                        taskbarBounds.height in 47.dp..54.dp,
                     )
                     assertEquals(
-                        "FRUTIGER_AERO taskbar must measure 40dp at ${width}x$height (glass=$glass)",
-                        40f,
-                        taskbarBounds.height.value,
-                        0.5f,
-                    )
-                    assertEquals(
-                        "FRUTIGER_AERO desktop viewport height must equal total - 68dp at ${width}x$height (glass=$glass)",
-                        height.value - 68f,
+                        "FRUTIGER_AERO desktop viewport height must equal total - (menu + taskbar) at ${width}x$height (glass=$glass)",
+                        height.value - (menuBounds.height.value + taskbarBounds.height.value),
                         viewportBounds.height.value,
                         1f,
                     )
@@ -2513,6 +2535,32 @@ class DesktopChromeComposeRobolectricTest {
             "Brutalist focused pill indicator must use RectangleShape",
             RectangleShape,
             resolveDesktopTaskbarFocusIndicatorShape(brutalistLook),
+        )
+
+        // Metro (CardStyle.FLAT + CornerProfile.SHARP) keeps controlBorderWidth and RectangleShape focus indicator
+        val metroCs = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+        val metroExtra = buildLinkpointExtraColors(palette, LayoutPacks.METRO, metroCs)
+        val metroLook = LookResolver.resolve(
+            LayoutPacks.METRO,
+            metroCs,
+            metroExtra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertEquals(
+            "Metro active taskbar border must stay look.controlBorderWidth",
+            metroLook.controlBorderWidth,
+            resolveDesktopTaskbarControlBorderWidth(metroLook, isActive = true),
+        )
+        assertEquals(
+            "Metro inactive taskbar border must stay look.controlBorderWidth",
+            metroLook.controlBorderWidth,
+            resolveDesktopTaskbarControlBorderWidth(metroLook, isActive = false),
+        )
+        assertEquals(
+            "Metro focused pill indicator must use RectangleShape",
+            RectangleShape,
+            resolveDesktopTaskbarFocusIndicatorShape(metroLook),
         )
 
         // Non-Brutalist packs retain their own resolved tokens without leaking Brutalist overrides
@@ -2854,8 +2902,11 @@ class DesktopChromeComposeRobolectricTest {
 
         val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
-        assertEquals(32f, menuBounds.height.value, 1f)
-        assertEquals(40f, taskbarBounds.height.value, 1f)
+        assertEquals(48f, menuBounds.height.value, 1f)
+        assertTrue(
+            "Skeuomorph taskbar height must be 48..54dp, got ${taskbarBounds.height}",
+            taskbarBounds.height in 47.dp..54.dp,
+        )
 
         // Skeuomorph must NOT render the sharp Win95 Start button
         composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
@@ -3381,8 +3432,15 @@ class DesktopChromeComposeRobolectricTest {
             composeRule.mainClock.autoAdvance = false
             val _ = host.requestAppNavigation(tab = "PEOPLE")
             composeRule.mainClock.advanceTimeBy(100L)
-            val modeChip = composeRule.onNodeWithTag("persistent_pane_mode_chip")
-            val _ = modeChip.assertTextContains("Radar · Map")
+            val headerTitle = composeRule.onNodeWithTag("persistent_pane_header_title")
+            val bothChip = composeRule.onNodeWithTag("persistent_pane_mode_chip")
+            val radarChip = composeRule.onNodeWithTag("persistent_pane_mode_radar")
+            val mapChip = composeRule.onNodeWithTag("persistent_pane_mode_map")
+            val _ = headerTitle.assertTextEquals("RADAR · MAP")
+            val _ = bothChip.assertTextEquals("Radar · Map")
+            val _ = bothChip.assertIsSelected()
+            val _ = radarChip.assertIsNotSelected()
+            val _ = mapChip.assertIsNotSelected()
 
             val _ = flyDockBtn.performSemanticsAction(SemanticsActions.RequestFocus)
             composeRule.mainClock.advanceTimeBy(50L)
@@ -3392,7 +3450,11 @@ class DesktopChromeComposeRobolectricTest {
                 withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) }
             }
             composeRule.mainClock.advanceTimeBy(50L)
-            val _ = modeChip.assertTextEquals("Radar")
+            val _ = headerTitle.assertTextEquals("RADAR")
+            val _ = radarChip.assertIsSelected()
+            val _ = bothChip.assertIsNotSelected()
+            val _ = mapChip.assertIsNotSelected()
+            val _ = bothChip.assertTextEquals("Radar · Map")
 
             // Ctrl+Shift+Tab cycles RADAR -> BOTH
             val _ = flyDockBtn.performKeyInput {
@@ -3401,14 +3463,20 @@ class DesktopChromeComposeRobolectricTest {
                 }
             }
             composeRule.mainClock.advanceTimeBy(50L)
-            val _ = modeChip.assertTextContains("Radar · Map")
+            val _ = headerTitle.assertTextEquals("RADAR · MAP")
+            val _ = bothChip.assertIsSelected()
+            val _ = radarChip.assertIsNotSelected()
+            val _ = mapChip.assertIsNotSelected()
 
             // Ctrl+K remains functional and cycles BOTH -> RADAR
             val _ = flyDockBtn.performKeyInput {
                 withKeyDown(Key.CtrlLeft) { pressKey(Key.K) }
             }
             composeRule.mainClock.advanceTimeBy(50L)
-            val _ = modeChip.assertTextEquals("Radar")
+            val _ = headerTitle.assertTextEquals("RADAR")
+            val _ = radarChip.assertIsSelected()
+            val _ = bothChip.assertIsNotSelected()
+            val _ = mapChip.assertIsNotSelected()
         } finally {
             composeRule.mainClock.autoAdvance = true
             host.worldInput.textInputFocused = previousTextInputFocused
@@ -4043,8 +4111,18 @@ class DesktopChromeComposeRobolectricTest {
             stargatePalette.effects,
             stargatePalette.desktopAdaptation,
         )
+        val cyberpunkPalette = Palettes.byKey("vaporwave")
+        val cyberpunkCs = buildLinkpointColorScheme(cyberpunkPalette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(cyberpunkPalette, LayoutPacks.CYBERPUNK, cyberpunkCs)
+        val cyberpunkLook = LookResolver.resolve(
+            LayoutPacks.CYBERPUNK,
+            cyberpunkCs,
+            cyberpunkExtra,
+            cyberpunkPalette.effects,
+            cyberpunkPalette.desktopAdaptation,
+        )
 
-        // Taskbar focus indicator shape: RectangleShape for sharp bevel (WIN95, WINAMP) & sharp box (BRUTALIST), CircleShape for rounded packs
+        // Taskbar focus indicator shape: RectangleShape for sharp bevel (WIN95, WINAMP) & sharp box (BRUTALIST), CircleShape for rounded packs, CutCornerShape for chamfer packs
         assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(win95Look))
         assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(winampLook))
         assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(brutalistLook))
@@ -4052,15 +4130,20 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(skeuoLook))
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(aeroLook))
         assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
 
-        // Dropdown menu item shape: RectangleShape for sharp bevel packs, RoundedCornerShape for rounded & chamfer packs
+        // Dropdown menu item shape: RectangleShape for sharp bevel packs, CutCornerShape for chamfer packs, RoundedCornerShape for rounded packs
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(winampLook))
         assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is androidx.compose.foundation.shape.RoundedCornerShape)
         assertTrue(resolveDesktopDropdownMenuItemShape(skeuoLook) is androidx.compose.foundation.shape.RoundedCornerShape)
         assertEquals(
-            androidx.compose.foundation.shape.RoundedCornerShape(stargateLook.desktopAdaptation.menuBar.dropdownRadius),
+            CutCornerShape(stargateLook.desktopAdaptation.menuBar.dropdownRadius),
             resolveDesktopDropdownMenuItemShape(stargateLook),
+        )
+        assertEquals(
+            CutCornerShape(cyberpunkLook.desktopAdaptation.menuBar.dropdownRadius),
+            resolveDesktopDropdownMenuItemShape(cyberpunkLook),
         )
 
         // Win95ClassicShell desktop mode renders desktop_menu_status_strip alongside desktop_menu_buttons_row
@@ -4129,7 +4212,22 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(11.sp, resolvedMenuBar.fontSize)
         assertEquals(0.18f, resolvedMenuBar.letterSpacingEm, 0.0001f)
 
-        // Non-sharp or non-BOX/BEVEL/RULE/CHAMFER layouts retain CircleShape
+        val pressCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.PRESS)
+        val pressExtra = buildLinkpointExtraColors(decoPalette, LayoutPacks.PRESS, pressCs)
+        val pressLook = LookResolver.resolve(
+            LayoutPacks.PRESS,
+            pressCs,
+            pressExtra,
+            decoPalette.effects,
+            decoPalette.desktopAdaptation,
+        )
+        assertEquals(
+            "Press (CardStyle.QUIET + CornerProfile.SHARP) must use RoundedCornerShape(2.dp) focus indicator",
+            RoundedCornerShape(2.dp),
+            resolveDesktopTaskbarFocusIndicatorShape(pressLook),
+        )
+
+        // Non-sharp or non-BOX/BEVEL/RULE/QUIET/CHAMFER layouts retain CircleShape
         val nonSharpOrNonRulePacks = listOf(
             LayoutPacks.POLISHED,
             LayoutPacks.PIP_BOY,
@@ -4205,6 +4303,100 @@ class DesktopChromeComposeRobolectricTest {
         val metroStyle = readTextStyle(metroFileHeader, "Metro File menu header")
         assertEquals(11.sp, metroStyle.fontSize)
         assertEquals(0.02.em, metroStyle.letterSpacing)
+    }
+
+    @Test
+    fun chamferedDesktopChrome_resolvesCutCornerShapesAndRendersAcrossStargateCyberpunkSharpAndRoundedPacks() {
+        val basePalette = Palettes.byKey("ink")
+
+        fun resolveLookFor(pack: app.linkpoint.viewer.theme.LayoutPack): app.linkpoint.viewer.theme.ResolvedLook {
+            val cs = buildLinkpointColorScheme(basePalette, pack)
+            val extra = buildLinkpointExtraColors(basePalette, pack, cs)
+            return LookResolver.resolve(pack, cs, extra, basePalette.effects, pack.desktopAdaptation)
+        }
+
+        val stargateLook = resolveLookFor(LayoutPacks.STARGATE)
+        val cyberpunkLook = resolveLookFor(CanonicalLayoutPacks.CYBERPUNK)
+        val win95Look = resolveLookFor(LayoutPacks.WIN95)
+        val polishedLook = resolveLookFor(LayoutPacks.POLISHED)
+
+        // Dropdown menu item shape resolves CutCornerShape for chamfer packs, RectangleShape for sharp bevel, RoundedCornerShape for rounded
+        assertEquals(CutCornerShape(6.dp), resolveDesktopDropdownMenuItemShape(stargateLook))
+        assertEquals(CutCornerShape(10.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
+        assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
+        assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is RoundedCornerShape)
+
+        // Menu bar & taskbar chrome resolvers match CardStyle.CHAMFER
+        val stargateMenu = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = stargateLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(stargateLook),
+            isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(4.dp), stargateMenu.controlShape)
+        assertEquals(CutCornerShape(6.dp), stargateMenu.dropdownShape)
+
+        val stargateTaskbar = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = stargateLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(stargateLook),
+            isChamfer = stargateLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(4.dp), stargateTaskbar.buttonShape)
+        assertEquals(CutCornerShape(4.dp), stargateTaskbar.quickChatShape)
+
+        val cyberpunkMenu = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(8.dp), cyberpunkMenu.controlShape)
+        assertEquals(CutCornerShape(10.dp), cyberpunkMenu.dropdownShape)
+
+        val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.buttonShape)
+        assertEquals(CutCornerShape(8.dp), cyberpunkTaskbar.quickChatShape)
+
+        // Render full DesktopMenuBar (with open dropdown) and DesktopTaskbar across Stargate, Cyberpunk, Win95, and Polished
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = basePalette,
+                layout = activePack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(),
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                    DesktopTaskbar(
+                        state = makeDesktopState(),
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+
+        val packs = listOf(
+            LayoutPacks.STARGATE,
+            CanonicalLayoutPacks.CYBERPUNK,
+            LayoutPacks.WIN95,
+            LayoutPacks.POLISHED,
+        )
+        for (pack in packs) {
+            composeRule.runOnIdle { activePack = pack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -4751,6 +4943,228 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(2, camHudClicks)
     }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun cyberpunkDesktopChromeRendersChamferedMenuBarTaskbarAndControlsAndSwitchesCleanly() {
+        val sentMessages = mutableListOf<String>()
+        val floaterClicks = mutableListOf<String>()
+        var camHudClicks = 0
+        var activePack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var capturedLook: app.linkpoint.viewer.theme.ResolvedLook? = null
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            val palette = when (activePack.key) {
+                LayoutPacks.CYBERPUNK.key -> Palettes.byKey("vaporwave")
+                LayoutPacks.WIN95.key -> Palettes.byKey("win95_classic")
+                LayoutPacks.LCARS.key -> Palettes.byKey("lcars")
+                LayoutPacks.LIQUID_GLASS.key -> Palettes.byKey("liquid_glass")
+                else -> Palettes.byKey("ink")
+            }
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                val state = makeDesktopState(
+                    isWide = true,
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        clockText = "22:45",
+                        floaters = floaters,
+                        camHudActive = true,
+                        onToggleCamHud = { camHudClicks++ },
+                        onFloaterPillClick = { floaterClicks += it },
+                        onSendNearbyChat = { sentMessages += it },
+                    ),
+                )
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = state,
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
+                    )
+                    DesktopTaskbar(
+                        state = state,
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cyberpunkLook = requireNotNull(capturedLook)
+        assertEquals(LayoutPacks.CYBERPUNK.desktopAdaptation, cyberpunkLook.desktopAdaptation)
+        assertEquals(app.linkpoint.viewer.theme.CardStyle.CHAMFER, cyberpunkLook.look.card)
+
+        val cyberpunkMenuBar = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
+        )
+        val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
+            desktopAdaptation = cyberpunkLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunkLook),
+            isChamfer = cyberpunkLook.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(4.dp), cyberpunkMenuBar.controlShape)
+        assertEquals(CutCornerShape(6.dp), cyberpunkMenuBar.dropdownShape)
+        assertEquals(CutCornerShape(4.dp), cyberpunkTaskbar.buttonShape)
+        assertEquals(CutCornerShape(4.dp), cyberpunkTaskbar.quickChatShape)
+        assertEquals(CutCornerShape(6.dp), resolveDesktopDropdownMenuItemShape(cyberpunkLook))
+
+        // Open View menu dropdown and verify menu bar, dropdown item, inline chat, pills, and CAM HUD toggle are interactive
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Jack in")
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("Jack in"), sentMessages)
+        assertEquals(listOf("radar"), floaterClicks)
+        assertEquals(1, camHudClicks)
+
+        // Switching between Cyberpunk, Win95, Polished, LCARS, and Liquid Glass resolves each pack's geometry cleanly
+        for (pack in listOf(LayoutPacks.WIN95, LayoutPacks.POLISHED, LayoutPacks.LCARS, LayoutPacks.LIQUID_GLASS, LayoutPacks.CYBERPUNK)) {
+            composeRule.runOnIdle { activePack = pack }
+            composeRule.waitForIdle()
+            val resolved = requireNotNull(capturedLook)
+            val isSharp = LookResolver.isSharpBevel(resolved)
+            val isChamfer = resolved.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER
+            val menu = LookResolver.resolveDesktopMenuBarChrome(resolved.desktopAdaptation, isSharp, isChamfer)
+            val taskbar = LookResolver.resolveDesktopTaskbarChrome(resolved.desktopAdaptation, isSharp, isChamfer)
+            when (pack.key) {
+                LayoutPacks.WIN95.key -> {
+                    assertEquals(RectangleShape, menu.dropdownShape)
+                    assertEquals(RectangleShape, taskbar.buttonShape)
+                }
+
+                LayoutPacks.CYBERPUNK.key -> {
+                    assertEquals(CutCornerShape(6.dp), menu.dropdownShape)
+                    assertEquals(CutCornerShape(4.dp), taskbar.buttonShape)
+                }
+
+                else -> {
+                    assertTrue("${pack.key} dropdownShape must be RoundedCornerShape", menu.dropdownShape is RoundedCornerShape)
+                    assertTrue("${pack.key} buttonShape must be RoundedCornerShape", taskbar.buttonShape is RoundedCornerShape)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun desktopWorkspaceShell_liquidGlassDecouplesImeInsetsFromOverlayHeightAndPreventsDoubleShift() {
+        var hostView: View? = null
+        var densityValue = 1f
+        var capturedOverlayInsetsBottom = 0.dp
+        val sentMessages = mutableListOf<String>()
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            densityValue = LocalDensity.current.density
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("liquid_glass"),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LIQUID_GLASS,
+                        state = makeDesktopState(
+                            selectedDestination = NavDestination.CHAT,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = defaultDesktopFloaters(),
+                                onSendNearbyChat = { sentMessages += it },
+                            ),
+                        ),
+                    ) {
+                        val overlayInsets = LocalShellOverlayInsets.current
+                        capturedOverlayInsetsBottom = overlayInsets.calculateBottomPadding()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(overlayInsets)
+                                .testTag("desktop_liquid_glass_ime_content"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootView = requireNotNull(hostView)
+        val baselineOverlayBottom = capturedOverlayInsetsBottom
+        val baselineContentBounds = composeRule
+            .onNodeWithTag("desktop_liquid_glass_ime_content")
+            .getUnclippedBoundsInRoot()
+        val baselineTaskbarBounds = composeRule
+            .onNodeWithTag("desktop_taskbar")
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Baseline bottom overlay inset must cover taskbar height ($baselineOverlayBottom)",
+            baselineOverlayBottom >= LayoutPacks.LIQUID_GLASS.desktopAdaptation.taskbar.height,
+        )
+
+        // Dispatch a 240dp soft keyboard IME inset and verify single-IME shift (no double counting).
+        val imeHeightDp = 240.dp
+        val imeHeightPx = (imeHeightDp.value * densityValue).toInt()
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(rootView, insets)
+        }
+        composeRule.waitForIdle()
+
+        val imeOverlayBottom = capturedOverlayInsetsBottom
+        val imeContentBounds = composeRule
+            .onNodeWithTag("desktop_liquid_glass_ime_content")
+            .getUnclippedBoundsInRoot()
+        val imeTaskbarBounds = composeRule
+            .onNodeWithTag("desktop_taskbar")
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "LocalShellOverlayInsets bottom padding must stay equal to non-IME taskbar height " +
+                "(baseline=$baselineOverlayBottom, ime=$imeOverlayBottom)",
+            kotlin.math.abs((imeOverlayBottom - baselineOverlayBottom).value) <= 1f,
+        )
+
+        val taskbarLiftDp = baselineTaskbarBounds.bottom - imeTaskbarBounds.bottom
+        assertTrue(
+            "DesktopTaskbar must remain visible and lift by one IME height ($imeHeightDp), actual lift=$taskbarLiftDp",
+            kotlin.math.abs((taskbarLiftDp - imeHeightDp).value) <= 2f,
+        )
+
+        val contentShiftDp = baselineContentBounds.bottom - imeContentBounds.bottom
+        assertTrue(
+            "Destination content must shift up by exactly one IME height ($imeHeightDp), actual shift=$contentShiftDp",
+            kotlin.math.abs((contentShiftDp - imeHeightDp).value) <= 2f,
+        )
+
+        // Inline chat input in DesktopTaskbar remains visible and interactive while IME is open.
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Above keyboard")
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("Above keyboard"), sentMessages)
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,

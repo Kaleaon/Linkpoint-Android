@@ -272,7 +272,7 @@ private fun PressAndHoldCompareChip(
     val borderColor = when {
         !enabled -> stateTokens.hudDisabledBorderColor
         active -> cs.primary
-        else -> cs.outlineVariant.copy(alpha = 0.7f)
+        else -> cs.outlineVariant
     }
 
     ThemedSurface(
@@ -597,7 +597,7 @@ private fun SplitWipeDividerChrome(
             ThemedSurface(
                 modifier = Modifier.size(32.dp),
                 shape = look.badgeShape,
-                containerColor = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha),
+                containerColor = cs.hudOverlaySurface(look, cs.surfaceContainerLowest),
                 contentColor = cs.primary,
                 borderColor = cs.primary,
             ) {
