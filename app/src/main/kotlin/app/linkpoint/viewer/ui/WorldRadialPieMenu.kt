@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -58,6 +59,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -73,6 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -105,7 +109,6 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.linkpointFocusable
-import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -115,6 +118,7 @@ import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossBase
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
+import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import java.util.UUID
 import kotlin.math.PI
@@ -251,9 +255,127 @@ internal data class RadialPieSliceState(
 )
 
 /**
- * Clamp the radial menu anchor to keep the entire ring within safe viewport bounds using [marginPx]
- * on all edges. When [tapXPx] or [tapYPx] is null/non-finite (e.g. Mouselook reticle pick),
- * defaults to the viewport center.
+ * Resolves the hinge-safe half-pane for [WorldRadialPieMenuContent] in container-local pixels.
+ *
+ * - In [DevicePostureKind.BOOK] posture, picks the nearest half-pane to finite [tapXPx], or the
+ *   trailing half-pane (physical right in [LayoutDirection.Ltr], physical left in
+ *   [LayoutDirection.Rtl]) when [tapXPx] is null/non-finite (e.g. Mouselook reticle pick) or lies
+ *   directly on the hinge midpoint.
+ * - In [DevicePostureKind.TABLETOP] posture, picks the nearest half-pane to finite [tapYPx], or
+ *   the lower half-pane when [tapYPx] is null/non-finite or lies directly on the hinge midpoint.
+ * - In [DevicePostureKind.FLAT] posture or whenever [computeHingeSplitGeometry] returns `null`,
+ *   returns the full unconstrained viewport.
+ */
+internal fun resolveRadialMenuSafePane(
+    tapXPx: Float?,
+    tapYPx: Float?,
+    viewportWidthPx: Float,
+    viewportHeightPx: Float,
+    posture: WindowPostureState = WindowPostureState.FLAT,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    density: Float = 1f,
+    containerOriginXPx: Float = 0f,
+    containerOriginYPx: Float = 0f,
+): ModalSafePanePx {
+    val safeW = viewportWidthPx.coerceAtLeast(0f)
+    val safeH = viewportHeightPx.coerceAtLeast(0f)
+    val unconstrained = ModalSafePanePx(
+        leftPx = 0f,
+        topPx = 0f,
+        widthPx = safeW,
+        heightPx = safeH,
+        isConstrained = false,
+        postureKind = DevicePostureKind.FLAT,
+    )
+    if (safeW <= 0f || safeH <= 0f) return unconstrained
+    val bounds = posture.hingeBoundsPx ?: return unconstrained
+    val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val minHingeGapPx = resolveMinHingeGapDp(posture) * safeDensity
+
+    return when {
+        posture.isBook -> {
+            val geometry = computeHingeSplitGeometry(
+                containerOriginPx = containerOriginXPx,
+                containerSizePx = safeW,
+                hingeStartPx = bounds.left.toFloat(),
+                hingeEndPx = bounds.right.toFloat(),
+                minHingeGapPx = minHingeGapPx,
+                minPaneSizePx = 0f,
+            ) ?: return unconstrained
+            if (geometry.leadingSizePx <= 0f || geometry.trailingSizePx <= 0f) return unconstrained
+            val hingeMidX = geometry.leadingSizePx + geometry.hingeGapPx * 0.5f
+            val finiteTapX = tapXPx?.takeIf { it.isFinite() }
+            val usePhysicalLeftPane = when {
+                finiteTapX == null -> layoutDirection == LayoutDirection.Rtl
+                finiteTapX < hingeMidX -> true
+                finiteTapX > hingeMidX -> false
+                else -> layoutDirection == LayoutDirection.Rtl
+            }
+            if (usePhysicalLeftPane) {
+                ModalSafePanePx(
+                    leftPx = 0f,
+                    topPx = 0f,
+                    widthPx = geometry.leadingSizePx,
+                    heightPx = safeH,
+                    isConstrained = true,
+                    postureKind = DevicePostureKind.BOOK,
+                )
+            } else {
+                ModalSafePanePx(
+                    leftPx = geometry.leadingSizePx + geometry.hingeGapPx,
+                    topPx = 0f,
+                    widthPx = geometry.trailingSizePx,
+                    heightPx = safeH,
+                    isConstrained = true,
+                    postureKind = DevicePostureKind.BOOK,
+                )
+            }
+        }
+
+        posture.isTabletop -> {
+            val geometry = computeHingeSplitGeometry(
+                containerOriginPx = containerOriginYPx,
+                containerSizePx = safeH,
+                hingeStartPx = bounds.top.toFloat(),
+                hingeEndPx = bounds.bottom.toFloat(),
+                minHingeGapPx = minHingeGapPx,
+                minPaneSizePx = 0f,
+            ) ?: return unconstrained
+            if (geometry.leadingSizePx <= 0f || geometry.trailingSizePx <= 0f) return unconstrained
+            val hingeMidY = geometry.leadingSizePx + geometry.hingeGapPx * 0.5f
+            val finiteTapY = tapYPx?.takeIf { it.isFinite() }
+            val useUpperPane = finiteTapY != null && finiteTapY < hingeMidY
+            if (useUpperPane) {
+                ModalSafePanePx(
+                    leftPx = 0f,
+                    topPx = 0f,
+                    widthPx = safeW,
+                    heightPx = geometry.leadingSizePx,
+                    isConstrained = true,
+                    postureKind = DevicePostureKind.TABLETOP,
+                )
+            } else {
+                ModalSafePanePx(
+                    leftPx = 0f,
+                    topPx = geometry.leadingSizePx + geometry.hingeGapPx,
+                    widthPx = safeW,
+                    heightPx = geometry.trailingSizePx,
+                    isConstrained = true,
+                    postureKind = DevicePostureKind.TABLETOP,
+                )
+            }
+        }
+
+        else -> unconstrained
+    }
+}
+
+/**
+ * Clamp the radial menu anchor to keep the entire ring within safe viewport and foldable
+ * hinge-safe half-pane bounds using [marginPx] on all edges. When [tapXPx] or [tapYPx] is
+ * null/non-finite (e.g. Mouselook reticle pick), defaults to the viewport center in `FLAT`, the
+ * trailing pane center in `BOOK` (physical right in LTR, physical left in RTL), or the lower pane
+ * center in `TABLETOP`.
  */
 internal fun computeRadialMenuAnchor(
     tapXPx: Float?,
@@ -265,14 +387,30 @@ internal fun computeRadialMenuAnchor(
     safeTopPx: Float = 0f,
     safeRightPx: Float = 0f,
     safeBottomPx: Float = 0f,
+    posture: WindowPostureState = WindowPostureState.FLAT,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    density: Float = 1f,
+    containerOriginXPx: Float = 0f,
+    containerOriginYPx: Float = 0f,
 ): Pair<Float, Float> {
     val safeW = viewportWidthPx.coerceAtLeast(0f)
     val safeH = viewportHeightPx.coerceAtLeast(0f)
     val safeMargin = marginPx.coerceAtLeast(0f)
-    val leftInset = safeLeftPx.coerceAtLeast(0f)
-    val topInset = safeTopPx.coerceAtLeast(0f)
-    val rightInset = safeRightPx.coerceAtLeast(0f)
-    val bottomInset = safeBottomPx.coerceAtLeast(0f)
+    val safePane = resolveRadialMenuSafePane(
+        tapXPx = tapXPx,
+        tapYPx = tapYPx,
+        viewportWidthPx = safeW,
+        viewportHeightPx = safeH,
+        posture = posture,
+        layoutDirection = layoutDirection,
+        density = density,
+        containerOriginXPx = containerOriginXPx,
+        containerOriginYPx = containerOriginYPx,
+    )
+    val leftInset = maxOf(safeLeftPx.coerceAtLeast(0f), safePane.leftPx)
+    val topInset = maxOf(safeTopPx.coerceAtLeast(0f), safePane.topPx)
+    val rightInset = maxOf(safeRightPx.coerceAtLeast(0f), (safeW - safePane.rightPx).coerceAtLeast(0f))
+    val bottomInset = maxOf(safeBottomPx.coerceAtLeast(0f), (safeH - safePane.bottomPx).coerceAtLeast(0f))
     val minX = leftInset + safeMargin
     val maxX = safeW - rightInset - safeMargin
     val minY = topInset + safeMargin
@@ -411,6 +549,7 @@ fun WorldRadialPieMenu(
     onOpenProfile: (UUID, String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onInspectAttachments: ((UUID, Long, String) -> Unit)? = null,
 ) {
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
@@ -603,7 +742,11 @@ fun WorldRadialPieMenu(
                 }
 
                 RadialPieAction.INSPECT -> {
-                    onOpenMoreActions()
+                    if (hit.isAvatar && targetId != null && !isSelfAvatar && onInspectAttachments != null) {
+                        onInspectAttachments(targetId, obj.localId, displayName)
+                    } else {
+                        onOpenMoreActions()
+                    }
                 }
 
                 RadialPieAction.TRACK -> {
@@ -661,6 +804,8 @@ internal fun WorldRadialPieMenuContent(
     val lp = LocalLinkpoint.current
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
+    val windowPosture = LocalWindowPosture.current
+    var containerOriginInWindow by remember { mutableStateOf(IntOffset.Zero) }
     val safeLeftPx = safeDrawingInsets.getLeft(density, layoutDirection).toFloat()
     val safeTopPx = safeDrawingInsets.getTop(density).toFloat()
     val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
@@ -731,6 +876,13 @@ internal fun WorldRadialPieMenuContent(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInWindow()
+                val nextOrigin = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
+                if (nextOrigin != containerOriginInWindow) {
+                    containerOriginInWindow = nextOrigin
+                }
+            }
             .accessibleOverlayPane(menuCd)
             .focusRequester(containerFocusRequester)
             .linkpointFocusable()
@@ -786,9 +938,32 @@ internal fun WorldRadialPieMenuContent(
     ) {
         val viewportWidthPx = with(density) { maxWidth.toPx() }
         val viewportHeightPx = with(density) { maxHeight.toPx() }
+        val containerOriginXPx = containerOriginInWindow.x.toFloat()
+        val containerOriginYPx = containerOriginInWindow.y.toFloat()
+        val radialSafePane = resolveRadialMenuSafePane(
+            tapXPx = anchorXPx,
+            tapYPx = anchorYPx,
+            viewportWidthPx = viewportWidthPx,
+            viewportHeightPx = viewportHeightPx,
+            posture = windowPosture,
+            layoutDirection = layoutDirection,
+            density = density.density,
+            containerOriginXPx = containerOriginXPx,
+            containerOriginYPx = containerOriginYPx,
+        )
+        val geometryWidthDp = if (radialSafePane.isConstrained) {
+            with(density) { radialSafePane.widthPx.toDp().value }
+        } else {
+            maxWidth.value
+        }
+        val geometryHeightDp = if (radialSafePane.isConstrained) {
+            with(density) { radialSafePane.heightPx.toDp().value }
+        } else {
+            maxHeight.value
+        }
         val geometry = computeRadialPieGeometry(
-            viewportWidthDp = maxWidth.value,
-            viewportHeightDp = maxHeight.value,
+            viewportWidthDp = geometryWidthDp,
+            viewportHeightDp = geometryHeightDp,
             fontScale = currentEffectiveFontScale(),
         )
         val marginPx = with(density) { geometry.viewportMarginDp.dp.toPx() }
@@ -802,6 +977,11 @@ internal fun WorldRadialPieMenuContent(
             safeTopPx = safeTopPx,
             safeRightPx = safeRightPx,
             safeBottomPx = safeBottomPx,
+            posture = windowPosture,
+            layoutDirection = layoutDirection,
+            density = density.density,
+            containerOriginXPx = containerOriginXPx,
+            containerOriginYPx = containerOriginYPx,
         )
 
         val ringDiameterPx = with(density) { geometry.ringDiameterDp.toPx() }
@@ -862,7 +1042,8 @@ internal fun WorldRadialPieMenuContent(
 
         Box(
             modifier = Modifier
-                .offset { IntOffset(ringLeftPx, ringTopPx) }
+                .align(AbsoluteAlignment.TopLeft)
+                .absoluteOffset { IntOffset(ringLeftPx, ringTopPx) }
                 .size(geometry.ringDiameterDp)
                 .scale(effectiveScale)
                 .alpha(effectiveAlpha)
@@ -875,15 +1056,10 @@ internal fun WorldRadialPieMenuContent(
                         .align(Alignment.Center)
                         .size(geometry.outerRadiusDp * 2f)
                         .clip(CircleShape)
-                        .liquidGlassSurface(
-                            tint = cs.surfaceContainerHigh.copy(alpha = 0.74f),
-                            accent = cs.primary,
-                            highlight = lp.specularHighlight,
+                        .themedLiquidGlass(
                             cornerRadius = geometry.outerRadiusDp,
-                            isLight = lp.isLight,
-                            refractionStrength = 0.85f,
-                            glassEnabled = true,
-                            borderColor = inactiveSliceStroke,
+                            alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+                            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
                         )
                         .testTag("world_radial_ring_frosted_backdrop"),
                 )
@@ -1059,7 +1235,8 @@ internal fun WorldRadialPieMenuContent(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .offset {
+                            .align(AbsoluteAlignment.TopLeft)
+                            .absoluteOffset {
                                 IntOffset(
                                     x = (labelCenterX - sliceTargetPx * 0.5f).roundToInt(),
                                     y = (labelCenterY - sliceTargetPx * 0.5f).roundToInt(),
@@ -1109,6 +1286,7 @@ internal fun WorldRadialPieMenuContent(
             ThemedClickableSurface(
                 onClick = handleDismiss,
                 playInteractionSound = false,
+                applySurfaceTreatment = !useFrostedGlass,
                 role = ThemedSurfaceRole.CARD,
                 shape = look.buttonShape,
                 color = cs.hudOverlaySurface(look),
@@ -1126,6 +1304,7 @@ internal fun WorldRadialPieMenuContent(
                     }
                     .testTag("world_radial_cancel_hub"),
             ) {
+                val hubColors = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1136,7 +1315,7 @@ internal fun WorldRadialPieMenuContent(
                     Icon(
                         imageVector = LinkpointIcons.World.TargetCrosshair,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = hubColors.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -1144,7 +1323,7 @@ internal fun WorldRadialPieMenuContent(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = cs.onSurface,
+                        color = hubColors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
@@ -1155,7 +1334,7 @@ internal fun WorldRadialPieMenuContent(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Medium,
                         ),
-                        color = cs.onSurfaceVariant,
+                        color = hubColors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
@@ -1165,10 +1344,14 @@ internal fun WorldRadialPieMenuContent(
         }
 
         // Compact "More Actions" escalation pill directly below the radial ring (flips above if near bottom safe edge)
-        val minMoreLeftPx = safeLeftPx + edgePadPx
-        val minMoreTopPx = safeTopPx + edgePadPx
-        val maxMoreRightPx = viewportWidthPx - safeRightPx - edgePadPx
-        val maxMoreBottomPx = viewportHeightPx - safeBottomPx - edgePadPx
+        val effectiveSafeLeftPx = maxOf(safeLeftPx, radialSafePane.leftPx)
+        val effectiveSafeTopPx = maxOf(safeTopPx, radialSafePane.topPx)
+        val effectiveSafeRightPx = maxOf(safeRightPx, (viewportWidthPx - radialSafePane.rightPx).coerceAtLeast(0f))
+        val effectiveSafeBottomPx = maxOf(safeBottomPx, (viewportHeightPx - radialSafePane.bottomPx).coerceAtLeast(0f))
+        val minMoreLeftPx = effectiveSafeLeftPx + edgePadPx
+        val minMoreTopPx = effectiveSafeTopPx + edgePadPx
+        val maxMoreRightPx = viewportWidthPx - effectiveSafeRightPx - edgePadPx
+        val maxMoreBottomPx = viewportHeightPx - effectiveSafeBottomPx - edgePadPx
         val safeAvailableWidthDp = with(density) { (maxMoreRightPx - minMoreLeftPx).coerceAtLeast(0f).toDp() }
 
         ThemedClickableSurface(
@@ -1182,6 +1365,7 @@ internal fun WorldRadialPieMenuContent(
                 fallbackColor = cs.hudOverlayBorderColor(look),
             ),
             modifier = Modifier
+                .align(AbsoluteAlignment.TopLeft)
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
                     val pillW = placeable.width.toFloat()
@@ -1199,8 +1383,8 @@ internal fun WorldRadialPieMenuContent(
                         pillWidthPx = pillW,
                         viewportWidthPx = viewportWidthPx,
                         edgePadPx = edgePadPx,
-                        safeLeftPx = safeLeftPx,
-                        safeRightPx = safeRightPx,
+                        safeLeftPx = effectiveSafeLeftPx,
+                        safeRightPx = effectiveSafeRightPx,
                     )
                     layout(placeable.width, placeable.height) {
                         placeable.place(morePillLeftPx.roundToInt(), morePillTopPx.roundToInt())
@@ -1221,6 +1405,7 @@ internal fun WorldRadialPieMenuContent(
                 }
                 .testTag("world_radial_more_actions"),
         ) {
+            val pillColors = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1230,14 +1415,14 @@ internal fun WorldRadialPieMenuContent(
                     text = moreActionsLabel,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = pillColors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Icon(
                     imageVector = Icons.Filled.ExpandMore,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = pillColors.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1275,11 +1460,19 @@ internal data class RadialPieSliceColors(
     val disabledText: Color,
 )
 
+internal const val RADIAL_PIE_FROSTED_BACKDROP_ALPHA: Float = 0.74f
+internal const val RADIAL_PIE_FROSTED_BACKDROP_REFRACTION: Float = 0.85f
+
 /**
  * Resolves [WorldRadialPieMenuContent] slice fills, borders, and label ink for [look].
  * Under [SurfaceTreatment.GLOSS], enforces opaque fills when [glassEnabled] is `false`, derives
  * WCAG-verified outer rims via [resolveFrutigerAeroOuterRimColor], and calibrates active/inactive
  * slice labels via [ColorContrast.bestOnGlossedColor].
+ * Under [SurfaceTreatment.FROSTED], routes inactive slice dividers and labels through the
+ * [ResolvedLook.liquidGlassRimBorder] and [ResolvedLook.liquidGlassForeground] tokens calibrated
+ * against the radial backdrop's [ColorContrast.liquidGlassCompositeEnvelope] when [glassEnabled]
+ * is `true`, and falls back to opaque fills with standard chrome strokes and `onSurface` ink when
+ * [glassEnabled] is `false`.
  */
 internal fun resolveRadialPieSliceColors(
     colorScheme: ColorScheme,
@@ -1326,6 +1519,34 @@ internal fun resolveRadialPieSliceColors(
         )
     }
     val isFrostedSurface = surfaceTreatment == SurfaceTreatment.FROSTED
+    val useFrostedGlass = isFrostedSurface && glassEnabled
+    val frostedEnvelope = if (useFrostedGlass) {
+        val baseTint = if (look.paletteOverlayEnabled) {
+            ColorContrast.applyLiquidGlassOverlayTint(
+                tint = colorScheme.surfaceContainerHigh,
+                overlayColor = look.paletteOverlayColor,
+                overlayOpacity = look.paletteOverlayOpacity,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+        } else {
+            colorScheme.surfaceContainerHigh
+        }
+        val backdropTint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = baseTint,
+            alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+            highlight = extra.specularHighlight,
+            isLight = extra.isLight,
+            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+        )
+        ColorContrast.liquidGlassCompositeEnvelope(
+            tint = backdropTint,
+            highlight = extra.specularHighlight,
+            isLight = extra.isLight,
+            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+        )
+    } else {
+        emptyList()
+    }
     return RadialPieSliceColors(
         activeFill = colorScheme.primaryContainer,
         activeStroke = colorScheme.onPrimaryContainer.copy(alpha = 0.28f),
@@ -1335,8 +1556,24 @@ internal fun resolveRadialPieSliceColors(
         } else {
             colorScheme.hudOverlaySurface(look)
         },
-        inactiveStroke = colorScheme.onSurface.copy(alpha = 0.16f),
-        inactiveText = colorScheme.onSurface,
+        inactiveStroke = if (useFrostedGlass) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = look.liquidGlassRimBorder,
+                backgrounds = frostedEnvelope,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            colorScheme.onSurface.copy(alpha = 0.16f)
+        },
+        inactiveText = if (useFrostedGlass) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = look.liquidGlassForeground,
+                backgrounds = frostedEnvelope,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            colorScheme.onSurface
+        },
         disabledFill = if (isFrostedSurface && !glassEnabled) {
             stateTokens.hudDisabledContainerColor.copy(alpha = 1f)
         } else {

@@ -343,6 +343,35 @@ class LiveLatencyRecorder(
         )
     }
 
+    /**
+     * Records per-capability latency from a monotonic nanosecond duration while preserving P50/P95
+     * percentiles and calibrated capability budgets.
+     */
+    fun recordCapabilityLatencyNanos(
+        capability: String,
+        elapsedNanos: Long,
+        samplesMs: List<Long> = emptyList(),
+        budgetMs: Long? = defaultBudgetForCapability(capability),
+        p50BudgetMs: Long? = defaultP50BudgetForCapability(capability),
+        p95BudgetMs: Long? = defaultP95BudgetForCapability(capability),
+        status: String? = null,
+        note: String? = null,
+    ) {
+        val opName = canonicalCapabilityOperationName(capability)
+        val elapsedMs = nanosToElapsedMs(elapsedNanos)
+        val effectiveSamples = if (samplesMs.isNotEmpty()) samplesMs else listOf(round(elapsedMs).toLong().coerceAtLeast(0L))
+        recordOperationNanos(
+            name = opName,
+            elapsedNanos = elapsedNanos,
+            budgetMs = budgetMs,
+            samplesMs = effectiveSamples,
+            status = status,
+            note = note,
+            p50BudgetMs = p50BudgetMs,
+            p95BudgetMs = p95BudgetMs,
+        )
+    }
+
     private fun canonicalCapabilityOperationName(capability: String): String = when (capability.lowercase(Locale.ROOT)) {
         "gettexture", "get_texture" -> "get_texture"
         "getmesh2", "get_mesh2", "getmesh" -> "get_mesh2"

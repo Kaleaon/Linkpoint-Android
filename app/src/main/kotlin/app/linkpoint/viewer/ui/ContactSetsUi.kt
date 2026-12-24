@@ -973,7 +973,8 @@ internal fun ContactSetsManagerContent(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        val swatchShape = LocalLinkpointLook.current.swatchShape
+                        val look = LocalLinkpointLook.current
+                        val swatchShape = look.swatchShape
                         ContactSets.PALETTE_COLORS.forEachIndexed { idx, argb ->
                             val isPicked = selectedColor == argb
                             val swatchCd = stringResource(R.string.social_contact_set_color_swatch_cd, idx + 1)
@@ -1002,7 +1003,7 @@ internal fun ContactSetsManagerContent(
                                             if (isPicked) {
                                                 Modifier.themedBorder(
                                                     color = cs.onSurface,
-                                                    width = 2.5.dp,
+                                                    width = look.emphasisBorderWidth(2.5.dp),
                                                     shape = swatchShape,
                                                 )
                                             } else {
@@ -1367,7 +1368,7 @@ internal fun AvatarMarkColorPickerStrip(
                             .clip(swatchShape)
                             .background(swatchColor)
                             .themedBorder(
-                                color = if (isSelected) cs.onSurface else cs.outlineVariant.copy(alpha = 0.45f),
+                                color = if (isSelected) cs.onSurface else cs.outlineVariant,
                                 width = if (isSelected) 2.dp else 1.dp,
                                 shape = swatchShape,
                             ),

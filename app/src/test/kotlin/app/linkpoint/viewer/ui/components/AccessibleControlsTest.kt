@@ -506,6 +506,98 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun chatAnnouncementCoalescerTailFirstScanFiltersImHandlesBurstsAndHistoricalEntries() {
+        val alice = UUID.randomUUID()
+        val bob = UUID.randomUUID()
+        val localFilter: (ChatEntry) -> Boolean = {
+            it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM
+        }
+
+        class CountingList(private val delegate: List<ChatEntry>) : AbstractList<ChatEntry>() {
+            var reads: Long = 0L
+                private set
+
+            override val size: Int
+                get() = delegate.size
+
+            override fun get(index: Int): ChatEntry {
+                reads++
+                return delegate[index]
+            }
+        }
+
+        val initial = (1L..1_000L).map { id ->
+            ChatEntry(
+                id = id,
+                kind = ChatKind.LOCAL,
+                fromName = "History",
+                fromId = alice,
+                text = "Line $id",
+                timestampMs = id * 10L,
+                isHistorical = id <= 100L,
+            )
+        }
+        val coalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+        assertFalse(coalescer.ingest(initial, entryFilter = localFilter))
+
+        // 1-on-1 IM appended at tail must be skipped in O(1) without queuing, while advancing lastSeenId.
+        val withIm = CountingList(
+            initial + ChatEntry(
+                id = 1_001L,
+                kind = ChatKind.IM,
+                fromName = "Alice",
+                fromId = alice,
+                text = "Private IM",
+                outgoing = false,
+                timestampMs = 20_000L,
+            ),
+        )
+        assertFalse(coalescer.ingest(withIm, entryFilter = localFilter))
+        assertNull(coalescer.flush(nowMs = 20_000L))
+        assertTrue("Expected O(1) tail scan for IM (<= 5 reads), got ${withIm.reads}", withIm.reads <= 5L)
+
+        // Burst of 15 local messages (>12) interleaved with an IM and a historical entry.
+        val burstAdditions = buildList {
+            for (i in 1..15) {
+                this += ChatEntry(
+                    id = 1_001L + i.toLong(),
+                    kind = ChatKind.LOCAL,
+                    fromName = "Bob",
+                    fromId = bob,
+                    text = "Burst $i",
+                    outgoing = false,
+                    timestampMs = 21_000L + i * 10L,
+                )
+            }
+            this += ChatEntry(
+                id = 1_017L,
+                kind = ChatKind.IM,
+                fromName = "Alice",
+                fromId = alice,
+                text = "Ignored IM in burst",
+                outgoing = false,
+                timestampMs = 21_200L,
+            )
+            this += ChatEntry(
+                id = 1_018L,
+                kind = ChatKind.LOCAL,
+                fromName = "Archive",
+                fromId = alice,
+                text = "Historical replay",
+                outgoing = false,
+                timestampMs = 21_250L,
+                isHistorical = true,
+            )
+        }
+        val withBurst = CountingList(withIm + burstAdditions)
+        assertTrue(coalescer.ingest(withBurst, entryFilter = localFilter))
+        assertTrue("Expected bounded tail scan for burst (<= 50 reads), got ${withBurst.reads}", withBurst.reads <= 50L)
+
+        val announcement = coalescer.flush(nowMs = 22_000L)
+        assertEquals("15 new messages. Latest from Bob: Burst 15", announcement)
+    }
+
+    @Test
     fun chatAnnouncementCoalescerHandlesGroupChatAndSuppressionWithoutReplay() {
         val groupId = UUID.randomUUID()
         val mutedSender = UUID.randomUUID()
