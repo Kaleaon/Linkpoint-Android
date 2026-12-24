@@ -7,6 +7,7 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.PrimParams
@@ -247,6 +248,17 @@ class SharedRenderResourcePoolTest {
                 assertNull(pool.textureStreamer.pollNextReadyForGpu())
                 assertEquals(0L, pool.textureStreamer.readyForGpuBytes)
                 assertEquals(0, pool.stats().readyForGpuCount)
+                // The load queue itself refuses sentinel ids too, not
+                // just its guarded callers; a real id still queues.
+                val loadQueue = PriorityTextureLoadQueue()
+                loadQueue.enqueue(bomId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, 128)
+                loadQueue.enqueue(FaceAppearance.NULL_ID, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, 128)
+                assertEquals(0, loadQueue.pendingCount)
+                assertNull(loadQueue.pollNext())
+                val realId = java.util.UUID.fromString("11111111-2222-3333-4444-555555555555")
+                loadQueue.enqueue(realId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, 128)
+                assertEquals(1, loadQueue.pendingCount)
+                assertEquals(realId, loadQueue.pollNext()?.id)
                 // Fetcher peeks fail closed for sentinel ids too.
                 assertNull(fetcher.peek(bomId))
                 assertNull(fetcher.peekMip(bomId))
