@@ -737,4 +737,98 @@ class ChatTranslationControllerTest {
         assertTrue(controller.messageStates.value.isEmpty())
         assertEquals(0, controller.autoTranslatedIdCount())
     }
+
+    @Test
+    fun governanceReclaimableStorageBytesExcludesProtectedPacksScalesProportionallyAndUpdatesOnTargetChange() {
+        var targetLanguage = "es"
+        var dirQueryCalls = 0
+        val governance = TranslationModelGovernance(
+            targetLanguageProvider = { targetLanguage },
+            modelDirectoriesProvider = {
+                dirQueryCalls++
+                emptyList()
+            },
+        )
+        val packSize = TranslationModelGovernance.ESTIMATED_BYTES_PER_PACK
+
+        // Only "en" (pivot) and "es" (target) downloaded -> full bytes reported, 0 reclaimable.
+        val twoPacksTotal = governance.refreshStorageSnapshot(downloadedModels = setOf("en", "es"))
+        assertEquals(2L * packSize, twoPacksTotal)
+        assertEquals(2L * packSize, governance.cachedStorageBytes())
+        assertEquals(0L, governance.reclaimableStorageBytes())
+        val protectedSnapshot = governance.externalStorageSnapshot()
+        assertEquals(2L * packSize, protectedSnapshot.sharedBytes)
+        assertEquals(0L, protectedSnapshot.sharedReclaimableBytes)
+        assertEquals(1, dirQueryCalls)
+
+        // Switching target language updates reclaimable bytes immediately with zero disk I/O.
+        targetLanguage = "fr"
+        assertEquals(packSize, governance.reclaimableStorageBytes())
+        val retargetedSnapshot = governance.externalStorageSnapshot()
+        assertEquals(2L * packSize, retargetedSnapshot.sharedBytes)
+        assertEquals(packSize, retargetedSnapshot.sharedReclaimableBytes)
+        assertEquals("Target change must not perform disk I/O", 1, dirQueryCalls)
+
+        // With 4 packs ("en", "es", "fr", "de") and target "fr", 2 of 4 are evictable -> half of total.
+        governance.setCachedStorageBytesForTest(
+            bytes = 100L * AssetCacheManager.BYTES_PER_MIB,
+            downloadedModels = setOf("en", "es", "fr", "de"),
+        )
+        assertEquals(50L * AssetCacheManager.BYTES_PER_MIB, governance.reclaimableStorageBytes())
+
+        // Switching target back to "en" leaves 3 of 4 packs evictable -> 75% of total.
+        targetLanguage = "en"
+        assertEquals(75L * AssetCacheManager.BYTES_PER_MIB, governance.reclaimableStorageBytes())
+
+        // When all downloaded packs are evictable (neither "en" nor target), full bytes are reclaimable.
+        targetLanguage = "ja"
+        governance.setCachedStorageBytesForTest(
+            bytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            downloadedModels = setOf("fr", "de"),
+        )
+        assertEquals(64L * AssetCacheManager.BYTES_PER_MIB, governance.reclaimableStorageBytes())
+        assertEquals(1, dirQueryCalls)
+    }
+
+    @Test
+    fun controllerReclaimableStorageBytesTracksDownloadsClearsAndTargetLanguageChanges() = runTest {
+        var targetLanguage = "es"
+        val governance = TranslationModelGovernance(
+            targetLanguageProvider = { targetLanguage },
+        )
+        val engine = FakeChatTranslationEngine().apply {
+            downloadedModels.clear()
+            downloadedModels.addAll(setOf("en", "es"))
+        }
+        val controller = createController(
+            engine = engine,
+            scope = this,
+            targetLanguage = { targetLanguage },
+            governance = governance,
+        )
+        val packSize = TranslationModelGovernance.ESTIMATED_BYTES_PER_PACK
+
+        val initialTotal = controller.refreshStorageSnapshot()
+        assertEquals(2L * packSize, initialTotal)
+        assertEquals(0L, controller.reclaimableStorageBytes())
+        assertEquals(0L, controller.externalStorageSnapshot().sharedReclaimableBytes)
+
+        // Downloading an extra non-target pack ("fr") adds 1 reclaimable pack out of 3.
+        controller.downloadLanguagePack("fr")
+        advanceUntilIdle()
+        assertEquals(3L * packSize, controller.cachedStorageBytes())
+        assertEquals(packSize, controller.reclaimableStorageBytes())
+
+        // Changing target language to "en" immediately makes both "es" and "fr" reclaimable.
+        targetLanguage = "en"
+        assertEquals(2L * packSize, controller.reclaimableStorageBytes())
+
+        // Clearing non-target packs removes "es" and "fr", leaving only protected "en" (0 reclaimable).
+        val removed = controller.clearNonTargetLanguagePacks()
+        assertEquals(2, removed)
+        assertEquals(packSize, controller.cachedStorageBytes())
+        assertEquals(0L, controller.reclaimableStorageBytes())
+        assertEquals(packSize, controller.externalStorageSnapshot().sharedBytes)
+        assertEquals(0L, controller.externalStorageSnapshot().sharedReclaimableBytes)
+    }
 }

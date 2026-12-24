@@ -110,6 +110,9 @@ data class StudioPlanPrim(
     val lightImage: LightImageParams? = null,
     val flexible: FlexibleParams? = null,
     val textures: TextureEntry? = null,
+    val sculpt: SculptInfo? = null,
+    val physicsData: ObjectPhysicsData? = null,
+    val materialIds: List<UUID> = emptyList(),
 )
 
 /** Legacy JSON `.pfs` studio plan model retained for read-only backward compatibility. */
@@ -171,9 +174,12 @@ data class StudioPlan(
                 rotation = prim.rotation,
                 params = effectiveParams,
                 textures = prim.textures,
+                materialIds = prim.materialIds,
                 light = prim.light,
                 lightImage = prim.lightImage,
                 flexible = prim.flexible,
+                physicsData = prim.physicsData,
+                sculpt = prim.sculpt,
                 updateFlags = prim.flags.toUpdateFlags(),
             )
         }
@@ -1286,7 +1292,7 @@ class StudioPlanRezCoordinator(
                     projectPropertyHash = projectHash,
                 )
             } else {
-                val currentLiveHash = computeLiveObjectHash(liveObj)
+                val currentLiveHash = computeLiveObjectHash(liveObj, session.scene)
                 val remoteChanged = record.lastLivePropertyHash != null &&
                     currentLiveHash != record.lastLivePropertyHash
                 val localChanged = projectHash != record.lastSyncedPropertyHash
@@ -1529,6 +1535,7 @@ class StudioPlanRezCoordinator(
         val newlyRezzedLocalIds = HashSet<Long>()
         val deferredFlagFinalizations = ArrayList<Pair<Long, StudioPlanFlags>>()
         val pendingDeselectLocalIds = ArrayList<Long>()
+        val syncedProjectPrimIds = HashSet<Long>()
         val manifestPrims = LinkedHashMap<Long, StudioBuildSyncPrimRecord>(initialManifest?.prims.orEmpty())
 
         fun emitProgressLocked(
@@ -1691,7 +1698,14 @@ class StudioPlanRezCoordinator(
             session.scene.forEachObject { obj -> val _ = knownLocalIds.add(obj.localId) }
 
             // Phase 3: Sequential prim rez / in-place reconciliation.
-            for (item in reconcilePlan.items) {
+            // Order in-place updates so linkset roots apply before their linked children,
+            // ensuring parent world transforms in SceneStore are updated before converting
+            // child transforms to parent-relative space.
+            val phase3Items = orderPhase3Items(
+                items = reconcilePlan.items,
+                conflictResolution = conflictResolution,
+            )
+            for (item in phase3Items) {
                 val prim = item.prim
                 val isRoot = prim.parentId == 0L
 
@@ -1769,6 +1783,7 @@ class StudioPlanRezCoordinator(
                     }
                     trackedLocalIds += existingLocalId
                     liveLocalIdsByProjectPrim[prim.localId] = existingLocalId
+                    val _ = syncedProjectPrimIds.add(prim.localId)
                     updatedCount += 1
                     completedSteps += 1
 
@@ -1780,7 +1795,7 @@ class StudioPlanRezCoordinator(
                             gridFullId = resolvedFullId.toString(),
                             lastGridLocalId = existingLocalId,
                             lastSyncedPropertyHash = if (propertiesApplied) item.projectPropertyHash else "",
-                            lastLivePropertyHash = updatedLiveObj?.let(::computeLiveObjectHash),
+                            lastLivePropertyHash = updatedLiveObj?.let { computeLiveObjectHash(it, session.scene) },
                             isLinksetRoot = isRoot,
                             updatedAtUtc = Instant.now().toString(),
                         )
@@ -1852,7 +1867,7 @@ class StudioPlanRezCoordinator(
                                 gridFullId = fullId.toString(),
                                 lastGridLocalId = assignedLocalId,
                                 lastSyncedPropertyHash = "",
-                                lastLivePropertyHash = computeLiveObjectHash(liveObj),
+                                lastLivePropertyHash = computeLiveObjectHash(liveObj, session.scene),
                                 isLinksetRoot = isRoot,
                                 updatedAtUtc = Instant.now().toString(),
                             )
@@ -1886,6 +1901,7 @@ class StudioPlanRezCoordinator(
                         pendingDeselectLocalIds += assignedLocalId
                     }
 
+                    val _ = syncedProjectPrimIds.add(prim.localId)
                     val liveAfterApply = session.scene.get(assignedLocalId)
                     val confirmedFullId = liveAfterApply?.fullId ?: liveBeforeApply?.fullId
                     if (confirmedFullId != null) {
@@ -1894,7 +1910,7 @@ class StudioPlanRezCoordinator(
                             gridFullId = confirmedFullId.toString(),
                             lastGridLocalId = assignedLocalId,
                             lastSyncedPropertyHash = if (propertiesApplied) item.projectPropertyHash else "",
-                            lastLivePropertyHash = liveAfterApply?.let(::computeLiveObjectHash),
+                            lastLivePropertyHash = liveAfterApply?.let { computeLiveObjectHash(it, session.scene) },
                             isLinksetRoot = isRoot,
                             updatedAtUtc = Instant.now().toString(),
                         )
@@ -1978,6 +1994,40 @@ class StudioPlanRezCoordinator(
                 )
             }
 
+            // Capture final canonical world-space live hashes after Phase 4 linking and Phase 5
+            // deferred flag finalization complete, persisting only if any record changed.
+            if (syncedProjectPrimIds.isNotEmpty() || linked || deferredFlagFinalizations.isNotEmpty()) {
+                val linkedLocalIds = if (linked) {
+                    linksetsNeedingLink.flatten().toHashSet()
+                } else {
+                    emptySet()
+                }
+                val flagFinalizedLocalIds = if (deferredFlagFinalizations.isNotEmpty()) {
+                    deferredFlagFinalizations.mapTo(HashSet()) { it.first }
+                } else {
+                    emptySet()
+                }
+                for ((projectPrimId, liveLocalId) in liveLocalIdsByProjectPrim) {
+                    val shouldRefresh = projectPrimId in syncedProjectPrimIds ||
+                        liveLocalId in linkedLocalIds ||
+                        liveLocalId in flagFinalizedLocalIds
+                    if (!shouldRefresh) continue
+                    val existingRecord = manifestPrims[projectPrimId] ?: continue
+                    val liveObj = session.scene.get(liveLocalId) ?: continue
+                    val finalLiveHash = computeLiveObjectHash(liveObj, session.scene)
+                    if (existingRecord.lastLivePropertyHash != finalLiveHash) {
+                        manifestPrims[projectPrimId] = existingRecord.copy(
+                            lastLivePropertyHash = finalLiveHash,
+                            updatedAtUtc = Instant.now().toString(),
+                        )
+                        manifestDirty = true
+                    }
+                }
+                if (manifestDirty) {
+                    persistManifestSnapshot()
+                }
+            }
+
             // Deselect create-selected/inspected prims only after linking and flag finalization complete.
             for (localId in pendingDeselectLocalIds) {
                 currentCoroutineContext().ensureActive()
@@ -2054,10 +2104,15 @@ class StudioPlanRezCoordinator(
         isInPlaceUpdate: Boolean,
     ): Boolean {
         session.updateObjectShape(localId, prim.params)
+        val (wirePosition, wireRotation) = resolveWireTransform(
+            localId = localId,
+            targetWorldPosition = targetPosition,
+            targetWorldRotation = prim.rotation,
+        )
         session.editObjectTransform(
             localId = localId,
-            position = targetPosition,
-            rotationXyz = prim.rotation.toPackedXyz(),
+            position = wirePosition,
+            rotationXyz = wireRotation.toPackedXyz(),
             scale = Vec3(prim.sx, prim.sy, prim.sz),
         )
         session.renameObject(localId, prim.name.take(63), "")
@@ -2139,6 +2194,68 @@ class StudioPlanRezCoordinator(
             }
         }
         return true
+    }
+
+    private fun resolveWireTransform(
+        localId: Long,
+        targetWorldPosition: Vec3,
+        targetWorldRotation: Quat,
+    ): Pair<Vec3, Quat> {
+        val liveObj = session.scene.get(localId)
+        if (liveObj != null && liveObj.parentId != 0L) {
+            val parentObj = session.scene.get(liveObj.parentId)
+            val parentWorld = parentObj?.let { session.scene.worldTransform(it) }
+            if (parentWorld != null) {
+                val (pPos, pRot) = parentWorld
+                val pRotInv = pRot.normalized().inverse()
+                val localPos = pRotInv.rotate(targetWorldPosition - pPos)
+                val localRot = (pRotInv * targetWorldRotation.normalized()).normalized()
+                return localPos to localRot
+            }
+        }
+        return targetWorldPosition to targetWorldRotation.normalized()
+    }
+
+    private fun orderPhase3Items(
+        items: List<StudioBuildReconcileItem>,
+        conflictResolution: StudioBuildConflictResolution,
+    ): List<StudioBuildReconcileItem> {
+        fun isInPlaceUpdateItem(item: StudioBuildReconcileItem): Boolean = item.existingLocalId != null && (
+            item.kind == StudioBuildReconcileActionKind.UPDATE_IN_PLACE ||
+                (
+                    item.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT &&
+                        conflictResolution == StudioBuildConflictResolution.OVERWRITE_REMOTE
+                    )
+            )
+
+        if (items.size < 2 || items.none(::isInPlaceUpdateItem)) return items
+
+        val primsByLocalId = HashMap<Long, LocalScenePrim>(items.size)
+        for (item in items) {
+            primsByLocalId[item.prim.localId] = item.prim
+        }
+
+        fun linksetDepth(item: StudioBuildReconcileItem): Int {
+            if (!isInPlaceUpdateItem(item)) return 0
+            var depth = 0
+            var cur = item.prim
+            val visited = HashSet<Long>()
+            while (cur.parentId != 0L && visited.add(cur.localId) && depth < 8) {
+                depth += 1
+                cur = primsByLocalId[cur.parentId] ?: break
+            }
+            if (depth == 0) {
+                var liveId = item.existingLocalId?.let { session.scene.get(it)?.parentId } ?: 0L
+                val liveVisited = HashSet<Long>()
+                while (liveId != 0L && liveVisited.add(liveId) && depth < 8) {
+                    depth += 1
+                    liveId = session.scene.get(liveId)?.parentId ?: 0L
+                }
+            }
+            return depth
+        }
+
+        return items.sortedBy(::linksetDepth)
     }
 
     private fun buildLinksetGroups(

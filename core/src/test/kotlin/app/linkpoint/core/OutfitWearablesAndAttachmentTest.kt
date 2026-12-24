@@ -2168,7 +2168,14 @@ class OutfitWearablesAndAttachmentTest {
                 }
 
                 method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
-                    HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray())
+                    val parsed = body?.let { runCatching { Llsd.parseXml(it) as? Map<*, *> }.getOrNull() }
+                    val count = ((parsed?.get("links") as? List<*>)?.size ?: 1).coerceAtLeast(1)
+                    val linksJson = (1..count).joinToString(",") { """{"item_id":"${UUID.randomUUID()}"}""" }
+                    HttpResponse(200, """{"_embedded":{"links":[$linksJson]}}""".toByteArray())
+                }
+
+                method == "PATCH" && url.startsWith("https://sim.test/ais/item/") -> {
+                    HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
                 }
 
                 else -> HttpResponse(404, ByteArray(0))

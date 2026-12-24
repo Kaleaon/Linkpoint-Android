@@ -1,6 +1,7 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
@@ -11,6 +12,7 @@ plugins {
     id("linkpoint.build-logic")
     id("linkpoint.lint-limiter")
     id("linkpoint.kotlin-compile-limiter")
+    id("linkpoint.robolectric-test-limiter")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
     // Intentionally omits alias(libs.plugins.kotlin.compose) and
@@ -39,22 +41,11 @@ val hasWorldTestFixtures =
     !isImportBuild && layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
 val hasAnyWorldUnitTestSources = hasWorldTestSources || hasWorldBenchmarkTestSources
 
-val worldRobolectricSdk =
-    if (hasWorldTestSources) {
-        configurations.create("worldRobolectricSdk") {
-            isCanBeConsumed = false
-            isCanBeResolved = true
-        }
+val prepareSharedRobolectricDependencies =
+    if (hasAnyWorldUnitTestSources) {
+        findSharedRobolectricDependenciesTask(project)
     } else {
         null
-    }
-
-val prepareWorldRobolectricDependencies =
-    worldRobolectricSdk?.let { sdkConfig ->
-        tasks.register<Sync>("prepareWorldRobolectricDependencies") {
-            from(sdkConfig)
-            into(layout.buildDirectory.dir("robolectric-deps"))
-        }
     }
 
 android {
@@ -123,7 +114,7 @@ android {
                 "-XX:+UseG1GC",
                 "-XX:SoftRefLRUPolicyMSPerMB=50",
             )
-            prepareWorldRobolectricDependencies?.let { robolectricTask ->
+            prepareSharedRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
                 test.jvmArgumentProviders.add(
                     RobolectricOfflineArgProvider(
@@ -182,7 +173,6 @@ dependencies {
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
-        "worldRobolectricSdk"(libs.robolectric.android.all)
     }
 }
 
@@ -222,7 +212,7 @@ if (hasWorldBenchmarkTestSources) {
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
-        prepareWorldRobolectricDependencies?.let { robolectricTask ->
+        prepareSharedRobolectricDependencies?.let { robolectricTask ->
             dependsOn(robolectricTask)
             jvmArgumentProviders.add(
                 RobolectricOfflineArgProvider(

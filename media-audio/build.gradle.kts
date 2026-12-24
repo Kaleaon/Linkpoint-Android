@@ -1,6 +1,6 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
-import org.gradle.api.tasks.Sync
+import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.time.Duration
@@ -78,7 +78,6 @@ dependencies {
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
-        "mediaAudioRobolectricSdk"(libs.robolectric.android.all)
     }
 }
 
@@ -89,9 +88,9 @@ if (hasMediaAudioBenchmarkTestSources) {
             .gradleProperty("linkpoint.benchmark.reportDir")
             .map { rootProjectDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
-    val prepareMediaAudioRobolectricDependencies =
-        if (hasMediaAudioTestSources) {
-            tasks.named<Sync>("prepareMediaAudioRobolectricDependencies")
+    val prepareSharedRobolectricDependencies =
+        if (hasAnyMediaAudioUnitTestSources) {
+            findSharedRobolectricDependenciesTask(project)
         } else {
             null
         }
@@ -116,7 +115,7 @@ if (hasMediaAudioBenchmarkTestSources) {
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
-        prepareMediaAudioRobolectricDependencies?.let { robolectricTask ->
+        prepareSharedRobolectricDependencies?.let { robolectricTask ->
             dependsOn(robolectricTask)
             jvmArgumentProviders.add(
                 RobolectricOfflineArgProvider(

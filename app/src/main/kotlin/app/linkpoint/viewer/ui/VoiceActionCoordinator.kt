@@ -22,7 +22,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -89,6 +88,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceCaptionError
@@ -1141,13 +1141,14 @@ internal fun VoiceLiveCaptionOverlayContent(
                                 .testTag("voice_captions_translate_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Translate,
+                                imageVector = LinkpointIcons.System.Locale,
                                 contentDescription = translateCd,
                                 tint = if (state.translationEnabled) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
                     }
+                    val stateTokens = rememberThemedControlStateTokens()
                     ThemedIconButton(
                         onClick = onCopyTranscript,
                         enabled = state.hasTranscript,
@@ -1158,7 +1159,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         Icon(
                             imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = copyCd,
-                            tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                            tint = if (state.hasTranscript) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -1172,7 +1173,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         Icon(
                             imageVector = LinkpointIcons.Action.Save,
                             contentDescription = saveCd,
-                            tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                            tint = if (state.hasTranscript) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                             modifier = Modifier.size(18.dp),
                         )
                     }
