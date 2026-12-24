@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -95,6 +96,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -132,6 +134,22 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
+private fun preferredAccentForeground(
+    accent: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+): Color = when {
+    accent == colorScheme.primary -> colorScheme.onPrimary
+    accent == colorScheme.secondary -> colorScheme.onSecondary
+    accent == colorScheme.tertiary -> colorScheme.onTertiary
+    accent == colorScheme.error -> colorScheme.onError
+    extra != null && accent == extra.ok -> extra.onOk
+    extra != null && accent == extra.warn -> extra.onWarn
+    extra != null && accent == extra.info -> extra.onInfo
+    extra != null && accent == extra.badge -> extra.onBadge
+    else -> colorScheme.onPrimary
+}
+
 /**
  * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of an active [accent] fill
  * (shared by [ThemedHudChip] and [ThemedToolPanel] sweep headers), preferring the matched
@@ -141,25 +159,28 @@ internal fun activeAccentForeground(
     accent: Color,
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
-): Color {
-    val preferred = when {
-        accent == colorScheme.primary -> colorScheme.onPrimary
-        accent == colorScheme.secondary -> colorScheme.onSecondary
-        accent == colorScheme.tertiary -> colorScheme.onTertiary
-        accent == colorScheme.error -> colorScheme.onError
-        extra != null && accent == extra.ok -> extra.onOk
-        extra != null && accent == extra.warn -> extra.onWarn
-        extra != null && accent == extra.info -> extra.onInfo
-        extra != null && accent == extra.badge -> extra.onBadge
-        else -> colorScheme.onPrimary
-    }
-    return ColorContrast.bestOnColor(
-        container = accent,
-        preferred = preferred,
-        alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-}
+): Color = ColorContrast.bestOnColor(
+    container = accent,
+    preferred = preferredAccentForeground(accent, colorScheme, extra),
+    alternate = colorScheme.onSurface,
+    minRatio = ColorContrast.WCAG_AA_TEXT,
+)
+
+/**
+ * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of a Frutiger Aero glossed [accent]
+ * fill against both the raw [accent] and [ColorContrast.aeroGlossCompositedSurface].
+ */
+internal fun activeGlossedAccentForeground(
+    accent: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+): Color = ColorContrast.bestOnGlossedColor(
+    base = accent,
+    highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
+    preferred = preferredAccentForeground(accent, colorScheme, extra),
+    alternate = colorScheme.onSurface,
+    minRatio = ColorContrast.WCAG_AA_TEXT,
+)
 
 /**
  * Computes the header title/icon foreground and effective header container background for
@@ -1371,6 +1392,38 @@ fun CyberpunkTelemetryHeaderRule(
     }
 }
 
+internal data class ResolvedStargateCornerChamfers(
+    val topLeftPx: Float,
+    val topRightPx: Float,
+    val bottomLeftPx: Float,
+    val bottomRightPx: Float,
+)
+
+internal fun resolveStargateCornerChamfers(
+    chamferSize: Dp,
+    cornerRadii: SurfaceCornerRadii?,
+    layoutDirection: LayoutDirection,
+    widthPx: Float,
+    heightPx: Float,
+    density: Density,
+): ResolvedStargateCornerChamfers {
+    if (widthPx <= 0f || heightPx <= 0f) {
+        return ResolvedStargateCornerChamfers(0f, 0f, 0f, 0f)
+    }
+    val effectiveRadii = cornerRadii ?: SurfaceCornerRadii.all(chamferSize)
+    val maxChamfer = minOf(widthPx, heightPx) * 0.25f
+    fun Dp.toClampedChamferPx(): Float {
+        if (this <= 0.dp) return 0f
+        return with(density) { toPx() }.coerceIn(0f, maxChamfer)
+    }
+    return ResolvedStargateCornerChamfers(
+        topLeftPx = effectiveRadii.topLeft(layoutDirection).toClampedChamferPx(),
+        topRightPx = effectiveRadii.topRight(layoutDirection).toClampedChamferPx(),
+        bottomLeftPx = effectiveRadii.bottomLeft(layoutDirection).toClampedChamferPx(),
+        bottomRightPx = effectiveRadii.bottomRight(layoutDirection).toClampedChamferPx(),
+    )
+}
+
 /**
  * Draws crisp Stargate Command chamfered tactical corner brackets and optional top-edge
  * chevron telemetry notches around a HUD surface, drawer, chat bar, or split-pane control
@@ -1383,6 +1436,7 @@ fun Modifier.stargateTacticalFrame(
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
     topBorderColor: Color = borderColor,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier = drawWithCache {
     val notchPath = Path()
     onDrawWithContent {
@@ -1393,28 +1447,51 @@ fun Modifier.stargateTacticalFrame(
 
         val sw = strokeWidth.toPx().coerceAtLeast(1f)
         val half = sw / 2f
-        val chamfer = chamferSize.toPx().coerceAtMost(minOf(w, h) * 0.25f)
-        val arm = (chamfer * 1.4f).coerceAtMost(minOf(w, h) * 0.35f)
+        val chamfers = resolveStargateCornerChamfers(
+            chamferSize = chamferSize,
+            cornerRadii = cornerRadii,
+            layoutDirection = layoutDirection,
+            widthPx = w,
+            heightPx = h,
+            density = this,
+        )
+        val maxArm = minOf(w, h) * 0.35f
 
         // Top-left chamfered corner bracket
-        drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
-        drawLine(topBorderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
-        drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
+        if (chamfers.topLeftPx > 0f) {
+            val chamfer = chamfers.topLeftPx
+            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
+            drawLine(topBorderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
+            drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
+        }
 
         // Top-right chamfered corner bracket
-        drawLine(topBorderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
-        drawLine(topBorderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
-        drawLine(topBorderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
+        if (chamfers.topRightPx > 0f) {
+            val chamfer = chamfers.topRightPx
+            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            drawLine(topBorderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
+            drawLine(topBorderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
+            drawLine(topBorderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
+        }
 
         // Bottom-left chamfered corner bracket
-        drawLine(borderColor, Offset(half, h - half - chamfer), Offset(half + chamfer, h - half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(half + chamfer, h - half), Offset(half + chamfer + arm, h - half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(half, h - half - chamfer - arm), Offset(half, h - half - chamfer), sw, StrokeCap.Square)
+        if (chamfers.bottomLeftPx > 0f) {
+            val chamfer = chamfers.bottomLeftPx
+            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            drawLine(borderColor, Offset(half, h - half - chamfer), Offset(half + chamfer, h - half), sw, StrokeCap.Square)
+            drawLine(borderColor, Offset(half + chamfer, h - half), Offset(half + chamfer + arm, h - half), sw, StrokeCap.Square)
+            drawLine(borderColor, Offset(half, h - half - chamfer - arm), Offset(half, h - half - chamfer), sw, StrokeCap.Square)
+        }
 
         // Bottom-right chamfered corner bracket
-        drawLine(borderColor, Offset(w - half - chamfer, h - half), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(w - half - chamfer - arm, h - half), Offset(w - half - chamfer, h - half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(w - half, h - half - chamfer - arm), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
+        if (chamfers.bottomRightPx > 0f) {
+            val chamfer = chamfers.bottomRightPx
+            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            drawLine(borderColor, Offset(w - half - chamfer, h - half), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
+            drawLine(borderColor, Offset(w - half - chamfer - arm, h - half), Offset(w - half - chamfer, h - half), sw, StrokeCap.Square)
+            drawLine(borderColor, Offset(w - half, h - half - chamfer - arm), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
+        }
 
         // Subtle top-center chevron notch accents when the surface is wide enough
         if (showChevronNotches && w >= 64.dp.toPx() && h >= 20.dp.toPx()) {
@@ -1854,6 +1931,13 @@ internal fun resolveHudSurfaceBorderPolicy(
             )
         }
     }
+    if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+        return HudSurfaceBorderPolicy(
+            surfaceBorder = null,
+            rimBorderColor = null,
+            rimBorderWidth = 1.dp,
+        )
+    }
     if (pack.navChrome == NavChrome.LEFT_RAIL) {
         return HudSurfaceBorderPolicy(
             surfaceBorder = borderOverride,
@@ -1877,6 +1961,18 @@ internal fun resolveHudSurfaceBorderPolicy(
         rimBorderColor = null,
         rimBorderWidth = 1.dp,
     )
+}
+
+internal fun resolveStargateChromeCornerRadii(
+    cornerRadii: SurfaceCornerRadii?,
+    cornerRadius: Dp?,
+    bottomCornerRadius: Dp?,
+    fallbackChamfer: Dp = 8.dp,
+): SurfaceCornerRadii {
+    if (cornerRadii != null) return cornerRadii
+    val top = cornerRadius ?: fallbackChamfer
+    val bottom = bottomCornerRadius ?: cornerRadius ?: fallbackChamfer
+    return SurfaceCornerRadii.topBottom(top = top, bottom = bottom)
 }
 
 internal fun Modifier.themedChromeSurfaceDecoration(
@@ -1969,6 +2065,11 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 borderColor = tactical.border,
                 chevronColor = tactical.chevronActive,
                 chamferSize = 8.dp,
+                cornerRadii = resolveStargateChromeCornerRadii(
+                    cornerRadii = cornerRadii,
+                    cornerRadius = cornerRadius,
+                    bottomCornerRadius = bottomCornerRadius,
+                ),
             )
         }
 
@@ -2956,11 +3057,17 @@ internal fun hudChipColors(
     extra: LinkpointColors? = null,
     glassEnabled: Boolean = true,
 ): Pair<Color, Color> {
+    val chipChrome = LookResolver.hudChipChromeFor(navChrome)
     if (active) {
         val bg = accent.copy(alpha = 1f)
-        return activeAccentForeground(bg, colorScheme, extra) to bg
+        val fg = if (chipChrome.inactiveColorRole == HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH) {
+            activeGlossedAccentForeground(bg, colorScheme, extra)
+        } else {
+            activeAccentForeground(bg, colorScheme, extra)
+        }
+        return fg to bg
     }
-    return when (LookResolver.hudChipChromeFor(navChrome).inactiveColorRole) {
+    return when (chipChrome.inactiveColorRole) {
         HudChipInactiveColorRole.ACCENT_ON_BACKGROUND -> {
             val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.background
@@ -2994,6 +3101,17 @@ internal fun hudChipColors(
             fg to colorScheme.surfaceContainerHigh
         }
 
+        HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH -> {
+            val fg = ColorContrast.bestOnGlossedColor(
+                base = colorScheme.surfaceContainerHigh,
+                highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
+                preferred = colorScheme.onSurface,
+                alternate = colorScheme.onBackground,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            fg to colorScheme.surfaceContainerHigh
+        }
+
         HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH -> {
             val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.surfaceContainerHigh
@@ -3013,7 +3131,11 @@ internal fun hudChipActiveBorderColor(
     extra: LinkpointColors? = null,
 ): Color {
     val bg = accent.copy(alpha = 1f)
-    return activeAccentForeground(bg, colorScheme, extra)
+    return if (LookResolver.hudChipChromeFor(navChrome).borderColorRole == HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE) {
+        activeGlossedAccentForeground(bg, colorScheme, extra)
+    } else {
+        activeAccentForeground(bg, colorScheme, extra)
+    }
 }
 
 /**
@@ -3027,7 +3149,7 @@ internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.
 /**
  * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for [ThemedHudChip] across all
  * [NavChrome] styles via exhaustive [LookResolver.hudChipChromeFor], including
- * [NavChrome.TOP_PIVOT] and [NavChrome.LIQUID_GLASS].
+ * [NavChrome.TOP_PIVOT], [NavChrome.LIQUID_GLASS], and [NavChrome.FRUTIGER_AERO].
  */
 internal fun hudChipBorderColor(
     active: Boolean,
@@ -3062,6 +3184,30 @@ internal fun hudChipBorderColor(
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
     }
+
+    HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE -> {
+        val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+        if (active) {
+            val bg = accent.copy(alpha = 1f)
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = accent,
+                bg1 = bg,
+                bg2 = ColorContrast.aeroGlossCompositedSurface(bg, glossHighlight),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.outlineVariant,
+                backgrounds = listOf(
+                    colorScheme.background,
+                    colorScheme.surface,
+                    colorScheme.surfaceContainerHigh,
+                    ColorContrast.aeroGlossCompositedSurface(colorScheme.surfaceContainerHigh, glossHighlight),
+                ),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
 }
 
 internal data class HudChipBorderPolicy(
@@ -3082,6 +3228,12 @@ internal fun resolveHudChipBorderPolicy(
             modifierBorder = null,
             rimBorderColor = solidColor,
             rimBorderWidth = effectiveBorder?.width ?: 1.dp,
+        )
+    } else if (LookResolver.retroControlBevelFor(pack).enabled) {
+        HudChipBorderPolicy(
+            modifierBorder = null,
+            rimBorderColor = null,
+            rimBorderWidth = 1.dp,
         )
     } else {
         HudChipBorderPolicy(
@@ -3260,6 +3412,30 @@ internal fun hudChipFrostedCornerRadius(pack: LayoutPack): Dp = if (pack.look.ch
     pack.cornerSmall.coerceAtLeast(6.dp)
 }
 
+/**
+ * Pure, JVM-testable resolver deriving four-corner [SurfaceCornerRadii] from a chip's
+ * [shape] so [Modifier.frutigerAeroGloss] conforms to both default chip shapes and custom
+ * shape overrides (such as `DesktopCameraHud`'s `buttonShape`).
+ */
+internal fun resolveHudChipGlossCornerRadii(
+    pack: LayoutPack,
+    shape: Shape,
+): SurfaceCornerRadii {
+    if (shape == RectangleShape) return SurfaceCornerRadii.Zero
+    if (shape is CornerBasedShape) {
+        val probeDensity = Density(1f)
+        val probeSize = Size(1000f, 1000f)
+        return SurfaceCornerRadii(
+            topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+        )
+    }
+    val fallback = if (pack.look.chips) 999.dp else pack.cornerSmall.coerceAtLeast(0.dp)
+    return SurfaceCornerRadii.all(fallback)
+}
+
 internal fun hudChipBackgroundColor(
     pack: LayoutPack,
     isActive: Boolean,
@@ -3283,7 +3459,13 @@ internal fun hudChipBorder(
     resolvedLook: ResolvedLook,
     chipBorderColor: Color,
     activeCueColor: Color,
-): BorderStroke? = if (showStatefulActiveCue) {
+): BorderStroke? = if (
+    resolvedLook.retroControlBevel.enabled ||
+    navChrome == NavChrome.WINAMP_CLASSIC ||
+    navChrome == NavChrome.WIN95_CLASSIC
+) {
+    null
+} else if (showStatefulActiveCue) {
     if (navChrome == NavChrome.TOP_PIVOT) {
         resolvedLook.borderStroke(color = chipBorderColor, width = 1.dp)
     } else {
@@ -3291,9 +3473,6 @@ internal fun hudChipBorder(
     }
 } else {
     when {
-        navChrome == NavChrome.WINAMP_CLASSIC ||
-            navChrome == NavChrome.WIN95_CLASSIC -> null
-
         resolvedLook.look.card == CardStyle.TONAL -> null
 
         resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(color = chipBorderColor, width = 1.5.dp)
@@ -3323,11 +3502,25 @@ internal fun resolveMacAquaHudChipGel(
         cornerRadius = 24.dp,
     )
     if (enabled) return resolved
-    val disabledBase = resolved.base.copy(alpha = 0.38f)
-    return resolved.copy(
-        base = disabledBase,
-        contentColor = colorScheme.onSurface.copy(alpha = 0.38f),
-        specularPeakSurface = macAquaGelSpecularPeak(disabledBase, resolved.highlight),
+    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+    val disabledBase = ColorContrast.blend(
+        surfaceOpaque,
+        resolved.base.copy(alpha = 1f),
+        ThemedControlStateTokens.DISABLED_ALPHA,
+    )
+    return resolveMacAquaGelStyle(
+        containerColor = disabledBase,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight.copy(alpha = specularHighlight.alpha * 0.55f),
+        foreground = ColorContrast.blend(
+            resolved.contentColor ?: colorScheme.onSurface,
+            disabledBase,
+            0.32f,
+        ),
+        alternateForeground = colorScheme.onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 24.dp,
     )
 }
 
@@ -3496,8 +3689,15 @@ fun ThemedHudChip(
     } else {
         null
     }
+    val stateTokens = rememberThemedControlStateTokens()
     val effectiveFg = macAquaChipGel?.contentColor
-        ?: if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
+        ?: if (enabled) {
+            fg
+        } else if (isActive) {
+            stateTokens.chipDisabledSelectedContentColor
+        } else {
+            stateTokens.chipDisabledContentColor
+        }
     val skeuomorphChipElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && enabled) {
         if (isActive) {
             (resolvedLook.cardElevation * 0.35f).coerceAtLeast(1.dp)
@@ -3521,8 +3721,11 @@ fun ThemedHudChip(
             rimWidth = chipBorderPolicy.rimBorderWidth,
         )
 
-        pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC ->
-            Modifier.bevel3DFrame(raised = !isActive, thickness = 1.5.dp)
+        resolvedLook.retroControlBevel.enabled ->
+            Modifier.retroBevelChrome(
+                look = resolvedLook,
+                polarity = resolveRetroBevelPolarity(selectedOrChecked = isActive),
+            )
 
         pack.navChrome == NavChrome.SKEUOMORPH ->
             Modifier
@@ -3544,14 +3747,6 @@ fun ThemedHudChip(
                     enabled = enabled,
                 )
 
-        pack.navChrome == NavChrome.FRUTIGER_AERO -> {
-            val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
-            Modifier.frutigerAeroGloss(
-                cornerRadius = 24.dp,
-                tint = if (enabled) aeroBaseTint else aeroBaseTint.copy(alpha = 0.38f),
-            )
-        }
-
         macAquaChipGel != null -> Modifier.macAquaGel(
             base = macAquaChipGel.base,
             highlight = macAquaChipGel.highlight,
@@ -3559,6 +3754,18 @@ fun ThemedHudChip(
         )
 
         else -> Modifier
+    }
+    val aeroGlossModifier = if (pack.navChrome == NavChrome.FRUTIGER_AERO) {
+        val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
+        val glossCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
+        Modifier.frutigerAeroGloss(
+            cornerRadius = glossCornerRadii.topStart,
+            tint = if (enabled) aeroBaseTint else aeroBaseTint.copy(alpha = 0.38f),
+            drawRim = chipBorderPolicy.modifierBorder == null,
+            cornerRadii = glossCornerRadii,
+        )
+    } else {
+        Modifier
     }
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
@@ -3573,6 +3780,7 @@ fun ThemedHudChip(
                 )
                 .then(skinSurfaceModifier)
                 .clip(resolvedShape)
+                .then(aeroGlossModifier)
                 .then(
                     if (effectiveBg != Color.Transparent) {
                         Modifier.background(effectiveBg, resolvedShape)

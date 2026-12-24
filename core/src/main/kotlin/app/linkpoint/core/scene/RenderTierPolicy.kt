@@ -27,6 +27,10 @@ data class RenderTierPolicy(
     val maxSunShadowCascades: Int,
     /** Maximum square shadow-map resolution (px) permitted on this tier. */
     val maxShadowMapSize: Int,
+    /** Maximum concurrent shadow-casting local point lights (6 cube faces each) permitted on this tier. */
+    val maxPointLightShadows: Int = STANDARD_MAX_POINT_LIGHT_SHADOWS,
+    /** Maximum per-face cube shadow-map resolution (px) for local point lights on this tier (`0` = disabled). */
+    val maxPointShadowMapSize: Int = STANDARD_MAX_POINT_SHADOW_MAP_SIZE,
     /** Maximum Filament shadow filtering type permitted on this tier. */
     val maxShadowType: FilamentShadowType,
     /** Maximum Filament `View.RenderQuality.hdrColorBuffer` precision permitted on this tier. */
@@ -63,6 +67,10 @@ data class RenderTierPolicy(
     val allowLitBlend: Boolean = true,
     /** Whether two-pass double-sided blending (`prim_lit_blend_2pass` / `prim_blend_2pass`) is permitted on this tier. */
     val allowTwoPassBlend: Boolean = true,
+    /** Whether Filament screen-space refraction (`prim_lit_refract`) is permitted on this tier. */
+    val allowScreenSpaceRefraction: Boolean = true,
+    /** Maximum cached refractive lit `MaterialInstance` slots in `Materials` (`0` on constrained devices). */
+    val maxLitRefractMaterialInstances: Int = if (allowScreenSpaceRefraction) STANDARD_MAX_LIT_REFRACT_INSTANCES else CONSTRAINED_MAX_LIT_REFRACT_INSTANCES,
     /** Square pixel dimension for Filament PBR terrain normal/MR `SAMPLER_2D_ARRAY` textures. */
     val terrainPbrArrayDimension: Int = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
     /** Maximum cached CPU-side PBR terrain normal/MR slice `ByteArray` entries in `TerrainPbrSliceCache`. */
@@ -100,6 +108,16 @@ data class RenderTierPolicy(
      * unrestricted up to the crasher spike threshold).
      */
     val exemptMaxAvatarComplexity: Int = UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+    /**
+     * Maximum number of non-self remote avatars permitted to allocate dedicated facial vertex
+     * morph buffers simultaneously on this tier ([UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS] = unlimited).
+     */
+    val maxMorphedRemoteAvatars: Int = UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
+    /**
+     * Maximum camera distance (meters) at which non-self remote avatars enable classic facial
+     * vertex morphs ([UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS] = unlimited).
+     */
+    val avatarMorphMaxDistanceMeters: Float = UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
 ) {
     /** Total bounded `MaterialInstance` slots across all four `Materials` caches. */
     val totalMaterialCacheSlots: Int
@@ -215,6 +233,65 @@ data class RenderTierPolicy(
     }
 
     /**
+     * Resolve the active cap on simultaneously morphed non-self remote avatars by scaling
+     * [maxMorphedRemoteAvatars] with [scale] (from `AdaptiveFrameGovernor`) and clamping to
+     * [ceiling], preserving [UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS] when both tier and governor
+     * are unrestricted.
+     */
+    fun resolveEffectiveMaxMorphedRemoteAvatars(
+        scale: Float = 1.0f,
+        ceiling: Int = UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
+        minCap: Int = MIN_SCALED_MORPHED_REMOTE_AVATARS,
+    ): Int = resolveScaledCrowdCap(
+        baseCap = maxMorphedRemoteAvatars,
+        scale = scale,
+        ceiling = ceiling,
+        minCap = minCap,
+        unrestrictedValue = UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
+    )
+
+    /**
+     * Resolve the active maximum camera distance (meters) for non-self remote avatar facial
+     * vertex morphs, taking the tighter finite bound of [avatarMorphMaxDistanceMeters] and
+     * [ceilingMeters].
+     */
+    fun resolveEffectiveAvatarMorphMaxDistanceMeters(
+        ceilingMeters: Float = UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
+    ): Float {
+        val tierLimit = if (avatarMorphMaxDistanceMeters.isFinite() && avatarMorphMaxDistanceMeters > 0f) {
+            avatarMorphMaxDistanceMeters
+        } else {
+            UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS
+        }
+        val ceilingLimit = if (ceilingMeters.isFinite() && ceilingMeters > 0f) {
+            ceilingMeters
+        } else {
+            UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS
+        }
+        return minOf(tierLimit, ceilingLimit)
+    }
+
+    /**
+     * Returns whether classic facial vertex morphs are permitted at [distanceMeters] on this tier.
+     * The user's own avatar ([isSelf]) is always eligible regardless of tier or distance.
+     * Applies [hysteresisMeters] when [currentlyMorphed] is `true` to prevent oscillation near the
+     * distance cutoff.
+     */
+    fun allowsAvatarVertexMorphAtDistance(
+        distanceMeters: Float,
+        isSelf: Boolean = false,
+        currentlyMorphed: Boolean = false,
+        maxDistanceMeters: Float = avatarMorphMaxDistanceMeters,
+        hysteresisMeters: Float = DEFAULT_AVATAR_MORPH_DISTANCE_HYSTERESIS_METERS,
+    ): Boolean = Companion.allowsAvatarVertexMorphAtDistance(
+        distanceMeters = distanceMeters,
+        isSelf = isSelf,
+        currentlyMorphed = currentlyMorphed,
+        maxDistanceMeters = maxDistanceMeters,
+        hysteresisMeters = hysteresisMeters,
+    )
+
+    /**
      * Returns whether the Filament material identified by [name] is enabled on this tier.
      *
      * On [DeviceTier.CONSTRAINED], optional post-FX (`aurora_sky`, `god_rays`), local reflection
@@ -240,6 +317,8 @@ data class RenderTierPolicy(
         MATERIAL_PRIM_LIT_BLEND -> allowLitBlend
 
         MATERIAL_PRIM_LIT_BLEND_2PASS -> allowLitBlend && allowTwoPassBlend
+
+        MATERIAL_PRIM_LIT_REFRACT -> allowScreenSpaceRefraction
 
         else -> true
     }
@@ -284,6 +363,14 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_SHADOW_MAP_SIZE: Int = 1024
         const val STANDARD_MAX_SHADOW_MAP_SIZE: Int = 2048
 
+        const val CONSTRAINED_MAX_POINT_LIGHT_SHADOWS: Int = 0
+        const val STANDARD_MAX_POINT_LIGHT_SHADOWS: Int = 1
+        const val HIGH_END_MAX_POINT_LIGHT_SHADOWS: Int = 2
+
+        const val CONSTRAINED_MAX_POINT_SHADOW_MAP_SIZE: Int = 0
+        const val STANDARD_MAX_POINT_SHADOW_MAP_SIZE: Int = POINT_SHADOW_MAP_SIZE_MIN
+        const val HIGH_END_MAX_POINT_SHADOW_MAP_SIZE: Int = POINT_SHADOW_MAP_SIZE_MAX
+
         const val CONSTRAINED_MAX_LOCAL_PROBE_CUBEMAP_SIZE: Int = 0
         const val STANDARD_MAX_LOCAL_PROBE_CUBEMAP_SIZE: Int = 128
         const val HIGH_END_MAX_LOCAL_PROBE_CUBEMAP_SIZE: Int = 256
@@ -296,12 +383,14 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_LIT_MASKED_INSTANCES: Int = 128
         const val CONSTRAINED_MAX_LIT_BLEND_INSTANCES: Int = 0
         const val CONSTRAINED_MAX_MIRROR_INSTANCES: Int = 0
+        const val CONSTRAINED_MAX_LIT_REFRACT_INSTANCES: Int = 0
 
         const val STANDARD_MAX_UNLIT_INSTANCES: Int = 512
         const val STANDARD_MAX_LIT_INSTANCES: Int = 512
         const val STANDARD_MAX_LIT_MASKED_INSTANCES: Int = 256
         const val STANDARD_MAX_LIT_BLEND_INSTANCES: Int = 256
         const val STANDARD_MAX_MIRROR_INSTANCES: Int = 32
+        const val STANDARD_MAX_LIT_REFRACT_INSTANCES: Int = 128
 
         const val CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION: Int = 256
         const val STANDARD_TERRAIN_PBR_ARRAY_DIMENSION: Int = 512
@@ -346,6 +435,30 @@ data class RenderTierPolicy(
         const val MIN_CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 70_000
         const val CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 150_000
 
+        const val UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS: Int = Int.MAX_VALUE
+        const val CONSTRAINED_MAX_MORPHED_REMOTE_AVATARS: Int = 4
+        const val CONSERVE_MAX_MORPHED_REMOTE_AVATARS: Int = 6
+        const val MIN_SCALED_MORPHED_REMOTE_AVATARS: Int = 1
+
+        const val UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS: Float = Float.POSITIVE_INFINITY
+        const val CONSTRAINED_AVATAR_MORPH_MAX_DISTANCE_METERS: Float = 20f
+        const val CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS: Float = 24f
+        const val DEFAULT_AVATAR_MORPH_DISTANCE_HYSTERESIS_METERS: Float = 4f
+
+        fun allowsAvatarVertexMorphAtDistance(
+            distanceMeters: Float,
+            isSelf: Boolean = false,
+            currentlyMorphed: Boolean = false,
+            maxDistanceMeters: Float = UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
+            hysteresisMeters: Float = DEFAULT_AVATAR_MORPH_DISTANCE_HYSTERESIS_METERS,
+        ): Boolean {
+            if (isSelf) return true
+            if (!maxDistanceMeters.isFinite()) return true
+            if (!distanceMeters.isFinite()) return false
+            val safeHysteresis = if (currentlyMorphed) hysteresisMeters.coerceAtLeast(0f) else 0f
+            return distanceMeters <= maxDistanceMeters + safeHysteresis
+        }
+
         private fun resolveScaledCrowdCap(
             baseCap: Int,
             scale: Float,
@@ -376,6 +489,7 @@ data class RenderTierPolicy(
         const val MATERIAL_PRIM_BLEND_2PASS: String = "prim_blend_2pass"
         const val MATERIAL_PRIM_LIT_BLEND: String = "prim_lit_blend"
         const val MATERIAL_PRIM_LIT_BLEND_2PASS: String = "prim_lit_blend_2pass"
+        const val MATERIAL_PRIM_LIT_REFRACT: String = "prim_lit_refract"
 
         fun isTwoPassBlendMaterial(name: String): Boolean = name == MATERIAL_PRIM_BLEND_2PASS || name == MATERIAL_PRIM_LIT_BLEND_2PASS
 
@@ -388,6 +502,8 @@ data class RenderTierPolicy(
             dithering = FilamentDithering.NONE,
             maxSunShadowCascades = CONSTRAINED_MAX_SUN_CASCADES,
             maxShadowMapSize = CONSTRAINED_MAX_SHADOW_MAP_SIZE,
+            maxPointLightShadows = CONSTRAINED_MAX_POINT_LIGHT_SHADOWS,
+            maxPointShadowMapSize = CONSTRAINED_MAX_POINT_SHADOW_MAP_SIZE,
             maxShadowType = FilamentShadowType.PCF,
             hdrColorBufferQuality = FilamentQualityLevel.MEDIUM,
             allowWaterRefraction = false,
@@ -402,6 +518,8 @@ data class RenderTierPolicy(
             maxMirrorMaterialInstances = CONSTRAINED_MAX_MIRROR_INSTANCES,
             allowLitBlend = false,
             allowTwoPassBlend = false,
+            allowScreenSpaceRefraction = false,
+            maxLitRefractMaterialInstances = CONSTRAINED_MAX_LIT_REFRACT_INSTANCES,
             terrainPbrArrayDimension = CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
             maxMediaTextureDimension = CONSTRAINED_MAX_MEDIA_TEXTURE_DIMENSION,
@@ -414,6 +532,8 @@ data class RenderTierPolicy(
             maxActiveWorldAnimesh = CONSTRAINED_MAX_ACTIVE_WORLD_ANIMESH,
             minWorldGeometryShare = CONSTRAINED_MIN_WORLD_GEOMETRY_SHARE,
             exemptMaxAvatarComplexity = CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+            maxMorphedRemoteAvatars = CONSTRAINED_MAX_MORPHED_REMOTE_AVATARS,
+            avatarMorphMaxDistanceMeters = CONSTRAINED_AVATAR_MORPH_MAX_DISTANCE_METERS,
         )
 
         val STANDARD: RenderTierPolicy = RenderTierPolicy(
@@ -425,6 +545,8 @@ data class RenderTierPolicy(
             dithering = FilamentDithering.TEMPORAL,
             maxSunShadowCascades = STANDARD_MAX_SUN_CASCADES,
             maxShadowMapSize = STANDARD_MAX_SHADOW_MAP_SIZE,
+            maxPointLightShadows = STANDARD_MAX_POINT_LIGHT_SHADOWS,
+            maxPointShadowMapSize = STANDARD_MAX_POINT_SHADOW_MAP_SIZE,
             maxShadowType = FilamentShadowType.PCF,
             hdrColorBufferQuality = FilamentQualityLevel.HIGH,
             allowWaterRefraction = true,
@@ -439,6 +561,8 @@ data class RenderTierPolicy(
             maxMirrorMaterialInstances = STANDARD_MAX_MIRROR_INSTANCES,
             allowLitBlend = true,
             allowTwoPassBlend = true,
+            allowScreenSpaceRefraction = true,
+            maxLitRefractMaterialInstances = STANDARD_MAX_LIT_REFRACT_INSTANCES,
             terrainPbrArrayDimension = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
             maxMediaTextureDimension = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,
@@ -451,6 +575,8 @@ data class RenderTierPolicy(
 
         val HIGH_END: RenderTierPolicy = STANDARD.copy(
             tier = DeviceTier.HIGH_END,
+            maxPointLightShadows = HIGH_END_MAX_POINT_LIGHT_SHADOWS,
+            maxPointShadowMapSize = HIGH_END_MAX_POINT_SHADOW_MAP_SIZE,
             maxShadowType = FilamentShadowType.PCSS,
             maxLocalProbeCubemapSize = HIGH_END_MAX_LOCAL_PROBE_CUBEMAP_SIZE,
             maxMediaTextureDimension = HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION,

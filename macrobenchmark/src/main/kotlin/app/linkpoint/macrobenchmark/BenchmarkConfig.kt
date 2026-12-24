@@ -251,7 +251,7 @@ internal object BenchmarkConfig {
             .joinToString(" ")
             .lowercase()
         val isDenylisted = denylistHaystack.isNotBlank() &&
-            DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS.any { token ->
+            DeviceTierThresholds.VULKAN_DRIVER_DENYLIST_TOKENS.any { token ->
                 denylistHaystack.contains(token)
             }
         val (isVulkan11OrHigher, hardwareLevel) = runCatching {

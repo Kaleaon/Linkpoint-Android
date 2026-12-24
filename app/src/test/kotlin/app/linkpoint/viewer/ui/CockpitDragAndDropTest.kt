@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
@@ -367,6 +368,42 @@ class CockpitDragAndDropTest {
             CockpitDropRouter.RLVA_SHARE_RESTRICTED_REASON,
             (rlvaBlockedShare as ChatDropAction.Rejected).reason,
         )
+
+        val wornNoCopyBlocked = CockpitDropRouter.resolveChatDropAction(
+            payload = InventoryDragPayload.fromItem(transferable, inv),
+            inv = inv,
+            isConnected = true,
+            activeImRecipient = otherId to "Alice",
+            selfId = selfId,
+            rlvaEnabled = false,
+            rlvaAllowsShare = true,
+            activeWornItemIds = setOf(transferable.id),
+        )
+        assertTrue(wornNoCopyBlocked is ChatDropAction.Rejected)
+        assertEquals(
+            UiText.StringResource(InventoryShareBlockedReason.WORN_NO_COPY_ITEM.messageResId),
+            (wornNoCopyBlocked as ChatDropAction.Rejected).reason,
+        )
+
+        val copyableTransferable = transferable.copy(
+            id = UUID.randomUUID(),
+            name = "Copyable Worn Scarf",
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val invWithCopyable = inv.copy(
+            items = inv.items + (transferable.parentId to (inv.items[transferable.parentId].orEmpty() + copyableTransferable)),
+        )
+        val wornCopyableAllowed = CockpitDropRouter.resolveChatDropAction(
+            payload = InventoryDragPayload.fromItem(copyableTransferable, invWithCopyable),
+            inv = invWithCopyable,
+            isConnected = true,
+            activeImRecipient = otherId to "Alice",
+            selfId = selfId,
+            rlvaEnabled = false,
+            rlvaAllowsShare = true,
+            activeWornItemIds = setOf(copyableTransferable.id),
+        )
+        assertTrue(wornCopyableAllowed is ChatDropAction.ShareItemWithImRecipient)
     }
 
     @Test

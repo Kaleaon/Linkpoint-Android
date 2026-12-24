@@ -8,15 +8,18 @@ import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -723,6 +726,179 @@ class OfflineBuildStudioStateTest {
         assertEquals(0.8f, state.scene.overridesFor(prim.localId)?.get(0)?.metallicFactor!!, 1e-4f)
         assertEquals("Custom Crate", state.inspectInfoFor(prim.localId)?.name)
         assertEquals(listOf(scriptItem), state.taskInventoryFor(prim.localId))
+    }
+
+    @Test
+    fun replaceSceneObjectsClearsStaleInspectInfoAndTaskInventoryOnMatchingLocalIds() {
+        val state = OfflineBuildStudioState()
+        val projectAPrim = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(10f, 10f, 25f))
+        val objAId = projectAPrim.fullId!!
+        state.setInspectInfoInternal(
+            projectAPrim.localId,
+            ObjectInspectInfo(
+                objectId = objAId,
+                name = "Project A Secret",
+                description = "Must not leak into Project B",
+                saleType = 2,
+                salePrice = 500,
+            ),
+        )
+        state.setTaskInventoryInternal(
+            projectAPrim.localId,
+            listOf(
+                TaskInventoryItem(
+                    itemId = UUID.randomUUID(),
+                    parentId = objAId,
+                    assetId = UUID.randomUUID(),
+                    name = "ProjectA.lsl",
+                    description = "Stale script",
+                    assetType = 10,
+                    invType = 10,
+                ),
+            ),
+        )
+        state.scene.setLocalFaceOverride(
+            projectAPrim.localId,
+            0,
+            MaterialOverride(metallicFactor = 0.9f, roughnessFactor = 0.1f),
+        )
+
+        // Load Project B with the exact same localId and default metadata.
+        val projectBPrim = SimObject(
+            localId = projectAPrim.localId,
+            fullId = UUID(0L, projectAPrim.localId),
+            position = Vec3(20f, 20f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+        state.replaceSceneObjects(prims = listOf(projectBPrim), clearHistory = true, notifyMutation = false)
+
+        val restoredInspect = state.inspectInfoFor(projectBPrim.localId)
+        assertNotNull(restoredInspect)
+        assertEquals("Object #${projectBPrim.localId}", restoredInspect!!.name)
+        assertEquals("", restoredInspect.description)
+        assertEquals(0, restoredInspect.saleType)
+        assertTrue(state.taskInventoryFor(projectBPrim.localId).isEmpty())
+        assertNull(state.scene.overridesFor(projectBPrim.localId))
+
+        // Load Project C with explicit restored metadata, task inventory, and face overrides.
+        val objCId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-000000000101")
+        val projectCPrim = SimObject(
+            localId = projectAPrim.localId,
+            fullId = objCId,
+            position = Vec3(30f, 30f, 25f),
+            scale = Vec3(2f, 2f, 2f),
+        )
+        val projectCInspect = ObjectInspectInfo(
+            objectId = objCId,
+            name = "Project C Lantern",
+            description = "Restored metadata",
+        )
+        val projectCScript = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = objCId,
+            assetId = UUID.randomUUID(),
+            name = "Lantern.lsl",
+            description = "Glow script",
+            assetType = 10,
+            invType = 10,
+        )
+        val projectCOverride = MaterialOverride(metallicFactor = 0.35f, roughnessFactor = 0.65f)
+        state.replaceSceneObjects(
+            prims = listOf(projectCPrim),
+            clearHistory = true,
+            notifyMutation = false,
+            inspectInfoByLocalId = mapOf(projectCPrim.localId to projectCInspect),
+            taskInventoryByLocalId = mapOf(projectCPrim.localId to listOf(projectCScript)),
+            faceMaterialOverridesByLocalId = mapOf(projectCPrim.localId to mapOf(1 to projectCOverride)),
+        )
+
+        assertEquals(projectCInspect, state.inspectInfoFor(projectCPrim.localId))
+        assertEquals(listOf(projectCScript), state.taskInventoryFor(projectCPrim.localId))
+        assertEquals(projectCOverride, state.scene.overridesFor(projectCPrim.localId)?.get(1))
+    }
+
+    @Test
+    fun commitFacesMaterialEditPbrOverrideUpdatesAdvisoryLandImpactAndRevertsOnUndo() = runTest {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        state.updateTargetParcelBudget(2)
+
+        val torus = state.createPrim(OfflinePrimShapePreset.TORUS, scale = Vec3(2f, 2f, 2f))
+        val _ = state.updatePrimParams(torus.localId) {
+            it.copy(profileHollow = 0.6f, twist = 0.9f)
+        }
+
+        val beforeOverride = state.advisoryLandImpactEstimate()
+        assertFalse(beforeOverride.usesMeshAccounting)
+        assertEquals(1, beforeOverride.landImpact)
+        assertFalse(state.parcelBudgetEvaluation()!!.isOverBudget)
+
+        // Applying a per-face PBR override via commitFacesMaterialEdit opts the prim into mesh accounting.
+        val overrideMaterial = GltfMaterial(
+            baseColor = floatArrayOf(0.9f, 0.3f, 0.2f, 1f),
+            metallicFactor = 0.8f,
+            roughnessFactor = 0.2f,
+        )
+        assertTrue(
+            backend.commitFacesMaterialEdit(
+                localId = torus.localId,
+                objectId = torus.fullId!!,
+                faceIndices = listOf(0),
+                material = overrideMaterial,
+                onError = {},
+            ),
+        )
+        assertTrue(state.scene.get(torus.localId)!!.materialIds.isEmpty())
+        assertFalse(state.scene.overridesFor(torus.localId).isNullOrEmpty())
+
+        val afterOverride = state.advisoryLandImpactEstimate()
+        assertTrue(afterOverride.usesMeshAccounting)
+        assertTrue(afterOverride.landImpact > 2)
+        assertTrue(state.parcelBudgetEvaluation()!!.isOverBudget)
+
+        // Undo removes the PBR override and returns the prim to legacy accounting.
+        assertEquals(OfflineSceneEditKind.PBR, state.undo()?.kind)
+        assertTrue(state.scene.overridesFor(torus.localId).isNullOrEmpty())
+        val afterUndo = state.advisoryLandImpactEstimate()
+        assertFalse(afterUndo.usesMeshAccounting)
+        assertEquals(1, afterUndo.landImpact)
+        assertFalse(state.parcelBudgetEvaluation()!!.isOverBudget)
+    }
+
+    @Test
+    fun multiLinksetSceneIsolatesPbrOverrideAccountingUntilLinked() = runTest {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+
+        val torus = state.createPrim(OfflinePrimShapePreset.TORUS, position = Vec3(10f, 10f, 25f), scale = Vec3(2f, 2f, 2f))
+        val _ = state.updatePrimParams(torus.localId) {
+            it.copy(profileHollow = 0.6f, twist = 0.9f)
+        }
+        val box = state.createPrim(OfflinePrimShapePreset.BOX, position = Vec3(14f, 10f, 25f), scale = Vec3(0.5f, 0.5f, 0.5f))
+
+        // Apply PBR override only to the unlinked box.
+        assertTrue(
+            backend.commitFacesMaterialEdit(
+                localId = box.localId,
+                objectId = box.fullId!!,
+                faceIndices = listOf(0),
+                material = GltfMaterial(metallicFactor = 0.7f, roughnessFactor = 0.3f),
+                onError = {},
+            ),
+        )
+
+        // Unlinked torus remains 1 LI (legacy) + unlinked PBR box is 1 LI -> total 2 LI.
+        val unlinkedEstimate = state.advisoryLandImpactEstimate()
+        assertEquals(2, unlinkedEstimate.primCount)
+        assertTrue(unlinkedEstimate.usesMeshAccounting)
+        assertEquals(2, unlinkedEstimate.landImpact)
+
+        // Linking the PBR box and torus together opts the shared linkset into mesh accounting.
+        assertTrue(backend.linkObjects(listOf(box.localId, torus.localId)) {})
+        val linkedEstimate = state.advisoryLandImpactEstimate()
+        assertEquals(2, linkedEstimate.primCount)
+        assertTrue(linkedEstimate.usesMeshAccounting)
+        assertTrue(linkedEstimate.landImpact > 2)
     }
 
     @Test

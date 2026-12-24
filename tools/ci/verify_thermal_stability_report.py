@@ -369,8 +369,15 @@ def validate_report_payload(
     path: str,
     *,
     baseline: dict[str, Any] | None = None,
+    allow_ceiling_breach_candidate: bool = False,
+    breach_warnings_out: list[str] | None = None,
 ) -> tuple[dict[str, Any] | None, list[str]]:
     errors: list[str] = []
+    soft_target = (
+        breach_warnings_out
+        if allow_ceiling_breach_candidate and breach_warnings_out is not None
+        else errors
+    )
     if not isinstance(payload, dict):
         return None, [f"{path}: JSON root must be an object"]
 
@@ -382,8 +389,19 @@ def validate_report_payload(
     if payload.get("schemaVersion") != SCHEMA_VERSION:
         errors.append(f"{path} ({backend}): unsupported schemaVersion {payload.get('schemaVersion')!r}")
 
-    if not isinstance(payload.get("passed"), bool) or not payload["passed"]:
+    if not isinstance(payload.get("passed"), bool):
         errors.append(f"{path} ({backend}): report passed={payload.get('passed')!r}")
+    elif not payload["passed"]:
+        soft_target.append(f"{path} ({backend}): report passed={payload.get('passed')!r}")
+
+    if allow_ceiling_breach_candidate and breach_warnings_out is not None:
+        raw_violations = payload.get("violations")
+        if isinstance(raw_violations, list):
+            for violation in raw_violations:
+                if isinstance(violation, str) and violation.strip():
+                    msg = f"{path} ({backend}): {violation.strip()}"
+                    if msg not in breach_warnings_out:
+                        breach_warnings_out.append(msg)
 
     osc = payload.get("oscillationCount")
     max_osc = payload.get("maxAllowedOscillations")
@@ -399,7 +417,7 @@ def validate_report_payload(
     ):
         effective_max_osc = min(max_osc, MAX_LIVE_OSCILLATIONS)
         if osc > effective_max_osc:
-            errors.append(
+            soft_target.append(
                 f"{path} ({backend}): oscillationCount {osc} exceeds maxAllowedOscillations {effective_max_osc}"
             )
 
@@ -430,15 +448,15 @@ def validate_report_payload(
 
         tier = entry.get("budgetTier")
         if phase_name == "elevated" and tier not in {"BALANCED", "CONSERVE"}:
-            errors.append(
+            soft_target.append(
                 f"{path} ({backend}): elevated phase expected budgetTier in ('BALANCED', 'CONSERVE'), got {tier!r}"
             )
         if phase_name == "throttling" and tier != "CONSERVE":
-            errors.append(
+            soft_target.append(
                 f"{path} ({backend}): throttling phase expected budgetTier='CONSERVE', got {tier!r}"
             )
         if phase_name == "recovery" and tier not in {"BALANCED", "FULL"}:
-            errors.append(
+            soft_target.append(
                 f"{path} ({backend}): recovery phase expected live step-up budgetTier in ('BALANCED', 'FULL'), "
                 f"got {tier!r} (emaFrameTimeMs={metrics['finalEmaFrameTimeMs']})"
             )
@@ -460,8 +478,11 @@ def validate_report_payload(
                     f"is less than finalEmaFrameTimeMs ({metrics['finalEmaFrameTimeMs']})"
                 )
 
-        if "pacingBudgetPassed" in entry and entry.get("pacingBudgetPassed") is not True:
-            errors.append(f"{phase_ctx}: pacingBudgetPassed is {entry.get('pacingBudgetPassed')!r}, expected True")
+        if "pacingBudgetPassed" in entry:
+            if not isinstance(entry.get("pacingBudgetPassed"), bool):
+                errors.append(f"{phase_ctx}: pacingBudgetPassed is {entry.get('pacingBudgetPassed')!r}, expected bool")
+            elif entry.get("pacingBudgetPassed") is not True:
+                soft_target.append(f"{phase_ctx}: pacingBudgetPassed is {entry.get('pacingBudgetPassed')!r}, expected True")
 
         if "jankPercent" in entry and (
             not _is_finite_number(entry.get("jankPercent"))
@@ -503,7 +524,7 @@ def validate_report_payload(
             and metrics["pacingRatio"] is not None
             and metrics["pacingRatio"] > effective_max_ratio
         ):
-            errors.append(
+            soft_target.append(
                 f"{path} ({backend}) phase={phase_name}: pacing ratio {metrics['pacingRatio']:.2f} "
                 f"(budgetTier={tier}, emaFrameTimeMs={metrics['finalEmaFrameTimeMs']:.2f}ms / "
                 f"targetFrameTimeMs={metrics['targetFrameTimeMs']:.2f}ms) exceeds maxPacingRatio "
@@ -526,7 +547,7 @@ def validate_report_payload(
             )
         for flag in REQUIRED_LIVE_RAMP_TRUE_FLAGS:
             if ramp.get(flag) is not True:
-                errors.append(f"{path} ({backend}): governorRamp.{flag} is {ramp.get(flag)!r}, expected True")
+                soft_target.append(f"{path} ({backend}): governorRamp.{flag} is {ramp.get(flag)!r}, expected True")
 
     summary = {
         "backend": backend,
@@ -974,7 +995,7 @@ def validate_baseline_workflow_alignment(
         baseline_doc,
         workflow_path,
         baseline_source=baseline_source,
-        job_id="refresh-thermal-stability-baseline",
+        job_id=("refresh-thermal-stability-baseline", "report-instrumentation"),
     )
 
 
@@ -1137,8 +1158,10 @@ def verify_directory_with_baseline(
     hard_threshold_pct: float | None = None,
     fail_on_regression: bool = True,
     fail_on_new: bool = False,
+    allow_ceiling_breach_candidate: bool = False,
 ) -> tuple[list[dict[str, Any]], int, list[str], list[str], dict[str, Any]]:
     errors: list[str] = []
+    breach_warnings: list[str] = []
     summaries: list[dict[str, Any]] = []
 
     report_files = _discover_files(results_dir, REPORT_GLOB)
@@ -1158,7 +1181,13 @@ def verify_directory_with_baseline(
         except Exception as exc:  # noqa: BLE001
             errors.append(f"{path}: failed to parse JSON: {exc}")
             continue
-        summary, report_errors = validate_report_payload(payload, path, baseline=baseline)
+        summary, report_errors = validate_report_payload(
+            payload,
+            path,
+            baseline=baseline,
+            allow_ceiling_breach_candidate=allow_ceiling_breach_candidate,
+            breach_warnings_out=breach_warnings,
+        )
         if summary is not None:
             summaries.append(summary)
         errors.extend(report_errors)
@@ -1211,6 +1240,7 @@ def verify_directory_with_baseline(
         else:
             warnings.extend(regression_failures)
 
+    comparison["breachWarnings"] = breach_warnings
     return summaries, len(diag_files), errors, warnings, comparison
 
 
@@ -1239,11 +1269,13 @@ def render_markdown_summary(
     errors: list[str],
     *,
     warnings: list[str] | None = None,
+    breach_warnings: list[str] | None = None,
     comparison: dict[str, Any] | None = None,
     baseline_path: str = "",
     step_outcome: str = "",
 ) -> str:
     warnings = warnings or []
+    breach_warnings = breach_warnings or []
     normalized_outcome = (step_outcome or "").strip().lower()
     upstream_failed = bool(normalized_outcome) and normalized_outcome != "success"
 
@@ -1317,6 +1349,19 @@ def render_markdown_summary(
                 f"| `{row['backend']}` | `{row['phase']}` | {tier_str} | `{row['metric']}` "
                 f"| {base_str} | {actual_str} | {delta_str} | **{row['status']}** |"
             )
+        lines.append("")
+
+    if breach_warnings:
+        lines.append("### Candidate Baseline Threshold & Pacing Violations (Review Required)")
+        lines.append("")
+        lines.append(
+            "> **Reviewer action required:** Candidate baseline JSON was emitted in refresh mode "
+            "despite one or more pacing, oscillation, or governor threshold violations. Review the "
+            "violations below and decide whether to fix the regression or promote the candidate baseline."
+        )
+        lines.append("")
+        for warn in breach_warnings:
+            lines.append(f"- {warn}")
         lines.append("")
 
     if warnings:
@@ -1425,6 +1470,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--allow-ceiling-breach-candidate",
+        action="store_true",
+        help=(
+            "Refresh-only mode (requires --write-baseline): write the candidate baseline JSON and "
+            "downgrade pacing, oscillation, phase-tier, and governor-ramp violations to ::warning "
+            "annotations and a step-summary review callout instead of exiting non-zero. Structural "
+            "schema errors, missing reports/diagnostics, and parse errors still fail."
+        ),
+    )
+    parser.add_argument(
         "--step-outcome",
         default="",
         help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
@@ -1470,6 +1525,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.results_dir:
         parser.error("--results-dir is required unless --validate-baseline is specified.")
+    if args.allow_ceiling_breach_candidate and not args.write_baseline:
+        parser.error("--allow-ceiling-breach-candidate requires --write-baseline.")
 
     baseline_data: dict[str, Any] | None = None
     baseline_errors: list[str] = []
@@ -1487,8 +1544,10 @@ def main(argv: list[str] | None = None) -> int:
         hard_threshold_pct=args.hard_threshold_pct,
         fail_on_regression=not args.no_fail_on_regression,
         fail_on_new=args.fail_on_new,
+        allow_ceiling_breach_candidate=args.allow_ceiling_breach_candidate,
     )
     errors = baseline_errors + errors
+    breach_warnings = list(comparison.get("breachWarnings", []))
 
     normalized_step_outcome = (args.step_outcome or "").strip().lower()
     upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
@@ -1519,6 +1578,7 @@ def main(argv: list[str] | None = None) -> int:
         diag_count,
         [] if upstream_failed else errors,
         warnings=[] if upstream_failed else warnings,
+        breach_warnings=[] if upstream_failed else breach_warnings,
         comparison=comparison,
         baseline_path=args.baseline,
         step_outcome=normalized_step_outcome,
@@ -1533,6 +1593,8 @@ def main(argv: list[str] | None = None) -> int:
     if upstream_failed:
         return 0
 
+    for warn in breach_warnings:
+        print(f"::warning::{warn}", file=sys.stderr)
     for warn in warnings:
         print(f"::warning::{warn}", file=sys.stderr)
 

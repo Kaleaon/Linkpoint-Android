@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.os.StatFs
+import android.os.storage.StorageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -89,6 +92,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
 import java.util.zip.ZipInputStream
 
@@ -464,13 +468,39 @@ internal fun RezStudioPlanWizardDialog(
         val callback = onQueueOfflineBuild
         if (project != null && callback != null && !isRunning) {
             scope.launch {
-                val stagedFile = withContext(Dispatchers.IO) {
-                    stageOfflineOutboxBuild(
-                        filesDir = context.filesDir,
-                        accountScope = accountScope,
-                        project = project,
-                        outboxStore = outboxStore,
+                val stagedFile = try {
+                    withContext(Dispatchers.IO) {
+                        stageOfflineOutboxBuild(
+                            filesDir = context.filesDir,
+                            accountScope = accountScope,
+                            project = project,
+                            outboxStore = outboxStore,
+                            maxTotalBytes = resolvedTierDefaults.offlineOutboxStagedBuildsMaxBytes,
+                            minFreeSpaceBytes = resolvedTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
+                            freeSpaceProvider = { dir -> allocatableSpaceBytesForStaging(context, dir) },
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: OfflineOutboxBuildStagingException) {
+                    val errMsg = when (e.reason) {
+                        OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
+                            resources.getString(R.string.world_build_rez_studio_plan_queue_insufficient_space)
+
+                        OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED ->
+                            resources.getString(R.string.world_build_rez_studio_plan_queue_quota_exceeded)
+
+                        OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
+                            resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed)
+                    }
+                    onStatus(errMsg, true)
+                    return@launch
+                } catch (_: Exception) {
+                    onStatus(
+                        resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed),
+                        true,
                     )
+                    return@launch
                 }
                 val queued = try {
                     callback(
@@ -500,6 +530,10 @@ internal fun RezStudioPlanWizardDialog(
                 } else {
                     withContext(Dispatchers.IO) {
                         val _ = stagedFile.delete()
+                        val parent = stagedFile.parentFile
+                        if (parent != null && parent.isDirectory && parent.listFiles()?.isEmpty() == true) {
+                            val _ = parent.delete()
+                        }
                     }
                 }
             }
@@ -863,6 +897,9 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
 
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_rlva)
+
+    StudioPlanPreflightBlocker.AnchorUnavailable ->
+        stringResource(R.string.world_build_rez_studio_plan_blocker_no_anchor)
 
     StudioPlanPreflightBlocker.EmptyPlan ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_empty)
@@ -1229,28 +1266,161 @@ private fun RezStudioPlanOutcomeSection(
     }
 }
 
+internal enum class OfflineOutboxBuildStagingFailureReason {
+    INSUFFICIENT_FREE_SPACE,
+    QUOTA_EXCEEDED,
+    IO_ERROR,
+}
+
+internal class OfflineOutboxBuildStagingException(
+    val reason: OfflineOutboxBuildStagingFailureReason,
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
+
+internal fun allocatableSpaceBytesForStaging(context: Context, dir: File): Long {
+    var target: File? = dir
+    while (target != null && !target.exists()) target = target.parentFile
+    val resolved = target ?: context.filesDir
+    val androidReported = runCatching {
+        val sm = context.getSystemService(StorageManager::class.java)
+        if (sm != null) {
+            sm.getAllocatableBytes(sm.getUuidForPath(resolved))
+        } else {
+            StatFs(resolved.absolutePath).availableBytes
+        }
+    }.getOrElse {
+        runCatching { StatFs(resolved.absolutePath).availableBytes }.getOrDefault(0L)
+    }
+    return if (androidReported > 0L) androidReported else resolved.usableSpace.coerceAtLeast(0L)
+}
+
+private fun defaultStagingFreeSpaceBytes(dir: File): Long {
+    var target: File? = dir
+    while (target != null && !target.exists()) target = target.parentFile
+    return target?.usableSpace?.coerceAtLeast(0L) ?: 0L
+}
+
+private fun directoryTotalBytes(root: File): Long {
+    if (!root.isDirectory) return 0L
+    var total = 0L
+    val stack = ArrayDeque<File>()
+    stack.addLast(root)
+    while (stack.isNotEmpty()) {
+        val dir = stack.removeLast()
+        dir.listFiles()?.forEach { child ->
+            if (child.isDirectory) {
+                stack.addLast(child)
+            } else if (child.isFile) {
+                total += child.length().coerceAtLeast(0L)
+            }
+        }
+    }
+    return total
+}
+
+private class BoundedStagingOutputStream(
+    private val delegate: OutputStream,
+    private val existingBytes: Long,
+    private val maxTotalBytes: Long,
+    private val availableFreeBytes: Long,
+    private val minFreeSpaceBytes: Long,
+) : OutputStream() {
+    var writtenBytes: Long = 0L
+        private set
+
+    override fun write(b: Int) {
+        checkBudget(1L)
+        delegate.write(b)
+        writtenBytes += 1L
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        if (len <= 0) return
+        checkBudget(len.toLong())
+        delegate.write(b, off, len)
+        writtenBytes += len.toLong()
+    }
+
+    override fun flush() {
+        delegate.flush()
+    }
+
+    override fun close() {
+        delegate.close()
+    }
+
+    private fun checkBudget(nextChunkBytes: Long) {
+        val projectedWritten = writtenBytes + nextChunkBytes
+        if (maxTotalBytes > 0L && existingBytes + projectedWritten > maxTotalBytes) {
+            throw OfflineOutboxBuildStagingException(
+                reason = OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED,
+                message = "Staged offline studio builds exceed tier quota ($maxTotalBytes bytes)",
+            )
+        }
+        if (minFreeSpaceBytes > 0L && availableFreeBytes - projectedWritten < minFreeSpaceBytes) {
+            throw OfflineOutboxBuildStagingException(
+                reason = OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE,
+                message = "Insufficient free disk space to stage offline studio build " +
+                    "(available=$availableFreeBytes, minFree=$minFreeSpaceBytes)",
+            )
+        }
+    }
+}
+
 internal fun stageOfflineOutboxBuild(
     filesDir: File,
     accountScope: String,
     project: PrimforgeProject,
     enqueueId: String = UUID.randomUUID().toString(),
     outboxStore: OfflineOutboxStore? = null,
-): File = if (outboxStore != null) {
-    outboxStore.stageStudioBuild(
-        accountScope = accountScope,
-        projectId = project.manifest.projectId,
-        enqueueId = enqueueId,
-    ) { out ->
-        val _ = PrimforgeProjectCodec.write(project, out)
+    maxTotalBytes: Long = DeviceTierDefaults.STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+    minFreeSpaceBytes: Long = DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+    freeSpaceProvider: (File) -> Long = ::defaultStagingFreeSpaceBytes,
+): File {
+    val outboxRoot = File(filesDir, "offline_outbox")
+    val existingBytes = outboxStore?.totalStagedBuildBytesOnDisk() ?: directoryTotalBytes(outboxRoot)
+    val availableBytes = freeSpaceProvider(outboxRoot).coerceAtLeast(0L)
+    if (minFreeSpaceBytes > 0L && availableBytes < minFreeSpaceBytes) {
+        throw OfflineOutboxBuildStagingException(
+            reason = OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE,
+            message = "Insufficient free disk space to stage offline studio build " +
+                "(available=$availableBytes, required>=$minFreeSpaceBytes)",
+        )
     }
-} else {
-    OfflineOutboxStore.stageStudioBuildInRoot(
-        rootDir = File(filesDir, "offline_outbox"),
-        accountScope = accountScope,
-        projectId = project.manifest.projectId,
-        enqueueId = enqueueId,
-    ) { out ->
-        val _ = PrimforgeProjectCodec.write(project, out)
+    if (maxTotalBytes > 0L && existingBytes >= maxTotalBytes) {
+        throw OfflineOutboxBuildStagingException(
+            reason = OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED,
+            message = "Staged offline studio builds already reached tier quota " +
+                "(used=$existingBytes, limit=$maxTotalBytes)",
+        )
+    }
+    val writeBounded: (OutputStream) -> Unit = { out ->
+        val bounded = BoundedStagingOutputStream(
+            delegate = out,
+            existingBytes = existingBytes,
+            maxTotalBytes = maxTotalBytes,
+            availableFreeBytes = availableBytes,
+            minFreeSpaceBytes = minFreeSpaceBytes,
+        )
+        val _ = PrimforgeProjectCodec.write(project, bounded)
+        bounded.flush()
+    }
+    return if (outboxStore != null) {
+        outboxStore.stageStudioBuild(
+            accountScope = accountScope,
+            projectId = project.manifest.projectId,
+            enqueueId = enqueueId,
+            writeArchive = writeBounded,
+        )
+    } else {
+        OfflineOutboxStore.stageStudioBuildInRoot(
+            rootDir = outboxRoot,
+            accountScope = accountScope,
+            projectId = project.manifest.projectId,
+            enqueueId = enqueueId,
+            writeArchive = writeBounded,
+        )
     }
 }
 

@@ -37,7 +37,7 @@ internal fun WorldScreenState.WorldViewportSurface(
 ) {
     with(boxScope) {
         val transparentSurfaceActive = cameraPassthroughState.isCameraXActive
-        if (transparentSurfaceActive && showPrimarySurface) {
+        if (transparentSurfaceActive && showPrimarySurface && arSpatialInspectorSubject == null) {
             CameraPassthroughPreviewLayer(
                 lens = passthroughLens,
                 lifecycleOwner = owner,
@@ -211,6 +211,14 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                 onOpenProfile = { profileId, profileName ->
                     selectedPick = null
                     host.openProfile(profileId, profileName)
+                },
+                onInspectAttachments = { avatarId, avatarLocalId, avatarName ->
+                    selectedPick = null
+                    inspectAvatarAttachmentsTarget = InspectAvatarAttachmentsTarget(
+                        avatarId = avatarId,
+                        avatarLocalId = avatarLocalId,
+                        fallbackDisplayName = avatarName,
+                    )
                 },
                 onDismiss = { selectedPick = null },
                 modifier = Modifier.fillMaxSize(),

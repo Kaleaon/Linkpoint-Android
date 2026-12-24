@@ -70,6 +70,9 @@ class PendingTrimSignal {
 /**
  * Coalesces memory trim dispatches onto the owning main thread when the renderer's `Choreographer`
  * frame loop is stopped (`!isStarted()`), while ensuring no callback runs after `destroy()`.
+ *
+ * Also supports bounded delayed retries via [scheduleRetry] so timed-out GPU flushes retry with
+ * exponential backoff while stopped or idle until flush succeeds or [maxRetryAttempts] is reached.
  */
 class RenderThreadTrimDispatcher(
     private val pendingTrim: PendingTrimSignal,
@@ -78,6 +81,9 @@ class RenderThreadTrimDispatcher(
     private val isStarted: () -> Boolean,
     private val isDestroyed: () -> Boolean,
     private val onDrainStopped: () -> Unit,
+    private val postDelayedToMain: (Runnable, Long) -> Unit = { runnable, _ -> postToMain(runnable) },
+    private val maxRetryAttempts: Int = DEFAULT_MAX_RETRY_ATTEMPTS,
+    private val initialRetryDelayMs: Long = DEFAULT_INITIAL_RETRY_DELAY_MS,
 ) {
     constructor(
         pendingTrim: PendingTrimSignal,
@@ -92,9 +98,17 @@ class RenderThreadTrimDispatcher(
         isStarted = isStarted,
         isDestroyed = isDestroyed,
         onDrainStopped = onDrainStopped,
+        postDelayedToMain = { runnable, delayMs -> val _ = mainHandler.postDelayed(runnable, delayMs) },
     )
 
     private val drainScheduled = AtomicBoolean(false)
+    private val retryLock = Any()
+    private var retryAttempts = 0
+    private var retryScheduled = false
+    private var scheduledRetryTier: MemoryTrimTier? = null
+
+    val retryAttemptCount: Int
+        get() = synchronized(retryLock) { retryAttempts }
 
     private val drainRunnable = Runnable {
         drainScheduled.set(false)
@@ -103,10 +117,37 @@ class RenderThreadTrimDispatcher(
         }
     }
 
+    private val retryRunnable = Runnable {
+        synchronized(retryLock) {
+            retryScheduled = false
+            scheduledRetryTier = null
+        }
+        if (!isDestroyed() && !isStarted() && pendingTrim.isPending) {
+            onDrainStopped()
+        }
+    }
+
     fun requestTrim(tier: MemoryTrimTier) {
         if (isDestroyed()) return
         pendingTrim.request(tier)
-        if (!isStarted()) {
+        val shouldDispatchImmediately = synchronized(retryLock) {
+            if (retryScheduled) {
+                val currentRetryTier = scheduledRetryTier
+                if (currentRetryTier == null || trimSeverity(tier) > trimSeverity(currentRetryTier)) {
+                    removeFromMain(retryRunnable)
+                    retryScheduled = false
+                    scheduledRetryTier = null
+                    retryAttempts = 0
+                    true
+                } else {
+                    false
+                }
+            } else {
+                retryAttempts = 0
+                true
+            }
+        }
+        if (shouldDispatchImmediately && !isStarted()) {
             scheduleStoppedDrain()
         }
     }
@@ -116,19 +157,70 @@ class RenderThreadTrimDispatcher(
     }
 
     /**
+     * Re-arms [pendingTrim] with [tier] and schedules a bounded delayed retry on the main thread
+     * after a timed-out flush. When [delayMs] is omitted, exponential backoff starting at
+     * [initialRetryDelayMs] (capped at [MAX_RETRY_DELAY_MS]) is used.
+     *
+     * Returns `true` if a delayed retry was scheduled, or `false` if destroyed or [maxRetryAttempts]
+     * has been exhausted.
+     */
+    fun scheduleRetry(
+        tier: MemoryTrimTier,
+        delayMs: Long? = null,
+    ): Boolean {
+        if (isDestroyed()) return false
+        return synchronized(retryLock) {
+            if (isDestroyed() || retryAttempts >= maxRetryAttempts) {
+                return@synchronized false
+            }
+            val attemptIndex = retryAttempts
+            retryAttempts++
+            val effectiveDelayMs = (delayMs ?: computeBackoffDelayMs(attemptIndex)).coerceAtLeast(0L)
+            pendingTrim.request(tier)
+            val existingTier = scheduledRetryTier
+            scheduledRetryTier = if (existingTier != null && trimSeverity(existingTier) > trimSeverity(tier)) {
+                existingTier
+            } else {
+                tier
+            }
+            removeFromMain(retryRunnable)
+            retryScheduled = true
+            postDelayedToMain(retryRunnable, effectiveDelayMs)
+            true
+        }
+    }
+
+    /** Resets retry attempt tracking and cancels any pending delayed retry after a successful trim drain. */
+    fun resetRetries() {
+        synchronized(retryLock) {
+            removeFromMain(retryRunnable)
+            retryScheduled = false
+            scheduledRetryTier = null
+            retryAttempts = 0
+        }
+    }
+
+    /**
      * Called when the renderer stops its `Choreographer` loop so any trim requested just before
      * `stop()` still drains on the main thread without waiting for the next foreground resume.
      */
     fun onStopped() {
-        if (!isDestroyed() && !isStarted() && pendingTrim.isPending) {
+        val hasRetryScheduled = synchronized(retryLock) { retryScheduled }
+        if (!isDestroyed() && !isStarted() && pendingTrim.isPending && !hasRetryScheduled) {
             scheduleStoppedDrain()
         }
     }
 
-    /** Cancel any pending main-thread trim callback during renderer teardown. */
+    /** Cancel any pending immediate and delayed main-thread trim callbacks during renderer teardown. */
     fun cancel() {
         removeFromMain(drainRunnable)
         drainScheduled.set(false)
+        synchronized(retryLock) {
+            removeFromMain(retryRunnable)
+            retryScheduled = false
+            scheduledRetryTier = null
+            retryAttempts = 0
+        }
         val _ = pendingTrim.consumeTier()
     }
 
@@ -136,6 +228,24 @@ class RenderThreadTrimDispatcher(
         if (drainScheduled.compareAndSet(false, true)) {
             postToMain(drainRunnable)
         }
+    }
+
+    private fun computeBackoffDelayMs(attemptIndex: Int): Long {
+        val base = initialRetryDelayMs.coerceAtLeast(1L)
+        val shift = attemptIndex.coerceIn(0, 10)
+        return (base shl shift).coerceAtMost(MAX_RETRY_DELAY_MS)
+    }
+
+    private fun trimSeverity(tier: MemoryTrimTier): Int = when (tier) {
+        MemoryTrimTier.MODERATE -> 1
+        MemoryTrimTier.NORMAL -> 2
+        MemoryTrimTier.AGGRESSIVE -> 3
+    }
+
+    companion object {
+        const val DEFAULT_MAX_RETRY_ATTEMPTS: Int = 4
+        const val DEFAULT_INITIAL_RETRY_DELAY_MS: Long = 250L
+        const val MAX_RETRY_DELAY_MS: Long = 4_000L
     }
 }
 

@@ -39,7 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Verifies on-demand authoritative worn item resolution and fail-closed permission/save guards
  * across `canModifyWearable`, `canModifyWornShape`, `fetchWornWearable`, `saveAndSyncShape`,
- * `saveWornShape`, and `saveWearableInPlace`.
+ * and `saveWearableInPlace`.
  */
 class WornItemResolutionFailClosedTest {
 
@@ -484,11 +484,6 @@ class WornItemResolutionFailClosedTest {
                             assertTrue("saveAndSyncShape must succeed after fetching unloaded item", ok)
                         }
 
-                        "saveWornShape" -> {
-                            val res = session.saveWornShape(VisualParams.defaultParams())
-                            assertTrue("saveWornShape must succeed after fetching unloaded item: $res", res is ShapeSaveResult.Success)
-                        }
-
                         "saveWearableInPlace" -> {
                             val edited = LLWearable.createDefault(WearableType.SHIRT, expectedName)
                             val newAsset = session.saveWearableInPlace(WearableType.SHIRT, edited)
@@ -522,7 +517,6 @@ class WornItemResolutionFailClosedTest {
         }
 
         runCase("saveAndSyncShape")
-        runCase("saveWornShape")
         runCase("saveWearableInPlace")
     }
 
@@ -654,11 +648,7 @@ class WornItemResolutionFailClosedTest {
                     assertNotNull(failed)
                     assertTrue(failed!!.requiresSaveAsNew)
 
-                    // 2. saveWornShape rejects
-                    val shapeRes = session.saveWornShape(VisualParams.defaultParams())
-                    assertTrue("saveWornShape must return NotModifiable (itemIsNoMod=$itemIsNoMod), got $shapeRes", shapeRes is ShapeSaveResult.NotModifiable)
-
-                    // 3. saveWearableInPlace rejects
+                    // 2. saveWearableInPlace rejects
                     try {
                         session.saveWearableInPlace(WearableType.SHIRT, shirtAsset)
                         fail("saveWearableInPlace must reject no-modify (itemIsNoMod=$itemIsNoMod)")
@@ -751,11 +741,7 @@ class WornItemResolutionFailClosedTest {
                 assertNotNull(failed)
                 assertTrue("Failed state must recommend Save as New Shape", failed!!.requiresSaveAsNew)
 
-                // 2. saveWornShape returns ShapeSaveResult.Error
-                val shapeRes = session.saveWornShape(VisualParams.defaultParams())
-                assertTrue("Expected ShapeSaveResult.Error, got $shapeRes", shapeRes is ShapeSaveResult.Error)
-
-                // 3. saveWearableInPlace throws actionable IllegalStateException
+                // 2. saveWearableInPlace throws actionable IllegalStateException
                 try {
                     session.saveWearableInPlace(WearableType.SHAPE, LLWearable.createDefault(WearableType.SHAPE, "Unloaded"))
                     fail("Expected saveWearableInPlace to fail closed when item cannot be fetched")

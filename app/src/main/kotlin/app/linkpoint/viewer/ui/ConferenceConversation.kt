@@ -414,7 +414,6 @@ internal fun ConferenceConversationView(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     items(visibleEntries, key = { it.id }) { line ->
                         val locale = Locale.getDefault()
@@ -598,6 +597,7 @@ internal fun ConferenceConversationView(
                 participants.size,
             ),
             onClose = { showRoster = false },
+            scrollableBody = false,
             modifier = Modifier.testTag("conference_roster_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
             footer = {

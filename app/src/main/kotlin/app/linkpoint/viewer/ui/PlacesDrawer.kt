@@ -64,8 +64,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
@@ -142,6 +140,7 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
@@ -633,10 +632,7 @@ fun PlacesDrawer(
         PlacesUiLogic.groupHistoryByDate(filteredHistory)
     }
 
-    val isCompactHeight = with(LocalDensity.current) {
-        val h = LocalWindowInfo.current.containerSize.height.toDp()
-        h > 0.dp && h <= 480.dp
-    }
+    val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight
     val (placesTileView, onTogglePlacesTileView, drawerMaxWidth) = rememberPlacesTileViewState(host, effectiveTab, favoritesReorderMode)
 
     val placesTitle = stringResource(R.string.world_map_places)
@@ -940,10 +936,11 @@ fun PlacesDrawer(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("places_slurl_add_tour_button"),
                 ) {
+                    val stateTokens = rememberThemedControlStateTokens()
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                         contentDescription = stringResource(R.string.hop_itinerary_add_to_tour),
-                        tint = if (slurlInput.isNotBlank()) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                        tint = if (slurlInput.isNotBlank()) cs.primary else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
             }

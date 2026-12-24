@@ -221,7 +221,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     }
 
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val showController = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.CONTROLLER
     val showTuning = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.TUNING
     val showBindings = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.BINDINGS
@@ -234,7 +235,15 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         ) {
             item(key = "controls_section_filter") {
                 ThemedFlowActionRow(
-                    modifier = Modifier.selectableGroup(),
+                    modifier = Modifier
+                        .selectableGroup()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     for (tab in ControlsSectionFilter.entries) {
                         ThemedChip(
@@ -673,9 +682,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     color = cs.primary,
                 )
                 if (activeCapture is CaptureTarget.KeyboardSlot) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalSpacing = density.listSpacing,
+                        verticalSpacing = density.listSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(
                             onClick = {
