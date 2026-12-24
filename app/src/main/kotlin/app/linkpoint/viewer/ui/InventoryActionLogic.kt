@@ -322,6 +322,8 @@ data class InventoryActionCapabilities(
     val canViewProperties: Boolean = false,
     val canUseItemActions: Boolean = false,
     val canRez: Boolean = false,
+    val canRestoreToLastPosition: Boolean = false,
+    val requiresNoCopyRestoreGuard: Boolean = false,
     val canFindOriginal: Boolean = false,
     val canFindAllLinks: Boolean = false,
     val canReplaceLinks: Boolean = false,
@@ -440,6 +442,8 @@ data class InventoryBulkCapabilities(
     val canMove: Boolean = false,
     val canMoveToTrash: Boolean = false,
     val canRestoreFromTrash: Boolean = false,
+    val canRestoreToLastPosition: Boolean = false,
+    val requiresNoCopyRestoreGuard: Boolean = false,
     val canDeletePermanently: Boolean = false,
     val canWearOrAdd: Boolean = false,
     val canDetach: Boolean = false,
@@ -454,11 +458,24 @@ data class InventoryBulkCapabilities(
         get() = canMove ||
             canMoveToTrash ||
             canRestoreFromTrash ||
+            canRestoreToLastPosition ||
             canDeletePermanently ||
             canWearOrAdd ||
             canDetach ||
             canShare ||
             canEditPermissions
+}
+
+/**
+ * Partition of selected restore-to-world items into safe copyable items and Second Life
+ * no-copy items requiring the safety guard dialog.
+ */
+data class RestoreToWorldPartition(
+    val copyableItems: List<InventoryItem>,
+    val guardedNoCopyItems: List<InventoryItem>,
+) {
+    val hasGuardedNoCopy: Boolean get() = guardedNoCopyItems.isNotEmpty()
+    val hasCopyable: Boolean get() = copyableItems.isNotEmpty()
 }
 
 /**
@@ -2455,6 +2472,8 @@ object InventoryActionLogic {
         rlvaAllowsRez: Boolean = true,
         rlvaAllowsShare: Boolean = true,
         activeWornItemIds: Set<UUID> = state.activeWornItemIds(),
+        isSecondLifeGrid: Boolean = true,
+        allowNoCopyRestoreToWorld: Boolean = false,
     ): InventoryActionCapabilities {
         val trashId = state.trashFolderId()
         val lostAndFoundId = state.lostAndFoundFolderId()
@@ -2584,6 +2603,12 @@ object InventoryActionLogic {
                 val isActivelyWornNoCopy = isActivelyWorn && !item.canOwnerCopy
                 val transferable =
                     rlvaAllowsShare && !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer && !isActivelyWornNoCopy
+                val resolvedItem = state.resolveItem(item)
+                val canRestoreLastPos = !inTrashOrTargetInTrash && isRezzableType && rlvaAllowsRez
+                val needsNoCopyRestoreGuard = canRestoreLastPos &&
+                    isSecondLifeGrid &&
+                    !allowNoCopyRestoreToWorld &&
+                    !resolvedItem.canOwnerCopy
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = false,
                     isTrashRootFolder = false,
@@ -2601,6 +2626,8 @@ object InventoryActionLogic {
                     canViewProperties = true,
                     canUseItemActions = !inTrashOrTargetInTrash,
                     canRez = !inTrashOrTargetInTrash && isRezzableType && rlvaAllowsRez,
+                    canRestoreToLastPosition = canRestoreLastPos,
+                    requiresNoCopyRestoreGuard = needsNoCopyRestoreGuard,
                     canFindOriginal = item.isLink,
                     canFindAllLinks = true,
                     canReplaceLinks = !isFolderLink,
@@ -2894,12 +2921,17 @@ object InventoryActionLogic {
         wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
         wornAttachmentIds: Set<UUID> = emptySet(),
         rlvaAllowsShare: Boolean = true,
+        rlvaAllowsRez: Boolean = true,
+        isSecondLifeGrid: Boolean = true,
+        allowNoCopyRestoreToWorld: Boolean = false,
     ): InventoryBulkCapabilities {
         if (targets.isEmpty()) return InventoryBulkCapabilities()
 
         var canMove = true
         var canMoveToTrash = true
         var canRestoreFromTrash = true
+        var canRestoreToLastPosition = true
+        var requiresNoCopyRestoreGuard = false
         var canDeletePermanently = true
         var canWearOrAdd = true
         var canDetach = true
@@ -2918,8 +2950,11 @@ object InventoryActionLogic {
             val caps = capabilitiesFor(
                 state = state,
                 target = target,
+                rlvaAllowsRez = rlvaAllowsRez,
                 rlvaAllowsShare = rlvaAllowsShare,
                 activeWornItemIds = activeWornItemIds,
+                isSecondLifeGrid = isSecondLifeGrid,
+                allowNoCopyRestoreToWorld = allowNoCopyRestoreToWorld,
             )
             if (caps.isProtectedSystemFolder || caps.isUserProtectedFolder || caps.hasProtectedDescendant || caps.isTrashRootFolder) {
                 hasProtected = true
@@ -2938,6 +2973,8 @@ object InventoryActionLogic {
             if (!caps.canMove) canMove = false
             if (!caps.canMoveToTrash) canMoveToTrash = false
             if (!caps.canRestoreFromTrash) canRestoreFromTrash = false
+            if (!caps.canRestoreToLastPosition) canRestoreToLastPosition = false
+            if (caps.requiresNoCopyRestoreGuard) requiresNoCopyRestoreGuard = true
             if (!caps.canDeletePermanentlyWithConfirm) canDeletePermanently = false
             if (!caps.canShare) canShare = false
             if (caps.requiresNoCopyTransferConfirm) requiresNoCopy = true
@@ -2978,6 +3015,8 @@ object InventoryActionLogic {
             canMove = canMove,
             canMoveToTrash = canMoveToTrash,
             canRestoreFromTrash = canRestoreFromTrash,
+            canRestoreToLastPosition = canRestoreToLastPosition,
+            requiresNoCopyRestoreGuard = canRestoreToLastPosition && requiresNoCopyRestoreGuard,
             canDeletePermanently = canDeletePermanently,
             canWearOrAdd = canWearOrAdd,
             canDetach = canDetach,
@@ -2988,6 +3027,32 @@ object InventoryActionLogic {
             hasUnloadedPermissionsSubtree = canEditPermissions && hasUnloadedPermissionsSubtree,
             hasProtectedSelection = hasProtected,
         )
+    }
+
+    /**
+     * Partitions [items] into copyable items and Second Life guarded no-copy items for the
+     * Restore to Last Position safety guard dialog.
+     */
+    fun partitionRestoreToWorldItems(
+        state: InventoryState,
+        items: List<InventoryItem>,
+        isSecondLifeGrid: Boolean,
+        allowNoCopyRestoreToWorld: Boolean = false,
+    ): RestoreToWorldPartition {
+        if (!isSecondLifeGrid || allowNoCopyRestoreToWorld) {
+            return RestoreToWorldPartition(copyableItems = items, guardedNoCopyItems = emptyList())
+        }
+        val copyable = ArrayList<InventoryItem>(items.size)
+        val noCopy = ArrayList<InventoryItem>()
+        for (item in items) {
+            val resolved = state.resolveItem(item)
+            if (resolved.canOwnerCopy) {
+                val _ = copyable.add(item)
+            } else {
+                val _ = noCopy.add(item)
+            }
+        }
+        return RestoreToWorldPartition(copyableItems = copyable, guardedNoCopyItems = noCopy)
     }
 
     /**
