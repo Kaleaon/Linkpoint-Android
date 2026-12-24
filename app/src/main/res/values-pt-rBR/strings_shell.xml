@@ -570,6 +570,7 @@
     <string name="offline_grid_iar_malformed_path">O arquivo contém um caminho inseguro ou inválido.</string>
     <string name="offline_grid_iar_open_failed">Não foi possível abrir o arquivo .iar selecionado.</string>
     <string name="offline_grid_iar_select_folders">Selecione pastas para importar</string>
+    <string name="offline_grid_iar_server_required">Inicie o servidor de grid local antes de importar um arquivo .iar.</string>
     <string name="offline_grid_iar_summary">Versão %1$s · Pastas: %2$s · Itens: %3$s · Recursos: %4$s</string>
     <string name="offline_grid_iar_working">Lendo arquivo .iar…</string>
     <string name="offline_grid_pfs_open_btn">Abrir .pfs</string>

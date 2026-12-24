@@ -570,6 +570,7 @@
     <string name="offline_grid_iar_malformed_path">L\'archivio contiene un percorso non sicuro o non valido.</string>
     <string name="offline_grid_iar_open_failed">Impossibile aprire l\'archivio .iar selezionato.</string>
     <string name="offline_grid_iar_select_folders">Seleziona cartelle da importare</string>
+    <string name="offline_grid_iar_server_required">Avvia il server grid locale prima di importare un archivio .iar.</string>
     <string name="offline_grid_iar_summary">Versione %1$s · Cartelle: %2$s · Elementi: %3$s · Risorse: %4$s</string>
     <string name="offline_grid_iar_working">Lettura archivio .iar…</string>
     <string name="offline_grid_pfs_open_btn">Apri .pfs</string>

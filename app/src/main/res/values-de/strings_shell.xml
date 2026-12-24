@@ -553,6 +553,7 @@
     <string name="offline_grid_iar_malformed_path">Archiv enthält einen unsicheren oder ungültigen Pfad.</string>
     <string name="offline_grid_iar_open_failed">Das ausgewählte .iar-Archiv konnte nicht geöffnet werden.</string>
     <string name="offline_grid_iar_select_folders">Ordner für den Import auswählen</string>
+    <string name="offline_grid_iar_server_required">Starte den lokalen Grid-Server, bevor du ein .iar-Archiv importierst.</string>
     <string name="offline_grid_iar_summary">Version %1$s · Ordner: %2$s · Objekte: %3$s · Assets: %4$s</string>
     <string name="offline_grid_iar_working">.iar-Archiv wird gelesen…</string>
     <string name="offline_grid_pfs_open_btn">.pfs öffnen</string>
