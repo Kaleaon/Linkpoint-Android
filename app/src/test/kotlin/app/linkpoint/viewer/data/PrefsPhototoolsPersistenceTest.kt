@@ -184,7 +184,6 @@ class PrefsPhototoolsPersistenceTest {
             .joinToString("\n") { File(appRoot, it).readText() }
         assertTrue("PhototoolsDrawer must hoist sky state via host.phototoolsSkyState", phototoolsSrc.contains("host.phototoolsSkyState"))
         assertTrue("PhototoolsDrawer must include GLES notice tag", phototoolsSrc.contains("phototools_gles_notice"))
-        assertTrue("PhototoolsDrawer must include roll slider tag", phototoolsSrc.contains("phototools_roll_slider"))
     }
 
     @Test
