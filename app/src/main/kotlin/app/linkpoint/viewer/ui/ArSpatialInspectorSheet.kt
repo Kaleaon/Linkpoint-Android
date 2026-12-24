@@ -39,9 +39,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -51,6 +57,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
@@ -76,6 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.world.ArCoreAvailabilityProber
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
@@ -94,6 +102,10 @@ import app.linkpoint.viewer.world.evaluateBuildStudioPreFlight
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlin.math.abs
+
+private const val AR_INSPECTOR_DPAD_ORBIT_STEP_PX = 24f
+private const val AR_INSPECTOR_DPAD_ZOOM_IN_FACTOR = 1.1f
+private const val AR_INSPECTOR_DPAD_ZOOM_OUT_FACTOR = 0.9f
 
 /**
  * Shared full-screen modal AR Spatial Inspector for Offline Build Studio linksets, pre-upload
@@ -310,6 +322,14 @@ internal fun ArSpatialInspectorSheet(
         }
     }
 
+    val softKeyLeftLabel = stringResource(
+        if (state.isArMode) {
+            R.string.ar_inspector_action_reanchor
+        } else {
+            R.string.ar_inspector_action_reset_view
+        },
+    )
+
     ThemedModalDialog(
         onDismissRequest = onDismiss,
         paneTitle = stringResource(R.string.ar_inspector_viewport_cd, subject.title),
@@ -317,7 +337,16 @@ internal fun ArSpatialInspectorSheet(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
-        showSoftKeyBar = false,
+        softKeyLeft = SoftKeyAction(
+            label = softKeyLeftLabel,
+            onInvoke = {
+                if (state.isArMode) {
+                    activeRenderer?.requestReanchor()
+                } else {
+                    activeRenderer?.reset3dCamera()
+                }
+            },
+        ),
     ) { dismiss ->
         ArSpatialInspectorContent(
             subject = subject,
@@ -406,6 +435,8 @@ internal fun ArSpatialInspectorContent(
         )
     }
 
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -416,7 +447,59 @@ internal fun ArSpatialInspectorContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .onSizeChanged { viewportSize = it }
                 .semantics { contentDescription = viewportCd }
+                .linkpointDpadCapture(
+                    shape = RectangleShape,
+                    onCapturedKeyEvent = { event ->
+                        if (event.type != KeyEventType.KeyDown) {
+                            false
+                        } else {
+                            when (event.key) {
+                                Key.DirectionLeft -> {
+                                    onDragRotate(-AR_INSPECTOR_DPAD_ORBIT_STEP_PX, 0f)
+                                    true
+                                }
+
+                                Key.DirectionRight -> {
+                                    onDragRotate(AR_INSPECTOR_DPAD_ORBIT_STEP_PX, 0f)
+                                    true
+                                }
+
+                                Key.DirectionUp -> {
+                                    onDragRotate(0f, -AR_INSPECTOR_DPAD_ORBIT_STEP_PX)
+                                    true
+                                }
+
+                                Key.DirectionDown -> {
+                                    onDragRotate(0f, AR_INSPECTOR_DPAD_ORBIT_STEP_PX)
+                                    true
+                                }
+
+                                Key.Plus, Key.Equals, Key.Two, Key.VolumeUp -> {
+                                    onPinchScale(AR_INSPECTOR_DPAD_ZOOM_IN_FACTOR)
+                                    true
+                                }
+
+                                Key.Minus, Key.Eight, Key.VolumeDown -> {
+                                    onPinchScale(AR_INSPECTOR_DPAD_ZOOM_OUT_FACTOR)
+                                    true
+                                }
+
+                                Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.Five -> {
+                                    if (state.isArMode) {
+                                        onTapAnchor(viewportSize.width / 2f, viewportSize.height / 2f)
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+
+                                else -> false
+                            }
+                        }
+                    },
+                )
                 .pointerInput(state.isArMode) {
                     detectTapGestures(
                         onTap = { offset -> onTapAnchor(offset.x, offset.y) },

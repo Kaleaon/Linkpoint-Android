@@ -540,6 +540,109 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(1, closeClicks)
     }
 
+    @Test
+    fun brutalistFloaterEnforcesSharpZeroRadiusZeroShadowAcrossAllPaletteCornerStyles() {
+        val palettesByStyle = listOf(
+            DesktopCornerStyle.SHARP,
+            DesktopCornerStyle.ROUNDED,
+            DesktopCornerStyle.PILL,
+            DesktopCornerStyle.QUIET,
+        ).map { style ->
+            style to Palettes.ALL.first { it.desktopAdaptation?.windowChrome?.cornerStyle == style }
+        }
+
+        var activePalette by mutableStateOf(palettesByStyle.first().second)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedLook: ResolvedLook? = null
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                val look = LocalLinkpointLook.current
+                capturedLook = look
+                capturedChrome = look.resolveFloaterChrome(
+                    isActive = isFocused,
+                    isShaded = isShaded,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "brutalist_cross_palette",
+                        title = "Inventory",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = isFocused,
+                        shaded = isShaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Inventory body", modifier = Modifier.testTag("brutalist_cp_body"))
+                    }
+                }
+            }
+        }
+
+        for ((style, palette) in palettesByStyle) {
+            for (focused in listOf(true, false)) {
+                for (shaded in listOf(false, true)) {
+                    composeRule.runOnIdle {
+                        activePalette = palette
+                        isFocused = focused
+                        isShaded = shaded
+                    }
+                    composeRule.waitForIdle()
+
+                    val tag = "Brutalist/${palette.key} ($style) focused=$focused shaded=$shaded"
+                    val look = requireNotNull(capturedLook)
+                    val chrome = requireNotNull(capturedChrome)
+
+                    assertEquals("$tag desktopAdaptation cornerStyle", DesktopCornerStyle.SHARP, look.desktopAdaptation.windowChrome.cornerStyle)
+                    assertEquals("$tag desktopAdaptation headerStyle", DesktopHeaderStyle.FLAT, look.desktopAdaptation.windowChrome.headerStyle)
+                    assertEquals("$tag desktopAdaptation panelRadius", 0.dp, look.desktopAdaptation.windowChrome.panelRadius)
+                    assertEquals("$tag desktopAdaptation controlRadius", 0.dp, look.desktopAdaptation.windowChrome.controlRadius)
+                    assertFalse("$tag desktopAdaptation window shadow disabled", look.desktopAdaptation.windowChrome.shadow.enabled)
+
+                    assertEquals("$tag floater cornerStyle", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                    assertEquals("$tag floater headerStyle", DesktopHeaderStyle.FLAT, chrome.headerStyle)
+                    assertEquals("$tag floater shape", RectangleShape, chrome.shape)
+                    assertEquals("$tag floater actionButtonShape", RectangleShape, chrome.actionButtonShape)
+                    assertEquals("$tag floater panelRadius", 0.dp, chrome.panelRadius)
+                    assertEquals("$tag floater controlRadius", 0.dp, chrome.controlRadius)
+                    assertEquals("$tag floater borderWidth", 1.dp, chrome.borderWidth)
+                    assertEquals("$tag floater titleLetterSpacingEm", 0.0f, chrome.titleLetterSpacingEm, 0.0001f)
+                    assertEquals("$tag floater zero elevation", 0.dp, chrome.elevation)
+                    assertFalse("$tag floater shadow disabled", chrome.shadow.enabled)
+                    assertFalse("$tag floater elbowBadge hidden", chrome.elbowBadge.visible)
+
+                    val _ = composeRule.onNodeWithTag("desktop_floater_brutalist_cross_palette").assertIsDisplayed()
+                    if (shaded) {
+                        composeRule.onNodeWithTag("floater_body_brutalist_cross_palette").assertDoesNotExist()
+                    } else {
+                        val _ = composeRule.onNodeWithTag("floater_body_brutalist_cross_palette").assertIsDisplayed()
+                    }
+                    for (btnTag in listOf(
+                        "floater_shade_brutalist_cross_palette",
+                        "floater_minimise_brutalist_cross_palette",
+                        "floater_close_brutalist_cross_palette",
+                    )) {
+                        val _ = composeRule.onNodeWithTag(btnTag)
+                            .assertIsDisplayed()
+                            .assertWidthIsAtLeast(48.dp)
+                    }
+                }
+            }
+        }
+    }
+
     private fun collectModifierNames(root: SemanticsNode): List<String> {
         val result = mutableListOf<String>()
         val stack = ArrayDeque<SemanticsNode>()

@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GeometrySnapAlignMove
 import app.linkpoint.core.scene.GeometrySnapTarget
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MediaEntry
@@ -186,6 +187,15 @@ interface BuildMutationBackend {
         forcePlanarOnTargets: Boolean = false,
         onError: (String) -> Unit = {},
     ): PlanarAlignResult?
+
+    // ---- Legacy Blinn-Phong materials (RenderMaterials) ----
+
+    suspend fun commitLegacyMaterialEdit(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: LegacyMaterial?,
+        onError: (String) -> Unit = {},
+    ): Boolean
 
     // ---- PBR materials & overrides ----
 
