@@ -61,8 +61,8 @@ import java.util.UUID
 
 @Composable
 internal fun OfflineGridIarPanel(
-    localStatus: LocalGridStatus = LocalGridStatus.Stopped,
     modifier: Modifier = Modifier,
+    localStatus: LocalGridStatus = LocalGridStatus.Stopped,
     inspector: (InputStream, IarReadLimits) -> IarInspectResult = LocalGridRuntime::inspectIar,
     importer: (IarInspectResult, Set<UUID>?) -> IarImportSummary = LocalGridRuntime::importParsedIar,
 ) {
@@ -175,8 +175,8 @@ internal fun OfflineGridIarPanelContent(
     onToggleFolder: (UUID) -> Unit,
     onInspectIarClick: () -> Unit,
     onImportSelectedClick: () -> Unit,
-    serverRunning: Boolean = true,
     modifier: Modifier = Modifier,
+    serverRunning: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
