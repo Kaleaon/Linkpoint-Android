@@ -32,6 +32,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 /**
@@ -383,8 +384,9 @@ data class ThemedControlStateTokens(
                 opaqueOverSurface(colorScheme.surfaceVariant, surfaceOpaque),
                 0.25f,
             )
-            val hudDisabledContainerColor = hudDisabledBase.copy(
-                alpha = look.hudOverlaySurfaceAlpha.coerceIn(0f, 1f),
+            val hudDisabledContainerColor = colorScheme.hudDisabledOverlaySurface(
+                look = look,
+                baseColor = hudDisabledBase,
             )
             val hudSceneBackdrops = listOf(
                 Color(red = 0f, green = 0f, blue = 0f, alpha = 1f),

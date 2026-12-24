@@ -1061,10 +1061,14 @@ class SharedTextureCacheCoordinator<T : Any>(
     fun getResidentMedia(
         id: UUID,
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
-    ): T? = if (id == FaceAppearance.NULL_ID) null else mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.let {
-        mediaLastUsed[id] = clockMs()
-        lru.recordTouch(LruEntryKey.Media(id))
-        backend.resolveMediaTextureView(it, colorSpace)
+    ): T? = if (id == FaceAppearance.NULL_ID) {
+        null
+    } else {
+        mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.let {
+            mediaLastUsed[id] = clockMs()
+            lru.recordTouch(LruEntryKey.Media(id))
+            backend.resolveMediaTextureView(it, colorSpace)
+        }
     }
 
     /**
