@@ -24,7 +24,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -65,12 +64,12 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -78,6 +77,27 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
 import java.util.UUID
+
+object MetroVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "MetroVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactPhone360dpMetroChatTranscriptDark",
+        "compactPhone360dpMetroDropdownOverlayDark",
+        "compactPhone360dpMetroDropdownOverlayLight",
+        "compactPhone360dpMetroMoreLiveTilesDark",
+        "compactPhone360dpMetroOverlaysDark",
+        "compactPhone360dpMetroOverlaysLight",
+        "compactPhone360dpMetroPivotSubViewDark",
+        "compactPhone360dpMetroShellWorldDark",
+        "compactPhone360dpMetroShellWorldLight",
+        "compactPhone360dpMetroWorldHudDark",
+        "tablet1024dpMetroDesktopWorkspaceDark",
+        "tablet1024dpMetroDesktopWorkspaceFrutigerAeroPalette",
+        "tablet1024dpMetroTwoPaneSplitDark",
+        "tablet1024dpMetroWideRailAndLiveTilesDark",
+        "tablet1024dpMetroWideRailAndLiveTilesLight",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for Metro ([LayoutPacks.METRO] /
@@ -110,6 +130,9 @@ class MetroVisualSnapshotTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val testName = TestName()
 
     private val darkPalette by lazy { Palettes.ALL.first { !it.light } }
     private val lightPalette by lazy { Palettes.ALL.first { it.light } }
@@ -145,7 +168,29 @@ class MetroVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = MetroVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+            roborazziOptions = SNAPSHOT_OPTIONS,
+        )
+    }
+
+    private fun capturePopupSnapshot(
+        frameCount: Int = 6,
+        settleTimeMs: Long = 300L,
+    ) {
+        advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
+        val configName = MetroVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+            targetNode = composeRule.onNode(isPopup()),
+            invariantRootNode = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode(),
+            roborazziOptions = SNAPSHOT_OPTIONS,
+        )
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -594,8 +639,7 @@ class MetroVisualSnapshotTest {
         composeRule.setContent {
             MetroDropdownFixture(light = false)
         }
-        advanceDeterministicFrames(frameCount = 6, settleTimeMs = 300L)
-        composeRule.onNode(isPopup()).captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        capturePopupSnapshot(frameCount = 6, settleTimeMs = 300L)
     }
 
     @Test
@@ -605,8 +649,7 @@ class MetroVisualSnapshotTest {
         composeRule.setContent {
             MetroDropdownFixture(light = true)
         }
-        advanceDeterministicFrames(frameCount = 6, settleTimeMs = 300L)
-        composeRule.onNode(isPopup()).captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        capturePopupSnapshot(frameCount = 6, settleTimeMs = 300L)
     }
 
     @Test

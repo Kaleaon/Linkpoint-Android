@@ -19,9 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -45,8 +43,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -68,7 +64,9 @@ import java.util.UUID
  * Shared specification for curated overlay, modal, drawer, and desktop chrome Roborazzi snapshots
  * enforced by [CatalogVisualSnapshotCompletenessTest].
  */
-object OverlayAndDesktopVisualSnapshotSpec {
+object OverlayAndDesktopVisualSnapshotSpec : VisualSnapshotSuiteSpec {
+    override val suiteClassName: String = "OverlayAndDesktopVisualSnapshotTest"
+
     const val SNAPSHOT_DESKTOP_DARK = "overlay_desktop_workspace_dark.png"
     const val SNAPSHOT_DESKTOP_LIGHT = "overlay_desktop_workspace_light.png"
 
@@ -130,6 +128,14 @@ object OverlayAndDesktopVisualSnapshotSpec {
     val INVARIANT_CONFIG_NAMES: Set<String> = REQUIRED_SNAPSHOTS
         .mapTo(linkedSetOf()) { invariantConfigName(it) } +
         CONFIG_DESKTOP_INTERMEDIATE_840DP
+
+    override val expectedSnapshotFileNames: List<String>
+        get() = REQUIRED_SNAPSHOTS
+
+    override val invariantConfigNames: Set<String>
+        get() = INVARIANT_CONFIG_NAMES
+
+    override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("overlay_")
 }
 
 /**
@@ -232,17 +238,14 @@ class OverlayAndDesktopVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(
-            filePath = snapshotOutputPath(fileName),
-            roborazziOptions = SNAPSHOT_OPTIONS,
-        )
         val configName = OverlayAndDesktopVisualSnapshotSpec.invariantConfigName(fileName)
-        assertSurfaceInvariants(
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
             surfaceId = configName,
-            surfaceDisplayName = configName,
             configName = configName,
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
+            filePath = snapshotOutputPath(fileName),
             useDialogRootIfPresent = false,
         )
     }
@@ -254,25 +257,14 @@ class OverlayAndDesktopVisualSnapshotTest {
         settleTimeMs: Long = 300L,
     ) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
-        val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
-        if (dialogs.isNotEmpty()) {
-            composeRule.onNode(isDialog()).captureRoboImage(
-                filePath = snapshotOutputPath(fileName),
-                roborazziOptions = SNAPSHOT_OPTIONS,
-            )
-        } else {
-            composeRule.onRoot().captureRoboImage(
-                filePath = snapshotOutputPath(fileName),
-                roborazziOptions = SNAPSHOT_OPTIONS,
-            )
-        }
         val configName = OverlayAndDesktopVisualSnapshotSpec.invariantConfigName(fileName)
-        assertSurfaceInvariants(
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
             surfaceId = configName,
-            surfaceDisplayName = configName,
             configName = configName,
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
+            filePath = snapshotOutputPath(fileName),
             useDialogRootIfPresent = true,
         )
     }
@@ -1117,13 +1109,5 @@ class OverlayAndDesktopVisualSnapshotTest {
         )
         assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)
         assertTrue(!observedTwoColumn)
-    }
-
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }

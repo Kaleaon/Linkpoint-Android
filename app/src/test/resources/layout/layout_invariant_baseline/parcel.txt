@@ -1,2 +1,5 @@
+parcel|catalog_snapshot_foldable_tabletop_font_scale_1.5x|vertical_clipping|tag='parcel_action_about_region'
+parcel|catalog_snapshot_foldable_tabletop_font_scale_1.5x|vertical_clipping|text='About Region'
+parcel|catalog_snapshot_tablet_1024dp_font_scale_2.0x|text_visual_overflow|text='Ahern · 128,128'
 parcel|compact_phone_360dp_shell_chrome_font_scale_2.0x|sibling_overlap|tag='parcel_action_about_region' <-> tag='parcel_action_teleport_here'
 parcel|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_visual_overflow|text='Ahern · 128,128'

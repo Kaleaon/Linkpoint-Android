@@ -20,7 +20,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,14 +36,43 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
+
+object ResponsiveLayoutsVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "ResponsiveLayoutsVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactPhone360dpMoreScreen",
+        "compactPhone360dpSettingsScreen",
+        "desktop1440dpWideSplitHostSettingsScreen",
+        "desktop1440dpWorkspaceWithCanonicalFloaters",
+        "foldable600dpTabletopPostureBothHorizontalSplitHost",
+        "foldable720dpBookPostureSplitHost",
+        "foldable720dpTabletopPostureCockpitPane",
+        "standardPhone412dpAppearanceBottomSheet",
+        "standardPhone412dpNotecardBottomSheet",
+        "tablet1024dpFontScale150SettingsScreen",
+        "tablet1024dpFontScale150WideSplitHost",
+        "tablet1024dpNotecardCenteredModal",
+        "tablet1024dpPressSettingsScreen",
+        "tablet1024dpWideSplitHostRadarMapPane",
+        "tablet1280dpNoticesScreen",
+        "tablet1280dpSettingsScreen",
+        "tablet1280dpWideSplitHostChatScreen",
+        "tabletPortrait800dpChatScreen",
+        "tabletPortrait800dpSettingsScreen",
+        "tabletPortrait840dpNoticesScreen",
+        "tabletPortrait840dpWideSplitHost",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests across phone, foldable, and tablet form factors.
@@ -69,7 +97,23 @@ class ResponsiveLayoutsVisualSnapshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @get:Rule
+    val testName = TestName()
+
+    private lateinit var previousTimeZone: TimeZone
+
     private val pressPack by lazy { LayoutPacks.byKey("press") }
+
+    @Before
+    fun pinUtcTimeZone() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreTimeZone() {
+        TimeZone.setDefault(previousTimeZone)
+    }
 
     private fun advanceDeterministicFrames(
         frameCount: Int = 4,
@@ -86,7 +130,13 @@ class ResponsiveLayoutsVisualSnapshotTest {
 
     private fun captureRootSnapshot(settleTimeMs: Long = 0L) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = ResponsiveLayoutsVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+            useDialogRootIfPresent = true,
+        )
     }
 
     @Test
@@ -629,13 +679,5 @@ class ResponsiveLayoutsVisualSnapshotTest {
             }
         }
         captureRootSnapshot()
-    }
-
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }
