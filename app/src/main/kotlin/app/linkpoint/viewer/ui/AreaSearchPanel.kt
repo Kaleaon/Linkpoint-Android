@@ -111,6 +111,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
@@ -781,7 +782,10 @@ fun AreaSearchPanel(
                         color = cs.onSurfaceVariant,
                     )
                     val nearestObject = displayedResults.firstOrNull { !it.isAvatar }
-                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    ) {
                         ThemedButton(
                             onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby") },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -1241,11 +1245,15 @@ fun AreaSearchPanel(
                             },
                             buyEnabled = isConnected,
                             isSeatedOnItem = isSeated && seatedObjectLocalId != null && seatedObjectLocalId == item.localId,
-                            onSit = {
-                                item.fullId?.let { id ->
-                                    val ok = session.sitOn(id)
-                                    sitStandStatus = if (ok) null else sitBlockedRlvaMessage
+                            onSit = if (!item.isAvatar && !item.isAttachment && (session.scene.get(item.localId)?.let { session.scene.canSitOn(it) } ?: true)) {
+                                {
+                                    item.fullId?.let { id ->
+                                        val ok = session.sitOn(id)
+                                        sitStandStatus = if (ok) null else sitBlockedRlvaMessage
+                                    }
                                 }
+                            } else {
+                                null
                             },
                             onStand = {
                                 val ok = session.standUp()
@@ -3157,7 +3165,7 @@ private fun AreaSearchResultRow(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("area_search_stand_${item.localId}"),
                     )
-                } else if (!item.isAvatar && onSit != null) {
+                } else if (!item.isAvatar && !item.isAttachment && onSit != null) {
                     ThemedHudChip(
                         label = sitLabel,
                         icon = Icons.Filled.EventSeat,

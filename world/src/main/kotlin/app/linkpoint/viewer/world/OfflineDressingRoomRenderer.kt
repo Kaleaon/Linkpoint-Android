@@ -1695,7 +1695,9 @@ class OfflineDressingRoomRenderer(
             },
         )
         if (!completed) {
-            pendingTrim.request(tier)
+            val _ = trimDispatcher.scheduleRetry(tier)
+        } else {
+            trimDispatcher.resetRetries()
         }
     }
 

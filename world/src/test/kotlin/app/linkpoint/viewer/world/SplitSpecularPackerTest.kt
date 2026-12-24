@@ -1,10 +1,17 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.gles.GlesGpuMemoryBreakdown
 import app.linkpoint.viewer.world.gles.GlesSplitSpecularCache
+import app.linkpoint.viewer.world.gles.runGlesMemoryTrim
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.packSplitSpecularRgba
@@ -333,6 +340,130 @@ class SplitSpecularPackerTest {
     }
 
     @Test
+    fun splitSpecularPackCacheResizeAndTrimMemoryEvictEldestAndClearOnAggressive() {
+        val cache = SplitSpecularPackCache(maxEntries = 8, maxBytes = 1024L * 1024L, ownsScope = true)
+        try {
+            val packed = checkNotNull(
+                packSplitSpecularRgba(
+                    colorData = solidRgba(4, 4, 200, 100, 50, 255),
+                    alphaData = solidRgba(4, 4, 0, 0, 0, 128),
+                    colorTransform = TextureTransform(),
+                    alphaTransform = TextureTransform(),
+                    maxDimension = 8,
+                ),
+            )
+            val keys = List(4) {
+                SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+            }
+            for (k in keys) {
+                val _ = cache.put(k, packed)
+            }
+            assertEquals(4, cache.size)
+            val entryBytes = packed.estimatedBytes
+            assertEquals(entryBytes * 4L, cache.totalBytes)
+
+            // Resize down by entry count and byte cap evicts eldest.
+            cache.resize(newMaxEntries = 3, newMaxBytes = entryBytes * 3L)
+            assertEquals(3, cache.size)
+            assertEquals(3, cache.maxEntries)
+            assertEquals(entryBytes * 3L, cache.maxBytes)
+            assertNull(cache.get(keys[0]))
+            assertNotNull(cache.get(keys[1]))
+            assertNotNull(cache.get(keys[2]))
+            assertNotNull(cache.get(keys[3]))
+
+            // Re-insert keys[0] after raising limit, then moderate trim evicts eldest half.
+            cache.resize(newMaxEntries = 8, newMaxBytes = 1024L * 1024L)
+            val _ = cache.put(keys[0], packed)
+            assertEquals(4, cache.size)
+            cache.trimMemory(aggressive = false)
+            assertEquals(2, cache.size)
+            assertEquals(entryBytes * 2L, cache.totalBytes)
+            assertNull(cache.get(keys[1]))
+            assertNull(cache.get(keys[2]))
+            assertNotNull(cache.get(keys[3]))
+            assertNotNull(cache.get(keys[0]))
+
+            // Aggressive trim clears everything.
+            cache.trimMemory(aggressive = true)
+            assertEquals(0, cache.size)
+            assertEquals(0L, cache.totalBytes)
+        } finally {
+            cache.close()
+        }
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun splitSpecularPackCacheCapsConcurrencyToOneOnConstrainedDeviceTier() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cacheScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val cache = SplitSpecularPackCache(
+            maxEntries = 8,
+            maxBytes = 1024L * 1024L,
+            workerScope = cacheScope,
+            ownsScope = true,
+        )
+        try {
+            cache.updateWorkerConcurrency(DeviceTier.CONSTRAINED, availableProcessors = 8)
+            assertEquals(1, cache.maxConcurrentWorkers)
+
+            val activeCount = AtomicInteger(0)
+            val peakActiveCount = AtomicInteger(0)
+            val startedCount = AtomicInteger(0)
+            val gate1 = CompletableDeferred<Unit>()
+            val gate2 = CompletableDeferred<Unit>()
+
+            val key1 = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+            val key2 = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+            val key3 = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+
+            val gatesByColorId = mapOf(
+                key1.specularColorTextureId to gate1,
+                key2.specularColorTextureId to gate2,
+                key3.specularColorTextureId to gate2,
+            )
+
+            val fetcher: suspend (UUID, Int) -> TextureData = { id, _ ->
+                val gate = gatesByColorId[id]
+                if (gate != null) {
+                    val nowActive = activeCount.incrementAndGet()
+                    peakActiveCount.accumulateAndGet(nowActive, ::maxOf)
+                    val _ = startedCount.incrementAndGet()
+                    try {
+                        gate.await()
+                    } finally {
+                        val _ = activeCount.decrementAndGet()
+                    }
+                }
+                solidRgba(4, 4, 180, 120, 60, 200)
+            }
+
+            assertNull(cache.getOrEnqueue(key1, fetcher))
+            assertNull(cache.getOrEnqueue(key2, fetcher))
+            assertNull(cache.getOrEnqueue(key3, fetcher))
+            advanceUntilIdle()
+
+            assertEquals("Only 1 worker may enter fetch under DeviceTier.CONSTRAINED", 1, startedCount.get())
+            assertEquals(1, peakActiveCount.get())
+
+            // Raising concurrency to HIGH_END wakes queued waiters immediately.
+            cache.updateWorkerConcurrency(DeviceTier.HIGH_END, availableProcessors = 8)
+            assertTrue(cache.maxConcurrentWorkers >= 2)
+            val _ = gate1.complete(Unit)
+            val _ = gate2.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(3, cache.size)
+            assertNotNull(cache.get(key1))
+            assertNotNull(cache.get(key2))
+            assertNotNull(cache.get(key3))
+        } finally {
+            cache.close()
+        }
+    }
+
+    @Test
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun splitSpecularPackCacheClearDiscardsStaleInFlightPackAndAllowsFreshReEnqueue() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -425,6 +556,272 @@ class SplitSpecularPackerTest {
             assertEquals(generationBeforeClear + 1L, cache.readyGeneration)
         } finally {
             cache.close()
+        }
+    }
+
+    @Test
+    fun sharedRenderResourcePoolPropagatesBudgetAndTrimToSplitSpecularPackCache() {
+        val pool = SharedRenderResourcePool(isLowRamDevice = true)
+        try {
+            assertEquals(1, pool.splitSpecularPackCache.maxConcurrentWorkers)
+            val packed = checkNotNull(
+                packSplitSpecularRgba(
+                    colorData = solidRgba(4, 4, 200, 100, 50, 255),
+                    alphaData = solidRgba(4, 4, 0, 0, 0, 128),
+                    colorTransform = TextureTransform(),
+                    alphaTransform = TextureTransform(),
+                    maxDimension = 8,
+                ),
+            )
+            val keys = List(4) {
+                SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+            }
+            for (k in keys) {
+                val _ = pool.splitSpecularPackCache.put(k, packed)
+            }
+            assertEquals(4, pool.splitSpecularPackCache.size)
+
+            val constrainedProfile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 192L * 1024L * 1024L,
+                totalDeviceRamBytes = 2L * 1024L * 1024L * 1024L,
+                vramBudgetMb = 256,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            pool.applyBudgetProfile(constrainedProfile)
+            assertEquals(constrainedProfile.splitSpecularPackCacheEntries, pool.splitSpecularPackCache.maxEntries)
+            assertEquals(constrainedProfile.splitSpecularPackCacheBytes, pool.splitSpecularPackCache.maxBytes)
+            assertEquals(1, pool.splitSpecularPackCache.maxConcurrentWorkers)
+
+            // Moderate trim evicts eldest half.
+            pool.trimMemory(aggressive = false)
+            assertEquals(2, pool.splitSpecularPackCache.size)
+
+            // Aggressive trim clears all cached packs.
+            pool.trimMemory(aggressive = true)
+            assertEquals(0, pool.splitSpecularPackCache.size)
+            assertEquals(0L, pool.splitSpecularPackCache.totalBytes)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun glesSplitSpecularCacheResizeTrimAndTelemetryAccountForGpuBytes() {
+        val deletedIds = ArrayList<Int>()
+        val beforeDestroyIds = ArrayList<Int>()
+        var nextGlId = 100
+        val cache = GlesSplitSpecularCache(
+            maxEntries = 8,
+            maxBytes = 4096L,
+            uploadTexture = { packed, isSrgb ->
+                val id = nextGlId++
+                GlesSplitSpecularCache.Entry(
+                    glId = id,
+                    isTopDown = packed.data.isTopDown,
+                    isSrgb = isSrgb,
+                    outputTransform = packed.outputTransform,
+                    gpuBytes = 256L,
+                )
+            },
+            deleteGlTexture = { glId ->
+                val _ = deletedIds.add(glId)
+            },
+        )
+        cache.onBeforeDestroyTexture = { glId ->
+            val _ = beforeDestroyIds.add(glId)
+        }
+
+        val packed = checkNotNull(
+            packSplitSpecularRgba(
+                colorData = solidRgba(4, 4, 200, 100, 50, 255),
+                alphaData = solidRgba(4, 4, 0, 0, 0, 128),
+                colorTransform = TextureTransform(),
+                alphaTransform = TextureTransform(),
+                maxDimension = 8,
+            ),
+        )
+        val keys = List(4) {
+            SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        }
+        for (k in keys) {
+            assertNotNull(cache.getOrUpload(k, packed, useSrgbInternalFormat = true))
+        }
+        assertEquals(4, cache.size)
+        assertEquals(1024L, cache.estimatedGpuBytes)
+
+        val breakdown = GlesGpuMemoryBreakdown.populate(
+            out = GlesGpuMemoryBreakdown(),
+            cachedTextureBytes = 2048L,
+            mediaTextureBytes = 0L,
+            legacyBumpTextureBytes = 0L,
+            splitSpecularTextureBytes = cache.estimatedGpuBytes,
+            sharedGeometryCacheBytes = 0L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 0L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            postPassGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+        )
+        assertEquals(3072L, breakdown.textureBytes)
+
+        // Resize evicts eldest and notifies onBeforeDestroyTexture before deletion.
+        cache.resize(newMaxEntries = 3, newMaxBytes = 768L)
+        assertEquals(3, cache.size)
+        assertEquals(768L, cache.estimatedGpuBytes)
+        assertEquals(listOf(100), beforeDestroyIds)
+        assertEquals(listOf(100), deletedIds)
+
+        // runGlesMemoryTrim moderate + aggressive trims GlesSplitSpecularCache.
+        runGlesMemoryTrim(
+            tier = MemoryTrimTier.MODERATE,
+            protectActiveFrame = false,
+            trimTextures = { _, _ -> },
+            trimAndSweepGeometry = {},
+            releaseParticleBuffers = {},
+            releaseWeatherBuffers = {},
+            releaseTerrainStagingBuffers = {},
+            releaseGeometryScratchBuffers = {},
+            clearSculptFaceCache = {},
+            releasePostTargets = {},
+            releaseShadowTargets = {},
+            trimSplitSpecular = { aggressive -> cache.trimMemory(aggressive) },
+        )
+        assertEquals(1, cache.size)
+        assertEquals(256L, cache.estimatedGpuBytes)
+
+        runGlesMemoryTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            protectActiveFrame = false,
+            trimTextures = { _, _ -> },
+            trimAndSweepGeometry = {},
+            releaseParticleBuffers = {},
+            releaseWeatherBuffers = {},
+            releaseTerrainStagingBuffers = {},
+            releaseGeometryScratchBuffers = {},
+            clearSculptFaceCache = {},
+            releasePostTargets = {},
+            releaseShadowTargets = {},
+            trimSplitSpecular = { aggressive -> cache.trimMemory(aggressive) },
+        )
+        assertEquals(0, cache.size)
+        assertEquals(0L, cache.estimatedGpuBytes)
+        assertEquals(beforeDestroyIds, deletedIds)
+        assertEquals(4, deletedIds.size)
+    }
+
+    @Test
+    fun filamentAndGlesMipStagingReuseNativeBufferPoolAndReleaseOnUploadFailure() {
+        val pool = NativeBufferPool(
+            minSlabBytes = 4 * 1024,
+            maxRetainedSlabBytes = 64 * 1024,
+            maxTotalRetainedBytes = 256 * 1024,
+        )
+        val mipBytes = ByteArray(16 * 16 * 4) { (it and 0xFF).toByte() }
+
+        // Filament staging: first upload misses and recycles via completion callback; second hits pool.
+        FilamentSplitSpecularCache.stageAndUploadMipLevel(
+            src = mipBytes,
+            width = 16,
+            height = 16,
+            isTopDown = true,
+            stagingPool = pool,
+        ) { buf, executor, callback ->
+            assertEquals(mipBytes.size, buf.remaining())
+            assertNotNull(executor)
+            assertNotNull(callback)
+            executor!!.execute(callback!!)
+        }
+        assertEquals(1L, pool.missCount)
+        assertEquals(1, pool.pooledCount)
+
+        FilamentSplitSpecularCache.stageAndUploadMipLevel(
+            src = mipBytes,
+            width = 16,
+            height = 16,
+            isTopDown = false,
+            stagingPool = pool,
+        ) { buf, executor, callback ->
+            assertEquals(mipBytes.size, buf.remaining())
+            executor!!.execute(callback!!)
+        }
+        assertEquals(1L, pool.hitCount)
+        assertEquals(1, pool.pooledCount)
+
+        // If Filament upload throws before registering callback, slab is still released back to pool.
+        var threw = false
+        try {
+            FilamentSplitSpecularCache.stageAndUploadMipLevel(
+                src = mipBytes,
+                width = 16,
+                height = 16,
+                isTopDown = true,
+                stagingPool = pool,
+            ) { _, _, _ ->
+                throw IllegalStateException("simulated upload failure")
+            }
+        } catch (_: IllegalStateException) {
+            threw = true
+        }
+        assertTrue(threw)
+        assertEquals(2L, pool.hitCount)
+        assertEquals(1, pool.pooledCount)
+
+        // GLES staging via withScratch reuses the pooled slab immediately.
+        GlesSplitSpecularCache.stageMipWithScratch(
+            src = mipBytes,
+            byteCount = mipBytes.size,
+            stagingPool = pool,
+        ) { buf ->
+            assertEquals(mipBytes.size, buf.remaining())
+        }
+        assertEquals(3L, pool.hitCount)
+        assertEquals(1, pool.pooledCount)
+    }
+
+    @Test
+    fun memoryBudgetProfileScalesSplitSpecularCachesAndPreservesHeapInvariant() {
+        val mib = 1024L * 1024L
+        val gib = 1024L * 1024L * 1024L
+
+        // High-end preserves exact 32-entry / 16 MiB defaults.
+        val highEnd = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * mib,
+            totalDeviceRamBytes = 8L * gib,
+            vramBudgetMb = 256,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES, highEnd.splitSpecularPackCacheBytes)
+        assertEquals(RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES, highEnd.splitSpecularPackCacheEntries)
+        assertEquals(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES, highEnd.gpuSplitSpecularCacheBytes)
+        assertEquals(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES, highEnd.gpuSplitSpecularCacheEntries)
+
+        // Constrained profiles scale down CPU and GPU split specular caps while keeping totalJvmHeapCacheBytes <= 55%.
+        val constrainedCases = listOf(
+            Triple(128L * mib, 2L * gib, 128L * mib),
+            Triple(192L * mib, 2L * gib, 192L * mib),
+            Triple(256L * mib, 3L * gib, 256L * mib),
+            Triple(512L * mib, 4L * gib, 384L * mib),
+        )
+        for ((heapBytes, ramBytes, expectedEffectiveHeap) in constrainedCases) {
+            val profile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = heapBytes,
+                totalDeviceRamBytes = ramBytes,
+                vramBudgetMb = 256,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertTrue(profile.splitSpecularPackCacheBytes < RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES)
+            assertTrue(profile.splitSpecularPackCacheEntries < RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES)
+            assertTrue(profile.gpuSplitSpecularCacheBytes < RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES)
+            assertTrue(profile.gpuSplitSpecularCacheEntries < RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES)
+            val maxAllowedJvm = (expectedEffectiveHeap * 55L) / 100L
+            assertTrue(
+                "totalJvmHeapCacheBytes (${profile.totalJvmHeapCacheBytes}) must be <= 55% ($maxAllowedJvm)",
+                profile.totalJvmHeapCacheBytes <= maxAllowedJvm,
+            )
         }
     }
 

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -141,6 +140,7 @@ internal fun UriInspectorErrorSheet(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = title,
@@ -148,14 +148,7 @@ internal fun UriInspectorErrorSheet(
         accentColor = cs.error,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag(sheetTestTag),
-    ) {
-        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-        Column(verticalArrangement = Arrangement.spacedBy(listSpacing)) {
-            Text(
-                text = message.ifBlank { fallbackMessage },
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.error,
-            )
+        footer = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(listSpacing),
@@ -189,6 +182,12 @@ internal fun UriInspectorErrorSheet(
                     )
                 }
             }
-        }
+        },
+    ) {
+        Text(
+            text = message.ifBlank { fallbackMessage },
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.error,
+        )
     }
 }
