@@ -3990,6 +3990,23 @@ internal fun resolveRadarCardBorderStyle(
             accentBarColor = if (isConferenceSelected || isSelected) colorScheme.primary else null,
         )
     }
+    if (look.look.card == CardStyle.FLAT) {
+        val accentBarColor = if (isConferenceSelected || isSelected) {
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = colorScheme.primary,
+                bg1 = colorScheme.background,
+                bg2 = ColorContrast.compositeOver(look.cardSurface, colorScheme.background),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            Color.Transparent
+        }
+        return RadarCardBorderStyle(
+            border = null,
+            borderColor = null,
+            accentBarColor = accentBarColor,
+        )
+    }
     return RadarCardBorderStyle(
         border = look.borderStroke(
             color = selectedColor ?: colorScheme.outlineVariant,
