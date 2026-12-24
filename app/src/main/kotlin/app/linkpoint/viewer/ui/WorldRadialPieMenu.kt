@@ -81,6 +81,7 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -1250,12 +1251,13 @@ internal fun WorldRadialPieMenuContent(
 /**
  * Resolves the border stroke for radial pie menu buttons (`ThemedClickableSurface`).
  * Returns `null` under retro bevel packs (`WIN95_CLASSIC`, `WINAMP_CLASSIC`) so
- * `LookResolver` sharp-bevel border suppression and 3D bevel rendering stay active.
+ * `LookResolver` sharp-bevel border suppression and 3D bevel rendering stay active,
+ * and under [CardStyle.TONAL] packs so tonal elevation separates surfaces without strokes.
  */
 internal fun resolveRadialPieButtonBorder(
     look: ResolvedLook,
     fallbackColor: Color,
-): androidx.compose.foundation.BorderStroke? = if (look.usesRetroBevelChrome()) {
+): androidx.compose.foundation.BorderStroke? = if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
     null
 } else {
     look.borderStroke(color = fallbackColor, width = 1.dp)

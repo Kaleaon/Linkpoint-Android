@@ -1,11 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
+import android.os.LocaleList
 import android.speech.SpeechRecognizer
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -41,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Locale
 
 /**
  * Behavioral Robolectric Compose UI tests for [CommandPaletteSheetContent] and the `Ctrl+K`
@@ -351,5 +358,73 @@ class CommandPaletteComposeRobolectricTest {
         composeRule.runOnIdle { showSheet = false }
         composeRule.waitForIdle()
         assertFalse("Spatial voice must be restored when sheet closes", voiceMic.muted)
+    }
+
+    @Test
+    fun localizedPaletteRendersTranslatedTitlesSlotsAndRefreshesOnRuntimeLocaleSwitch() {
+        val bridge = RecordingBridge()
+        var activeLanguageTag by mutableStateOf("es")
+
+        composeRule.setContent {
+            val baseContext = LocalContext.current
+            val baseConfig = LocalConfiguration.current
+            val locale = remember(activeLanguageTag) { Locale.forLanguageTag(activeLanguageTag) }
+            val localizedConfig = remember(baseConfig, locale) {
+                Configuration(baseConfig).apply {
+                    setLocales(LocaleList(locale))
+                }
+            }
+            val localizedContext = remember(baseContext, localizedConfig) {
+                baseContext.createConfigurationContext(localizedConfig)
+            }
+            CompositionLocalProvider(
+                LocalConfiguration provides localizedConfig,
+                LocalContext provides localizedContext,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CommandPaletteSheetContent(
+                        routines = BuiltInRoutines.ALL,
+                        toolPermissions = emptyMap(),
+                        killSwitchEngaged = false,
+                        pendingApprovals = emptyList(),
+                        recentIds = emptyList(),
+                        canUndo = false,
+                        dictationController = null,
+                        onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                        onStartRoutine = {},
+                        onDispatchShortcut = {},
+                        onRecordRecent = {},
+                        onResolveApproval = { _, _ -> },
+                        onUndo = {},
+                        onDismissSheet = {},
+                    )
+                }
+            }
+        }
+
+        // Spanish search matches localized weather title and extracts canonical preset=light_rain
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("clima lluvia")
+        composeRule.onNodeWithText("Configurar clima dinámico").assertIsDisplayed()
+        composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_light_rain")
+            .assertTextContains("Lluvia", substring = true)
+            .assertIsDisplayed()
+
+        // Switch runtime locale to French -> catalog refreshes without recreating the sheet
+        composeRule.runOnIdle { activeLanguageTag = "fr" }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("command_palette_clear_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("meteo pluie")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Définir la météo dynamique").assertIsDisplayed()
+        composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_light_rain")
+            .assertTextContains("Pluie", substring = true)
+            .assertIsDisplayed()
+
+        // Execute localized French match -> emits canonical English tool name & wire preset value
+        composeRule.onNodeWithTag("command_palette_run_tool:set_weather").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { bridge.calls.isNotEmpty() }
+        assertEquals("set_weather", bridge.calls.single().first)
+        assertEquals("light_rain", bridge.calls.single().second["preset"]?.jsonPrimitive?.content)
     }
 }
