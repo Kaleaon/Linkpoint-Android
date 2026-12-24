@@ -1887,10 +1887,11 @@ fun InventoryUnpackStatusBanner(
         }
     }
 
-    if (showTriageSheet && doneState?.destFolderId != null) {
+    val destFolderId = doneState?.destFolderId
+    if (showTriageSheet && destFolderId != null) {
         PostUnpackTriageSheet(
             host = host,
-            folderId = doneState.destFolderId,
+            folderId = destFolderId,
             sourceBoxItemId = doneState.sourceBoxItemId,
             onDismiss = { showTriageSheet = false },
             onCompleted = { result ->
