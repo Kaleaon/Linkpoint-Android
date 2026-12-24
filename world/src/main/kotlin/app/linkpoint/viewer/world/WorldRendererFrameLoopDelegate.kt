@@ -23,6 +23,36 @@ import kotlin.math.abs
 internal class WorldRendererFrameLoopDelegate(
     private val host: WorldRenderer,
 ) {
+    private val offscreenPassCoordinator = OffscreenPassFrameCoordinator()
+
+    private class PreparedOffscreenFrame(
+        val powerPolicy: FilamentPowerLoadPolicy,
+        val structuralVer: Long,
+        val skyGgxEligible: Boolean,
+        val executeSkyGgx: Boolean,
+        val projectorShadowActive: Boolean,
+        val projectorShadowBound: List<SpotProjector>,
+        val projectorShadowSlotSize: Int,
+        val executeProjectorShadow: Boolean,
+        val moderateLoad: Boolean = false,
+        val waterBoundsCount: Int = 0,
+        val runRefraction: Boolean = false,
+        val redrawMonoRefraction: Boolean = false,
+        val allowLocalProbe: Boolean = false,
+        val probeObj: SimObject? = null,
+        val probeParams: ReflectionProbeParams? = null,
+        val probeTransform: Pair<Vec3, Quat>? = null,
+        val probeCenter: Vec3? = null,
+        val localProbeEligible: Boolean = false,
+        val executeLocalProbe: Boolean = false,
+        val redrawLocalProbeScene: Boolean = false,
+        val visibleMirror: ResolvedPlanarMirror? = null,
+        val redrawMirror: Boolean = false,
+        val regionWaterHeight: Float = 0f,
+        val runWaterPlanarReflection: Boolean = false,
+        val redrawWaterPlanarReflection: Boolean = false,
+    )
+
     fun attach(sv: WorldSurfaceView) {
         with(host) {
             SurfaceCallbackPolicy.attach(
@@ -36,6 +66,7 @@ internal class WorldRendererFrameLoopDelegate(
                     surfaceFrameRateApplier.reset()
                     swapChainCoordinator.onSurfaceDestroyed()
                     framePacing.resetPresentedTimestamp()
+                    offscreenPassCoordinator.reset()
                     viewportWidth = 0
                     viewportHeight = 0
                 },
@@ -356,7 +387,14 @@ internal class WorldRendererFrameLoopDelegate(
                 WorldFrameTrace.frame {
                     try {
                         update(dt, frameTimeNanos)
-                        runPreViewFramePasses(renderer)
+                        val preparedOffscreen = prepareOffscreenPassFrame(
+                            renderer = renderer,
+                            includeMonoPasses = true,
+                            activeWidth = extW,
+                            activeHeight = extH,
+                            activeAspect = extAspect,
+                        )
+                        runPreViewFramePasses(renderer, preparedOffscreen)
                         view.viewport = Viewport(0, 0, extW, extH)
                         camera.setProjection(
                             fovDegrees.toDouble(),
@@ -373,6 +411,7 @@ internal class WorldRendererFrameLoopDelegate(
                                 activeWidth = extW,
                                 activeHeight = extH,
                                 activeAspect = extAspect,
+                                prepared = preparedOffscreen,
                             )
                         }
                         if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
@@ -502,41 +541,28 @@ internal class WorldRendererFrameLoopDelegate(
 
     /**
      * Runs pre-view GPU passes shared between primary [doFrame] and [renderExternalOnlyFrame]
-     * strictly inside an active `renderer.beginFrame` / `renderer.endFrame` window.
+     * strictly inside an active `renderer.beginFrame` / `renderer.endFrame` window, consuming
+     * from the shared [prepared] per-frame offscreen pass plan.
      */
-    private fun runPreViewFramePasses(renderer: Renderer) {
+    private fun runPreViewFramePasses(
+        renderer: Renderer,
+        prepared: PreparedOffscreenFrame,
+    ) {
         with(host) {
             // Run GPU GGX prefiltering for any ready level-0 sky cubemap strictly inside the
-            // active beginFrame / endFrame window before offscreen passes and main rendering.
-            // Defer optional sky prefilter work when the GPU has already fallen behind so we do
-            // not stack additional offscreen render passes onto a saturated command queue.
-            if (!beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = renderer.hasGpuFallenBehind()) ||
-                reflections.reflections == null
-            ) {
+            // active beginFrame / endFrame window when granted budget by the offscreen pass arbiter.
+            // When deferred, leave any in-flight pendingPrefilter intact for the next frame; when
+            // no GPU prefilter work is pending, allow zero-pass CPU-prefiltered installs via null.
+            if (prepared.executeSkyGgx) {
                 applyReadyReflections(renderer)
+            } else if (!prepared.skyGgxEligible) {
+                applyReadyReflections(renderer = null)
             }
-            val boundProjectors = activeBoundProjectors
-            if (projectorShadowEnabledThisFrame && boundProjectors.isNotEmpty()) {
-                val targetSlotSize = activeProjectorShadowSlotSize
-                if (projectorShadowPass.needsResize(targetSlotSize)) {
-                    materials.bindProjectorShadowMap(null, null)
-                    projectorShadowPass.releaseTargets()
-                    projectorShadowTargetValid = false
-                }
+            val boundProjectors = prepared.projectorShadowBound
+            if (prepared.projectorShadowActive) {
+                val targetSlotSize = prepared.projectorShadowSlotSize
                 collectScopedProjectorNativeHandles(boundProjectors, scopedProjectorNativeHandlesScratch)
-                val structuralVer = session.scene.structuralVersion
-                val redrawShadow = FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
-                    hasValidTarget = projectorShadowTargetValid && projectorShadowPass.isReady && materials.hasBoundProjectorShadow,
-                    wasActivePreviousFrame = projectorShadowWasActive,
-                    framesSinceLastRedraw = projectorShadowFramesSinceRedraw,
-                    previousProjectors = projectorShadowLastProjectors,
-                    currentProjectors = boundProjectors,
-                    structuralVersionChanged = structuralVer != projectorShadowLastStructuralVersion,
-                    hasSceneMotion = projectorShadowSceneMotionDirty,
-                    avatarMoved = projectorShadowAvatarMoved,
-                    moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
-                )
-                if (redrawShadow) {
+                if (prepared.executeProjectorShadow) {
                     // Ping-pong depth atlas targets render into the inactive back buffer while lit
                     // materials sample the front depth texture, eliminating the pre-render unbind.
                     val atlasResult = projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)
@@ -551,7 +577,7 @@ internal class WorldRendererFrameLoopDelegate(
                     projectorShadowTargetValid = projectorShadowPass.isReady
                     projectorShadowLastProjectors = boundProjectors
                     projectorShadowFramesSinceRedraw = 0
-                    projectorShadowLastStructuralVersion = structuralVer
+                    projectorShadowLastStructuralVersion = prepared.structuralVer
                     projectorShadowSceneMotionDirty = false
                     projectorShadowAvatarMoved = false
                 } else {
@@ -570,6 +596,319 @@ internal class WorldRendererFrameLoopDelegate(
                 projectorShadowAvatarMoved = false
             }
         }
+    }
+
+    /**
+     * Evaluates all eligible offscreen passes once per `beginFrame`..`endFrame` window so
+     * [runPreViewFramePasses] and [renderMonoOffscreenPassesAndMainView] (including
+     * [renderExternalOnlyFrame]) consume from one shared [OffscreenPassBudgetArbiter] frame budget.
+     */
+    private fun prepareOffscreenPassFrame(
+        renderer: Renderer,
+        includeMonoPasses: Boolean,
+        activeWidth: Int,
+        activeHeight: Int,
+        activeAspect: Double,
+    ): PreparedOffscreenFrame = with(host) {
+        if (includeMonoPasses) {
+            syncMonoOffscreenTargetSize(activeWidth, activeHeight)
+        }
+        val powerPolicy = currentPowerLoadPolicy()
+        val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
+            effectiveShadowDetail <= 1
+        val gpuBackpressure = beginFrameBackoff.shouldDeferOptionalWork(
+            gpuFallenBehind = renderer.hasGpuFallenBehind(),
+        )
+        val structuralVer = session.scene.structuralVersion
+
+        // 1. Pre-view pass: Sky GGX prefilter (6-face mip pass in ReflectionsManager).
+        val skyGgxEligible = effectiveDynamicSkyIbl &&
+            powerPolicy.allowDynamicIblRebuilds &&
+            reflections.hasPendingGpuPrefilterWork
+        val skyGgxMissingTarget = reflections.reflections == null
+
+        // 2. Pre-view pass: Projector shadow atlas (1 or 2 depth slots in ProjectorShadowPass).
+        val boundProjectors = activeBoundProjectors
+        val projectorShadowActive = projectorShadowEnabledThisFrame && boundProjectors.isNotEmpty()
+        val targetSlotSize = activeProjectorShadowSlotSize
+        var projectorShadowEligible = false
+        var projectorShadowMissingTarget = false
+        if (projectorShadowActive) {
+            if (projectorShadowPass.needsResize(targetSlotSize)) {
+                materials.bindProjectorShadowMap(null, null)
+                projectorShadowPass.releaseTargets()
+                projectorShadowTargetValid = false
+            }
+            val hasValidProjectorTarget =
+                projectorShadowTargetValid && projectorShadowPass.isReady && materials.hasBoundProjectorShadow
+            projectorShadowMissingTarget = !hasValidProjectorTarget
+            projectorShadowEligible = FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = hasValidProjectorTarget,
+                wasActivePreviousFrame = projectorShadowWasActive,
+                framesSinceLastRedraw = projectorShadowFramesSinceRedraw,
+                previousProjectors = projectorShadowLastProjectors,
+                currentProjectors = boundProjectors,
+                structuralVersionChanged = structuralVer != projectorShadowLastStructuralVersion,
+                hasSceneMotion = projectorShadowSceneMotionDirty,
+                avatarMoved = projectorShadowAvatarMoved,
+                moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
+            )
+        }
+
+        // 3..6. Mono offscreen passes (Refraction, LocalProbe, PlanarMirror, WaterPlanarReflection).
+        var waterBoundsCount = 0
+        var runRefraction = false
+        var waterRefractionEligible = false
+        var waterRefractionMissingTarget = false
+        var allowLocalProbe = false
+        var probeObj: SimObject? = null
+        var probeParams: ReflectionProbeParams? = null
+        var probeTransform: Pair<Vec3, Quat>? = null
+        var probeCenter: Vec3? = null
+        var localProbePendingWork = LocalProbeCaptureScheduler.PendingWork.NONE
+        var localProbeEligible = false
+        var localProbeMissingTarget = false
+        var visibleMirror: ResolvedPlanarMirror? = null
+        var planarMirrorEligible = false
+        var planarMirrorMissingTarget = false
+        var regionWaterHeight = 0f
+        var runWaterPlanarReflection = false
+        var waterPlanarReflectionEligible = false
+        var waterPlanarReflectionMissingTarget = false
+
+        if (includeMonoPasses) {
+            val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
+            val lowBudgetOrOverloaded =
+                currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                    !currentBudget.allowWaterRefraction ||
+                    !powerPolicy.allowWaterRefraction
+            val activeWaterBounds = waterPrimRenderer.activeWaterPrimBounds
+            waterBoundsCount = activeWaterBounds.size
+            runRefraction = FilamentRenderPolicy.shouldRunRefractionPass(
+                showWater = renderDebugFilter.showWater,
+                isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                isUnderwater = environmentRenderer.isEyeUnderwater,
+                hasWaterPrims = waterPrimRenderer.hasActiveWaterPrims,
+                cameraZ = camPos[2],
+                regionWaterHeight = environmentRenderer.currentRegionWaterHeight,
+                cameraForwardZ = camForward.z,
+                shadowDetail = effectiveShadowDetail,
+                batterySaver = effectiveBatterySaver,
+                gpuOverloaded = lowBudgetOrOverloaded,
+                deviceTier = deviceTier,
+                powerPolicy = powerPolicy,
+            ) && postProcessingSupported &&
+                refractionPass.hasViewportSize &&
+                FilamentRenderPolicy.isWaterVisibleInFrustum(
+                    pose = lastCameraPose,
+                    aspect = activeAspect.toFloat(),
+                    fovDegrees = fovDegrees,
+                    drawDistanceMeters = effectiveDrawDistanceMeters(),
+                    waterHeight = environmentRenderer.currentRegionWaterHeight,
+                    waterPrimBounds = activeWaterBounds,
+                    eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim,
+                    near = CAMERA_NEAR,
+                )
+            val hasValidRefractionTarget = monoRefractionTargetValid && refractionPass.isReady
+            waterRefractionMissingTarget = runRefraction && !hasValidRefractionTarget
+            waterRefractionEligible = runRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = hasValidRefractionTarget,
+                wasActivePreviousFrame = refractionPassActiveNow,
+                framesSinceLastRedraw = monoRefractionFramesSinceRedraw,
+                previousPose = monoRefractionLastPose,
+                currentPose = lastCameraPose,
+                moderateLoad = moderateLoad,
+                waterVisibilityChanged = waterBoundsCount != monoRefractionLastWaterBoundsCount,
+            )
+
+            allowLocalProbe = gpuMipmapGenerationSupported &&
+                postProcessingSupported &&
+                FilamentRenderPolicy.shouldRunLocalProbeCapture(
+                    dynamicSkyIbl = effectiveDynamicSkyIbl,
+                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                    deviceTier = deviceTier,
+                    powerPolicy = powerPolicy,
+                    allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+                )
+            if (allowLocalProbe) {
+                val probeResolution = FilamentRenderPolicy.resolveLocalProbeResolution(
+                    deviceTier = deviceTier,
+                    presetLevel = currentGraphicsPreset().level,
+                    powerPolicy = powerPolicy,
+                    moderateLoad = moderateLoad,
+                )
+                val _ = localProbeCapturePass.updateResolution(
+                    size = probeResolution.size,
+                    levels = probeResolution.mipLevels,
+                    onBeforeRelease = {
+                        materials.unbindLocalBoxProbeToWhiteCubemap()
+                        detachLocalProbeFromIbl()
+                    },
+                )
+                probeObj = enclosingLocalProbeObj
+                probeParams = probeObj?.reflectionProbe
+                probeTransform = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
+                    session.scene.worldTransform(probeObj)
+                } else {
+                    null
+                }
+                probeCenter = probeTransform?.first
+                localProbePendingWork = localProbeCapturePass.peekPendingWork(
+                    probeLocalId = probeObj?.localId,
+                    probeCenter = probeCenter,
+                    probe = probeParams,
+                    structuralVersion = structuralVer,
+                    moderateLoad = moderateLoad,
+                    allowCapture = true,
+                    allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
+                )
+                localProbeEligible = localProbePendingWork != LocalProbeCaptureScheduler.PendingWork.NONE
+                localProbeMissingTarget = localProbeEligible &&
+                    !localProbeCapturePass.hasReadyTextureFor(probeObj?.localId)
+            }
+
+            val allowPlanarMirror = postProcessingSupported && FilamentRenderPolicy.shouldRunPlanarMirrorPass(
+                isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                shadowDetail = effectiveShadowDetail,
+                deviceTier = deviceTier,
+                powerPolicy = powerPolicy,
+                allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+            ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
+            visibleMirror = if (allowPlanarMirror) {
+                val mirrorCuller = FrustumCuller.fromCamera(
+                    pose = lastCameraPose.copy(fovYDegrees = fovDegrees),
+                    aspect = activeAspect.toFloat().coerceAtLeast(0.2f),
+                    near = CAMERA_NEAR,
+                    far = effectiveDrawDistanceMeters().coerceAtLeast(CAMERA_NEAR + 1f),
+                )
+                PlanarMirrorMath.findNearestVisibleMirror(
+                    scene = session.scene,
+                    cameraEye = lastCameraPose.eye,
+                    drawDistanceMeters = effectiveDrawDistanceMeters(),
+                    culler = mirrorCuller,
+                )
+            } else {
+                null
+            }
+            val hasValidMirrorTarget =
+                planarMirrorTargetValid && planarMirrorPass.isReady && materials.hasBoundPlanarMirror
+            planarMirrorMissingTarget = visibleMirror != null && !hasValidMirrorTarget
+            planarMirrorEligible = visibleMirror != null && FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
+                hasValidTarget = hasValidMirrorTarget,
+                wasActivePreviousFrame = planarMirrorWasActive,
+                framesSinceLastRedraw = planarMirrorFramesSinceRedraw,
+                previousMirrorLocalId = planarMirrorLastLocalId,
+                currentMirrorLocalId = visibleMirror.localId,
+                previousPose = planarMirrorLastPose,
+                currentPose = lastCameraPose,
+                structuralVersionChanged = structuralVer != planarMirrorLastStructuralVersion,
+                moderateLoad = moderateLoad,
+            )
+
+            regionWaterHeight = environmentRenderer.currentRegionWaterHeight
+            val allowWaterPlanarReflection = postProcessingSupported &&
+                waterPlanarReflectionPass.hasViewportSize &&
+                FilamentRenderPolicy.shouldRunWaterPlanarReflectionPass(
+                    showWater = renderDebugFilter.showWater,
+                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                    pictureInPictureMode = pictureInPictureMode,
+                    cameraZ = lastCameraPose.eye.z,
+                    waterHeight = regionWaterHeight,
+                    shadowDetail = effectiveShadowDetail,
+                    batterySaver = effectiveBatterySaver,
+                    gpuOverloaded = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                    deviceTier = deviceTier,
+                    powerPolicy = powerPolicy,
+                    allowWaterPlanarReflection = currentBudget.allowPlanarMirrors,
+                )
+            runWaterPlanarReflection = allowWaterPlanarReflection &&
+                FilamentRenderPolicy.isWaterVisibleInFrustum(
+                    pose = lastCameraPose,
+                    aspect = activeAspect.toFloat().coerceAtLeast(0.2f),
+                    fovDegrees = fovDegrees,
+                    drawDistanceMeters = effectiveDrawDistanceMeters(),
+                    waterHeight = regionWaterHeight,
+                    near = CAMERA_NEAR,
+                )
+            val hasValidWaterReflectionTarget = waterPlanarReflectionTargetValid &&
+                waterPlanarReflectionPass.isReady &&
+                waterPlanarReflectionLastMatrix != null
+            waterPlanarReflectionMissingTarget = runWaterPlanarReflection && !hasValidWaterReflectionTarget
+            waterPlanarReflectionEligible = runWaterPlanarReflection &&
+                FilamentRenderPolicy.shouldRedrawWaterPlanarReflectionPass(
+                    hasValidTarget = hasValidWaterReflectionTarget,
+                    wasActivePreviousFrame = waterPlanarReflectionWasActive,
+                    framesSinceLastRedraw = waterPlanarReflectionFramesSinceRedraw,
+                    previousWaterHeight = waterPlanarReflectionLastWaterHeight,
+                    currentWaterHeight = regionWaterHeight,
+                    previousPose = waterPlanarReflectionLastPose,
+                    currentPose = lastCameraPose,
+                    structuralVersionChanged = structuralVer != waterPlanarReflectionLastStructuralVersion,
+                    moderateLoad = moderateLoad,
+                )
+        }
+
+        val plan = offscreenPassCoordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = deviceTier,
+                budgetTier = currentBudget.tier,
+                powerPolicy = powerPolicy,
+                moderateLoad = moderateLoad,
+                gpuBackpressure = gpuBackpressure,
+                skyGgxPrefilterEligible = skyGgxEligible,
+                skyGgxPrefilterMissingTarget = skyGgxMissingTarget,
+                projectorShadowEligible = projectorShadowEligible,
+                projectorShadowSlotCount = boundProjectors.size.coerceAtMost(ProjectorShadowPass.MAX_ATLAS_SLOTS),
+                projectorShadowMissingTarget = projectorShadowMissingTarget,
+                waterRefractionEligible = waterRefractionEligible,
+                waterRefractionMissingTarget = waterRefractionMissingTarget,
+                planarMirrorEligible = planarMirrorEligible,
+                planarMirrorMissingTarget = planarMirrorMissingTarget,
+                waterPlanarReflectionEligible = waterPlanarReflectionEligible,
+                waterPlanarReflectionMissingTarget = waterPlanarReflectionMissingTarget,
+                localProbeEligible = localProbeEligible,
+                localProbePrefiltering = localProbePendingWork == LocalProbeCaptureScheduler.PendingWork.PREFILTER_MIP,
+                localProbeMissingTarget = localProbeMissingTarget,
+            ),
+        )
+
+        val executeSkyGgx = skyGgxEligible && plan.shouldExecute(OffscreenPassKind.SKY_GGX_PREFILTER)
+        val executeProjectorShadow = projectorShadowEligible && plan.shouldExecute(OffscreenPassKind.PROJECTOR_SHADOW)
+        val redrawMonoRefraction = waterRefractionEligible && plan.shouldExecute(OffscreenPassKind.WATER_REFRACTION)
+        val executeLocalProbe = localProbeEligible && plan.shouldExecute(OffscreenPassKind.LOCAL_PROBE)
+        val redrawLocalProbeScene = executeLocalProbe &&
+            localProbePendingWork == LocalProbeCaptureScheduler.PendingWork.CAPTURE_FACE
+        val redrawMirror = planarMirrorEligible && plan.shouldExecute(OffscreenPassKind.PLANAR_MIRROR)
+        val redrawWaterPlanarReflection = waterPlanarReflectionEligible &&
+            plan.shouldExecute(OffscreenPassKind.WATER_PLANAR_REFLECTION)
+
+        PreparedOffscreenFrame(
+            powerPolicy = powerPolicy,
+            structuralVer = structuralVer,
+            skyGgxEligible = skyGgxEligible,
+            executeSkyGgx = executeSkyGgx,
+            projectorShadowActive = projectorShadowActive,
+            projectorShadowBound = boundProjectors,
+            projectorShadowSlotSize = targetSlotSize,
+            executeProjectorShadow = executeProjectorShadow,
+            moderateLoad = moderateLoad,
+            waterBoundsCount = waterBoundsCount,
+            runRefraction = runRefraction,
+            redrawMonoRefraction = redrawMonoRefraction,
+            allowLocalProbe = allowLocalProbe,
+            probeObj = probeObj,
+            probeParams = probeParams,
+            probeTransform = probeTransform,
+            probeCenter = probeCenter,
+            localProbeEligible = localProbeEligible,
+            executeLocalProbe = executeLocalProbe,
+            redrawLocalProbeScene = redrawLocalProbeScene,
+            visibleMirror = visibleMirror,
+            redrawMirror = redrawMirror,
+            regionWaterHeight = regionWaterHeight,
+            runWaterPlanarReflection = runWaterPlanarReflection,
+            redrawWaterPlanarReflection = redrawWaterPlanarReflection,
+        )
     }
 
     /**
@@ -620,188 +959,48 @@ internal class WorldRendererFrameLoopDelegate(
     }
 
     /**
-     * Executes the mono offscreen passes ([refractionPass], [localProbeCapturePass], and
-     * [planarMirrorPass]) and renders the main [view] for the active presentation viewport.
+     * Executes the mono offscreen passes ([refractionPass], [localProbeCapturePass],
+     * [planarMirrorPass], and [waterPlanarReflectionPass]) according to the shared [prepared]
+     * per-frame offscreen pass plan and renders the main [view] for the active viewport.
      */
     private fun renderMonoOffscreenPassesAndMainView(
         renderer: Renderer,
         activeWidth: Int,
         activeHeight: Int,
         activeAspect: Double,
+        prepared: PreparedOffscreenFrame,
     ) {
         with(host) {
-            syncMonoOffscreenTargetSize(activeWidth, activeHeight)
-            val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
-            val powerPolicy = currentPowerLoadPolicy()
-            val lowBudgetOrOverloaded =
-                currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
-                    !currentBudget.allowWaterRefraction ||
-                    !powerPolicy.allowWaterRefraction
-            val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
-                effectiveShadowDetail <= 1
-            val activeWaterBounds = waterPrimRenderer.activeWaterPrimBounds
-            val waterBoundsCount = activeWaterBounds.size
-            val runRefraction = FilamentRenderPolicy.shouldRunRefractionPass(
-                showWater = renderDebugFilter.showWater,
-                isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                isUnderwater = environmentRenderer.isEyeUnderwater,
-                hasWaterPrims = waterPrimRenderer.hasActiveWaterPrims,
-                cameraZ = camPos[2],
-                regionWaterHeight = environmentRenderer.currentRegionWaterHeight,
-                cameraForwardZ = camForward.z,
-                shadowDetail = effectiveShadowDetail,
-                batterySaver = effectiveBatterySaver,
-                gpuOverloaded = lowBudgetOrOverloaded,
-                deviceTier = deviceTier,
-                powerPolicy = powerPolicy,
-            ) && postProcessingSupported &&
-                refractionPass.hasViewportSize &&
-                FilamentRenderPolicy.isWaterVisibleInFrustum(
-                    pose = lastCameraPose,
-                    aspect = activeAspect.toFloat(),
-                    fovDegrees = fovDegrees,
-                    drawDistanceMeters = effectiveDrawDistanceMeters(),
-                    waterHeight = environmentRenderer.currentRegionWaterHeight,
-                    waterPrimBounds = activeWaterBounds,
-                    eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim,
-                    near = CAMERA_NEAR,
+            val powerPolicy = prepared.powerPolicy
+            val moderateLoad = prepared.moderateLoad
+            val waterBoundsCount = prepared.waterBoundsCount
+            val runRefraction = prepared.runRefraction
+            val redrawMonoRefraction = prepared.redrawMonoRefraction
+            val allowLocalProbe = prepared.allowLocalProbe
+            val probeObj = prepared.probeObj
+            val probeParams = prepared.probeParams
+            val probeTransform = prepared.probeTransform
+            val probeCenter = prepared.probeCenter
+            val redrawLocalProbe = prepared.redrawLocalProbeScene
+            val deferLocalProbeStep = prepared.localProbeEligible && !prepared.executeLocalProbe
+            val visibleMirror = prepared.visibleMirror
+            val structuralVer = prepared.structuralVer
+            val redrawMirror = prepared.redrawMirror
+            val regionWaterHeight = prepared.regionWaterHeight
+            val runWaterPlanarReflection = prepared.runWaterPlanarReflection
+            val redrawWaterPlanarReflection = prepared.redrawWaterPlanarReflection
+            if (shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                    redrawRefraction = redrawMonoRefraction,
+                    redrawLocalProbe = redrawLocalProbe,
+                    redrawPlanarMirror = redrawMirror,
+                    redrawWaterPlanarReflection = redrawWaterPlanarReflection,
+                    hasBoundParticleSceneDepthTexture = activeParticleSceneDepthTexture != null,
+                    hasActiveParticles = hasActiveParticlesThisFrame,
                 )
-            val redrawMonoRefraction = runRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
-                hasValidTarget = monoRefractionTargetValid && refractionPass.isReady,
-                wasActivePreviousFrame = refractionPassActiveNow,
-                framesSinceLastRedraw = monoRefractionFramesSinceRedraw,
-                previousPose = monoRefractionLastPose,
-                currentPose = lastCameraPose,
-                moderateLoad = moderateLoad,
-                waterVisibilityChanged = waterBoundsCount != monoRefractionLastWaterBoundsCount,
-            )
-            val allowLocalProbe = gpuMipmapGenerationSupported &&
-                postProcessingSupported &&
-                FilamentRenderPolicy.shouldRunLocalProbeCapture(
-                    dynamicSkyIbl = effectiveDynamicSkyIbl,
-                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                    deviceTier = deviceTier,
-                    powerPolicy = powerPolicy,
-                    allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
-                )
-            var probeObj: SimObject? = null
-            var probeParams: ReflectionProbeParams? = null
-            var probeTransform: Pair<Vec3, Quat>? = null
-            var probeCenter: Vec3? = null
-            val redrawLocalProbe = if (allowLocalProbe) {
-                val probeResolution = FilamentRenderPolicy.resolveLocalProbeResolution(
-                    deviceTier = deviceTier,
-                    presetLevel = currentGraphicsPreset().level,
-                    powerPolicy = powerPolicy,
-                    moderateLoad = moderateLoad,
-                )
-                val _ = localProbeCapturePass.updateResolution(
-                    size = probeResolution.size,
-                    levels = probeResolution.mipLevels,
-                    onBeforeRelease = {
-                        materials.unbindLocalBoxProbeToWhiteCubemap()
-                        detachLocalProbeFromIbl()
-                    },
-                )
-                probeObj = enclosingLocalProbeObj
-                probeParams = probeObj?.reflectionProbe
-                probeTransform = if (probeObj != null && probeParams != null && !probeParams.isMirror) {
-                    session.scene.worldTransform(probeObj)
-                } else {
-                    null
-                }
-                probeCenter = probeTransform?.first
-                localProbeCapturePass.willCaptureFace(
-                    probeLocalId = probeObj?.localId,
-                    probeCenter = probeCenter,
-                    probe = probeParams,
-                    structuralVersion = session.scene.structuralVersion,
-                    moderateLoad = moderateLoad,
-                    allowCapture = true,
-                    allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
-                )
-            } else {
-                false
-            }
-            val allowPlanarMirror = postProcessingSupported && FilamentRenderPolicy.shouldRunPlanarMirrorPass(
-                isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                shadowDetail = effectiveShadowDetail,
-                deviceTier = deviceTier,
-                powerPolicy = powerPolicy,
-                allowPlanarMirrors = currentBudget.allowPlanarMirrors,
-            ) && planarMirrorPass.hasViewportSize && session.scene.hasReflectionProbes
-            val visibleMirror = if (allowPlanarMirror) {
-                val mirrorCuller = FrustumCuller.fromCamera(
-                    pose = lastCameraPose.copy(fovYDegrees = fovDegrees),
-                    aspect = activeAspect.toFloat().coerceAtLeast(0.2f),
-                    near = CAMERA_NEAR,
-                    far = effectiveDrawDistanceMeters().coerceAtLeast(CAMERA_NEAR + 1f),
-                )
-                PlanarMirrorMath.findNearestVisibleMirror(
-                    scene = session.scene,
-                    cameraEye = lastCameraPose.eye,
-                    drawDistanceMeters = effectiveDrawDistanceMeters(),
-                    culler = mirrorCuller,
-                )
-            } else {
-                null
-            }
-            val structuralVer = session.scene.structuralVersion
-            val redrawMirror = visibleMirror != null && FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
-                hasValidTarget = planarMirrorTargetValid && planarMirrorPass.isReady && materials.hasBoundPlanarMirror,
-                wasActivePreviousFrame = planarMirrorWasActive,
-                framesSinceLastRedraw = planarMirrorFramesSinceRedraw,
-                previousMirrorLocalId = planarMirrorLastLocalId,
-                currentMirrorLocalId = visibleMirror.localId,
-                previousPose = planarMirrorLastPose,
-                currentPose = lastCameraPose,
-                structuralVersionChanged = structuralVer != planarMirrorLastStructuralVersion,
-                moderateLoad = moderateLoad,
-            )
-            val regionWaterHeight = environmentRenderer.currentRegionWaterHeight
-            val allowWaterPlanarReflection = postProcessingSupported &&
-                waterPlanarReflectionPass.hasViewportSize &&
-                FilamentRenderPolicy.shouldRunWaterPlanarReflectionPass(
-                    showWater = renderDebugFilter.showWater,
-                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                    pictureInPictureMode = pictureInPictureMode,
-                    cameraZ = lastCameraPose.eye.z,
-                    waterHeight = regionWaterHeight,
-                    shadowDetail = effectiveShadowDetail,
-                    batterySaver = effectiveBatterySaver,
-                    gpuOverloaded = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-                    deviceTier = deviceTier,
-                    powerPolicy = powerPolicy,
-                    allowWaterPlanarReflection = currentBudget.allowPlanarMirrors,
-                )
-            val runWaterPlanarReflection = allowWaterPlanarReflection &&
-                FilamentRenderPolicy.isWaterVisibleInFrustum(
-                    pose = lastCameraPose,
-                    aspect = activeAspect.toFloat().coerceAtLeast(0.2f),
-                    fovDegrees = fovDegrees,
-                    drawDistanceMeters = effectiveDrawDistanceMeters(),
-                    waterHeight = regionWaterHeight,
-                    near = CAMERA_NEAR,
-                )
-            val redrawWaterPlanarReflection = runWaterPlanarReflection &&
-                FilamentRenderPolicy.shouldRedrawWaterPlanarReflectionPass(
-                    hasValidTarget = waterPlanarReflectionTargetValid &&
-                        waterPlanarReflectionPass.isReady &&
-                        waterPlanarReflectionLastMatrix != null,
-                    wasActivePreviousFrame = waterPlanarReflectionWasActive,
-                    framesSinceLastRedraw = waterPlanarReflectionFramesSinceRedraw,
-                    previousWaterHeight = waterPlanarReflectionLastWaterHeight,
-                    currentWaterHeight = regionWaterHeight,
-                    previousPose = waterPlanarReflectionLastPose,
-                    currentPose = lastCameraPose,
-                    structuralVersionChanged = structuralVer != waterPlanarReflectionLastStructuralVersion,
-                    moderateLoad = moderateLoad,
-                )
-            val anyOffscreenSceneRedraw =
-                redrawMonoRefraction || redrawLocalProbe || redrawMirror || redrawWaterPlanarReflection
-            if (anyOffscreenSceneRedraw) {
-                // Keep main-view depth unbound while any offscreen scene pass redraws so RefractionPass
-                // never triggers a depth read-write feedback loop and probes/mirrors do not sample main depth.
+            ) {
+                // Keep main-view depth unbound whenever RefractionPass redraws (preventing a
+                // depth read-write feedback loop) or when active particles need isolation during
+                // a redrawing probe, mirror, or water reflection pass.
                 bindParticleSceneDepthMap(null)
             }
             WaterRefractionPassScope.renderMonoPasses(
@@ -841,12 +1040,13 @@ internal class WorldRendererFrameLoopDelegate(
                             probeLocalId = probeObj?.localId,
                             probeCenter = probeCenter,
                             probe = probeParams,
-                            structuralVersion = session.scene.structuralVersion,
+                            structuralVersion = structuralVer,
                             cameraNear = CAMERA_NEAR,
                             cameraFar = CAMERA_FAR,
                             moderateLoad = moderateLoad,
                             allowCapture = true,
                             allowDynamicRecapture = powerPolicy.allowDynamicProbeRecapture,
+                            deferStep = deferLocalProbeStep,
                         )
                         val nextLocalCubemap = nextLocalProbe?.texture
                         val nextLocalSh = nextLocalProbe?.shIrradiance
@@ -950,13 +1150,22 @@ internal class WorldRendererFrameLoopDelegate(
                         } else {
                             planarMirrorFramesSinceRedraw++
                             val cachedMatrix = planarMirrorLastMatrix
-                            if (cachedMatrix != null) {
+                            if (cachedMatrix != null &&
+                                canReuseDeferredPlanarMirror(
+                                    hasValidTarget = planarMirrorTargetValid && planarMirrorPass.isReady,
+                                    renderedMirrorLocalId = planarMirrorLastLocalId,
+                                    visibleMirrorLocalId = visibleMirror.localId,
+                                )
+                            ) {
                                 materials.bindPlanarMirrorMap(
                                     texture = planarMirrorPass.texture,
                                     mirrorMatrix = cachedMatrix,
                                     activeMirrorLocalId = visibleMirror.localId,
                                     maxLod = planarMirrorPass.maxLod,
                                 )
+                            } else {
+                                // Do not relabel another mirror's cached reflection while budget defers redraw.
+                                materials.bindPlanarMirrorMap(null, null)
                             }
                         }
                         planarMirrorWasActive = true
@@ -1674,9 +1883,17 @@ internal class WorldRendererFrameLoopDelegate(
                 WorldFrameTrace.frame {
                     try {
                         update(dt, frameTimeNanos)
-                        runPreViewFramePasses(renderer)
-                        val cubemap = cubemapPoseOverride
-                        if (cubemap != null && activeFrameCubemapToken.pose == cubemap) {
+                        val cubemap = cubemapPoseOverride?.takeIf { activeFrameCubemapToken.pose == it }
+                        val isStereoFrame = cubemap == null && isEffectiveStereoPreviewActive()
+                        val preparedOffscreen = prepareOffscreenPassFrame(
+                            renderer = renderer,
+                            includeMonoPasses = cubemap == null && !isStereoFrame,
+                            activeWidth = viewportWidth,
+                            activeHeight = viewportHeight,
+                            activeAspect = aspect,
+                        )
+                        runPreViewFramePasses(renderer, preparedOffscreen)
+                        if (cubemap != null) {
                             // 360-degree panorama cubemap capture pass: 90° square projection.
                             setScreenOverlayLayerEnabled(false)
                             val side = minOf(viewportWidth, viewportHeight).coerceAtLeast(1)
@@ -1706,7 +1923,7 @@ internal class WorldRendererFrameLoopDelegate(
                             )
                             cubemapRenderedThisFrame = true
                             lastAppliedFov = -1.0 // force restore after cubemap capture finishes
-                        } else if (isEffectiveStereoPreviewActive()) {
+                        } else if (isStereoFrame) {
                             // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
                             setScreenOverlayLayerEnabled(false)
                             val halfW = viewportWidth / 2
@@ -1925,6 +2142,7 @@ internal class WorldRendererFrameLoopDelegate(
                                     activeWidth = viewportWidth,
                                     activeHeight = viewportHeight,
                                     activeAspect = aspect,
+                                    prepared = preparedOffscreen,
                                 )
                             }
                             if (!pictureInPictureMode && canShowHuds()) {
