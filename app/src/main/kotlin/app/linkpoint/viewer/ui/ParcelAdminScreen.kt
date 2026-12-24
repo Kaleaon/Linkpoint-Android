@@ -96,6 +96,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -791,7 +792,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             text = stringResource(R.string.settings_parcel_admin_readonly_notice),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                         )
                     }
                 }
@@ -1237,7 +1238,7 @@ private fun ParcelAdminScreenState.GeneralTabContent(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -1467,7 +1468,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -1502,7 +1503,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
                     )
                 }
             }
@@ -1539,7 +1540,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 ThemedButton(
                     onClick = {
                         if (isMusicActive) {
@@ -1710,7 +1711,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
                     variant = CrystalLoaderVariant.Inline,
                     bounded = true,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             }
             Text(stringResource(R.string.settings_parcel_admin_save_parcel_changes))
         }
@@ -1739,7 +1740,7 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_landing_title))
@@ -1872,7 +1873,7 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
                         variant = CrystalLoaderVariant.Inline,
                         bounded = true,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 }
                 Text(stringResource(R.string.settings_parcel_admin_landing_apply))
             }
@@ -1944,7 +1945,7 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
                 variant = CrystalLoaderVariant.Inline,
                 bounded = true,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
         }
         Text(stringResource(R.string.settings_parcel_admin_apply_permissions))
     }
@@ -2037,7 +2038,7 @@ private fun ParcelAdminScreenState.AccessTabContent(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_access_pass_title))
@@ -2136,7 +2137,7 @@ private fun ParcelAdminScreenState.AccessTabContent(
                         variant = CrystalLoaderVariant.Inline,
                         bounded = true,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 }
                 Text(stringResource(R.string.settings_parcel_admin_access_pass_apply))
             }
@@ -2578,7 +2579,7 @@ private fun ParcelAdminScreenState.TerraformTabContent(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
             Text(stringResource(R.string.settings_parcel_admin_undo_terrain))
         }
     }
@@ -2905,7 +2906,7 @@ internal fun ParcelBoundsSelectorSection(
                     text = stringResource(R.string.settings_parcel_bounds_unauthorized),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSecondaryContainer,
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                 )
             }
         }
@@ -3417,7 +3418,7 @@ internal fun ParcelBoundsSelectorSection(
                 .testTag("parcel_selection_summary"),
         ) {
             Column(
-                modifier = Modifier.padding(10.dp),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val sel = selectedBounds
@@ -3531,7 +3532,7 @@ private fun ParcelBoundaryActionButtons(
                     variant = CrystalLoaderVariant.Inline,
                     bounded = true,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             }
             Text(stringResource(R.string.settings_parcel_bounds_subdivide))
         }
@@ -3550,7 +3551,7 @@ private fun ParcelBoundaryActionButtons(
                     variant = CrystalLoaderVariant.Inline,
                     bounded = true,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             }
             Text(stringResource(R.string.settings_parcel_bounds_join))
         }
@@ -3804,7 +3805,7 @@ internal fun ParcelTextureSelectorRow(
                     }
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             ThemedFlowActionRow(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -3861,7 +3862,7 @@ private fun ParcelGroupAccessCard(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSwitchRow(
@@ -3904,7 +3905,7 @@ private fun ParcelGroupAccessCard(
                         variant = CrystalLoaderVariant.Inline,
                         bounded = true,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 }
                 Text(stringResource(R.string.settings_parcel_admin_access_pass_apply))
             }
@@ -3938,7 +3939,7 @@ private fun ParcelAccountVerificationGatesCard(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_access_gates_title))
@@ -3993,7 +3994,7 @@ private fun ParcelAccountVerificationGatesCard(
                         variant = CrystalLoaderVariant.Inline,
                         bounded = true,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 }
                 Text(stringResource(R.string.settings_parcel_admin_access_gates_apply))
             }
@@ -4029,7 +4030,7 @@ private fun ParcelMaturityBadge(
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
         )
     }
 }
@@ -4050,7 +4051,7 @@ private fun ParcelPrimBreakdownTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
         ) {
             Text(

@@ -47,6 +47,7 @@ import app.linkpoint.viewer.LanGridDiscoveryClient
 import app.linkpoint.viewer.NsdLanGridDiscoveryClient
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -311,7 +312,7 @@ internal fun AddCustomGridDialog(
                     .testTag("custom_grid_nearby_section"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     Row(
@@ -365,7 +366,7 @@ internal fun AddCustomGridDialog(
                                     .testTag("custom_grid_nearby_item_$index"),
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                     verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
                                 ) {
                                     Text(
@@ -402,7 +403,7 @@ internal fun AddCustomGridDialog(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.qr_action_scan))
             }
         }

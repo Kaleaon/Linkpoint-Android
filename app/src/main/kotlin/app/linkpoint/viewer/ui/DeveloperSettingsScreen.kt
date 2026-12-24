@@ -45,6 +45,7 @@ import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
@@ -207,7 +208,7 @@ internal fun DeveloperSettingsScreen(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.SmartToy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(text = stringResource(R.string.more_mcp_agent_label))
                     }
                 }
@@ -460,7 +461,7 @@ internal fun DeveloperSettingsScreen(
                         variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(LinkpointIcons.Inventory.Notecard, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.settings_developer_settings_export_session_telemetry_log_to))
                     }
                     ThemedButton(
@@ -478,7 +479,7 @@ internal fun DeveloperSettingsScreen(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.settings_developer_settings_export_all_bug_reports_to, reports.size))
                     }
                     ThemedButton(
@@ -493,7 +494,7 @@ internal fun DeveloperSettingsScreen(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.settings_developer_settings_open_full_bug_reports_filamat))
                     }
                     ThemedButton(
@@ -508,7 +509,7 @@ internal fun DeveloperSettingsScreen(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(LinkpointIcons.System.Database, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.dev_open_offline_grid))
                     }
                     ThemedButton(
@@ -523,7 +524,7 @@ internal fun DeveloperSettingsScreen(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(LinkpointIcons.System.DebugConsole, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.dev_open_grid_console))
                     }
 
@@ -542,7 +543,7 @@ internal fun DeveloperSettingsScreen(
                             Text(
                                 text = statusMsg,
                                 style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                             )
                         }
                     }

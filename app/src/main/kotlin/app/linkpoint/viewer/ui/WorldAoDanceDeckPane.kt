@@ -486,7 +486,7 @@ internal fun AoDanceDeckPane(
                                     role = Role.Button,
                                     onClickLabel = stringResource(R.string.world_ao_play_anim_cd, dance.name),
                                 ) { onPlayDanceNow(dance.assetId) }
-                                .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)
+                                .padding(start = tokens.listSpacing, end = 2.dp, top = 4.dp, bottom = 4.dp)
                                 .testTag("ao_dance_play_${dance.assetId}"),
                             horizontalSpacing = tokens.compactSpacing,
                             verticalSpacing = 2.dp,
@@ -602,7 +602,7 @@ private fun DanceSyncParticipantPill(participant: DanceSyncParticipant) {
         modifier = Modifier.testTag("ao_dance_participant_${participant.agentId}"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {

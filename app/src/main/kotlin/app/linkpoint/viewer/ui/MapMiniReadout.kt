@@ -149,7 +149,7 @@ internal fun MapMiniReadout(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = look.densityTokens.listSpacing, vertical = look.densityTokens.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Row(
