@@ -3270,6 +3270,7 @@ fun ThemedIconButton(
     colors: IconButtonColors? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    sound: UiInteractionSound = UiInteractionSound.BUTTON_TAP,
     checked: Boolean? = null,
     stateDescription: String? = null,
     activeContainer: Boolean = checked == true,
@@ -3382,7 +3383,7 @@ fun ThemedIconButton(
                 checked = checked,
                 onCheckedChange = {
                     if (playInteractionSound) {
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                        performUiAudio(sound)
                     }
                     onClick()
                 },
@@ -3411,7 +3412,7 @@ fun ThemedIconButton(
                         role = Role.Button,
                         onClick = {
                             if (playInteractionSound) {
-                                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                performUiAudio(sound)
                             }
                             onClick()
                         },
@@ -3424,7 +3425,7 @@ fun ThemedIconButton(
             IconButton(
                 onClick = {
                     if (playInteractionSound) {
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                        performUiAudio(sound)
                     }
                     onClick()
                 },
