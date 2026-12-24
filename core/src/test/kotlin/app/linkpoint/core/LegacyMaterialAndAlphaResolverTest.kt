@@ -4,8 +4,8 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AlphaMode
-import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
