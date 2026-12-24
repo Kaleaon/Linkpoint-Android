@@ -78,7 +78,9 @@ import app.linkpoint.viewer.setCinematicLookSplitRatio
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -257,7 +259,7 @@ private fun PressAndHoldCompareChip(
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
 
     val bgColor = when {
-        !enabled -> cs.surfaceContainerHigh.copy(alpha = 0.5f)
+        !enabled -> cs.hudDisabledOverlaySurface(look)
         active -> cs.primaryContainer
         else -> cs.surfaceContainerHigh
     }
@@ -590,7 +592,7 @@ private fun SplitWipeDividerChrome(
             ThemedSurface(
                 modifier = Modifier.size(32.dp),
                 shape = look.badgeShape,
-                containerColor = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha),
+                containerColor = cs.hudOverlaySurface(look, cs.surfaceContainerLowest),
                 contentColor = cs.primary,
                 borderColor = cs.primary,
             ) {
@@ -620,7 +622,7 @@ private fun SplitBadgePill(
     ThemedSurface(
         modifier = modifier,
         shape = look.badgeShape,
-        containerColor = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha),
+        containerColor = cs.hudOverlaySurface(look, cs.surfaceContainerLowest),
         contentColor = cs.onSurface,
         borderColor = cs.hudOverlayBorderColor(look),
     ) {

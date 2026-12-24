@@ -130,6 +130,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
 /**
@@ -3138,7 +3139,7 @@ internal fun resolveHudIconButtonTokens(
     val containerColor = when {
         active -> colorScheme.primaryContainer
         look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled -> colorScheme.surface.copy(alpha = 1f)
-        else -> colorScheme.surface.copy(alpha = look.hudOverlaySurfaceAlpha)
+        else -> colorScheme.hudOverlaySurface(look, colorScheme.surface)
     }
     val contentColor = if (active) colorScheme.onPrimaryContainer else colorScheme.onSurface
     val baseBorder = resolveHudFloatingButtonBorderColor(

@@ -58,6 +58,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -537,7 +538,7 @@ internal fun AlwaysRunToggleButton(
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = if (alwaysRun) cs.primaryContainer else cs.hudOverlaySurface(look),
                 contentColor = if (alwaysRun) cs.onPrimaryContainer else cs.onSurface,
-                disabledContainerColor = cs.surfaceContainerLow.copy(alpha = 0.42f),
+                disabledContainerColor = cs.hudDisabledOverlaySurface(look),
                 disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
             ),
             modifier = Modifier

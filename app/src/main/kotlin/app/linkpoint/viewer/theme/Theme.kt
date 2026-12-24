@@ -227,12 +227,26 @@ const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
 const val HUD_OVERLAY_SURFACE_ALPHA: Float = 0.95f
 
 /**
- * Returns a look-aware, scene-safe HUD backdrop fill ([ColorScheme.surfaceContainer]) using
- * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor.
+ * Returns a look-aware, scene-safe HUD backdrop fill (defaults to [ColorScheme.surfaceContainer])
+ * using [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor.
  * Resolves to opaque `1.0f` in Brutalist mode while preserving >= 4.5:1 WCAG 2.1 AA text
  * contrast over arbitrary 3D viewports across all 128 canonical palette modes.
  */
-fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color = surfaceContainer.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA))
+fun ColorScheme.hudOverlaySurface(
+    look: ResolvedLook,
+    baseColor: Color = surfaceContainer,
+): Color = baseColor.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA))
+
+/**
+ * Returns a look-aware, scene-safe HUD backdrop fill for disabled floating 3D HUD controls
+ * (defaults to [ColorScheme.surfaceContainerLow]), enforcing at least [HUD_OVERLAY_SURFACE_ALPHA]
+ * (`0.95f`, or `1.0f` in Brutalist mode) so bright 3D viewports cannot wash out disabled labels
+ * or icons while tonal surface step and muted border/foreground tokens convey the disabled state.
+ */
+fun ColorScheme.hudDisabledOverlaySurface(
+    look: ResolvedLook,
+    baseColor: Color = surfaceContainerLow,
+): Color = hudOverlaySurface(look = look, baseColor = baseColor)
 
 /**
  * Returns a look-aware HUD overlay border color using [ResolvedLook.hudOverlayBorderAlpha].

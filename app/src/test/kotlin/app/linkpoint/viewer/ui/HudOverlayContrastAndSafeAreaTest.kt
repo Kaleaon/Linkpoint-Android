@@ -14,6 +14,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
@@ -396,7 +397,35 @@ class HudOverlayContrastAndSafeAreaTest {
                     Triple("RootZenExitChromePreview.topTitle", "onSurface", cs.onSurface),
                     Triple("RootZenExitChromePreview.activeNavLabel", "primary", cs.primary),
                     Triple("RootZenExitChromePreview.inactiveNavLabel", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("HudMacroStripOverlay.hint", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("HopItineraryHudPill.title", "onSurface", cs.onSurface),
+                    Triple("HopItineraryHudPill.itineraryName", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("HopItineraryHudPill.progress", "primary", cs.primary),
+                    Triple("PeopleScreens.radar_ring_legend", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("PeopleScreens.radar_nearest_readout", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("VoiceActionCoordinator.voice_live_caption_overlay.header", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("VoiceActionCoordinator.voice_live_caption_overlay.body", "onSurface", cs.onSurface),
                 )
+
+                val disabledHudSurfaces = listOf(
+                    "WorldRadialPieMenu.disabledSlice" to cs.hudDisabledOverlaySurface(look, cs.surfaceContainerLowest),
+                    "WorldMovementPadOverlay.world_always_run_toggle.disabled" to cs.hudDisabledOverlaySurface(look),
+                    "LookCompareOverlay.pressAndHoldCompare.disabled" to cs.hudDisabledOverlaySurface(look),
+                )
+                for ((controlName, disabledBg) in disabledHudSurfaces) {
+                    if (disabledBg.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                        failures += "$tag ($controlName): disabled backdrop alpha ${disabledBg.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                }
+                val pieSliceColors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                )
+                if (pieSliceColors.disabledFill.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                    failures += "$tag (WorldRadialPieMenu.resolveRadialPieSliceColors): disabledFill alpha ${pieSliceColors.disabledFill.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                }
 
                 for ((backdropName, backdrop) in backdrops) {
                     val compositedHudBg = compositeOver(hudFill, backdrop)

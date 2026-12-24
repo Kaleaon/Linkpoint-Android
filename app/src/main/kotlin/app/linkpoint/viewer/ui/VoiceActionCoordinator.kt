@@ -75,6 +75,7 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -918,7 +919,8 @@ internal fun VoiceLiveCaptionOverlayContent(
     positionedSpeakerIds: Set<UUID> = emptySet(),
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val density = LocalDensity.current
     val minOffsetPx = with(density) { VOICE_CAPTION_MIN_OFFSET_DP.dp.toPx() }
     val maxOffsetPx = with(density) { VOICE_CAPTION_MAX_OFFSET_DP.dp.toPx() }
@@ -1026,7 +1028,7 @@ internal fun VoiceLiveCaptionOverlayContent(
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.92f),
+        containerColor = cs.hudOverlaySurface(look),
         shape = MaterialTheme.shapes.small,
         borderColor = cs.primary.copy(alpha = 0.45f),
         modifier = modifier

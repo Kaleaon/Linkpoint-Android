@@ -43,6 +43,7 @@ import app.linkpoint.viewer.CrossGridHopStopPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -95,7 +96,7 @@ fun HopItineraryHudPill(
             .testTag("hop_itinerary_hud_pill"),
         role = ThemedSurfaceRole.PANEL,
         shape = look.panelShape,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha),
+        containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
         border = look.borderStroke(
             color = cs.primary.copy(alpha = look.hudOverlayBorderAlpha),

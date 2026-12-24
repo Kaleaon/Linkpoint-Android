@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -52,7 +53,7 @@ internal fun HudMacroStripOverlay(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha),
+        containerColor = cs.hudOverlaySurface(look),
         shape = look.chipShape,
         borderColor = cs.outlineVariant.copy(alpha = look.hudOverlayBorderAlpha),
         modifier = modifier

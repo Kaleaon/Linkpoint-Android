@@ -92,6 +92,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -1279,7 +1280,7 @@ internal fun resolveRadialPieSliceColors(
         val activeFill = resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled)
         val inactiveFill = resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled)
         val disabledFill = resolveFrutigerAeroGlossBase(
-            colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
+            colorScheme.hudDisabledOverlaySurface(look, colorScheme.surfaceContainerLowest),
             glassEnabled,
         )
         return RadialPieSliceColors(
@@ -1321,7 +1322,7 @@ internal fun resolveRadialPieSliceColors(
         disabledFill = if (isFrostedSurface && !glassEnabled) {
             colorScheme.surfaceContainerLowest.copy(alpha = 1f)
         } else {
-            colorScheme.surfaceContainerLowest.copy(alpha = 0.55f)
+            colorScheme.hudDisabledOverlaySurface(look, colorScheme.surfaceContainerLowest)
         },
         disabledStroke = colorScheme.outlineVariant.copy(alpha = 0.20f),
         disabledText = colorScheme.onSurfaceVariant.copy(alpha = 0.42f),
