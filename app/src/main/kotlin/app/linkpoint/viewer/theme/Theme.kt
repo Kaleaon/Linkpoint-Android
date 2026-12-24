@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.theme
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.os.Build
 import android.view.View
 import android.view.ViewParent
@@ -10,6 +7,7 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
@@ -1351,12 +1349,6 @@ fun buildLinkpointExtraColors(
     )
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
 private fun findDialogWindow(view: View): Window? {
     if (view is DialogWindowProvider) return view.window
     var current: ViewParent? = view.parent
@@ -1591,11 +1583,11 @@ fun LinkpointTheme(
     val typography = remember(layout.key, largeTypeEnabled) { LayoutPacks.typographyFor(layout, largeTypeEnabled) }
 
     val view = LocalView.current
+    val activity = LocalActivity.current
     val isInInspection = LocalInspectionMode.current
     val isLightUi = extra.isLight
     if (!isInInspection) {
-        DisposableEffect(view, isLightUi, uiMode) {
-            val activity = view.context.findActivity()
+        DisposableEffect(view, activity, isLightUi, uiMode) {
             if (activity != null) {
                 val barStyle = systemBarStyleFor(isLightUi)
                 if (activity is ComponentActivity) {

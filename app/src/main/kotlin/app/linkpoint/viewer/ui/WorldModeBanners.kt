@@ -52,6 +52,7 @@ internal fun HudAdjustModeBanner(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val bannerContainerColor = cs.surfaceContainer.copy(alpha = look.hudBannerSurfaceAlpha)
+    val densityTokens = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = look.buttonShape,
@@ -69,12 +70,12 @@ internal fun HudAdjustModeBanner(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier

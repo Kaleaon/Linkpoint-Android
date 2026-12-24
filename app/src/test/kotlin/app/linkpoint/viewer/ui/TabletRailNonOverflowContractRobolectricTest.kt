@@ -496,4 +496,113 @@ class TabletRailNonOverflowContractRobolectricTest {
             collectVerticalScrollMaxValues().all { it == 0f },
         )
     }
+
+    @Test
+    fun polishedGlassShell_compactLandscape430dp_budgetsMergedHeaderAndHandlesOverflow() {
+        val app = testApp()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val pack = packFor(NavChrome.BOTTOM_DOCK)
+        val packGeometry = LpLayoutModel.geometryFor(pack.key)
+        val railBaseGap = (packGeometry.panelGapDp.dp * 0.5f).coerceIn(0.dp, 6.dp)
+        val chromeRuleWidth = resolveShellRuleWidth(pack.borderWidth)
+        val verticalPadding = (pack.spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2
+
+        val unmergedBudget = resolveCompactDockRailChromeBudget(
+            baseGap = railBaseGap,
+            mergeHeaderIntoRail = false,
+            dividerThickness = chromeRuleWidth,
+        )
+        assertEquals(0.dp, unmergedBudget.baseHeaderHeight)
+        assertEquals(SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, unmergedBudget.minHeaderHeight)
+        assertEquals(0.dp, unmergedBudget.extraFixedHeight)
+
+        val mergedBudget = resolveCompactDockRailChromeBudget(
+            baseGap = railBaseGap,
+            mergeHeaderIntoRail = true,
+            dividerThickness = chromeRuleWidth,
+        )
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, mergedBudget.baseHeaderHeight)
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, mergedBudget.minHeaderHeight)
+        assertEquals(chromeRuleWidth + railBaseGap, mergedBudget.extraFixedHeight)
+
+        val availableHeight = 430.dp - verticalPadding
+        val unmergedMetrics = computeFitRailMetrics(
+            availableHeight = availableHeight,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 64.dp,
+            baseHeaderHeight = unmergedBudget.baseHeaderHeight,
+            baseGap = railBaseGap,
+            minHeaderHeight = unmergedBudget.minHeaderHeight,
+            extraFixedHeight = unmergedBudget.extraFixedHeight,
+        )
+        val mergedMetrics = computeFitRailMetrics(
+            availableHeight = availableHeight,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 64.dp,
+            baseHeaderHeight = mergedBudget.baseHeaderHeight,
+            baseGap = railBaseGap,
+            minHeaderHeight = mergedBudget.minHeaderHeight,
+            extraFixedHeight = mergedBudget.extraFixedHeight,
+        )
+        assertTrue(
+            "PolishedGlassShell 430dp landscape rail with merged header must require scroll",
+            mergedMetrics.requiresScroll,
+        )
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, mergedMetrics.headerHeight)
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, mergedMetrics.itemHeight)
+        assertTrue(
+            "Merged rail total height (${mergedMetrics.totalHeight}) must exceed unmerged height (${unmergedMetrics.totalHeight}) by at least the 48dp header and divider budget",
+            mergedMetrics.totalHeight >= unmergedMetrics.totalHeight + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + chromeRuleWidth,
+        )
+
+        var selected by mutableStateOf(NavDestination.WORLD)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                Box(Modifier.size(width = 1024.dp, height = 430.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            pack = pack,
+                            isWide = true,
+                            isCompactHeight = true,
+                            viewportWidthDp = 1024.dp,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_compact_rail_header").assertExists()
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
+        assertTrue(
+            "PolishedGlassShell 430dp compact landscape rail must have positive vertical scroll range",
+            collectVerticalScrollMaxValues().any { it > 0f },
+        )
+
+        val railBounds = composeRule.onNodeWithTag("shell_polished_rail").getUnclippedBoundsInRoot()
+        repeat(8) {
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                composeRule.waitForIdle()
+            }
+        }
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_top").assertExists()
+
+        val lastDest = NavDestination.ALL_ITEMS.last()
+        val lastTabBounds = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Last rail item bottom (${lastTabBounds.bottom}) must clear bottom overflow control (${railBounds.bottom - SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT})",
+            lastTabBounds.bottom <= railBounds.bottom - SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT + 0.5.dp,
+        )
+        val _ = composeRule.onNodeWithTag("nav_tab_${lastDest.testTagKey}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Last destination must remain selectable after scrolling merged compact rail", lastDest, selected)
+    }
 }
