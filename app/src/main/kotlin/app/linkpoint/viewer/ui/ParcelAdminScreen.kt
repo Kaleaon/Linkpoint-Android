@@ -26,7 +26,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -2444,11 +2443,12 @@ private fun ParcelAdminScreenState.TerraformTabContent(
     canManage: Boolean,
     isConnected: Boolean,
 ) {
-    Row(
+    ThemedFlowActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
     ) {
         ThemedChip(
             selected = landToolMode == ParcelLandToolMode.PARCEL_BOUNDS,
@@ -2923,9 +2923,11 @@ internal fun ParcelBoundsSelectorSection(
             verticalSpacing = zoomBarSpacing,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(zoomBarSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = zoomBarSpacing,
+                verticalSpacing = zoomBarSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
             ) {
                 ThemedButton(
                     onClick = { zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM) },
@@ -2972,7 +2974,7 @@ internal fun ParcelBoundsSelectorSection(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("parcel_grid_reset"),
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.settings_parcel_bounds_reset))
             }
@@ -3768,7 +3770,11 @@ internal fun ParcelTextureSelectorRow(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                fillMaxWidth = false,
+            ) {
                 ThemedButton(
                     onClick = onChoose,
                     enabled = canManage,

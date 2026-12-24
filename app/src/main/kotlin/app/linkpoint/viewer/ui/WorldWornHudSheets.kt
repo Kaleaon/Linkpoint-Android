@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.HudOption
@@ -457,10 +458,10 @@ internal fun WorldToolsTeleportHistoryPanel(
         embeddedInSheet = true,
         modifier = modifier.testTag("world_tools_teleport_history_panel"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
                 onClick = onBack,
@@ -520,8 +521,9 @@ internal fun WorldToolsTeleportHistoryPanel(
                     .testTag("world_tools_teleport_history_empty"),
             )
         } else {
+            val densityTokens = LocalLinkpointLook.current.densityTokens
             Column(
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 for ((index, entry) in entries.withIndex()) {
