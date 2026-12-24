@@ -33656,7 +33656,12 @@ class ViewerSession(
      * then HTTP `GetTexture` / `ViewerAsset`, and finally UDP `RequestImage` fallback.
      */
     suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray? {
+        // The null UUID and Bakes on Mesh sentinels name no texture asset:
+        // never serve a poisoned disk entry or download ?texture_id= for
+        // one. The blank and built-in invisible textures stay fetchable --
+        // they are real texture assets a face can legitimately carry.
         if (textureId.mostSignificantBits == 0L && textureId.leastSignificantBits == 0L) return null
+        if (AvatarTextureSlots.isBomSentinel(textureId)) return null
         val cacheKey = textureAssetCacheKey(textureId)
         val rawTextureCache = textureDiskCache ?: assetDiskCache
         val cached = withContext(Dispatchers.IO) { rawTextureCache?.get(cacheKey) }
@@ -33694,10 +33699,15 @@ class ViewerSession(
      * backup export via `ViewerAsset` HTTP capability with UDP `TransferRequest` fallback.
      */
     suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray? {
-        if (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) return null
         if (assetType == 0 || assetType == 12 || assetType == 15 || assetType == 18 || assetType == 19) {
             return fetchRawTextureBytesForExport(assetId)
         }
+        // Non-texture export (sound/notecard/script/animation/material):
+        // the null UUID and the blank/invisible/BoM texture sentinels can
+        // never name such an asset, so refuse the full sentinel set before
+        // any disk-cache serve or ViewerAsset/UDP fetch, matching the
+        // notecard/landmark/LSL paths.
+        if (isSentinelTextAssetId(assetId)) return null
         val paramName = when (assetType) {
             1, 17 -> "sound_id"
             7 -> "notecard_id"
@@ -33751,6 +33761,19 @@ class ViewerSession(
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): ByteArray {
+        // The null UUID and the blank/invisible/BoM texture sentinels can
+        // never name a task prim or a task-inventory item: refuse before
+        // sending a TransferRequest the simulator can only reject (or, for
+        // a poisoned record, misroute). A sentinel owner falls back to the
+        // agent like a null/masked owner, and a sentinel asset id is
+        // treated as masked -- the transfer is identified by task + item,
+        // exactly as when the simulator masks the asset UUID to UUID(0, 0).
+        if (isSentinelTextAssetId(taskId)) {
+            throw java.io.IOException("This task item has no readable task ID.")
+        }
+        if (isSentinelTextAssetId(itemId)) {
+            throw java.io.IOException("This task item has no readable item ID.")
+        }
         requireConnected()
         val c = circuit ?: throw java.io.IOException("Not connected to simulator")
         val transferId = UUID.randomUUID()
@@ -33759,8 +33782,9 @@ class ViewerSession(
         var completed = false
         try {
             val effectiveOwner =
-                ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L } ?: agentId
-            val effectiveAsset = assetId ?: UUID(0L, 0L)
+                ownerId?.takeUnless { isSentinelTextAssetId(it) } ?: agentId
+            val effectiveAsset =
+                assetId?.takeUnless { isSentinelTextAssetId(it) } ?: UUID(0L, 0L)
             c.send(
                 Messages.transferSimInvItemRequest(
                     transferId = transferId,
@@ -33853,7 +33877,9 @@ class ViewerSession(
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): ParsedNotecard {
-        val readableAssetId = assetId?.takeIf { it != Messages.NULL_UUID }
+        // A sentinel asset id is masked, not readable: fall back to the
+        // task transfer instead of failing the ViewerAsset fetch.
+        val readableAssetId = assetId?.takeUnless { isSentinelTextAssetId(it) }
         if (readableAssetId != null) {
             return fetchNotecardByAssetId(readableAssetId)
         }

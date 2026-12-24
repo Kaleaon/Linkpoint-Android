@@ -388,10 +388,16 @@ class ServerSideAppearanceTest {
 
                 url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
                     val nextVer = serverCofVersion.incrementAndGet()
-                    val newLinkId = UUID.randomUUID().toString()
+                    val request = Llsd.parseXml(body).asLlsdMap()!!
+                    val links = (request["links"] as List<*>).map { link ->
+                        val target = link.asLlsdMap()!!["linked_id"] as UUID
+                        mapOf("item_id" to UUID.randomUUID(), "linked_id" to target)
+                    }
                     HttpResponse(
                         200,
-                        """{"_embedded":{"links":[{"item_id":"$newLinkId"}]},"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(),
+                        Llsd.toXml(
+                            mapOf("_embedded" to mapOf("links" to links), "_updated_category_versions" to mapOf(cofId.toString() to nextVer)),
+                        ).toByteArray(),
                     )
                 }
 
