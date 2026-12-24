@@ -22,7 +22,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1141,7 +1140,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                                 .testTag("voice_captions_translate_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Translate,
+                                imageVector = LinkpointIcons.System.Locale,
                                 contentDescription = translateCd,
                                 tint = if (state.translationEnabled) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),

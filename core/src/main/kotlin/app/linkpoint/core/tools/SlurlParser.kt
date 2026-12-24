@@ -454,6 +454,37 @@ object SlurlParser {
         return null
     }
 
+    /**
+     * Returns `true` when [destination] carries an explicit [SlurlDestination.gridHost] (such as a
+     * `hop://` Hypergrid URI) that resolves to a different grid host than the active session's
+     * [activeLoginUrl] / [activeGridInfoUrl].
+     *
+     * Same-grid `hop://` URIs (including common `login.<domain>` vs `grid.<domain>` aliases) return
+     * `false`. Destinations without a `gridHost` also return `false`.
+     */
+    fun isCrossGridDestination(
+        destination: SlurlDestination,
+        activeLoginUrl: String?,
+        activeGridInfoUrl: String? = null,
+    ): Boolean {
+        val targetHost = normalizeAuthorityHost(destination.gridHost) ?: return false
+        val loginHost = activeLoginUrl?.let(::extractUrlHost) ?: normalizeAuthorityHost(activeLoginUrl)
+        val infoHost = activeGridInfoUrl?.let(::extractUrlHost) ?: normalizeAuthorityHost(activeGridInfoUrl)
+        if (loginHost == null && infoHost == null) return false
+
+        if (targetHost == loginHost || targetHost == infoHost) return false
+
+        val targetBase = stripCommonGridSubdomain(targetHost)
+        if (targetBase != null) {
+            val loginBase = loginHost?.let(::stripCommonGridSubdomain)
+            val infoBase = infoHost?.let(::stripCommonGridSubdomain)
+            if (targetBase == loginBase || targetBase == infoBase) {
+                return false
+            }
+        }
+        return true
+    }
+
     private fun parseViewerSchemeAction(body: String): ViewerUriAction? {
         val trimmed = body.trim()
         if (trimmed.isEmpty()) return null

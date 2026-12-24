@@ -81,6 +81,7 @@ class ViewerServiceLifecycleTest {
         var spokenReadoutToggleMuteCount = 0
         var fakeSpokenReadoutMuted = false
         var offlinePresenceCount = 0
+        var cancelBackgroundKeepaliveAlarmCount = 0
         var scheduledFallbackDelayMs: Long? = null
         var scheduledFallbackAction: Runnable? = null
         var cancelFallbackCount = 0
@@ -181,6 +182,11 @@ class ViewerServiceLifecycleTest {
         override fun publishOfflinePresence() {
             offlinePresenceCount++
             events += "publishOffline"
+        }
+
+        override fun cancelBackgroundKeepaliveAlarm() {
+            cancelBackgroundKeepaliveAlarmCount++
+            events += "cancelBackgroundKeepaliveAlarm"
         }
 
         override fun scheduleDisconnectFallback(delayMs: Long, action: Runnable) {
@@ -2381,6 +2387,11 @@ class ViewerServiceLifecycleTest {
 
         assertEquals("onDestroy must skip publishOfflinePresence when host session is active", 0, service.offlinePresenceCount)
         assertEquals("onDestroy must skip releaseLocks when host session is active", 0, service.releaseLocksCount)
+        assertEquals(
+            "onDestroy must skip cancelBackgroundKeepaliveAlarm when host session is active",
+            0,
+            service.cancelBackgroundKeepaliveAlarmCount,
+        )
         assertFalse("fallbackLockManager must still be released when present", fallbackWakeHeld)
         assertEquals(1, fallbackWakeReleaseCount)
         assertNull(service.fallbackLockManager)
@@ -2412,6 +2423,7 @@ class ViewerServiceLifecycleTest {
 
         assertEquals(1, service.offlinePresenceCount)
         assertEquals(1, service.releaseLocksCount)
+        assertEquals(1, service.cancelBackgroundKeepaliveAlarmCount)
         assertFalse(ViewerService.isRunning)
         assertFalse(ViewerService.stopPending)
         assertNull(ViewerService.activeInstance)
@@ -2454,6 +2466,7 @@ class ViewerServiceLifecycleTest {
         assertSame("Stale onDestroy must not clear newer activeInstance", newerService, ViewerService.activeInstance)
         assertEquals(0, staleService.offlinePresenceCount)
         assertEquals(0, staleService.releaseLocksCount)
+        assertEquals(0, staleService.cancelBackgroundKeepaliveAlarmCount)
     }
 
     @Test

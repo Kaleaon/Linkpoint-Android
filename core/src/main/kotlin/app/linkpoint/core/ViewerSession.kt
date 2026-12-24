@@ -1332,7 +1332,12 @@ class ViewerSession(
     private var lastOutfitsFoldersRef: Map<UUID, InventoryFolder>? = null
     private var lastOutfitsItemsRef: Map<UUID, List<InventoryItem>>? = null
     private var lastOutfitsLibraryRootId: UUID? = null
-    private var lastOutfitsLinkTargetMap: Map<UUID, InventoryItem?> = emptyMap()
+    private data class TrackedOutfitsLinkTarget(
+        val item: InventoryItem?,
+        val inTrash: Boolean,
+    )
+
+    private var lastOutfitsLinkTargetMap: Map<UUID, TrackedOutfitsLinkTarget> = emptyMap()
 
     private val landmarkPublishLock = Any()
     private var favoriteLandmarkOrder: List<UUID> = emptyList()
@@ -1444,7 +1449,7 @@ class ViewerSession(
                 var linkTargetsChanged = false
                 if (!outfitsChanged && effective.items !== lastOutfitsItemsRef && lastOutfitsLinkTargetMap.isNotEmpty()) {
                     for ((targetId, prevTarget) in lastOutfitsLinkTargetMap) {
-                        if (findOutfitsLinkTarget(effective, targetId) != prevTarget) {
+                        if (findOutfitsLinkTarget(effective, targetId) != prevTarget.item) {
                             linkTargetsChanged = true
                             break
                         }
@@ -1510,21 +1515,13 @@ class ViewerSession(
                     }
                 }
             }
-            val nextLinkTargetMap = LinkedHashMap<UUID, InventoryItem?>()
+            val nextLinkTargetMap = LinkedHashMap<UUID, TrackedOutfitsLinkTarget>()
             for (item in cofItems) {
-                if (item.assetType != AT_LINK) continue
-                val targetId = item.assetId?.takeUnless { it == Messages.NULL_UUID } ?: continue
-                if (targetId !in nextLinkTargetMap) {
-                    nextLinkTargetMap[targetId] = findOutfitsLinkTarget(effective, targetId)
-                }
+                recordOutfitsLinkChain(effective, item, nextLinkTargetMap)
             }
             for (items in outfitFolderItems.values) {
                 for (item in items) {
-                    if (item.assetType != AT_LINK) continue
-                    val targetId = item.assetId?.takeUnless { it == Messages.NULL_UUID } ?: continue
-                    if (targetId !in nextLinkTargetMap) {
-                        nextLinkTargetMap[targetId] = findOutfitsLinkTarget(effective, targetId)
-                    }
+                    recordOutfitsLinkChain(effective, item, nextLinkTargetMap)
                 }
             }
             val nextLinkTargetRevision = if (lastOutfitsInventoryState != null && nextLinkTargetMap != lastOutfitsLinkTargetMap) {
@@ -1553,6 +1550,30 @@ class ViewerSession(
             if (next != current) {
                 _outfitsInventorySnapshot.value = next
             }
+        }
+    }
+
+    private fun recordOutfitsLinkChain(
+        effective: InventoryState,
+        rootItem: InventoryItem,
+        out: MutableMap<UUID, TrackedOutfitsLinkTarget>,
+    ) {
+        if (rootItem.assetType != AT_LINK) return
+        var cur = rootItem
+        val visited = HashSet<UUID>()
+        val _ = visited.add(cur.id)
+        while (cur.assetType == AT_LINK) {
+            val targetId = cur.assetId?.takeUnless { it == Messages.NULL_UUID } ?: break
+            if (!visited.add(targetId)) break
+            val existing = out[targetId]
+            val target = if (existing != null) existing.item else findOutfitsLinkTarget(effective, targetId)
+            if (existing == null) {
+                out[targetId] = TrackedOutfitsLinkTarget(
+                    item = target,
+                    inTrash = effective.isItemOrTargetInTrash(rootItem, resolved = target ?: rootItem),
+                )
+            }
+            cur = target ?: break
         }
     }
 
@@ -1654,7 +1675,8 @@ class ViewerSession(
             type == FT_INBOX ||
             type == FT_MARKETPLACE_LISTINGS ||
             type == FT_FAVORITES ||
-            type == FT_LANDMARK
+            type == FT_LANDMARK ||
+            type == FT_SUITCASE
     }
 
     private val directDeliveryDelegate by lazy {
@@ -17264,6 +17286,15 @@ class ViewerSession(
         val response: Incoming.AvatarSitResponse? = null,
         val awaitingAutoPilotArrival: Boolean = false,
         val rlvaForced: Boolean = false,
+        val requiresFreshSitRequest: Boolean = false,
+        val reRequestCount: Int = 0,
+    )
+
+    private data class SitReRequest(
+        val targetId: UUID,
+        val offset: Vec3,
+        val rlvaForced: Boolean,
+        val reRequestCount: Int,
     )
 
     private fun cancelPendingSit(stopWalkToSitAutoPilot: Boolean = false) {
@@ -17276,7 +17307,12 @@ class ViewerSession(
         }
     }
 
-    private fun requestSitInternal(targetId: UUID, offset: Vec3, rlvaForced: Boolean = false) {
+    private fun requestSitInternal(
+        targetId: UUID,
+        offset: Vec3,
+        rlvaForced: Boolean = false,
+        reRequestCount: Int = 0,
+    ) {
         val c = circuit ?: return
         synchronized(sitStateLock) {
             stopAutoPilot()
@@ -17291,6 +17327,7 @@ class ViewerSession(
                 requestedAtMs = now,
                 deadlineMs = now + SIT_REQUEST_TIMEOUT_MS,
                 rlvaForced = rlvaForced,
+                reRequestCount = reRequestCount,
             )
         }
         c.send(Messages.agentRequestSit(agentId, sessionId, targetId, offset.x, offset.y, offset.z))
@@ -17300,71 +17337,92 @@ class ViewerSession(
         ?.let { scene.worldTransform(it) }
         ?.let { (worldPos, worldRot) -> worldPos + worldRot.rotate(sitPosition) }
 
+    private fun failPendingSitRequest() {
+        synchronized(sitStateLock) {
+            pendingSitRequest = null
+            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+            val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
+            if (!stillSeatedOnObject) {
+                if (pendingSitTarget == PendingSitTarget.OBJECT) {
+                    pendingSitTarget = null
+                    pendingSitUntilMs = 0L
+                    pendingObjectSit = null
+                }
+                _sitCamera.value = null
+            }
+        }
+        _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
+    }
+
     private fun onAvatarSitResponse(m: Incoming.AvatarSitResponse) {
         if (m.targetId == Messages.NULL_UUID) {
-            synchronized(sitStateLock) {
-                pendingSitRequest = null
-                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
-                if (!stillSeatedOnObject) {
-                    if (pendingSitTarget == PendingSitTarget.OBJECT) {
-                        pendingSitTarget = null
-                        pendingSitUntilMs = 0L
-                        pendingObjectSit = null
-                    }
-                    _sitCamera.value = null
-                }
-            }
-            _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
+            failPendingSitRequest()
             return
         }
         if (m.autoPilot) {
             val targetPos = resolveSitTargetWorldPosition(m.targetId, m.sitPosition)
-            if (targetPos != null) {
-                var emitUnsitNotice = false
-                synchronized(sitStateLock) {
-                    val now = monotonicClock()
-                    val priorRequest = pendingSitRequest
-                    val priorOffset = priorRequest?.offset ?: Vec3.ZERO
-                    val isRlvaForced = priorRequest?.rlvaForced == true
-                    val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                    if (_isSeated.value || parented) {
-                        if (!isRlvaForced && !rlva.canUnsit()) {
-                            pendingSitRequest = null
-                            emitUnsitNotice = true
-                            return@synchronized
-                        }
-                        val triggeredStandTeleport = standUpInternal()
-                        if (triggeredStandTeleport) {
-                            return@synchronized
-                        }
-                    }
-                    pendingSitRequest = PendingSitRequest(
-                        targetId = m.targetId,
-                        offset = priorOffset,
-                        requestedAtMs = now,
-                        deadlineMs = now + SIT_AUTOPILOT_TIMEOUT_MS,
-                        response = m,
-                        awaitingAutoPilotArrival = true,
-                        rlvaForced = isRlvaForced,
-                    )
-                    val targetLabel = _objectProperties.value[m.targetId]?.name?.takeIf { it.isNotBlank() }
-                        ?: names[m.targetId]?.takeIf { it.isNotBlank() }
-                        ?: "Sit target"
-                    val _ = startAutoPilotTo(
-                        x = targetPos.x,
-                        y = targetPos.y,
-                        z = targetPos.z,
-                        label = targetLabel,
-                        stopDistanceMeters = 1.5f,
-                        announce = false,
-                    )
-                }
-                if (emitUnsitNotice) {
-                    _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
-                }
+            if (targetPos == null) {
+                failPendingSitRequest()
                 return
             }
+            var emitUnsitNotice = false
+            var failReRequestCap = false
+            synchronized(sitStateLock) {
+                val now = monotonicClock()
+                val priorRequest = pendingSitRequest
+                val priorOffset = priorRequest?.offset ?: Vec3.ZERO
+                val isRlvaForced = priorRequest?.rlvaForced == true
+                val priorReRequestCount = priorRequest?.reRequestCount ?: 0
+                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                val needsStandUp = _isSeated.value || parented
+                if (needsStandUp) {
+                    if (!isRlvaForced && !rlva.canUnsit()) {
+                        pendingSitRequest = null
+                        emitUnsitNotice = true
+                        return@synchronized
+                    }
+                    if (priorReRequestCount >= MAX_SIT_AUTOPILOT_RE_REQUESTS) {
+                        pendingSitRequest = null
+                        failReRequestCap = true
+                        return@synchronized
+                    }
+                    val triggeredStandTeleport = standUpInternal()
+                    if (triggeredStandTeleport) {
+                        return@synchronized
+                    }
+                }
+                pendingSitRequest = PendingSitRequest(
+                    targetId = m.targetId,
+                    offset = priorOffset,
+                    requestedAtMs = now,
+                    deadlineMs = now + SIT_AUTOPILOT_TIMEOUT_MS,
+                    response = m,
+                    awaitingAutoPilotArrival = true,
+                    rlvaForced = isRlvaForced,
+                    requiresFreshSitRequest = needsStandUp,
+                    reRequestCount = priorReRequestCount,
+                )
+                val targetLabel = _objectProperties.value[m.targetId]?.name?.takeIf { it.isNotBlank() }
+                    ?: names[m.targetId]?.takeIf { it.isNotBlank() }
+                    ?: "Sit target"
+                val started = startAutoPilotTo(
+                    x = targetPos.x,
+                    y = targetPos.y,
+                    z = targetPos.z,
+                    label = targetLabel,
+                    stopDistanceMeters = 1.5f,
+                    announce = false,
+                )
+                if (!started) {
+                    pendingSitRequest = null
+                }
+            }
+            if (emitUnsitNotice) {
+                _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
+            } else if (failReRequestCap) {
+                failPendingSitRequest()
+            }
+            return
         }
         confirmSit(m)
     }
@@ -18417,6 +18475,9 @@ class ViewerSession(
 
     /** Standard SL Current Outfit Folder (`FT_CURRENT_OUTFIT = 46`). */
     fun currentOutfitFolderId(): UUID? = _inventory.value.personalSystemFolderId(FT_CURRENT_OUTFIT)
+
+    /** OpenSim Hypergrid My Suitcase folder (`FT_SUITCASE = 100`). */
+    fun suitcaseFolderId(): UUID? = _inventory.value.personalSystemFolderId(FT_SUITCASE)
 
     /** Standard SL My Outfits folder (`typeDefault == 48`). */
     fun myOutfitsFolderId(): UUID? = _inventory.value.personalSystemFolderId(48)
@@ -24465,32 +24526,16 @@ class ViewerSession(
         }
     }
 
-    /** Push current visual shape parameters to the simulator (uploads Shape wearable + SSA bake on SSA grids). */
+    /**
+     * Persist current visual shape parameters to the worn Shape wearable and sync to the simulator
+     * on both SSA and non-SSA grids.
+     */
     fun syncAvatarAppearance(visualParams: ByteArray) {
         if (_state.value != ConnectionState.CONNECTED || circuit == null) {
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 failureReason = AppearanceSyncFailureReason.NotConnected,
                 retryable = true,
             )
-            return
-        }
-        if (!appearanceBakeCoordinator.isSsaEnabled) {
-            val myId = selfId
-            if (myId != null) {
-                val prev = scene.avatarAppearance(myId)
-                scene.applyAvatarAppearance(
-                    avatarId = myId,
-                    textureEntryBytes = ByteArray(0),
-                    visualParams = visualParams.copyOf(),
-                    appearanceVersion = prev?.appearanceVersion ?: 1,
-                    cofVersion = prev?.cofVersion ?: 0,
-                    hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
-                    authoritative = false,
-                )
-            }
-            sendAgentSetAppearance(visualParams)
-            _appearanceSyncState.value = AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SyncedBodyShape)
-            system("Synced body shape appearance to grid")
             return
         }
         val _ = launchAppearanceSave(Dispatchers.Default) {
@@ -38928,6 +38973,8 @@ class ViewerSession(
     ) {
         var systemMessage: String? = null
         var sitToConfirm: Incoming.AvatarSitResponse? = null
+        var sitToReRequest: SitReRequest? = null
+        var emitUnableToSitNotice = false
         synchronized(sitStateLock) {
             synchronized(autoPilotLock) {
                 if (initialStopDistance != null) {
@@ -39065,9 +39112,43 @@ class ViewerSession(
                                 if (initialState != null) _autoPilot.value = initialState
                                 val sitResp = activeSitWalk?.response
                                 if (sitResp != null) {
-                                    pendingSitRequest = null
-                                    stopAutoPilot()
-                                    sitToConfirm = sitResp
+                                    if (activeSitWalk.requiresFreshSitRequest) {
+                                        val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                                        if (parented || standUpLatchUntilMs != 0L) {
+                                            setMovement(
+                                                forward = 0,
+                                                strafe = 0,
+                                                up = 0,
+                                                yaw = yaw,
+                                                fly = canFly && wasFlying,
+                                                fromAutoPilot = true,
+                                            )
+                                            emitAutoPilotYawIfChanged(yaw)
+                                            _autoPilot.value = ap.copy(
+                                                targetX = tx,
+                                                targetY = ty,
+                                                targetZ = tz,
+                                                distanceMeters = totalDist,
+                                            )
+                                            return@synchronized
+                                        }
+                                        pendingSitRequest = null
+                                        stopAutoPilot()
+                                        if (activeSitWalk.reRequestCount >= MAX_SIT_AUTOPILOT_RE_REQUESTS) {
+                                            emitUnableToSitNotice = true
+                                        } else {
+                                            sitToReRequest = SitReRequest(
+                                                targetId = activeSitWalk.targetId,
+                                                offset = activeSitWalk.offset,
+                                                rlvaForced = activeSitWalk.rlvaForced,
+                                                reRequestCount = activeSitWalk.reRequestCount + 1,
+                                            )
+                                        }
+                                    } else {
+                                        pendingSitRequest = null
+                                        stopAutoPilot()
+                                        sitToConfirm = sitResp
+                                    }
                                 } else {
                                     stopAutoPilot()
                                     systemMessage = "Arrived at ${ap.label}"
@@ -39139,6 +39220,17 @@ class ViewerSession(
             }
         }
         sitToConfirm?.let { confirmSit(it) }
+        sitToReRequest?.let { req ->
+            requestSitInternal(
+                targetId = req.targetId,
+                offset = req.offset,
+                rlvaForced = req.rlvaForced,
+                reRequestCount = req.reRequestCount,
+            )
+        }
+        if (emitUnableToSitNotice) {
+            _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
+        }
         systemMessage?.let { system(it) }
     }
 
@@ -40907,6 +40999,7 @@ class ViewerSession(
         const val FT_MARKETPLACE_LISTINGS = 53
         const val FT_MARKETPLACE_STOCK = 54
         const val FT_MARKETPLACE_VERSION = 55
+        const val FT_SUITCASE = 100
         const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
@@ -41062,6 +41155,7 @@ class ViewerSession(
         private const val SIT_TRANSITION_GRACE_MS = 3_000L
         private const val SIT_REQUEST_TIMEOUT_MS = 5_000L
         private const val SIT_AUTOPILOT_TIMEOUT_MS = 15_000L
+        internal const val MAX_SIT_AUTOPILOT_RE_REQUESTS = 2
         private const val FLY_TRANSITION_GRACE_MS = 3_000L
         private const val STAND_UP_LATCH_MS = 600L
         private const val SIT_ON_GROUND_LATCH_MS = 600L
