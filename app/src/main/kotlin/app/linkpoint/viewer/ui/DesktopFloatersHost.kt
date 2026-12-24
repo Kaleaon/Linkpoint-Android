@@ -1,12 +1,10 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +43,9 @@ import app.linkpoint.viewer.layout.LpPanelState
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -401,11 +400,10 @@ internal fun DesktopFloatersHost(
                     val minimisedFloaters = openEntries.filter { (_, panelState) -> panelState.minimised }
                     if (showMinimisedTray && minimisedFloaters.isNotEmpty()) {
                         val listSpacing = LocalLinkpointLook.current.listSpacing
-                        Row(
+                        LinkpointHorizontalScrollStrip(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                                 .testTag("desktop_minimised_tray"),
                             horizontalArrangement = Arrangement.spacedBy(listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
@@ -490,7 +488,7 @@ internal fun DesktopOverlayModalContainer(
             .testTag("desktop_login_modal_backdrop")
             .windowInsetsPadding(modalSafeInsets)
             .consumeWindowInsets(modalSafeInsets)
-            .padding(24.dp),
+            .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
         contentAlignment = Alignment.Center,
     ) {
         ThemedSurface(
@@ -711,7 +709,7 @@ private fun DesktopFloaterAvatarAndEconomyContent(
 
         DesktopFloaterContentTarget.PROFILE -> ProfileScreen(host)
 
-        DesktopFloaterContentTarget.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
+        DesktopFloaterContentTarget.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }
 
         DesktopFloaterContentTarget.SEARCH -> GridSearchScreen(host)
 
@@ -742,12 +740,12 @@ private fun DesktopFloaterSystemAndToolsContent(
 
         DesktopFloaterContentTarget.GRID_CONSOLE -> GridConsoleScreen(host)
 
-        DesktopFloaterContentTarget.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
+        DesktopFloaterContentTarget.VOICE -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { VoiceControlsSheet(host = host) }
 
         else -> Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(PaddingValues(12.dp)),
+                .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding)),
         ) {
             MoreScreen(host = host, returnDestination = null, onReturnToDestination = {})
         }

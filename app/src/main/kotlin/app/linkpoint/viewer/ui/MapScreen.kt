@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -92,6 +93,7 @@ import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
@@ -351,6 +353,36 @@ internal class MapUiState(
     var userTypedSearchQuery by mutableStateOf<String?>(null)
 }
 
+internal data class ReactiveMapTierCacheState<V>(
+    val deviceTier: DeviceTier,
+    val tierDefaults: DeviceTierDefaults,
+    val tileBitmapCache: MapTileBitmapLruCache<V>,
+)
+
+@Composable
+internal fun <V> rememberReactiveMapTierCacheState(
+    activeGridCacheKeyFlow: StateFlow<String>,
+    deviceTierFlow: StateFlow<DeviceTier>,
+    trimSignalFlow: StateFlow<Long>,
+): ReactiveMapTierCacheState<V> {
+    val activeGridCacheKey by activeGridCacheKeyFlow.collectAsStateWithLifecycle()
+    val deviceTier by deviceTierFlow.collectAsStateWithLifecycle()
+    val tierDefaults = remember(deviceTier) { DeviceTierDefaults.forTier(deviceTier) }
+    val tileBitmapCache = remember(activeGridCacheKey, tierDefaults.worldMapTileBitmapCacheEntries) {
+        MapTileBitmapLruCache<V>(maxEntries = tierDefaults.worldMapTileBitmapCacheEntries)
+    }
+    LaunchedEffect(trimSignalFlow, tileBitmapCache) {
+        trimSignalFlow.drop(1).collect {
+            tileBitmapCache.clear()
+        }
+    }
+    return ReactiveMapTierCacheState(
+        deviceTier = deviceTier,
+        tierDefaults = tierDefaults,
+        tileBitmapCache = tileBitmapCache,
+    )
+}
+
 @Composable
 fun MapScreen(host: ViewerHost) {
     val context = LocalContext.current
@@ -424,17 +456,13 @@ fun MapScreen(host: ViewerHost) {
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeMapSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_MAP] ?: "world"
     val isMiniMap = activeMapSubView == "mini"
-    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
-    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
-    val tierDefaults = remember(deviceTier) { DeviceTierDefaults.forTier(deviceTier) }
-    val tileBitmapCache = remember(activeGridCacheKey, tierDefaults.worldMapTileBitmapCacheEntries) {
-        MapTileBitmapLruCache<ImageBitmap>(maxEntries = tierDefaults.worldMapTileBitmapCacheEntries)
-    }
-    LaunchedEffect(host, tileBitmapCache) {
-        host.mapTileCacheTrimSignal.drop(1).collect {
-            tileBitmapCache.clear()
-        }
-    }
+    val mapTierCacheState = rememberReactiveMapTierCacheState<ImageBitmap>(
+        activeGridCacheKeyFlow = host.activeGridCacheKey,
+        deviceTierFlow = host.deviceTierState,
+        trimSignalFlow = host.mapTileCacheTrimSignal,
+    )
+    val tierDefaults = mapTierCacheState.tierDefaults
+    val tileBitmapCache = mapTierCacheState.tileBitmapCache
 
     val uiState = remember(r.handle, host.prefs) {
         MapUiState(
@@ -928,7 +956,7 @@ fun MapScreen(host: ViewerHost) {
                         onBookmark = openBookmarkDialog,
                         modifier = Modifier
                             .align(if (useTwoPaneMap) Alignment.TopEnd else Alignment.BottomCenter)
-                            .padding(PaddingValues(12.dp).withShellOverlayBottom())
+                            .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
                             .safeBottomBarPadding(),
                     )
                 }
@@ -936,7 +964,7 @@ fun MapScreen(host: ViewerHost) {
                 Row(
                     Modifier
                         .fillMaxSize()
-                        .padding(PaddingValues(12.dp).withShellOverlayBottom())
+                        .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
                         .testTag("map_world_view"),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
@@ -972,9 +1000,14 @@ fun MapScreen(host: ViewerHost) {
                             hostState = snack,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
+                                // guardrail-allow-literal-padding: portrait bottom chrome snackbar clearance
                                 .padding(
-                                    horizontal = 12.dp,
-                                    vertical = if (showPortraitBottomChrome) 72.dp else 8.dp,
+                                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                                    vertical = if (showPortraitBottomChrome) {
+                                        72.dp
+                                    } else {
+                                        LocalLinkpointDensity.current.menuItemVerticalPadding
+                                    },
                                 ),
                         )
                     }
@@ -1225,7 +1258,7 @@ internal fun MapPortraitActionFooter(
                 .fillMaxWidth()
                 .shellOverlayBottomPadding()
                 .safeBottomBarPadding()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
         )
     }
 }
@@ -1318,7 +1351,7 @@ private fun MapInspectorSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = if (isCompactPortrait) 4.dp else 10.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (isCompactPortrait) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(if (isCompactPortrait) 6.dp else 10.dp),
             ) {
                 if (isCompactPortrait) {
@@ -2086,7 +2119,7 @@ private fun WorldMapCanvasPanel(
                         .fillMaxWidth()
                         .padding(
                             top = floatingSearchTopInset,
-                            start = 8.dp,
+                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
                             end = floatingSearchEndInset,
                         ),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -2169,7 +2202,7 @@ private fun WorldMapCanvasPanel(
                 gridHudChip(
                     Modifier
                         .align(Alignment.TopStart)
-                        .padding(10.dp),
+                        .padding(LocalLinkpointDensity.current.listSpacing),
                 )
             }
 
@@ -2191,7 +2224,7 @@ private fun WorldMapCanvasPanel(
                 onToggleLegend = { showLegendSheet = true },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(if (isCompactPortrait) 8.dp else 10.dp),
+                    .padding(if (isCompactPortrait) LocalLinkpointDensity.current.menuItemVerticalPadding else LocalLinkpointDensity.current.listSpacing),
             )
 
             if (showLegendSheet) {
@@ -2252,10 +2285,10 @@ private fun WorldMapCanvasPanel(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(
-                            start = 8.dp,
-                            end = 8.dp,
-                            top = 8.dp,
-                            bottom = if (reservedBottomDp > 0f) (reservedBottomDp + 8f).dp else 8.dp,
+                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                            bottom = if (reservedBottomDp > 0f) (reservedBottomDp + 8f).dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                         ),
                 )
             }
@@ -2400,7 +2433,7 @@ internal fun WorldMapFloatingSearchBar(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = look.panelShape,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
+        containerColor = cs.hudOverlaySurface(look),
         borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
@@ -2480,7 +2513,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.97f),
+                containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.outlineVariant,
                 modifier = modifier
                     .fillMaxWidth()
@@ -2523,14 +2556,14 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
+                containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.outlineVariant,
                 modifier = modifier
                     .fillMaxWidth()
                     .testTag("map_search_loading"),
             ) {
                 Column(
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     SkeletonCardList(
@@ -2551,7 +2584,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
+                containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.error,
                 modifier = modifier.fillMaxWidth(),
             ) {
@@ -2561,7 +2594,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                     color = cs.error,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("map_search_error"),
                 )
             }
@@ -2571,7 +2604,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
+                containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.outlineVariant,
                 modifier = modifier.fillMaxWidth(),
             ) {
@@ -2580,7 +2613,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("map_search_no_results"),
                 )
             }
@@ -2645,11 +2678,12 @@ internal fun WorldMapAdaptiveZoomStack(
         }
     }
 
+    val look = LocalLinkpointLook.current
     ThemedSurface(
         modifier = modifier.testTag("map_zoom_stack"),
         role = ThemedSurfaceRole.CARD,
-        shape = LocalLinkpointLook.current.panelShape,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.94f),
+        shape = look.panelShape,
+        containerColor = cs.hudOverlaySurface(look),
         borderColor = cs.outlineVariant,
     ) {
         when (layout) {
@@ -3695,7 +3729,7 @@ internal fun MiniMapView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(LocalLinkpointDensity.current.screenPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

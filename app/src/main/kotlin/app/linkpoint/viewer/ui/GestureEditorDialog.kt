@@ -71,8 +71,10 @@ import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -731,7 +733,7 @@ internal fun GestureEditorLoaderDialogContent(
                         LinkpointLoadingState(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 24.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
                             layout = LinkpointLoadingLayout.Block,
                             label = stringResource(R.string.world_gesture_editor_loading),
                         )
@@ -1179,6 +1181,7 @@ internal fun GestureEditorDialogContent(
                 showDiscardConfirm = true
             }
         },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier.testTag("gesture_editor_dialog"),
         confirmButton = {
             ThemedButton(
@@ -1371,7 +1374,7 @@ internal fun GestureEditorDialogContent(
                             .testTag("gesture_editor_readonly_notice"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -1638,7 +1641,7 @@ private fun GestureEditorPreviewControls(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 ThemedSectionTitle(
@@ -1690,7 +1693,7 @@ private fun GestureStepRow(
             .fillMaxWidth()
             .testTag("gesture_editor_step_$index"),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2224,7 +2227,7 @@ private fun InventoryAssetPickerList(
                     label = stringResource(R.string.world_gesture_editor_picker_loading),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("gesture_step_picker_loading"),
                 )
             }
@@ -2284,7 +2287,7 @@ private fun InventoryAssetPickerList(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             ) {
                                 Text(
                                     text = item.name.ifBlank { stringResource(R.string.world_gesture_editor_step_unnamed_asset) },
@@ -2568,7 +2571,7 @@ private fun GestureShortcutControls(
                     .testTag("gesture_editor_hotkey_conflict"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {

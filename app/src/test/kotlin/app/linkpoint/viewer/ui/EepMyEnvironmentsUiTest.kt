@@ -44,7 +44,8 @@ class EepMyEnvironmentsUiTest {
     @Test
     fun drawersAndEepEditorWireMyEnvironmentsPickerAndActivePresetState() {
         val phototools = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/EepCameraLightingCaptureDialog.kt")
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/EepCameraLightingCaptureDialog.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt")
         val quickPrefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
         val eepEditor = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt")
         val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt")

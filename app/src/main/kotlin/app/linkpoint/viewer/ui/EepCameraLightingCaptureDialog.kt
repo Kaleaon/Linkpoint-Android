@@ -54,6 +54,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -265,6 +266,7 @@ internal fun EepCameraLightingCaptureDialog(
             }
         },
         canDismiss = !captureBusy,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         dismissButton = {
             ThemedButton(
                 enabled = !captureBusy,

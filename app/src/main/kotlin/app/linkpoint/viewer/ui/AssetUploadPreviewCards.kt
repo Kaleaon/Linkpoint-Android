@@ -56,6 +56,7 @@ import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -140,7 +141,7 @@ internal fun ColladaToGltfPipelineCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -351,7 +352,7 @@ internal fun ColladaToGltfPipelineCard(
                         .testTag("upload_mesh_diagnostics_banner"),
                 ) { colors ->
                     Row(
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -413,7 +414,7 @@ internal fun ColladaToGltfPipelineCard(
                                 color = cs.onSurface,
                                 modifier = Modifier
                                     .verticalScroll(rememberScrollState())
-                                    .padding(8.dp),
+                                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                             )
                         }
                     }
@@ -445,7 +446,7 @@ private fun PipelineStageBadge(stage: MeshConversionStage) {
             text = stringResource(labelRes),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = tint,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
         )
     }
 }
@@ -574,7 +575,7 @@ internal fun NonMeshAssetInspectionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when (inspection) {
@@ -831,7 +832,7 @@ internal fun NonMeshAssetInspectionCard(
                                 color = cs.onSurface,
                                 maxLines = 6,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(8.dp),
+                                modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                             )
                         }
                     }
@@ -897,7 +898,7 @@ internal fun UploadReceiptsCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             ThemedSectionTitle(
@@ -968,7 +969,7 @@ internal fun TelemetryStatRow(label: String, value: String) {
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
         Text(
             text = value,
             style = MaterialTheme.typography.labelSmall.copy(
@@ -993,7 +994,7 @@ private fun InlineWarningBanner(message: String) {
         modifier = Modifier.fillMaxWidth(),
     ) { colors ->
         Row(
-            modifier = Modifier.padding(8.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
@@ -1060,7 +1061,7 @@ internal fun ServerFeeQuoteTray(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -1104,7 +1105,7 @@ internal fun ServerFeeQuoteTray(
                         text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = badgeTint,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                     )
                 }
             }
@@ -1251,7 +1252,7 @@ internal fun ServerFeeQuoteTray(
                         .testTag("upload_submit_btn"),
                 ) {
                     Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(text = confirmLabel)
                 }
             }

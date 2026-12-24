@@ -91,6 +91,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ContrastSafeContainerColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -204,7 +205,7 @@ fun NotificationBellButton(
                     useDefaultBorder = false,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(start = 14.dp, bottom = 14.dp)
+                        .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemHorizontalPadding)
                         .testTag("${testTagName}_badge"),
                 ) {
                     Text(
@@ -533,7 +534,7 @@ fun AlertToastHost(
             }
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
+                containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
                 contentColor = cs.onSurface,
                 modifier = with(AlertToastAccessibility) {
                     Modifier
@@ -1195,7 +1196,7 @@ internal fun NotificationHubSummaryBanner(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
                                     .testTag("notices_unread_count"),
                             )
                         }
@@ -1274,7 +1275,7 @@ internal fun NotificationHubSummaryBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = if (isCompactScale) 2.dp else 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (isCompactScale) 2.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
