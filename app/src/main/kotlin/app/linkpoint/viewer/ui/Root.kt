@@ -2770,20 +2770,26 @@ internal fun shouldCollapseHeaderActions(
 
 internal fun shouldFoldBalanceIntoOverflow(
     windowClass: LinkpointWindowClass,
-): Boolean = windowClass.widthDp < 360f ||
-    (windowClass.isCompactPhone && windowClass.effectiveFontScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD)
+    reservedLeadingWidthDp: Float = 0f,
+): Boolean {
+    val effectiveWidthDp = (windowClass.widthDp - reservedLeadingWidthDp.coerceAtLeast(0f)).coerceAtLeast(0f)
+    return effectiveWidthDp < 360f ||
+        (windowClass.isCompactPhone && windowClass.effectiveFontScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD)
+}
 
 internal fun shouldFoldBalanceIntoOverflow(
     screenWidthDp: Int,
     fontScale: Float = 1.0f,
     largeTypeEnabled: Boolean = false,
+    reservedLeadingWidthDp: Float = 0f,
 ): Boolean = shouldFoldBalanceIntoOverflow(
-    classifyLinkpointWindowClass(
+    windowClass = classifyLinkpointWindowClass(
         widthDp = screenWidthDp.toFloat(),
         heightDp = 0f,
         fontScale = fontScale,
         largeTypeEnabled = largeTypeEnabled,
     ),
+    reservedLeadingWidthDp = reservedLeadingWidthDp,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2801,6 +2807,7 @@ internal fun HeaderActionIcons(
     showBalance: Boolean = true,
     showAppearance: Boolean = true,
     compactDesktop: Boolean = false,
+    reservedLeadingWidthDp: Dp = 0.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -2809,7 +2816,10 @@ internal fun HeaderActionIcons(
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val windowClass = currentLinkpointWindowClass()
     val foldBalanceIntoOverflow =
-        isUltraCompactWidth || shouldFoldBalanceIntoOverflow(windowClass)
+        isUltraCompactWidth || shouldFoldBalanceIntoOverflow(
+            windowClass = windowClass,
+            reservedLeadingWidthDp = reservedLeadingWidthDp.value,
+        )
     val collapseSecondary =
         forceCollapseSecondary ||
             shouldCollapseHeaderActions(windowClass) ||
@@ -3687,6 +3697,7 @@ internal fun HeaderActionIcons(
     showBalance: Boolean = true,
     showAppearance: Boolean = true,
     compactDesktop: Boolean = false,
+    reservedLeadingWidthDp: Dp = 0.dp,
 ) {
     HeaderActionIcons(
         balance = state.balance,
@@ -3701,6 +3712,7 @@ internal fun HeaderActionIcons(
         showBalance = showBalance,
         showAppearance = showAppearance,
         compactDesktop = compactDesktop,
+        reservedLeadingWidthDp = reservedLeadingWidthDp,
     )
 }
 
@@ -4915,6 +4927,12 @@ private fun LcarsSplitFrameShell(
                                 )
                             }
                         } else {
+                            val showLeadingElbow = !isWorldMode && !state.isUltraCompactWidth
+                            val lcarsLeadingReservedWidth = if (showLeadingElbow) {
+                                lcars.compactSpineWidth + lcars.compactElbowInnerRadius + panelGap
+                            } else {
+                                0.dp
+                            }
                             val compactHeaderContent: @Composable () -> Unit = {
                                 ShellHeaderRow(
                                     state = state,
@@ -4940,6 +4958,12 @@ private fun LcarsSplitFrameShell(
                                     } else {
                                         null
                                     },
+                                    trailingActions = {
+                                        HeaderActionIcons(
+                                            state = state,
+                                            reservedLeadingWidthDp = lcarsLeadingReservedWidth,
+                                        )
+                                    },
                                 )
                             }
                             if (isWorldMode) {
@@ -4964,7 +4988,7 @@ private fun LcarsSplitFrameShell(
                                     accentBlockWidth = lcars.sweepAccentBlockWidth,
                                     endCapWidth = lcars.sweepEndCapWidth,
                                     endCapShape = look.navIndicatorShape,
-                                    showLeadingElbow = !state.isUltraCompactWidth,
+                                    showLeadingElbow = showLeadingElbow,
                                     modifier = Modifier
                                         .padding(
                                             horizontal = frameHorizontalPadding,
