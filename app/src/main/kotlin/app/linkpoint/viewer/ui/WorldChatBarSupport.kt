@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.NavChrome
@@ -193,7 +194,15 @@ internal fun resolveNearbyChatToastSurfaceAlpha(
     }
     return when (pack.navChrome) {
         NavChrome.BRUTALIST -> look.hudOverlaySurfaceAlpha
+
+        NavChrome.CYBERPUNK -> when (ageFromNewest) {
+            0 -> 0.98f
+            1 -> 0.96f
+            else -> HUD_OVERLAY_SURFACE_ALPHA
+        }
+
         NavChrome.SKEUOMORPH -> (baseAlpha + 0.08f).coerceAtMost(0.96f)
+
         else -> baseAlpha
     }
 }
@@ -202,6 +211,7 @@ internal fun resolveNearbyChatToastBorder(
     pack: LayoutPack,
     look: ResolvedLook,
     borderAlpha: Float,
+    surfaceBackground: Color = look.panelSurface.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
 ): BorderStroke? = when (pack.navChrome) {
     NavChrome.M3_EXPRESSIVE, NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL -> null
 
@@ -210,6 +220,26 @@ internal fun resolveNearbyChatToastBorder(
             color = look.controlBorder.copy(alpha = look.hudOverlayBorderAlpha),
             width = look.controlBorderWidth,
         )
+
+    NavChrome.CYBERPUNK -> {
+        val backgrounds = if (surfaceBackground.alpha >= 1f) {
+            listOf(surfaceBackground.copy(alpha = 1f))
+        } else {
+            listOf(
+                ColorContrast.compositeOver(surfaceBackground, Color.Black),
+                ColorContrast.compositeOver(surfaceBackground, Color.White),
+            )
+        }
+        val clampedColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = look.inputUnfocusedBorder,
+            backgrounds = backgrounds,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        look.borderStroke(
+            color = clampedColor.copy(alpha = look.hudOverlayBorderAlpha),
+            width = look.controlBorderWidth,
+        )
+    }
 
     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)
