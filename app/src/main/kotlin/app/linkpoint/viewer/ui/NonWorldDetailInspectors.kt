@@ -767,7 +767,11 @@ internal fun OutfitsDetailInspector(
                         scope.launch {
                             try {
                                 val status = ctx.executeOutfitWearAction(folder.name, replace = true) {
-                                    host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                    val res = host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                    if (res.isSuccess) {
+                                        host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                    }
+                                    res
                                 }
                                 actionCoordinator.showOutcome(status.text, isError = status.isError)
                             } finally {
@@ -790,7 +794,11 @@ internal fun OutfitsDetailInspector(
                         scope.launch {
                             try {
                                 val status = ctx.executeOutfitWearAction(folder.name, replace = false) {
-                                    host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                    val res = host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                    if (res.isSuccess) {
+                                        host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                    }
+                                    res
                                 }
                                 actionCoordinator.showOutcome(status.text, isError = status.isError)
                             } finally {

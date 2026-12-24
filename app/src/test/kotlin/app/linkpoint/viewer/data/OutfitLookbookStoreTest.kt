@@ -776,4 +776,105 @@ class OutfitLookbookStoreTest {
         assertFalse(store.hasThumbnail(defaultAccount, outfit2))
         assertTrue(store.hasThumbnail(agniAccount, outfit3))
     }
+
+    @Test
+    fun metadataCodecRemainsBackwardCompatibleAndRoundTripsColorsAndWearHistory() {
+        val idLegacy2 = UUID.randomUUID()
+        val idLegacy3 = UUID.randomUUID()
+        val idLegacy4 = UUID.randomUUID()
+        val idFull = UUID.randomUUID()
+
+        val raw = listOf(
+            "$idLegacy2|Legacy Two",
+            "$idLegacy3|Legacy Three|7",
+            "$idLegacy4|Legacy Four|9|style:formal,style:evening",
+        ).joinToString("\n")
+        val decodedLegacy = CachedOutfitMetadataCodec.decode(raw)
+        assertEquals(3, decodedLegacy.size)
+        assertEquals("Legacy Two", decodedLegacy[0].name)
+        assertNull(decodedLegacy[0].itemCount)
+        assertTrue(decodedLegacy[0].dominantColors.isEmpty())
+        assertEquals(0, decodedLegacy[0].wearCount)
+        assertNull(decodedLegacy[0].lastWornAtMs)
+        assertEquals(7, decodedLegacy[1].itemCount)
+        assertEquals(
+            listOf(OutfitTag(OutfitTagFacet.STYLE, "formal"), OutfitTag(OutfitTagFacet.STYLE, "evening")),
+            decodedLegacy[2].tags,
+        )
+
+        val fullEntry = CachedOutfitMetadata(
+            folderId = idFull,
+            name = "Emerald Gala",
+            itemCount = 14,
+            tags = listOf(OutfitTag(OutfitTagFacet.STYLE, "formal"), OutfitTag(OutfitTagFacet.BRAND, "Addams")),
+            dominantColors = listOf(0xFF00A572.toInt(), 0xFF333538.toInt()),
+            wearCount = 5,
+            lastWornAtMs = 1_700_000_000_000L,
+        )
+        val roundTripped = CachedOutfitMetadataCodec.decode(
+            CachedOutfitMetadataCodec.encode(listOf(fullEntry)),
+        )
+        assertEquals(1, roundTripped.size)
+        assertEquals(fullEntry, roundTripped.first())
+    }
+
+    @Test
+    fun thumbnailSaveExtractsDominantColorsAndMetadataSyncPreservesColorsAndWearHistory() {
+        val scope = prefs.canonicalAccountScope(Grid.AGNI.key, "Color Resident")
+        val outfitId = UUID.randomUUID()
+        store.saveOutfitMetadata(
+            scope,
+            listOf(CachedOutfitMetadata(folderId = outfitId, name = "Emerald Look", itemCount = 10)),
+        )
+
+        val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(0, 165, 114))
+        }
+        try {
+            assertTrue(store.saveThumbnail(scope, outfitId, bmp))
+        } finally {
+            bmp.recycle()
+        }
+
+        val extractedColors = store.loadOutfitDominantColors(scope)[outfitId].orEmpty()
+        assertTrue("Thumbnail save must index dominant colors", extractedColors.isNotEmpty())
+        assertTrue(
+            "Extracted color must be close to emerald",
+            (OutfitColorPalette.minCieLabDistance(Color.rgb(0, 165, 114), extractedColors) ?: Double.POSITIVE_INFINITY) < 12.0,
+        )
+
+        val recorded = store.recordOutfitWear(
+            accountScope = scope,
+            folderId = outfitId,
+            fallbackName = "Emerald Look",
+            wornAtMs = 1_750_000_000_000L,
+        )
+        assertEquals(1, recorded.wearCount)
+        assertEquals(1_750_000_000_000L, recorded.lastWornAtMs)
+
+        val secondWear = store.recordOutfitWear(
+            accountScope = scope,
+            folderId = outfitId,
+            fallbackName = "Emerald Look",
+            wornAtMs = 1_750_000_100_000L,
+        )
+        assertEquals(2, secondWear.wearCount)
+        assertEquals(1_750_000_100_000L, secondWear.lastWornAtMs)
+
+        val synced = store.syncOutfitMetadataPreservingTags(
+            accountScope = scope,
+            entries = listOf(CachedOutfitMetadata(folderId = outfitId, name = "Emerald Gala Renamed", itemCount = 11)),
+        )
+        assertEquals(1, synced.size)
+        assertEquals("Emerald Gala Renamed", synced.first().name)
+        assertEquals(11, synced.first().itemCount)
+        assertEquals(extractedColors, synced.first().dominantColors)
+        assertEquals(2, synced.first().wearCount)
+        assertEquals(1_750_000_100_000L, synced.first().lastWornAtMs)
+
+        val offline = store.loadOfflineOutfits(scope).first { it.folderId == outfitId }
+        assertEquals(extractedColors, offline.dominantColors)
+        assertEquals(2, offline.wearCount)
+        assertEquals(1_750_000_100_000L, offline.lastWornAtMs)
+    }
 }

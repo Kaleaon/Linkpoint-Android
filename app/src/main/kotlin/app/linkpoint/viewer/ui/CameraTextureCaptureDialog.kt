@@ -1257,6 +1257,7 @@ internal fun CameraColorEyedropperDialog(
     onColorSelected: (SampledSrgbColor) -> Unit,
     onDismiss: () -> Unit,
     onFallbackToViewport: (() -> Unit)? = null,
+    onFallbackToManualPicker: (() -> Unit)? = null,
     cameraSessionBinder: CameraColorSessionBinder? = null,
     isCameraPermissionPermanentlyDenied: Boolean = false,
     onOpenAppSettings: (() -> Unit)? = null,
@@ -1422,6 +1423,7 @@ internal fun CameraColorEyedropperDialog(
                     cameraError = cameraError,
                     onRequestCameraPermission = onRequestCameraPermission,
                     onFallbackToViewport = onFallbackToViewport,
+                    onFallbackToManualPicker = onFallbackToManualPicker,
                     isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
                     onOpenAppSettings = onOpenAppSettings,
                 )
@@ -1644,6 +1646,7 @@ private fun CameraEyedropperFallbackContent(
     cameraError: String?,
     onRequestCameraPermission: () -> Unit,
     onFallbackToViewport: (() -> Unit)?,
+    onFallbackToManualPicker: (() -> Unit)? = null,
     isCameraPermissionPermanentlyDenied: Boolean = false,
     onOpenAppSettings: (() -> Unit)? = null,
 ) {
@@ -1714,6 +1717,23 @@ private fun CameraEyedropperFallbackContent(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.world_build_studio_viewport_eyedropper_label))
+                    }
+                }
+                if (onFallbackToManualPicker != null) {
+                    ThemedButton(
+                        onClick = onFallbackToManualPicker,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("camera_eyedropper_fallback_manual_btn"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.ThemeStudio,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.outfits_color_manual_swatch_fallback))
                     }
                 }
             }
