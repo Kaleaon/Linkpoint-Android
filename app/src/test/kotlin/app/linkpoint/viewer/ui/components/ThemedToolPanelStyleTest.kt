@@ -2073,4 +2073,102 @@ class ThemedToolPanelStyleTest {
             hudChipFrostedCornerRadius(LayoutPacks.PSP_XMB.copy(cornerSmall = 4.dp)),
         )
     }
+
+    @Test
+    fun panelChromeStyleAndChromeElevationHonorCardStyleTonalSuppression() {
+        val palette = Palettes.byKey("material_design")
+        val typo = Typography()
+        for (layout in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val style = panelChromeStyle(
+                pack = layout,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${layout.key} suppressTonalElevation must match CardStyle.TONAL",
+                layout.look.card == CardStyle.TONAL,
+                style.suppressTonalElevation,
+            )
+        }
+
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Style = panelChromeStyle(
+            pack = LayoutPacks.M3_EXPRESSIVE,
+            accentColor = m3Cs.primary,
+            colorScheme = m3Cs,
+            typography = typo,
+            extra = m3Extra,
+        )
+        assertTrue("M3_EXPRESSIVE must set suppressTonalElevation = true", m3Style.suppressTonalElevation)
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 8.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 10.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 10.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 12.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+        assertEquals(
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+            chromeElevationFor(
+                shadowPolicy = m3Style.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = true,
+                flatOverlayChrome = m3Style.flatOverlayChrome,
+                suppressTonalElevation = m3Style.suppressTonalElevation,
+            ),
+        )
+
+        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertFalse("${pack.key} must keep suppressTonalElevation = false", style.suppressTonalElevation)
+            assertEquals(
+                "${pack.key} panel/HUD elevation must preserve 6.dp tonal and 8.dp shadow",
+                ChromeElevation(tonal = 6.dp, shadow = 8.dp),
+                chromeElevationFor(
+                    shadowPolicy = style.shadowPolicy,
+                    elevatedShadow = 8.dp,
+                    bevelShadow = 2.dp,
+                    flatOverlayChrome = style.flatOverlayChrome,
+                    suppressTonalElevation = style.suppressTonalElevation,
+                ),
+            )
+        }
+    }
 }

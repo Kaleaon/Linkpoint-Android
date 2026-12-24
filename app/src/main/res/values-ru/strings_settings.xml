@@ -708,6 +708,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Миниатюры журнала путешествий</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s совместно для всех гридов</string>
     <string name="settings_cache_shared_storage_title">Общее хранилище приложения</string>
+    <string name="settings_cache_shared_studio_build_sync_label">Манифесты синхронизации Build Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Локальные текстуры Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Журнал треков</string>
     <string name="settings_cache_shared_translation_models_label">Офлайн-пакеты языков перевода (ML Kit)</string>
