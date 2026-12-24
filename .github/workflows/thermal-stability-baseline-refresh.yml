@@ -152,13 +152,16 @@ jobs:
           if-no-files-found: ignore
 
       - name: Generate candidate thermal stability baseline JSON
+        if: ${{ !cancelled() && steps.thermal-stability-tests.outcome != 'skipped' }}
         env:
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '20' }}
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '30' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports
+          rm -f build/reports/thermal_stability_baseline_candidate.json
           TIMESTAMP_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          REPORT_RC=0
           python3 tools/ci/verify_thermal_stability_report.py \
             --title "Nightly Thermal Stability Baseline Candidate" \
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
@@ -172,11 +175,14 @@ jobs:
             --provenance-gpu-mode swiftshader_indirect \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
-            --no-fail-on-regression
-          python3 tools/ci/verify_thermal_stability_report.py \
-            --validate-baseline build/reports/thermal_stability_baseline_candidate.json \
-            --require-run-provenance \
-            --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
+            --no-fail-on-regression || REPORT_RC=$?
+          if [ -f build/reports/thermal_stability_baseline_candidate.json ]; then
+            python3 tools/ci/verify_thermal_stability_report.py \
+              --validate-baseline build/reports/thermal_stability_baseline_candidate.json \
+              --require-run-provenance \
+              --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
+          fi
+          exit "$REPORT_RC"
 
       - name: Upload candidate baseline and raw thermal stability reports
         if: ${{ !cancelled() }}
