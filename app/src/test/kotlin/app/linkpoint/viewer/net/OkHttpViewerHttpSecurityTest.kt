@@ -956,6 +956,16 @@ class OkHttpViewerHttpSecurityTest {
                 assertEquals(before + 1, socketAttempts.get())
             }
 
+            val insecureHttp = OkHttpViewerHttp(
+                baseClient = baseClient,
+                endpointPolicy = EndpointPolicy.withResolver(allowsLocal = false, allowInsecureTls = true) { listOf(proxy) },
+            )
+            val beforeInsecureAttempt = socketAttempts.get()
+            assertThrows(EndpointBlockedException::class.java) {
+                runBlocking { insecureHttp.get("https://simhost-01.agni.secondlife.io:12043/cap/eq") }
+            }
+            assertEquals("Insecure TLS must not reach a private proxy socket", beforeInsecureAttempt, socketAttempts.get())
+
             for (blockedUrl in listOf(
                 "http://simhost-01.agni.secondlife.io:12043/cap/eq",
                 "https://evilsecondlife.io/cap/eq",
@@ -975,6 +985,35 @@ class OkHttpViewerHttpSecurityTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun insecureTlsClientKeepsStrictProxyDnsAcrossDynamicPolicyChanges() {
+        val host = "login.agni.lindenlab.com"
+        val proxy = InetAddress.getByAddress(byteArrayOf(10, 20, 13, 21))
+        val insecurePolicy = EndpointPolicy.withResolver(
+            allowsLocal = false,
+            allowInsecureTls = true,
+        ) { listOf(proxy) }
+        val policy = AtomicReference(insecurePolicy)
+        val http = OkHttpViewerHttp(endpointPolicy = EndpointPolicy.dynamic { policy.get() })
+        val insecureClient = http.insecureTlsPolicyClient
+
+        assertThrows(EndpointBlockedException::class.java) {
+            insecureClient.dns.lookup(host)
+        }
+        policy.set(EndpointPolicy.withResolver(allowsLocal = false) { listOf(proxy) })
+        // An already selected insecure client must not inherit the verified
+        // client's DNS exception after the active policy changes.
+        assertThrows(EndpointBlockedException::class.java) {
+            insecureClient.dns.lookup(host)
+        }
+        assertEquals(listOf(proxy), http.httpsPolicyClient.dns.lookup(host))
+
+        policy.set(
+            EndpointPolicy.withResolver(allowsLocal = true, allowInsecureTls = true) { listOf(proxy) },
+        )
+        assertEquals(listOf(proxy), insecureClient.dns.lookup(host))
     }
 
     @Test
