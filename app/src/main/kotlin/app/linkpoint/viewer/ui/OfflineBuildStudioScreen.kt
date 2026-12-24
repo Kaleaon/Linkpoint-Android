@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -83,6 +84,8 @@ import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.toLocalScenePrim
 import app.linkpoint.core.scene.toSimObject
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
@@ -116,6 +119,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.world.BuildStudioAsyncAssetResolver
 import app.linkpoint.viewer.world.BuildStudioCameraState
 import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
 import app.linkpoint.viewer.world.BuildStudioViewportRenderer
@@ -322,13 +326,69 @@ internal fun OfflineBuildStudioScreen(
     val assetDisplayNames: Map<UUID, String> = remember(localTextureEntries) {
         localTextureEntries.associate { it.id to it.displayName }
     }
+    var fallbackRetainedPbrMaterials by remember { mutableStateOf<Map<UUID, GltfMaterial>>(emptyMap()) }
+    var fallbackRetainedNonTextureAssets by remember { mutableStateOf<Map<UUID, PfsBundledAsset>>(emptyMap()) }
+    var fallbackRetainedAssetsVersion by remember { mutableStateOf(0) }
+    val controllerRetainedAssetsVersion by if (controller != null) {
+        controller.retainedAssetsVersion.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(0) }
+    }
+    val retainedAssetsVersion = controllerRetainedAssetsVersion + fallbackRetainedAssetsVersion
+    val currentFallbackPbrMaterials by rememberUpdatedState(fallbackRetainedPbrMaterials)
+    val currentFallbackNonTextureAssets by rememberUpdatedState(fallbackRetainedNonTextureAssets)
+    val currentDeviceTier by rememberUpdatedState(deviceTier)
+
+    val projectBaseMaterialProvider: (UUID) -> GltfMaterial? = remember(controller) {
+        { matId: UUID ->
+            controller?.retainedPbrMaterial(matId) ?: currentFallbackPbrMaterials[matId]
+        }
+    }
+    val projectMeshBytesProvider: (UUID) -> ByteArray? = remember(controller) {
+        { assetId: UUID ->
+            val asset = controller?.retainedNonTextureAsset(assetId)
+                ?: currentFallbackNonTextureAssets[assetId]
+            asset?.takeIf { it.kind == PfsAssetKind.MESH }?.bytes
+        }
+    }
+    val projectSculptBytesProvider: (UUID) -> ByteArray? = remember(controller) {
+        { assetId: UUID ->
+            val asset = controller?.retainedNonTextureAsset(assetId)
+                ?: currentFallbackNonTextureAssets[assetId]
+            asset?.takeIf { it.kind == PfsAssetKind.SCULPT }?.bytes
+        }
+    }
+    val studioAssetResolver = remember(
+        controller,
+        host,
+        gridKey,
+        projectBaseMaterialProvider,
+        projectMeshBytesProvider,
+        projectSculptBytesProvider,
+    ) {
+        val effectiveGrid = GridCacheKey.sanitize(gridKey)
+        BuildStudioAsyncAssetResolver(
+            projectBaseMaterialProvider = projectBaseMaterialProvider,
+            projectMeshBytesProvider = projectMeshBytesProvider,
+            projectSculptBytesProvider = projectSculptBytesProvider,
+            assetCacheManager = host?.caches,
+            effectiveGridKeyProvider = { effectiveGrid },
+            deviceTierProvider = { currentDeviceTier },
+        )
+    }
+
     val resolvedOfflineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? =
-        offlineBaseMaterialLookup ?: remember(host, gridKey) {
-            val cache = host?.caches ?: return@remember null
+        offlineBaseMaterialLookup ?: remember(controller, host, gridKey, projectBaseMaterialProvider) {
+            val cache = host?.caches
             val effectiveGrid = GridCacheKey.sanitize(gridKey)
             val lookup: suspend (UUID) -> GltfMaterial? = { matId: UUID ->
-                val bytes = cache.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
-                bytes?.let { runCatching { GltfMaterial.parseAsset(it) }.getOrNull() }
+                projectBaseMaterialProvider(matId)
+                    ?: cache?.let { caches ->
+                        withContext(Dispatchers.IO) {
+                            caches.readCachedBytesForGrid(effectiveGrid, CacheBucket.GLTF_ASSETS, "mat_$matId")
+                                ?.let { runCatching { GltfMaterial.parseAsset(it) }.getOrNull() }
+                        }
+                    }
             }
             lookup
         }
@@ -347,8 +407,12 @@ internal fun OfflineBuildStudioScreen(
         host?.let { h -> { engine -> h.unregisterActiveRenderEngine(engine) } }
     }
 
-    val studioSession = remember(state) {
-        OfflineBuildStudioSession(scene = state.scene)
+    val studioSession = remember(state, studioAssetResolver) {
+        OfflineBuildStudioSession(
+            scene = state.scene,
+            localMeshResolver = studioAssetResolver::peekMesh,
+            localSculptResolver = studioAssetResolver::peekSculpt,
+        )
     }
 
     val backend = remember(state) { OfflineSceneBuildBackend(state) }
@@ -391,6 +455,11 @@ internal fun OfflineBuildStudioScreen(
                             )
                             val restored = parsed.project.prims.map { it.toSimObject() }
                             withContext(Dispatchers.Main.immediate) {
+                                fallbackRetainedPbrMaterials = parsed.project.pbrMaterials.toMap()
+                                fallbackRetainedNonTextureAssets = parsed.project.assets.filterValues {
+                                    it.kind != PfsAssetKind.TEXTURE
+                                }
+                                fallbackRetainedAssetsVersion++
                                 state.replaceSceneObjects(restored, clearHistory = true, notifyMutation = false)
                             }
                             parsed
@@ -780,9 +849,14 @@ internal fun OfflineBuildStudioScreen(
                 assetCacheManager = host?.caches,
                 localAssetStore = effectiveLocalAssetStore,
                 gridKey = gridKey,
+                projectBaseMaterialProvider = projectBaseMaterialProvider,
+                projectMeshBytesProvider = projectMeshBytesProvider,
+                projectSculptBytesProvider = projectSculptBytesProvider,
+                assetResolver = studioAssetResolver,
                 lightingPreset = lightingPreset,
                 sceneGeometryVersion = state.sceneGeometryVersion,
                 sceneTransformVersion = state.sceneTransformVersion,
+                projectAssetsVersion = retainedAssetsVersion,
                 forceFallback = force2DFallback,
                 requestedBackend = requestedBackend,
                 filamentApiPreference = filamentApiPreference,
