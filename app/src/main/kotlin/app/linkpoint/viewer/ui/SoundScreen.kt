@@ -92,6 +92,7 @@ import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.TrackJournalEntry
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -1676,7 +1677,7 @@ internal fun ParcelVideoPlayerDialog(
                 color = MaterialTheme.colorScheme.error,
                 modifier =
                 Modifier
-                    .padding(bottom = 8.dp)
+                    .padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .linkpointPoliteStatus(),
             )
         }
@@ -1970,7 +1971,7 @@ internal fun SoundExplorerSection(
                                 .semantics(mergeDescendants = true) {
                                     stateDescription = if (isExpanded) expandedStateLabel else collapsedStateLabel
                                 }
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp)
                                 .testTag("sound_explorer_row_${entry.id}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1983,7 +1984,7 @@ internal fun SoundExplorerSection(
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = entry.label,

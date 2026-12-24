@@ -143,6 +143,7 @@ import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -397,7 +398,7 @@ fun LinkpointApp(
                         Box(
                             modifier = Modifier
                                 .safeAreaChromePadding()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                             contentAlignment = Alignment.TopCenter,
                         ) {
                             McpApprovalOverlayCard(
@@ -427,7 +428,7 @@ fun LinkpointApp(
                             Box(
                                 modifier = Modifier
                                     .safeAreaChromePadding()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                                 contentAlignment = Alignment.TopCenter,
                             ) {
                                 OfflineOutboxReadyBanner(
@@ -512,7 +513,7 @@ internal fun ConnectingScreen(
         Modifier
             .fillMaxSize()
             .safeAreaChromePadding()
-            .padding(32.dp),
+            .padding(LocalLinkpointDensity.current.sectionSpacing * 2),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -521,7 +522,7 @@ internal fun ConnectingScreen(
             variant = LinkpointLogoVariant.Full,
             bounded = false,
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
         LinkpointLoadingState(
             layout = LinkpointLoadingLayout.Inline,
             label =
@@ -545,7 +546,7 @@ internal fun ConnectingScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
         ThemedButton(
             onClick = { host.cancelLogin() },
             modifier =
@@ -2442,10 +2443,10 @@ internal fun RootDestinationBody(
                                             },
                                         )
                                         .padding(
-                                            start = 8.dp,
-                                            top = 8.dp,
-                                            end = 8.dp,
-                                            bottom = bottomOverlayInset + 8.dp,
+                                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                            top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                            bottom = bottomOverlayInset + LocalLinkpointDensity.current.menuItemVerticalPadding,
                                         )
                                 } else {
                                     Modifier
@@ -2457,10 +2458,10 @@ internal fun RootDestinationBody(
                                             },
                                         )
                                         .padding(
-                                            start = 8.dp,
-                                            top = 8.dp,
-                                            end = endOverlayInset + 8.dp,
-                                            bottom = 8.dp,
+                                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                            top = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                            end = endOverlayInset + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                            bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
                                         )
                                 },
                             )
@@ -2567,7 +2568,7 @@ private fun RootZenExitChromePreview(
                 modifier = Modifier
                     .fillMaxWidth()
                     .safeTopBarPadding()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -2590,7 +2591,7 @@ private fun RootZenExitChromePreview(
                 modifier = Modifier
                     .fillMaxWidth()
                     .safeBottomBarPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2655,7 +2656,7 @@ private fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 text = cmd.message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurface,
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
             )
         }
     }
@@ -3015,7 +3016,7 @@ internal fun HeaderActionIcons(
                     ).testTag("topbar_balance_pill"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
@@ -3225,8 +3226,8 @@ internal fun HeaderActionIcons(
                 Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                    .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 // Resident Header
@@ -3343,7 +3344,7 @@ internal fun HeaderActionIcons(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.cardPadding)) {
                             Text(
                                 text = stringResource(R.string.pocket_mode_quick_prefs_title),
                                 style = MaterialTheme.typography.titleSmall,
@@ -3485,7 +3486,7 @@ internal fun HeaderActionIcons(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.System.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(stringResource(R.string.shell_root_log_out))
                 }
             }
@@ -3533,8 +3534,8 @@ internal fun HeaderActionIcons(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 24.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             ) {
                 VoiceControlsSheet(
                     host = host,
@@ -3658,7 +3659,7 @@ internal fun TopOverlayStack(
             .widthIn(max = 460.dp)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
             .testTag("top_overlay_stack"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -3693,6 +3694,7 @@ internal fun ShellScaffoldFrame(
     hideBottomBarOnWide: Boolean = true,
     hideBottomBarOnIme: Boolean = true,
     hideTopBarWhenHeaderMerged: Boolean = true,
+    consumeStartInsetForRail: Boolean? = null,
     topBar: @Composable () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     showSnackbarHost: Boolean = true,
@@ -3704,8 +3706,14 @@ internal fun ShellScaffoldFrame(
     val imeVisible = rememberImeVisible()
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val mergeHeaderIntoRail = hideTopBarWhenHeaderMerged && compactPolicy.mergeHeaderIntoRail
+    val shouldConsumeStartInset = consumeStartInsetForRail ?: compactPolicy.useStartRail
+    val scaffoldModifier = if (shouldConsumeStartInset) {
+        modifier.consumeWindowInsets(safeAreaChromeInsets().only(WindowInsetsSides.Start))
+    } else {
+        modifier
+    }
     Scaffold(
-        modifier = modifier,
+        modifier = scaffoldModifier,
         containerColor = containerColor,
         contentWindowInsets = safeAreaChromeInsets(),
         snackbarHost = {
@@ -4001,6 +4009,7 @@ private fun PolishedGlassShell(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 applySurfaceTreatment = true,
                 modifier = Modifier.testTag("shell_polished_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                     vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
@@ -4097,17 +4106,7 @@ private fun PolishedGlassShell(
         }
         ShellScaffoldFrame(
             state = state,
-            modifier = Modifier
-                .weight(1f)
-                .then(
-                    if (compactPolicy.useStartRail) {
-                        Modifier.consumeWindowInsets(
-                            safeAreaChromeInsets().only(WindowInsetsSides.Start),
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+            modifier = Modifier.weight(1f),
             containerColor = cs.background,
             showSnackbarHost = false,
             topBar = {
@@ -4159,7 +4158,7 @@ private fun PolishedGlassShell(
                         minHeight = packGeometry.toolbarHeightDp.dp,
                         collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
                         modifier = Modifier.padding(
-                            start = if (subscreenHeader != null) 4.dp else 12.dp,
+                            start = if (subscreenHeader != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
                             end = 4.dp,
                         ),
                     )
@@ -4213,7 +4212,7 @@ private fun PolishedGlassShell(
                                 .fillMaxWidth()
                                 .onSizeChanged { bottomDockHeightPx = it.height }
                                 .safeBottomBarPadding()
-                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                                .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.cardPadding),
                         ) {
                             ShellBottomBarContainer(
                                 minHeight = dockBarHeight,
@@ -4232,7 +4231,7 @@ private fun PolishedGlassShell(
                                     items = NavDestination.COMPACT_ITEMS,
                                     selectedItem = state.selectedDestination.compactSelection(),
                                     contentPadding = PaddingValues(
-                                        horizontal = 10.dp,
+                                        horizontal = LocalLinkpointDensity.current.listSpacing,
                                         vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
                                     ),
                                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -4256,7 +4255,7 @@ private fun PolishedGlassShell(
                                                 selected = active,
                                                 shape = navShape,
                                                 onClick = { state.onSelectDestination(dest) },
-                                            ).padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                            ).padding(vertical = 6.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                             .testTag("nav_tab_${dest.testTagKey}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,
@@ -4360,6 +4359,7 @@ private fun TerminalWireframeShell(
                     .background(cs.surface)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_terminal_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues((spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
                 baseGap = railBaseGap,
                 baseItemHeight = 48.dp,
@@ -4398,7 +4398,7 @@ private fun TerminalWireframeShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(horizontal = 8.dp, vertical = if (fitMetrics.compressionPass > 0) 4.dp else 8.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = if (fitMetrics.compressionPass > 0) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -4445,7 +4445,7 @@ private fun TerminalWireframeShell(
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
-                                horizontal = 10.dp,
+                                horizontal = LocalLinkpointDensity.current.listSpacing,
                                 vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
                             ),
                             titleText =
@@ -4517,7 +4517,7 @@ private fun TerminalWireframeShell(
                                     selected = active,
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
-                                ).padding(vertical = 5.dp, horizontal = if (isScrollable) 10.dp else terminalTabHorizontalPadding)
+                                ).padding(vertical = 5.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else terminalTabHorizontalPadding)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
@@ -4683,6 +4683,7 @@ private fun LcarsSplitFrameShell(
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
+                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                                 vertical = if (isWorldMode) 2.dp else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
@@ -4715,7 +4716,7 @@ private fun LcarsSplitFrameShell(
                                         selected = active,
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
-                                    ).padding(vertical = 5.dp, horizontal = if (isScrollable) 12.dp else 4.dp)
+                                    ).padding(vertical = 5.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.screenPadding else 4.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -5094,7 +5095,7 @@ private fun LcarsSplitFrameShell(
                                         modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 10.dp)
+                                            .padding(start = LocalLinkpointDensity.current.listSpacing)
                                             .selectableGroup()
                                             .testTag("lcars_subview_group_${subViewKey.lowercase()}"),
                                         verticalArrangement = Arrangement.spacedBy(itemSpacing),
@@ -5439,6 +5440,7 @@ private fun MetroPivotShell(
                     .background(cs.background)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_metro_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.85f).coerceIn(8.dp, 12.dp),
                     vertical = (spacingUnit * 0.85f).coerceIn(8.dp, 12.dp),
@@ -5514,7 +5516,7 @@ private fun MetroPivotShell(
                     if (ultraCompactMetro) {
                         ShellHeaderRow(
                             state = state,
-                            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 0.dp),
+                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = 0.dp),
                             titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
                             subtitleText = "",
                             titleStyle = MaterialTheme.typography.labelMedium,
@@ -5528,7 +5530,7 @@ private fun MetroPivotShell(
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
-                                start = 16.dp,
+                                start = LocalLinkpointDensity.current.sectionSpacing,
                                 end = 6.dp,
                                 top = if (compactPolicy.collapseHeaderToSingleLine || compactPhoneMode) 0.dp else 6.dp,
                             ),
@@ -5599,7 +5601,7 @@ private fun MetroPivotShell(
                                         selected = active,
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
-                                    ).padding(vertical = 2.dp, horizontal = if (isScrollable) 10.dp else 4.dp)
+                                    ).padding(vertical = 2.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 4.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterVertically),
@@ -5708,6 +5710,7 @@ private fun RuleAndRailShell(
                     .background(cs.surfaceContainerLow)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_rule_rail_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 10.dp)),
                 baseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp),
                 baseItemHeight = 68.dp,
@@ -5804,7 +5807,7 @@ private fun RuleAndRailShell(
                             Modifier
                                 .weight(1f)
                                 .padding(
-                                    vertical = if (isCompressed) 2.dp else 8.dp,
+                                    vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                                     horizontal = if (isCompressed) 2.dp else 4.dp,
                                 ),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -5909,7 +5912,7 @@ private fun RuleAndRailShell(
                                 modifier =
                                 Modifier
                                     .padding(
-                                        start = 12.dp,
+                                        start = LocalLinkpointDensity.current.screenPadding,
                                         end = 4.dp,
                                         top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
                                         bottom = if (compactPolicy.collapseHeaderToSingleLine || showRuleSubtitle) 0.dp else 6.dp,
@@ -5935,7 +5938,12 @@ private fun RuleAndRailShell(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 6.dp)
+                                        .padding(
+                                            start = LocalLinkpointDensity.current.screenPadding,
+                                            end = LocalLinkpointDensity.current.screenPadding,
+                                            top = 2.dp,
+                                            bottom = 6.dp,
+                                        )
                                         .testTag("shell_rule_rail_subtitle"),
                                 )
                             }
@@ -6000,7 +6008,7 @@ private fun RuleAndRailShell(
                             Column(
                                 modifier = Modifier.padding(
                                     vertical = 5.dp,
-                                    horizontal = if (isScrollable) 10.dp else 2.dp,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -6057,6 +6065,7 @@ private fun PressEditorialShell(
                     .background(cs.background)
                     .shadow(chromeElevation, RectangleShape)
                     .testTag("shell_press_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
                     vertical = spacingUnit.coerceIn(8.dp, 14.dp),
@@ -6105,7 +6114,7 @@ private fun PressEditorialShell(
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .shellChatDropTarget(state, dest, RectangleShape)
-                                .padding(vertical = if (isCompressed) 4.dp else 8.dp, horizontal = 4.dp)
+                                .padding(vertical = if (isCompressed) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding, horizontal = 4.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -6147,7 +6156,7 @@ private fun PressEditorialShell(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
                         rule = {
                             ThemedHorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 12.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding),
                                 style = ThemedDividerStyle.DOUBLE_EDITORIAL,
                             )
                         },
@@ -6155,9 +6164,9 @@ private fun PressEditorialShell(
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
-                                start = 16.dp,
+                                start = LocalLinkpointDensity.current.sectionSpacing,
                                 end = 6.dp,
-                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 8.dp,
+                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                                 bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
                             ),
                             titleStyle = LayoutPacks.editorialMastheadTitleStyle(state.layout, typography),
@@ -6192,7 +6201,7 @@ private fun PressEditorialShell(
                                     selected = active,
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
-                                ).padding(horizontal = if (isScrollable) 10.dp else 0.dp)
+                                ).padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 0.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -6515,6 +6524,7 @@ private fun OrbitalHudShell(
             baseWidth = resolvePackRailBaseWidth(packGeometry),
             applySurfaceTreatment = true,
             modifier = railModifier.testTag("shell_orbital_rail"),
+            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
             contentPadding = PaddingValues(
                 horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                 vertical = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp),
@@ -6629,7 +6639,7 @@ private fun OrbitalHudShell(
         ) {
             ShellHeaderRow(
                 state = state,
-                modifier = Modifier.padding(start = 14.dp, end = 6.dp),
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp),
                 subtitleText = if (floatOverWorld && compactPolicy.useStartRail) "" else state.subtitle.uppercase(),
                 titleStyle = MaterialTheme.typography.titleSmall,
                 titleColor = canopyTitleColor,
@@ -6646,7 +6656,7 @@ private fun OrbitalHudShell(
                             .clip(look.badgeShape)
                             .background(accentBorderColor),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 },
                 trailingActions = {
                     HeaderActionIcons(
@@ -6683,6 +6693,7 @@ private fun OrbitalHudShell(
                 AdaptiveCompactNavBar(
                     items = NavDestination.COMPACT_ITEMS,
                     selectedItem = state.selectedDestination.compactSelection(),
+                    // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                         vertical = (spacingUnit * 0.35f).coerceIn(2.dp, 6.dp),
@@ -6713,7 +6724,7 @@ private fun OrbitalHudShell(
                                 shape = navShape,
                                 onClick = { state.onSelectDestination(dest) },
                             ).shellChatDropTarget(state, dest, capsuleShape)
-                            .padding(vertical = 6.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                            .padding(vertical = 6.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -6979,6 +6990,7 @@ private fun CompactDockShell(
                 applySurfaceTreatment = false,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier.testTag("shell_compact_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
                     vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
                     horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, 6.dp),
@@ -7077,7 +7089,7 @@ private fun CompactDockShell(
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
-                                start = 12.dp,
+                                start = LocalLinkpointDensity.current.screenPadding,
                                 end = 4.dp,
                                 top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
                                 bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
@@ -7122,7 +7134,7 @@ private fun CompactDockShell(
                                     selected = active,
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
-                                ).padding(vertical = 4.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                ).padding(vertical = 4.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,

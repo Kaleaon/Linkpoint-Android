@@ -29,6 +29,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -89,7 +90,7 @@ fun FavoritesBar(
                             .testTag("favorites_bar_empty_chip"),
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             Text(
@@ -128,7 +129,7 @@ fun FavoritesBar(
                                     .testTag("favorites_bar_chip_${item.id}"),
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -155,7 +156,7 @@ fun FavoritesBar(
                         .testTag("favorites_bar_places_button"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {

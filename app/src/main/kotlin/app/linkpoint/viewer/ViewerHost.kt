@@ -15323,9 +15323,15 @@ class ViewerHost(
         _disableCameraConstraints.value = on
     }
 
-    suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo = withContext(Dispatchers.IO) {
-        val gridHttp: Http = OkHttpViewerHttp(endpointPolicy = endpointPolicyForGrid(grid))
-        GridInfoClient.fetchLiveInfo(gridHttp, grid)
+    @androidx.annotation.VisibleForTesting
+    internal var gridLiveInfoFetcherOverride: (suspend (Grid) -> GridLiveInfo)? = null
+
+    suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo {
+        gridLiveInfoFetcherOverride?.let { return it(grid) }
+        return withContext(Dispatchers.IO) {
+            val gridHttp: Http = OkHttpViewerHttp(endpointPolicy = endpointPolicyForGrid(grid))
+            GridInfoClient.fetchLiveInfo(gridHttp, grid)
+        }
     }
 
     suspend fun addCustomGrid(

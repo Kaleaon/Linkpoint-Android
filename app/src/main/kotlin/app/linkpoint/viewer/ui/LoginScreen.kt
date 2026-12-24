@@ -97,6 +97,7 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -1045,7 +1046,7 @@ private fun ColumnScope.LoginBrandHeader(
                 endCapWidth = lcars.loginEndCapWidth,
                 endCapShape = look.navIndicatorShape,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
         }
 
         LoginHeaderStyle.EDITORIAL_RULES -> {
@@ -1053,7 +1054,7 @@ private fun ColumnScope.LoginBrandHeader(
                 style = ThemedDividerStyle.DOUBLE_EDITORIAL,
                 modifier = Modifier.testTag("login_header_editorial"),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
         }
 
         LoginHeaderStyle.TERMINAL_BANNER -> {
@@ -1172,7 +1173,7 @@ private fun ColumnScope.LoginBrandHeader(
                     text = stringResource(R.string.shell_login_liquid_glass_grid_access),
                     style = MaterialTheme.typography.labelSmall,
                     color = pillColors.content,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
                 )
             }
         }
@@ -1188,7 +1189,7 @@ private fun ColumnScope.LoginBrandHeader(
                     text = stringResource(R.string.shell_login_expressive_viewer),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
                 )
             }
         }
@@ -1205,7 +1206,7 @@ private fun ColumnScope.LoginBrandHeader(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerHighest)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1241,7 +1242,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.primary)
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 5.dp)
                     .testTag("login_header_win95"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1261,7 +1262,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier
                     .clip(RoundedCornerShape(badgeRadius))
                     .frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
-                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 5.dp)
                     .testTag("login_header_frutiger_aero"),
             ) {
                 Text(
@@ -1307,7 +1308,7 @@ private fun ColumnScope.LoginBrandHeader(
                     .fillMaxWidth()
                     .testTag("login_header_mac_aqua")
                     .macAquaPinstripe()
-                    .padding(horizontal = 22.dp, vertical = 10.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1362,7 +1363,7 @@ private fun ColumnScope.LoginBrandHeader(
                     ),
                     fontWeight = FontWeight.Bold,
                     color = look.headerForeground,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                 )
             }
         }
@@ -1382,7 +1383,7 @@ private fun ColumnScope.LoginBrandHeader(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = look.headerForeground,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                 )
             }
         }
@@ -1402,7 +1403,7 @@ private fun ColumnScope.LoginBrandHeader(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = look.headerForeground,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                 )
             }
         }
@@ -1416,7 +1417,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier.testTag("login_header_polished"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -1449,7 +1450,7 @@ private fun ColumnScope.LoginBrandHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -1627,7 +1628,7 @@ private fun ColumnScope.LoginStatusBanners(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1828,7 +1829,7 @@ private fun ColumnScope.LoginStatusBanners(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(reconnectLabel)
                     }
                 }
@@ -1857,7 +1858,7 @@ private fun ColumnScope.LoginStatusBanners(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.login_disconnect_view_chat))
                     }
                 }
@@ -2142,7 +2143,7 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
         Text(stringResource(R.string.shell_login_use_saved_login))
     }
     val savedPasswordLocked =
@@ -2169,7 +2170,7 @@ private fun ColumnScope.LoginCredentialsFieldsSection(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.shell_login_unlock_saved_password))
         }
     }
@@ -2400,7 +2401,7 @@ private fun ColumnScope.LoginStartLocationSection(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp)
                         .testTag("login_start_section_favorites"),
                 )
                 favoriteOptions.forEachIndexed { index, fav ->
@@ -2462,7 +2463,7 @@ private fun ColumnScope.LoginStartLocationSection(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp)
                         .testTag("login_start_section_recent"),
                 )
                 recentOptions.forEachIndexed { index, recent ->
@@ -2667,7 +2668,7 @@ private fun ColumnScope.LoginStartLocationSection(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.qr_action_scan))
         }
         qrScanNotice?.let { notice ->
@@ -2987,7 +2988,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.shell_login_browse_offline))
         }
     }
@@ -3005,7 +3006,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
         Text(stringResource(R.string.shell_login_offline_build_studio))
     }
     if (registerUrl != null || helpUrl != null) {
@@ -3368,7 +3369,7 @@ private fun LoginResponsiveLayout(
             val savedCrashButton: @Composable (Dp) -> Unit = { buttonMaxWidth ->
                 if (savedCrashCount > 0) {
                     val bugReportCd = stringResource(R.string.shell_login_send_bug_report_cd)
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                     ThemedButton(
                         onClick = onOpenCrashDiagnostics,
                         modifier = Modifier
@@ -3381,7 +3382,7 @@ private fun LoginResponsiveLayout(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(
                             text = pluralStringResource(
                                 R.plurals.shell_login_send_bug_report_saved,
@@ -3434,7 +3435,7 @@ private fun LoginResponsiveLayout(
                 Column(
                     modifier = paneModifier
                         .verticalScroll(primaryScrollState)
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding)
                         .testTag("login_scroll_container"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -3454,14 +3455,14 @@ private fun LoginResponsiveLayout(
                         onOpenSettings = onOpenSettings,
                     )
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
 
                     PostCrashLoginBanner(
                         host = host,
                         modifier = Modifier
                             .widthIn(max = activeMaxWidth)
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp),
+                            .padding(bottom = LocalLinkpointDensity.current.cardPadding),
                     )
 
                     if (wideLayout) {
@@ -3509,7 +3510,7 @@ private fun LoginResponsiveLayout(
                                 modifier = Modifier.weight(1f).testTag("login_pane_splash"),
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
 
                         if (compactPane == CompactLoginPane.SIGN_IN) {
                             movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
@@ -3551,7 +3552,7 @@ private fun LoginResponsiveLayout(
                             Column(
                                 modifier = paneModifier
                                     .verticalScroll(primaryScrollState)
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding)
                                     .testTag("login_scroll_container"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
@@ -3567,13 +3568,13 @@ private fun LoginResponsiveLayout(
                                     onOpenAppearance = onOpenAppearance,
                                     onOpenSettings = onOpenSettings,
                                 )
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                                 PostCrashLoginBanner(
                                     host = host,
                                     modifier = Modifier
                                         .widthIn(max = compactContentMaxWidth)
                                         .fillMaxWidth()
-                                        .padding(bottom = 12.dp),
+                                        .padding(bottom = LocalLinkpointDensity.current.cardPadding),
                                 )
                                 movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                                 savedCrashButton(compactContentMaxWidth)
@@ -3584,7 +3585,7 @@ private fun LoginResponsiveLayout(
                             Column(
                                 modifier = paneModifier
                                     .verticalScroll(primaryScrollState)
-                                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                                     .testTag("login_scroll_container"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
@@ -3593,7 +3594,7 @@ private fun LoginResponsiveLayout(
                                     modifier = Modifier
                                         .widthIn(max = compactContentMaxWidth)
                                         .fillMaxWidth()
-                                        .padding(bottom = 12.dp),
+                                        .padding(bottom = LocalLinkpointDensity.current.cardPadding),
                                 )
                                 movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                                 savedCrashButton(compactContentMaxWidth)
@@ -3604,7 +3605,7 @@ private fun LoginResponsiveLayout(
                             Column(
                                 modifier = paneModifier
                                     .verticalScroll(primaryScrollState)
-                                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                                     .testTag("login_scroll_container"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
@@ -3620,13 +3621,13 @@ private fun LoginResponsiveLayout(
                                     onOpenAppearance = onOpenAppearance,
                                     onOpenSettings = onOpenSettings,
                                 )
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                                 PostCrashLoginBanner(
                                     host = host,
                                     modifier = Modifier
                                         .widthIn(max = compactContentMaxWidth)
                                         .fillMaxWidth()
-                                        .padding(bottom = 12.dp),
+                                        .padding(bottom = LocalLinkpointDensity.current.cardPadding),
                                 )
                                 movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                                 savedCrashButton(compactContentMaxWidth)
@@ -3642,7 +3643,7 @@ private fun LoginResponsiveLayout(
                             Column(
                                 modifier = paneModifier
                                     .verticalScroll(secondaryScrollState)
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 movableGridSplashPanel(
@@ -3657,7 +3658,7 @@ private fun LoginResponsiveLayout(
                             Column(
                                 modifier = paneModifier
                                     .verticalScroll(secondaryScrollState)
-                                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 LoginTopBar(
@@ -3672,7 +3673,7 @@ private fun LoginResponsiveLayout(
                                     onOpenAppearance = onOpenAppearance,
                                     onOpenSettings = onOpenSettings,
                                 )
-                                Spacer(Modifier.height(10.dp))
+                                Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                                 movableGridSplashPanel(
                                     Modifier
                                         .widthIn(max = compactContentMaxWidth)
@@ -4446,7 +4447,7 @@ internal fun LoginCardShell(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(22.dp),
+                        .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
                 )
@@ -4457,7 +4458,7 @@ internal fun LoginCardShell(
     when (look.look.card) {
         CardStyle.FLAT -> {
             Column(
-                modifier = modifier.padding(vertical = 8.dp),
+                modifier = modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 content = formContent,
             )
@@ -4508,7 +4509,7 @@ internal fun LoginCardShell(
                 applySurfaceTreatment = false,
             ) {
                 Column(
-                    modifier = Modifier.padding(22.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.controlHorizontalPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     content = formContent,
                 )
@@ -4527,7 +4528,7 @@ internal fun LoginCardShell(
                 shadowElevation = look.cardElevation,
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     content = formContent,
                 )
@@ -4547,7 +4548,7 @@ internal fun LoginCardShell(
                 shadowElevation = look.cardElevation,
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     content = formContent,
                 )
@@ -4566,7 +4567,7 @@ internal fun LoginCardShell(
                 shadowElevation = look.cardElevation,
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     content = formContent,
                 )
@@ -4644,7 +4645,7 @@ internal fun LoginCardShell(
                 applySurfaceTreatment = !retroBevel.enabled,
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     content = formContent,
                 )
