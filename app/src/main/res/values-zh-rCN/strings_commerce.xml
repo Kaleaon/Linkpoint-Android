@@ -235,6 +235,11 @@
     <string name="commerce_linden_payment_error_object_not_payable">此对象已禁用所有 L$ 付款选项。</string>
     <string name="commerce_linden_payment_error_rejected_locally">付款已在本地被拒绝。</string>
     <string name="commerce_linden_payment_error_self_transfer">您不能向自己发送 L$。</string>
+    <string name="commerce_linden_payment_keypad_balance_subtitle">可用余额：%1$s</string>
+    <string name="commerce_linden_payment_keypad_subtitle">输入林登币金额</string>
+    <string name="commerce_linden_payment_keypad_tap_hint">轻触以打开 L$ 键盘</string>
+    <string name="commerce_linden_payment_keypad_title">自定义 L$ 金额</string>
+    <string name="commerce_linden_payment_keypad_trigger_cd">打开 L$ 金额键盘</string>
     <string name="commerce_linden_payment_modal_asset">资产</string>
     <string name="commerce_linden_payment_modal_asset_type">资产类型</string>
     <string name="commerce_linden_payment_modal_asset_types">资源类型</string>
@@ -526,6 +531,15 @@
     <string name="transactions_all_outflow">总支出</string>
     <string name="transactions_approx_usd_format">约 $%1$s USD（估算）</string>
     <string name="transactions_budget_over_pill">超出限额 +%1$s</string>
+    <string name="transactions_buy_linden_custom_caption">打开键盘输入任意 L$ 金额</string>
+    <string name="transactions_buy_linden_custom_option">自定义 L$ 金额</string>
+    <string name="transactions_buy_linden_handoff_note">结账将在浏览器中打开 Second Life 官方 LindeX 页面。</string>
+    <string name="transactions_buy_linden_keypad_subtitle">输入用于 LindeX 结账的自定义 L$ 金额</string>
+    <string name="transactions_buy_linden_open_lindex">打开 LindeX</string>
+    <string name="transactions_buy_linden_package_caption">快捷 LindeX 套餐</string>
+    <string name="transactions_buy_linden_subtitle">在打开网页结账前，请选择 LindeX 套餐或输入自定义 L$ 金额。</string>
+    <string name="transactions_buy_linden_title">购买林登币</string>
+    <string name="transactions_buy_lindex_launched">正在为 %1$s 打开 LindeX 结账</string>
     <string name="transactions_clear_history">清除记录</string>
     <string name="transactions_clear_history_confirm">清除</string>
     <string name="transactions_clear_history_done">已清除本地 L$ 账本。</string>
@@ -655,6 +669,9 @@
     <string name="upload_local_texture_promoted_banner">正在提升本地纹理 \"%1$s\" — 确认上传后将替换绑定 prim 面上的本地预览。</string>
     <plurals name="upload_local_texture_promoted_status">
         <item quantity="other">已上传 \"%1$s\" 并使用服务器纹理 UUID 更新了 %2$d 个 prim。</item>
+    </plurals>
+    <plurals name="upload_local_texture_promotion_shortfall_status">
+        <item quantity="other">已上传 \"%1$s\"，但仅向 %3$d 个绑定的 prim 中的 %2$d 个发送了服务器纹理 UUID — 其余未在网格上更新。</item>
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">录制声音片段</string>

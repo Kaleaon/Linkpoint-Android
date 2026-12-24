@@ -235,6 +235,11 @@
     <string name="commerce_linden_payment_error_object_not_payable">このオブジェクトはすべての L$ 支払いオプションを無効にしています。</string>
     <string name="commerce_linden_payment_error_rejected_locally">支払いがローカルで拒否されました。</string>
     <string name="commerce_linden_payment_error_self_transfer">自分自身に L$ を送金することはできません。</string>
+    <string name="commerce_linden_payment_keypad_balance_subtitle">利用可能残高: %1$s</string>
+    <string name="commerce_linden_payment_keypad_subtitle">リンデンドル金額を入力してください</string>
+    <string name="commerce_linden_payment_keypad_tap_hint">タップして L$ キーパッドを開く</string>
+    <string name="commerce_linden_payment_keypad_title">カスタム L$ 金額</string>
+    <string name="commerce_linden_payment_keypad_trigger_cd">L$ 金額キーパッドを開く</string>
     <string name="commerce_linden_payment_modal_asset">アセットマネジメント</string>
     <string name="commerce_linden_payment_modal_asset_type">資産タイプ</string>
     <string name="commerce_linden_payment_modal_asset_types">アセット種別</string>
@@ -526,6 +531,15 @@
     <string name="transactions_all_outflow">全期間の支出</string>
     <string name="transactions_approx_usd_format">約 $%1$s USD（目安）</string>
     <string name="transactions_budget_over_pill">上限超過 +%1$s</string>
+    <string name="transactions_buy_linden_custom_caption">キーパッドで任意の L$ 金額を入力</string>
+    <string name="transactions_buy_linden_custom_option">カスタム L$ 金額</string>
+    <string name="transactions_buy_linden_handoff_note">決済はブラウザで Second Life 公式 LindeX ページにて完了します。</string>
+    <string name="transactions_buy_linden_keypad_subtitle">LindeX 決済用のカスタム L$ 金額を入力</string>
+    <string name="transactions_buy_linden_open_lindex">LindeX を開く</string>
+    <string name="transactions_buy_linden_package_caption">クイック LindeX パッケージ</string>
+    <string name="transactions_buy_linden_subtitle">Web決済を開く前に LindeX パッケージを選ぶか、カスタム L$ 金額を入力してください。</string>
+    <string name="transactions_buy_linden_title">リンデンドルを購入</string>
+    <string name="transactions_buy_lindex_launched">%1$s の LindeX 決済を開いています</string>
     <string name="transactions_clear_history">履歴を削除</string>
     <string name="transactions_clear_history_confirm">削除</string>
     <string name="transactions_clear_history_done">ローカルのL$履歴を削除しました。</string>
@@ -655,6 +669,9 @@
     <string name="upload_local_texture_promoted_banner">ローカルテクスチャ \"%1$s\" を昇格中 — 確認済みアップロードで、バインドされたプリム面のローカルプレビューが置き換わります。</string>
     <plurals name="upload_local_texture_promoted_status">
         <item quantity="other">\"%1$s\" をアップロードし、%2$d 個のプリムをサーバーテクスチャ UUID で更新しました。</item>
+    </plurals>
+    <plurals name="upload_local_texture_promotion_shortfall_status">
+        <item quantity="other">\"%1$s\" をアップロードしましたが、サーバーテクスチャ UUID が送信されたのはバインドされた %3$d 個のプリムのうち %2$d 個だけです — 残りはグリッドで更新されていません。</item>
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">サウンドクリップを録音</string>

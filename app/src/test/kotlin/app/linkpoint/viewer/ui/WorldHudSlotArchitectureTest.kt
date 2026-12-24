@@ -700,7 +700,7 @@ class WorldHudSlotArchitectureTest {
             1e-6f,
         )
 
-        // 6. hasDesktopTaskbar suppresses floating toggle horizontal/vertical clearance and area.
+        // 6. hasDesktopTaskbar suppresses floating toggle horizontal/vertical clearance, obstacles, and area.
         val chatWidthWithoutTaskbar = computeChatBarMaxWidthDp(
             viewportWidthDp = 840.dp,
             viewportHeightDp = 480.dp,
@@ -735,6 +735,23 @@ class WorldHudSlotArchitectureTest {
         )
         assertEquals(6.dp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER, placementWithoutTaskbar.panelBottomPaddingDp)
         assertEquals(HUD_HIDDEN_BOTTOM_CLEARANCE, placementWithTaskbar.panelBottomPaddingDp)
+
+        val obstaclesWithoutTaskbar = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            placement = placementWithoutTaskbar,
+            desktopCameraHudVisible = true,
+            hasDesktopTaskbar = false,
+        )
+        val obstaclesWithTaskbar = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            placement = placementWithTaskbar,
+            desktopCameraHudVisible = true,
+            hasDesktopTaskbar = true,
+        )
+        assertEquals(2, obstaclesWithoutTaskbar.size)
+        assertEquals(1, obstaclesWithTaskbar.size)
 
         val coverageWithoutTaskbar = WorldHudSlotLayout.defaultChromeCoverageFraction(
             viewportWidthDp = 1440f,
