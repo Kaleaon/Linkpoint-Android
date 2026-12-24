@@ -901,8 +901,8 @@ object AccessibleControlsDefaults {
         val rawBorder = if (muted) outlineVariant else primary
 
         val safeIcon = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
-            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
+            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
+            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawIcon,
                 backgrounds = listOf(effectiveBg, darkBackdropBg, lightBackdropBg),
@@ -916,8 +916,8 @@ object AccessibleControlsDefaults {
             )
         }
         val safeBorder = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
-            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
+            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
+            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawBorder,
                 backgrounds = listOf(surface, effectiveBg, darkBackdropBg, lightBackdropBg),
