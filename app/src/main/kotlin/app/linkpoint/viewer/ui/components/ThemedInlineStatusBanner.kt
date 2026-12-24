@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,6 +17,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -35,7 +34,7 @@ fun ThemedInlineStatusBanner(
     message: String,
     modifier: Modifier = Modifier,
     tone: StatusBadgeTone = StatusBadgeTone.ERROR,
-    icon: ImageVector? = Icons.Filled.ErrorOutline,
+    icon: ImageVector? = LinkpointIcons.Status.BadgeAlert,
     textStyle: TextStyle = MaterialTheme.typography.bodySmall,
     liveRegionMode: LiveRegionMode = if (tone == StatusBadgeTone.ERROR) {
         LiveRegionMode.Assertive
