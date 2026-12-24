@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">清除临时</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="other">恢复 %1$d 个临时隐藏的项目？完成后可以立即撤销。</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">清除临时隐藏？</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="other">已清除 %1$d 个临时隐藏</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">复制 %1$s 的 UUID</string>
     <string name="blacklist_empty">任何物品、相机或资产均不列入黑名单。</string>
     <string name="blacklist_empty_filtered">无法匹配当前过滤器的黑名单条目 。</string>
     <string name="blacklist_filter_all">全部( A)</string>
@@ -8,6 +16,9 @@
     <string name="blacklist_filter_temporary">临时</string>
     <string name="blacklist_play_sound">播放声音</string>
     <string name="blacklist_restore">恢复</string>
+    <string name="blacklist_restore_permanent_confirm_message">要将 %1$s 从永久黑名单中移除吗？移除后会立即重新显示。</string>
+    <string name="blacklist_restore_permanent_confirm_title">恢复永久黑名单项目？</string>
+    <string name="blacklist_restored_snackbar">已恢复 %1$s</string>
     <string name="blacklist_scope_permanent">常设</string>
     <string name="blacklist_scope_temporary">临时</string>
     <string name="blacklist_search_label">按名称、 UUID 或区域搜索</string>
@@ -20,6 +31,7 @@
         <item quantity="other">%1$d临时</item>
     </plurals>
     <string name="blacklist_type_all">各类</string>
+    <string name="blacklist_unnamed_entry">未命名%1$s</string>
     <string name="calendar_duration_custom_label">自定义（分钟）</string>
     <string name="calendar_duration_label">时长</string>
     <string name="calendar_duration_minutes_chip">%1$d 分钟</string>
@@ -126,6 +138,9 @@
     <string name="dest_offline_grid_cache_location">快取存储: %1$s</string>
     <string name="dest_offline_grid_cache_subtitle">存储位置和缓存设置</string>
     <string name="dest_offline_grid_cache_title">本地网格缓存</string>
+    <string name="dest_offline_grid_iar_body">离线浏览 .iar 文件夹树并将所选文件夹导入本地服务器。不会向远程网格上传。</string>
+    <string name="dest_offline_grid_iar_subtitle">离线浏览 OpenSim 创作者套件并导入文件夹到本地沙盒</string>
+    <string name="dest_offline_grid_iar_title">库存归档 (.iar)</string>
     <string name="dest_offline_grid_oar_body">导入或导出本地沙盒区域的 OpenSim 归档 (.oar) 快照。</string>
     <string name="dest_offline_grid_oar_runtime_status">模拟状态: %1$s</string>
     <string name="dest_offline_grid_oar_subtitle">捆绑的单区域沙盒布局</string>
@@ -263,10 +278,28 @@
     <string name="experiences_refresh_cd">刷新体验列表</string>
     <string name="experiences_retry">重试</string>
     <string name="experiences_search_label">按名称、所有者或 UUID 搜索</string>
-    <string name="experiences_unsupported_body">此网格未提供 AgentExperiences 或 UpdateAgentExperiences。Second Life 体验在 OpenSim 和本地网格上不可用。</string>
+    <string name="experiences_unsupported_body">此网格未提供 GetExperiences 或 ExperiencePreferences。Second Life 体验在 OpenSim 和本地网格上不可用。</string>
     <string name="experiences_unsupported_title">此网格不支持体验功能</string>
     <string name="experiences_view_allowed">显示已允许</string>
     <string name="experiences_view_blocked">显示已屏蔽</string>
+    <string name="hypergrid_hop_copied_notice">已将符合条件的物品复制到我的行李箱：%1$s</string>
+    <string name="hypergrid_hop_copy_eligible">复制符合条件的物品到行李箱 (%1$s)</string>
+    <string name="hypergrid_hop_issue_both">位于我的行李箱之外 · 缺少导出权限</string>
+    <string name="hypergrid_hop_issue_no_export">缺少导出权限</string>
+    <string name="hypergrid_hop_issue_outside_suitcase">位于我的行李箱之外</string>
+    <string name="hypergrid_hop_issue_unresolved_link">未解析的装扮链接（目标尚未加载）</string>
+    <string name="hypergrid_hop_more_items">其余标记物品：%1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">无法移至我的行李箱的物品：%1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">已将 %1$s 项移至我的行李箱；%2$s 项失败或被锁定</string>
+    <string name="hypergrid_hop_teleport_anyway">仍然传送</string>
+    <string name="hypergrid_hop_warning_body">部分已穿戴物品位于我的行李箱之外或缺少导出权限，可能无法带往 %1$s。</string>
+    <string name="hypergrid_hop_warning_title">Hypergrid 装扮检查</string>
+    <string name="inventory_copied_to_suitcase_notice">已将 %1$s 复制到我的行李箱</string>
+    <string name="inventory_copy_to_suitcase">复制到我的行李箱</string>
+    <string name="inventory_move_to_suitcase">移动到我的行李箱</string>
+    <string name="inventory_moved_to_suitcase_notice">已将 %1$s 移动到我的行李箱</string>
+    <string name="inventory_suitcase_badge">行李箱</string>
+    <string name="inventory_suitcase_badge_cd">Hypergrid 行李箱文件夹</string>
     <string name="local_grid_error_no_lan_address">未找到私有 Wi-Fi/LAN 地址。请连接 Wi-Fi 或选择仅本机模式。</string>
     <string name="local_grid_error_no_network_interface">没有可用的网络接口</string>
     <string name="local_grid_error_start_failed">无法启动本地区域</string>
@@ -446,6 +479,18 @@
     <string name="offline_build_li_download">下载：%1$s</string>
     <string name="offline_build_li_physics">物理：%1$s</string>
     <string name="offline_build_li_server">服务器：%1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">覆盖远程更改</string>
+    <string name="offline_build_outbox_conflict_pause">冲突时暂停</string>
+    <string name="offline_build_outbox_conflict_policy_label">同步冲突处理策略</string>
+    <string name="offline_build_outbox_conflict_skip">跳过冲突</string>
+    <string name="offline_build_outbox_dialog_subtitle">将当前场景打包为 .pfs 归档以供下次登录网格时同步</string>
+    <string name="offline_build_outbox_dialog_title">将建造加入离线发件箱</string>
+    <string name="offline_build_outbox_error_empty_scene">请至少添加一个图元后再加入离线发件箱。</string>
+    <string name="offline_build_outbox_error_project_name_required">加入队列前请输入项目名称。</string>
+    <string name="offline_build_outbox_no_account_notice">将建造加入发件箱前，请先在离线中心选择一个已保存的账号。</string>
+    <string name="offline_build_outbox_preflight_note">重新连接后将在放置前验证地块资格、权限与上传费用。</string>
+    <string name="offline_build_outbox_project_name_label">项目名称</string>
+    <string name="offline_build_outbox_target_region_label">目标区域（可选）</string>
     <string name="offline_build_shape_box">立方体</string>
     <string name="offline_build_shape_cylinder">圆柱体</string>
     <string name="offline_build_shape_prism">棱柱</string>
@@ -504,6 +549,23 @@
     <string name="offline_dressing_room_queue_next_login">下次登录时穿戴</string>
     <string name="offline_dressing_room_reset_camera_cd">重置相机视角</string>
     <string name="offline_dressing_room_save_portrait">保存人像</string>
+    <string name="offline_grid_iar_creator">创作者：%1$s</string>
+    <string name="offline_grid_iar_empty">此 .iar 归档中未找到文件夹或物品。</string>
+    <string name="offline_grid_iar_import_btn">导入所选</string>
+    <string name="offline_grid_iar_import_failed">IAR 导入失败：%1$s</string>
+    <string name="offline_grid_iar_imported">已导入本地网格 · 文件夹：%1$s · 物品：%2$s · 资源：%3$s</string>
+    <string name="offline_grid_iar_inspect_btn">检查 .iar</string>
+    <string name="offline_grid_iar_limit_entries">归档超出条目数量上限 (%1$s)</string>
+    <string name="offline_grid_iar_limit_entry_size">归档条目超出大小上限 (%1$s)</string>
+    <string name="offline_grid_iar_limit_folders">归档超出文件夹数量上限 (%1$s)</string>
+    <string name="offline_grid_iar_limit_items">归档超出物品数量上限 (%1$s)</string>
+    <string name="offline_grid_iar_limit_total_size">归档超出解压后总大小上限 (%1$s)</string>
+    <string name="offline_grid_iar_malformed_path">归档包含不安全或格式错误的路径。</string>
+    <string name="offline_grid_iar_open_failed">无法打开所选 .iar 归档。</string>
+    <string name="offline_grid_iar_select_folders">选择要导入的文件夹</string>
+    <string name="offline_grid_iar_server_required">导入 .iar 归档前请先启动本地网格服务器。</string>
+    <string name="offline_grid_iar_summary">版本 %1$s · 文件夹：%2$s · 物品：%3$s · 资源：%4$s</string>
+    <string name="offline_grid_iar_working">正在读取 .iar 归档…</string>
     <string name="offline_grid_pfs_open_btn">打开 .pfs</string>
     <string name="offline_grid_pfs_recover_btn">恢复自动保存</string>
     <string name="offline_grid_pfs_recovery_available">检测到未提交的自动保存或撤销日志。</string>

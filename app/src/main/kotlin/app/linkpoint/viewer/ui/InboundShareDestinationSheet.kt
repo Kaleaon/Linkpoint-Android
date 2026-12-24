@@ -236,6 +236,7 @@ internal fun InboundShareDestinationSheetContent(
         onClose = onDismiss,
         closeTestTag = "inbound_share_sheet_close",
         closeContentDescription = stringResource(R.string.inbound_share_sheet_close_cd),
+        scrollableBody = false,
         modifier = Modifier.testTag("inbound_share_destination_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -249,7 +250,7 @@ internal fun InboundShareDestinationSheetContent(
             ThemedSurface(
                 shape = look.cardShape,
                 containerColor = cs.surfaceContainer,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.55f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("inbound_share_preview_card"),

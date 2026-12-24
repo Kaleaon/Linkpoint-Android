@@ -3,7 +3,7 @@ package app.linkpoint.viewer.net
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.readBoundedBytes
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -190,8 +190,7 @@ class OkHttpViewerHttpCapTest {
             val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val queuedCount = java.util.concurrent.atomic.AtomicInteger(0)
             val queuedLatch = java.util.concurrent.CountDownLatch(1)
-            val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
-            val postDeferred = async(executor.asCoroutineDispatcher()) {
+            val postDeferred = async(Dispatchers.Default) {
                 http.postWithQueuedHook(
                     url = "http://127.0.0.1:${server.address.port}/eq",
                     body = "<llsd><map/></llsd>".toByteArray(),
@@ -203,25 +202,21 @@ class OkHttpViewerHttpCapTest {
                 )
             }
 
-            try {
-                assertTrue(
-                    "Expected onQueued to fire as soon as OkHttp enqueues the request",
-                    queuedLatch.await(3, java.util.concurrent.TimeUnit.SECONDS),
-                )
-                assertTrue(
-                    "Expected HTTP server to receive the enqueued POST while response is still held",
-                    serverReceived.await(3, java.util.concurrent.TimeUnit.SECONDS),
-                )
-                assertEquals(1, queuedCount.get())
+            assertTrue(
+                "Expected onQueued to fire as soon as OkHttp enqueues the request",
+                queuedLatch.await(3, java.util.concurrent.TimeUnit.SECONDS),
+            )
+            assertTrue(
+                "Expected HTTP server to receive the enqueued POST while response is still held",
+                serverReceived.await(3, java.util.concurrent.TimeUnit.SECONDS),
+            )
+            assertEquals(1, queuedCount.get())
 
-                releaseResponse.countDown()
-                val response = postDeferred.await()
-                assertEquals(200, response.status)
-                assertEquals("ok", response.text)
-                assertEquals(1, queuedCount.get())
-            } finally {
-                executor.shutdownNow()
-            }
+            releaseResponse.countDown()
+            val response = postDeferred.await()
+            assertEquals(200, response.status)
+            assertEquals("ok", response.text)
+            assertEquals(1, queuedCount.get())
 
             // Pre-enqueue validation failure must still fire onQueued once so EventQueue waiters unblock.
             val errorQueuedCount = java.util.concurrent.atomic.AtomicInteger(0)

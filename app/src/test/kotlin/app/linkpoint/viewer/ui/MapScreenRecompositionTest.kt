@@ -434,10 +434,7 @@ class MapScreenRecompositionTest {
             mapScreenRoot.contains("host.session.agentPosition.collectAsState()"),
         )
         assertTrue("MapScreen must delegate tile grid to WorldMapTileLayer", mapScreenRoot.contains("WorldMapTileLayer("))
-        assertTrue(
-            "MapScreen must scale tile cache and span from host.deviceTier",
-            Regex("""DeviceTierDefaults\.forTier\((?:host\.deviceTier|deviceTier)\)""").containsMatchIn(mapScreenRoot),
-        )
+        assertTrue("MapScreen must scale tile cache and span from host.deviceTier", mapScreenRoot.contains("DeviceTierDefaults.forTier(host.deviceTier)"))
         assertTrue("MapScreen must clear tileBitmapCache when host.mapTileCacheTrimSignal fires", mapScreenRoot.contains("host.mapTileCacheTrimSignal"))
         assertTrue("MapScreen must pass tier-scaled maxHalfSpan to WorldMapTileLayer", mapScreenRoot.contains("maxHalfSpan = tierDefaults.worldMapRenderHalfSpan"))
         assertTrue("MapScreen must delegate live overlay to WorldMapLiveOverlay", mapScreenRoot.contains("WorldMapLiveOverlay("))

@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -248,12 +249,13 @@ internal fun InventoryAssetPickerSheet(
             )
 
             if (inv.libraryRootId != null) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("inventory_picker_root_switcher"),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedChip(
                         selected = !effectiveUseLibrary,
@@ -348,7 +350,7 @@ internal fun InventoryAssetPickerSheet(
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLow,
                     shape = MaterialTheme.shapes.small,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -370,7 +372,7 @@ internal fun InventoryAssetPickerSheet(
                         ThemedSurface(
                             containerColor = cs.surfaceContainerLow,
                             shape = MaterialTheme.shapes.small,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f)),
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -408,7 +410,7 @@ internal fun InventoryAssetPickerSheet(
                             ThemedSurface(
                                 containerColor = cs.surfaceContainerHigh,
                                 shape = MaterialTheme.shapes.small,
-                                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
+                                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)

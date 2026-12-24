@@ -25,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,6 +75,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import kotlinx.coroutines.flow.StateFlow
@@ -214,10 +214,11 @@ fun ScriptDebugConsoleSheet(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("script_debug_clear_all_button"),
             ) {
+                val stateTokens = rememberThemedControlStateTokens()
                 Icon(
                     imageVector = Icons.Filled.ClearAll,
                     contentDescription = stringResource(R.string.world_script_debug_action_clear_all_cd),
-                    tint = if (state.entries.isNotEmpty()) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                    tint = if (state.entries.isNotEmpty()) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
             ThemedToolPanelCollapseButton(
@@ -289,13 +290,16 @@ fun ScriptDebugConsoleSheet(
                         enabled = inScene,
                         variant = ThemedButtonVariant.TONAL,
                         shape = look.buttonShape,
-                        border = LocalLinkpointLook.current.borderStroke(color = if (inScene) lp.warn.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.35f)),
+                        border = LocalLinkpointLook.current.borderStroke(
+                            color = if (inScene) lp.warn.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.35f),
+                            enforceContrast = inScene,
+                        ),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("script_debug_action_inspect"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Search,
+                            imageVector = LinkpointIcons.Action.Search,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

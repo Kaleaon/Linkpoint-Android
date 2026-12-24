@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -25,17 +29,22 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
@@ -669,8 +678,8 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         val viewportHeightDp = 360.dp
         val postSafeDrawingHeightDp = viewportHeightDp - imeHeightDp
         val layoutSettings = HudOverlayLayoutSettings.DEFAULT
-            .withClusterPosition(Hud2dClusterId.MINIMAP, Hud2dClusterPosition(1f, 0f))
-            .withClusterPosition(Hud2dClusterId.CHAT_BAR, Hud2dClusterPosition(0.5f, 1f))
+            .withClusterPosition(Hud2dClusterId.MINIMAP, Hud2dClusterPosition(1f, 0f), Hud2dLayoutOrientation.LANDSCAPE)
+            .withClusterPosition(Hud2dClusterId.CHAT_BAR, Hud2dClusterPosition(0.5f, 1f), Hud2dLayoutOrientation.LANDSCAPE)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -689,13 +698,19 @@ class Hud2dLayoutEditorComposeRobolectricTest {
                                     clusterId = Hud2dClusterId.MINIMAP,
                                     widthDp = 120f,
                                     heightDp = 36f,
-                                    customPosition = layoutSettings.clusterPositions[Hud2dClusterId.MINIMAP],
+                                    customPosition = layoutSettings.clusterPositionFor(
+                                        Hud2dClusterId.MINIMAP,
+                                        Hud2dLayoutOrientation.LANDSCAPE,
+                                    ),
                                 ),
                                 WorldHudSlotLayout.Hud2dClusterLayoutSpec(
                                     clusterId = Hud2dClusterId.CHAT_BAR,
                                     widthDp = 260f,
                                     heightDp = 36f,
-                                    customPosition = layoutSettings.clusterPositions[Hud2dClusterId.CHAT_BAR],
+                                    customPosition = layoutSettings.clusterPositionFor(
+                                        Hud2dClusterId.CHAT_BAR,
+                                        Hud2dLayoutOrientation.LANDSCAPE,
+                                    ),
                                 ),
                             ),
                             layoutSettings = layoutSettings,
@@ -802,10 +817,12 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         minimapTopClearance: androidx.compose.ui.unit.Dp,
         perfLagTopOffset: androidx.compose.ui.unit.Dp,
     ) {
+        val orientation = Hud2dLayoutOrientation.fromViewport(viewportWidthDp.value, viewportHeightDp.value)
         val reportedSizesDp = androidx.compose.runtime.mutableStateMapOf<Hud2dClusterId, Pair<Float, Float>>()
         val customSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
-            Hud2dClusterId.MINIMAP,
-            Hud2dClusterPosition(0f, 1f),
+            clusterId = Hud2dClusterId.MINIMAP,
+            position = Hud2dClusterPosition(0f, 1f),
+            orientation = orientation,
         )
         val topStartEndPadding = 72.dp
         val computedObstacles = LinkedHashMap<Hud2dClusterId, HudRect>()
@@ -847,7 +864,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
                             clusterId = Hud2dClusterId.MINIMAP,
                             widthDp = (minimapSize?.first ?: 48f).coerceAtLeast(48f),
                             heightDp = (minimapSize?.second ?: 48f).coerceAtLeast(48f),
-                            customPosition = customSettings.clusterPositions[Hud2dClusterId.MINIMAP],
+                            customPosition = customSettings.clusterPositionFor(Hud2dClusterId.MINIMAP, orientation),
                         ),
                     ),
                     layoutSettings = customSettings,
@@ -1259,5 +1276,295 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         val minimapBounds = composeRule.onNodeWithTag("upper_left_custom_minimap").getUnclippedBoundsInRoot()
         assertEquals("Custom MINIMAP left must stay at requested upper-left slot", expectedCustomBounds.left, minimapBounds.left.value, 1.5f)
         assertEquals("Custom MINIMAP top must stay at requested upper-left slot", expectedCustomBounds.top, minimapBounds.top.value, 1.5f)
+    }
+
+    @Test
+    fun prefsPersistsPortraitAndLandscapeProfilesIndependentlyAndPreservesLegacyPortrait() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prefs = Prefs(context)
+
+        // Simulate upgrade from legacy app version that only wrote KEY_HUD_2D_CLUSTER_POSITIONS.
+        val rawSp = context.getSharedPreferences(Prefs.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        rawSp.edit()
+            .putString(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS, "minimap=0.0000,0.5000")
+            .remove(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE)
+            .commit()
+
+        val upgraded = Prefs(context).hudOverlayLayoutSettings
+        assertEquals(1, upgraded.clusterPositionsFor(Hud2dLayoutOrientation.PORTRAIT).size)
+        assertEquals(
+            0.5f,
+            upgraded.clusterPositionFor(Hud2dClusterId.MINIMAP, Hud2dLayoutOrientation.PORTRAIT)!!.y,
+            1e-3f,
+        )
+        assertTrue(upgraded.clusterPositionsFor(Hud2dLayoutOrientation.LANDSCAPE).isEmpty())
+
+        // Editing landscape writes only to landscape key and leaves portrait intact.
+        val withLandscape = upgraded
+            .withClusterPosition(Hud2dClusterId.MINIMAP, Hud2dClusterPosition(1f, 0.1667f), Hud2dLayoutOrientation.LANDSCAPE)
+            .withClusterPosition(Hud2dClusterId.CHAT_BAR, Hud2dClusterPosition(0.5f, 1f), Hud2dLayoutOrientation.LANDSCAPE)
+        prefs.hudOverlayLayoutSettings = withLandscape
+
+        val reloaded = Prefs(context).hudOverlayLayoutSettings
+        assertEquals(1, reloaded.clusterPositionsFor(Hud2dLayoutOrientation.PORTRAIT).size)
+        assertEquals(
+            0f,
+            reloaded.clusterPositionFor(Hud2dClusterId.MINIMAP, Hud2dLayoutOrientation.PORTRAIT)!!.x,
+            1e-3f,
+        )
+        assertEquals(2, reloaded.clusterPositionsFor(Hud2dLayoutOrientation.LANDSCAPE).size)
+        assertEquals(
+            1f,
+            reloaded.clusterPositionFor(Hud2dClusterId.MINIMAP, Hud2dLayoutOrientation.LANDSCAPE)!!.x,
+            1e-3f,
+        )
+        assertEquals(
+            0.5f,
+            reloaded.clusterPositionFor(Hud2dClusterId.CHAT_BAR, Hud2dLayoutOrientation.LANDSCAPE)!!.x,
+            1e-3f,
+        )
+        assertNotNull(rawSp.getString(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS, null))
+        assertNotNull(rawSp.getString(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE, null))
+
+        // Verify landscape key is registered in PrefsKeyRegistry.
+        val resolvedLandscape = PrefsKeyRegistry.resolve(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE)
+        assertEquals(SettingsCategory.CONTROLS_AUDIO, resolvedLandscape?.category)
+
+        // Clearing landscape leaves portrait persisted cleanly.
+        prefs.hudOverlayLayoutSettings = reloaded.withClearedClusterPositions(Hud2dLayoutOrientation.LANDSCAPE)
+        val afterLandscapeClear = Prefs(context).hudOverlayLayoutSettings
+        assertEquals(1, afterLandscapeClear.clusterPositionsFor(Hud2dLayoutOrientation.PORTRAIT).size)
+        assertTrue(afterLandscapeClear.clusterPositionsFor(Hud2dLayoutOrientation.LANDSCAPE).isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun rotating360x800PortraitTo800x360LandscapeLoadsLandscapeProfileWithoutPortraitCollisionFallback() {
+        val portraitCustomized = HudOverlayLayoutSettings.DEFAULT
+            .withClusterPosition(Hud2dClusterId.MINIMAP, Hud2dClusterPosition(0f, 0.3333f), Hud2dLayoutOrientation.PORTRAIT)
+            .withClusterPosition(Hud2dClusterId.CHAT_BAR, Hud2dClusterPosition(0f, 0.6667f), Hud2dLayoutOrientation.PORTRAIT)
+
+        var viewportWidth by mutableStateOf(360.dp)
+        var viewportHeight by mutableStateOf(800.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val activeOrientation = Hud2dLayoutOrientation.fromViewport(viewportWidth.value, viewportHeight.value)
+                val activePositions = portraitCustomized.clusterPositionsFor(activeOrientation)
+                val resolved = if (activePositions.isEmpty()) {
+                    emptyMap()
+                } else {
+                    WorldHudSlotLayout.solve2dClusterLayout(
+                        viewportWidthDp = viewportWidth.value,
+                        viewportHeightDp = viewportHeight.value,
+                        clusters = listOf(
+                            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                                clusterId = Hud2dClusterId.MINIMAP,
+                                widthDp = 120f,
+                                heightDp = 120f,
+                                customPosition = activePositions[Hud2dClusterId.MINIMAP],
+                            ),
+                            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                                clusterId = Hud2dClusterId.CHAT_BAR,
+                                widthDp = 240f,
+                                heightDp = 72f,
+                                customPosition = activePositions[Hud2dClusterId.CHAT_BAR],
+                            ),
+                        ),
+                        layoutSettings = portraitCustomized,
+                    )
+                }
+                Box(modifier = Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        editMode = false,
+                        viewportWidthDp = viewportWidth,
+                        viewportHeightDp = viewportHeight,
+                        layoutSettings = portraitCustomized,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopEnd,
+                        resolvedBoundsOverride = resolved[Hud2dClusterId.MINIMAP]?.bounds,
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 120.dp, height = 120.dp).testTag("rot_minimap"))
+                    }
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.CHAT_BAR,
+                        editMode = false,
+                        viewportWidthDp = viewportWidth,
+                        viewportHeightDp = viewportHeight,
+                        layoutSettings = portraitCustomized,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomCenter,
+                        resolvedBoundsOverride = resolved[Hud2dClusterId.CHAT_BAR]?.bounds,
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(modifier = Modifier.size(width = 240.dp, height = 72.dp).testTag("rot_chat_bar"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // In 360x800 portrait, MINIMAP is placed at custom x=0 (left edge).
+        val portraitMinimapBounds = composeRule.onNodeWithTag("rot_minimap").getUnclippedBoundsInRoot()
+        assertTrue(
+            "In portrait, custom MINIMAP should be anchored near start edge (left=${portraitMinimapBounds.left.value}dp)",
+            portraitMinimapBounds.left.value < 40f,
+        )
+
+        // Rotate to 800x360 landscape with no saved landscape profile: MINIMAP uses default TopEnd slot.
+        composeRule.runOnIdle {
+            viewportWidth = 800.dp
+            viewportHeight = 360.dp
+        }
+        composeRule.waitForIdle()
+
+        val landscapeMinimapBounds = composeRule.onNodeWithTag("rot_minimap").getUnclippedBoundsInRoot()
+        val landscapeChatBounds = composeRule.onNodeWithTag("rot_chat_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "In landscape with empty landscape profile, MINIMAP must use default TopEnd slot (left=${landscapeMinimapBounds.left.value}dp)",
+            landscapeMinimapBounds.left.value > 600f,
+        )
+        assertTrue(
+            "In landscape with empty landscape profile, CHAT_BAR must sit at default BottomCenter without portrait overlap fallback",
+            landscapeChatBounds.top.value > 250f && landscapeChatBounds.left.value > 200f,
+        )
+
+        // Rotate back to 360x800 portrait: exact portrait custom placement is restored.
+        composeRule.runOnIdle {
+            viewportWidth = 360.dp
+            viewportHeight = 800.dp
+        }
+        composeRule.waitForIdle()
+
+        val restoredPortraitMinimapBounds = composeRule.onNodeWithTag("rot_minimap").getUnclippedBoundsInRoot()
+        assertEquals(portraitMinimapBounds.left.value, restoredPortraitMinimapBounds.left.value, 1f)
+        assertEquals(portraitMinimapBounds.top.value, restoredPortraitMinimapBounds.top.value, 1f)
+    }
+
+    @Test
+    fun snapGridOverlayConsumesBackgroundTapsAndDragsWithoutLeakingToUnderlyingLayer() {
+        var underlyingClicks = 0
+        var underlyingDrags = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 600.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { underlyingClicks++ }
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDrag = { _, _ -> underlyingDrags++ },
+                                )
+                            }
+                            .testTag("underlying_viewport_target"),
+                    )
+                    Hud2dSnapGridOverlay(
+                        layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+                        activeDragGuide = null,
+                    )
+                }
+            }
+        }
+
+        val gridNode = composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide")
+        val _ = gridNode.assertIsDisplayed()
+        val _ = gridNode.performTouchInput { click() }
+        val _ = gridNode.performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+
+        assertEquals("Snap grid scrim must block background clicks", 0, underlyingClicks)
+        assertEquals("Snap grid scrim must block background drags", 0, underlyingDrags)
+    }
+
+    @Test
+    fun clusterSlotBoxSuppressesInnerClicksAndSupportsWholeClusterBodyDragInEditMode() {
+        var editMode by mutableStateOf(true)
+        var innerButtonClicks = 0
+        var committedPosition by mutableStateOf<Hud2dClusterPosition?>(null)
+        val dragGuideEvents = mutableListOf<Hud2dActiveDragGuide?>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                        editMode = editMode,
+                        viewportWidthDp = 400.dp,
+                        viewportHeightDp = 800.dp,
+                        layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        onCommitPosition = { _, pos -> committedPosition = pos },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = { guide -> dragGuideEvents += guide },
+                    ) {
+                        Box(modifier = Modifier.size(width = 200.dp, height = 140.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(width = 64.dp, height = 48.dp)
+                                    .clickable { innerButtonClicks++ }
+                                    .testTag("inner_cluster_button"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // 1. Tapping a live control inside the cluster body must NOT fire in edit mode.
+        val _ = composeRule.onNodeWithTag("inner_cluster_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Inner HUD control clicks must be suppressed during 2D edit mode", 0, innerButtonClicks)
+
+        // 2. Dragging from the cluster body (bottom-right, well away from the TopStart handle) moves & snaps it.
+        val dragSurface = composeRule.onNodeWithTag("world_hud_2d_drag_surface_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+        val _ = dragSurface.performTouchInput {
+            swipe(
+                start = Offset(width * 0.85f, height * 0.85f),
+                end = Offset(width * 0.85f + 220f, height * 0.85f + 240f),
+                durationMillis = 200L,
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Body drag must emit live snap guide updates", dragGuideEvents.any { it != null })
+        assertEquals("Body drag must clear active drag guide on release", null, dragGuideEvents.lastOrNull())
+        assertNotNull("Body drag must commit a snapped cluster position", committedPosition)
+        val (col, row) = committedPosition!!.cellIndices()
+        assertTrue(
+            "Body drag must move cluster away from initial (0,0) cell (got $col,$row)",
+            col > 0 || row > 0,
+        )
+        assertEquals("Body drag must not trigger inner HUD control clicks", 0, innerButtonClicks)
+
+        // 3. Corner drag handle retains >= 48dp touch target and TalkBack nudge actions.
+        val handle = composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+        val _ = handle
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val customActions = handle.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertTrue("Handle must preserve TalkBack custom actions", customActions.isNotEmpty())
+
+        // 4. Exiting edit mode restores normal inner control interaction.
+        composeRule.runOnUiThread { editMode = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inner_cluster_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Inner HUD control clicks must work normally after exiting 2D edit mode", 1, innerButtonClicks)
     }
 }

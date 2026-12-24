@@ -39,12 +39,6 @@ class GridConsoleComposeRobolectricTest {
         app = ApplicationProvider.getApplicationContext()
         val _ = app.host
         ShadowLooper.idleMainLooper()
-        app.host.networkMonitor.setOnlineStatus(true)
-        kotlinx.coroutines.runBlocking {
-            app.host.errorRecoveryManager.setOnlineStatus(true)
-            kotlinx.coroutines.yield()
-        }
-        ShadowLooper.idleMainLooper()
         app.host.errorRecoveryManager.clearTelemetry()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
     }

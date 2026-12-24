@@ -27,6 +27,8 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -257,12 +259,32 @@ class LiveSessionBuildBackend(
         localId: Long,
         params: PrimParams,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMessage,
-        onDisconnected = onError,
-    ) {
-        session.updateObjectShape(localId, params)
+    ): Boolean {
+        if (session.scene.get(localId)?.sculpt?.kind == SculptKind.MESH) return false
+        return runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            session.updateObjectShape(localId, params)
+        }
+    }
+
+    override fun updateObjectSculpt(
+        localId: Long,
+        sculpt: SculptInfo?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (sculpt?.kind == SculptKind.MESH || session.scene.get(localId)?.sculpt?.kind == SculptKind.MESH) {
+            return false
+        }
+        return runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            session.updateObjectSculpt(localId, sculpt)
+        }
     }
 
     override fun updateObjectTextureEntry(
@@ -561,8 +583,8 @@ class LiveSessionBuildBackend(
             try {
                 action()
                 succeeded = true
-            } catch (_: IllegalArgumentException) {
-                onError(DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
+            } catch (e: IllegalArgumentException) {
+                onError(e.message?.takeIf { it.isNotBlank() } ?: DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
             }
         }
         return executed && succeeded

@@ -150,9 +150,8 @@ class OverlaySemanticsAndToastLiveRegionTest {
             snapshotSheetFn.contains("val sheetTitle = stringResource(R.string.snapshot_preview_title)"),
         )
         assertTrue(
-            "SnapshotPreviewSheet root Surface must attach accessibleOverlayPane(sheetTitle) or delegate via ThemedBottomSheet",
-            Regex("""(?s)(?:\.accessibleOverlayPane\(sheetTitle\)|ThemedBottomSheet\(.*paneTitleText = sheetTitle)""")
-                .containsMatchIn(snapshotSheetFn),
+            "SnapshotPreviewSheet root Surface must attach accessibleOverlayPane(sheetTitle)",
+            snapshotSheetFn.contains(".accessibleOverlayPane(sheetTitle)"),
         )
 
         val notificationSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")

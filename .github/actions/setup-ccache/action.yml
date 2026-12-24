@@ -1,9 +1,12 @@
 name: Set up ccache
 description: >-
-  Installs ccache via tools/ci/install_ccache.sh, prepares ~/.cache/ccache,
-  exports path-portable ccache environment variables (CCACHE_DIR,
-  CCACHE_MAXSIZE, CCACHE_COMPRESS, CCACHE_NOHASHDIR, CCACHE_BASEDIR,
-  CCACHE_PATH) to GITHUB_ENV, and restores a versioned ccache-v2 cache.
+  Resolves and caches a SHA-256-verified static Linux x86_64 ccache binary via
+  tools/ci/ccache.sha256 and tools/ci/install_ccache.sh (falling back to
+  apt-get only on static install failure), verifies `ccache --version`,
+  prepends it to GITHUB_PATH, prepares ~/.cache/ccache, exports path-portable
+  ccache environment variables (CCACHE_DIR, CCACHE_MAXSIZE, CCACHE_COMPRESS,
+  CCACHE_NOHASHDIR, CCACHE_BASEDIR, CCACHE_PATH) to GITHUB_ENV, and restores a
+  versioned ccache-v2 cache.
 
 inputs:
   key:
@@ -29,15 +32,58 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Resolve static ccache version and checksum
+      id: ccache-bin
+      shell: bash
+      run: ./tools/ci/install_ccache.sh --resolve
+
+    - name: Cache static ccache binary
+      id: cache-ccache-bin
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.ccache-bin.outputs.dir }}
+        key: ${{ steps.ccache-bin.outputs.cache_key }}
+
     - name: Install ccache and export portable environment
       id: install-ccache
       shell: bash
       env:
         INPUT_BASE_DIR: ${{ inputs.base_dir }}
+        CCACHE_BIN_CACHE_HIT: ${{ steps.cache-ccache-bin.outputs.cache-hit }}
+        CCACHE_STATIC_VERSION: ${{ steps.ccache-bin.outputs.version }}
+        CCACHE_INSTALL_DIR: ${{ steps.ccache-bin.outputs.dir }}
+        CCACHE_STATIC_BIN: ${{ steps.ccache-bin.outputs.bin }}
       run: |
         set -euo pipefail
-        ./tools/ci/install_ccache.sh
-        CCACHE_BIN="$(command -v ccache)"
+        STAMP_FILE="${CCACHE_INSTALL_DIR}/.ccache-version"
+        CCACHE_BIN=""
+
+        if [ "${CCACHE_BIN_CACHE_HIT}" = "true" ] \
+          && [ -x "${CCACHE_STATIC_BIN}" ] \
+          && [ -f "${STAMP_FILE}" ] \
+          && [ "$(tr -d '[:space:]' < "${STAMP_FILE}")" = "${CCACHE_STATIC_VERSION}" ] \
+          && "${CCACHE_STATIC_BIN}" --version >/dev/null 2>&1; then
+          CCACHE_BIN="${CCACHE_STATIC_BIN}"
+          echo "[setup-ccache] Using cached static ccache v${CCACHE_STATIC_VERSION} at ${CCACHE_BIN}."
+        else
+          if ./tools/ci/install_ccache.sh --static \
+            && [ -x "${CCACHE_STATIC_BIN}" ] \
+            && "${CCACHE_STATIC_BIN}" --version >/dev/null 2>&1; then
+            CCACHE_BIN="${CCACHE_STATIC_BIN}"
+          else
+            echo "[setup-ccache] WARNING: static ccache setup failed; falling back to tools/ci/install_ccache.sh." >&2
+            ./tools/ci/install_ccache.sh
+            CCACHE_BIN="$(command -v ccache)"
+          fi
+        fi
+
+        CCACHE_BIN_DIR="$(dirname "${CCACHE_BIN}")"
+        if [ -n "${GITHUB_PATH:-}" ]; then
+          echo "${CCACHE_BIN_DIR}" >> "$GITHUB_PATH"
+        fi
+        export PATH="${CCACHE_BIN_DIR}:${PATH}"
+        "${CCACHE_BIN}" --version
+
         CCACHE_BASE="${INPUT_BASE_DIR:-${GITHUB_WORKSPACE}}"
         mkdir -p "${HOME}/.cache/ccache"
         {

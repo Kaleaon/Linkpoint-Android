@@ -10,10 +10,17 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
 import android.os.Looper
+import android.provider.Settings
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -258,6 +265,105 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
         } finally {
             allowCheck.get().countDown()
             ioDispatcher.close()
+            val _ = executor.shutdownNow()
+            host.close()
+        }
+    }
+
+    @Test
+    fun incomingVoiceCallChannelSettingsButtonOffloadsEnsureChannelsAndUsesLiveRevision() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        val sp = app.getSharedPreferences("notif_voice_channel_shortcut_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app = app, prefs = Prefs(sp, DeviceTierDefaults.STANDARD))
+        host.incomingVoiceCallChannelRevision.value = 1
+
+        val mainThread = Looper.getMainLooper().thread
+        val currentGate = AtomicReference(CountDownLatch(0))
+        val dispatchedThreads = CopyOnWriteArrayList<Thread>()
+        val (executor, gatedDispatcher) = newGatedDispatcher(
+            threadNamePrefix = "notif-voice-shortcut-io",
+            gateProvider = { currentGate.get() },
+            onDispatchedThread = { thread ->
+                val _ = dispatchedThreads.add(thread)
+            },
+        )
+
+        val testLifecycleOwner = object : LifecycleOwner {
+            val registry = LifecycleRegistry.createUnsafe(this).apply {
+                currentState = Lifecycle.State.STARTED
+            }
+            override val lifecycle: Lifecycle get() = registry
+        }
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides testLifecycleOwner) {
+                    LinkpointTheme(palette = Palettes.byKey("ink")) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            NotificationsSettingsPanel(
+                                host = host,
+                                presetGroup = PaletteFamily.entries.first(),
+                                ioDispatcher = gatedDispatcher,
+                                osNotificationsEnabledChecker = { true },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Wait for initial composition OS status check to finish on gatedDispatcher.
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            dispatchedThreads.clear()
+            while (shadowOf(app).nextStartedActivity != null) {
+                // Drain any unrelated intents before clicking the shortcut.
+            }
+
+            // Hold the IO gate so ensureChannels runs asynchronously on the injected ioDispatcher.
+            currentGate.set(CountDownLatch(1))
+            val _ = composeRule
+                .onNodeWithTag("settings_notify_incoming_voice_calls_channel_button")
+                .performScrollTo()
+                .performClick()
+            ShadowLooper.idleMainLooper()
+
+            assertNull(
+                "Channel settings intent must wait for off-main ensureChannels to complete",
+                shadowOf(app).nextStartedActivity,
+            )
+
+            // Simulate a live revision update while ensureChannels is queued on IO.
+            host.incomingVoiceCallChannelRevision.value = 4
+
+            currentGate.get().countDown()
+            val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "ensureChannels must execute on injected ioDispatcher",
+                dispatchedThreads.isNotEmpty(),
+            )
+            assertNotEquals(mainThread, dispatchedThreads.last())
+            assertTrue(dispatchedThreads.last().name.startsWith("notif-voice-shortcut-io"))
+            assertNotNull(
+                "ensureChannels should register the incoming voice call channel",
+                nm.getNotificationChannel(VoiceCallNotifications.incomingCallChannelId(1)),
+            )
+
+            val startedIntent = shadowOf(app).nextStartedActivity
+            assertNotNull("Expected channel settings intent to be launched", startedIntent)
+            assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, startedIntent.action)
+            assertEquals(app.packageName, startedIntent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+            assertEquals(
+                VoiceCallNotifications.incomingCallChannelId(4),
+                startedIntent.getStringExtra(Settings.EXTRA_CHANNEL_ID),
+            )
+        } finally {
+            currentGate.get().countDown()
             val _ = executor.shutdownNow()
             host.close()
         }

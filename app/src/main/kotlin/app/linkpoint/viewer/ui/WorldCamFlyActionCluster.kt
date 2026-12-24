@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ScriptControlState
@@ -87,6 +88,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
     onHudEditLayoutModeChange: (Boolean) -> Unit,
     onHudScalePercentChange: (Int) -> Unit,
     isNarrowActionStack: Boolean,
+    maxClusterWidthDp: Dp = Dp.Unspecified,
     actionChipMinHeight: Dp,
     actionSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     isSeated: Boolean,
@@ -123,6 +125,15 @@ internal fun BoxScope.WorldCamFlyActionCluster(
     val hostWindowView = LocalView.current
     val performHaptic = rememberHapticPerformer()
     val resolvedActionChipMinHeight = actionChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val actionHorizontalAlignment = if (bottomSlots.isOneHandedActive) {
+        bottomSlots.physicalCamFlyHorizontalAlignment
+    } else {
+        bottomSlots.camFlyHorizontalAlignment
+    }
+    val wideWornHudRowMinWidth = resolvedActionChipMinHeight * 4f + HUD_MIN_TOUCH_TARGET * 2f + actionSpacing * 5f
+    val useCompactActionRows = isNarrowActionStack ||
+        bottomSlots.isOneHandedActive ||
+        (maxClusterWidthDp.isSpecified && maxClusterWidthDp < wideWornHudRowMinWidth)
     val hudIconButtonSize = Modifier
         .size(resolvedActionChipMinHeight)
         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
@@ -147,8 +158,10 @@ internal fun BoxScope.WorldCamFlyActionCluster(
             )
             .onSizeChanged { onSizeChanged(it.width, it.height) }
             .alpha(if (chatMiniFeedExpanded) 0.3f else 1f),
-        horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
-        verticalArrangement = Arrangement.spacedBy(actionSpacing),
+        horizontalAlignment = actionHorizontalAlignment,
+        verticalArrangement = Arrangement.spacedBy(
+            minOf(actionSpacing, LocalLinkpointLook.current.densityTokens.sectionSpacing),
+        ),
     ) {
         if (displayedHud != null && rlvaCanShowHud) {
             AnimatedVisibility(
@@ -296,15 +309,15 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     )
                 }
             }
-            if (isNarrowActionStack) {
-                // On narrow phones (< 430dp), collapse worn-HUD scale/pan buttons behind Adjust HUD until active.
+            if (useCompactActionRows) {
+                // On narrow phones (< 430dp) or one-handed mode, collapse worn-HUD scale/pan buttons behind Adjust HUD until active.
                 AnimatedVisibility(
                     visible = hudEditLayoutMode,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),
                 ) {
                     Column(
-                        horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
+                        horizontalAlignment = actionHorizontalAlignment,
                         verticalArrangement = Arrangement.spacedBy(actionSpacing),
                     ) {
                         Row(
@@ -571,8 +584,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
             }
         }
 
-        if (isNarrowActionStack) {
-            // Stack bottom-end action chips into compact rows on narrow phones (< 430dp).
+        if (useCompactActionRows) {
+            // Stack bottom-end action chips into compact rows on narrow phones (< 430dp) or one-handed mode.
             val showSitChip = !isGroundSitting && !isFlying
             val showSitRow = showSitChip && (isSeated || postureExpanded)
             val showHudChip = wornHuds.isNotEmpty() || detachedSessionHuds.isNotEmpty()

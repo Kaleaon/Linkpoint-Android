@@ -67,6 +67,7 @@ import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.PointerCapturePolicy
 import app.linkpoint.viewer.world.RenderBackendStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +79,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import kotlin.math.hypot
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -250,17 +252,33 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         val bmpW = 1080
         val bmpH = 1920
         val lensSize = 432f // 144dp at 3x -> 4x zoom samples 108x108 px (18dp half-width = 54px)
+        val lensRadius = lensSize * 0.5f
+        val reticleRadiusPx = 18f // 6dp at 3x
 
         fun assertZeroAimingDrift(reticleX: Float, reticleY: Float, proj: HudLoupeProjection) {
             val expectedBmpX = (reticleX / viewportW).coerceIn(0f, 1f) * bmpW
             val expectedBmpY = (reticleY / viewportH).coerceIn(0f, 1f) * bmpH
-            val projectedBmpX = proj.srcOffset.x + (proj.crosshairOffset.x / lensSize) * proj.srcSize.width
-            val projectedBmpY = proj.srcOffset.y + (proj.crosshairOffset.y / lensSize) * proj.srcSize.height
+            val projectedBmpX = proj.srcOffset.x +
+                ((proj.crosshairOffset.x - proj.dstOffset.x) / proj.dstSize.width.toFloat()) * proj.srcSize.width
+            val projectedBmpY = proj.srcOffset.y +
+                ((proj.crosshairOffset.y - proj.dstOffset.y) / proj.dstSize.height.toFloat()) * proj.srcSize.height
             assertEquals("X aiming drift for ($reticleX, $reticleY)", expectedBmpX, projectedBmpX, 0.01f)
             assertEquals("Y aiming drift for ($reticleX, $reticleY)", expectedBmpY, projectedBmpY, 0.01f)
         }
 
-        // Mid-screen: unclamped crop places crosshair at exact lens center.
+        fun assertReticleStrictlyInsideLens(reticleX: Float, reticleY: Float, proj: HudLoupeProjection) {
+            val distFromCenter = hypot(
+                proj.crosshairOffset.x - lensRadius,
+                proj.crosshairOffset.y - lensRadius,
+            )
+            assertTrue(
+                "Crosshair + 6dp reticle for ($reticleX, $reticleY) must stay strictly inside circular lens " +
+                    "(dist=$distFromCenter, reticleRadius=$reticleRadiusPx, lensRadius=$lensRadius)",
+                distFromCenter + reticleRadiusPx < lensRadius,
+            )
+        }
+
+        // Mid-screen: unclamped crop places crosshair at exact lens center with full-lens destination.
         val mid = computeHudLoupeProjection(
             reticleX = 540f,
             reticleY = 960f,
@@ -275,11 +293,17 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         assertEquals(108, mid.srcSize.height)
         assertEquals(486, mid.srcOffset.x)
         assertEquals(906, mid.srcOffset.y)
-        assertEquals(lensSize * 0.5f, mid.crosshairOffset.x, 0.01f)
-        assertEquals(lensSize * 0.5f, mid.crosshairOffset.y, 0.01f)
+        assertEquals(0, mid.dstOffset.x)
+        assertEquals(0, mid.dstOffset.y)
+        assertEquals(432, mid.dstSize.width)
+        assertEquals(432, mid.dstSize.height)
+        assertEquals(lensRadius, mid.crosshairOffset.x, 0.01f)
+        assertEquals(lensRadius, mid.crosshairOffset.y, 0.01f)
         assertZeroAimingDrift(540f, 960f, mid)
+        assertReticleStrictlyInsideLens(540f, 960f, mid)
 
-        // All four edges within 18 dp (54 px at 3x): crop clamps and crosshair shifts to match exact target pixel.
+        // All four edges within 18 dp (54 px at 3x): destination bounds pad out-of-bounds areas while
+        // keeping the target pixel and crosshair centered in the circular lens with zero aiming drift.
         val edgeCases = listOf(
             18f to 960f, // left edge
             (viewportW - 18f) to 960f, // right edge
@@ -298,27 +322,40 @@ class HudLoupeAndMacrosComposeRobolectricTest {
                 lensHeightPx = lensSize,
             )
             assertZeroAimingDrift(rx, ry, proj)
+            assertReticleStrictlyInsideLens(rx, ry, proj)
         }
         val leftProj = computeHudLoupeProjection(18f, 960f, viewportW, viewportH, bmpW, bmpH, lensSize, lensSize)
         assertEquals(0, leftProj.srcOffset.x)
-        assertTrue("Left-edge crosshair must shift left of lens center", leftProj.crosshairOffset.x < lensSize * 0.5f)
+        assertTrue("Left-edge destination must pad right of lens left edge", leftProj.dstOffset.x > 0)
+        assertEquals("Left-edge crosshair must stay centered", lensRadius, leftProj.crosshairOffset.x, 0.5f)
         val rightProj = computeHudLoupeProjection(viewportW - 18f, 960f, viewportW, viewportH, bmpW, bmpH, lensSize, lensSize)
         assertEquals(bmpW - rightProj.srcSize.width, rightProj.srcOffset.x)
-        assertTrue("Right-edge crosshair must shift right of lens center", rightProj.crosshairOffset.x > lensSize * 0.5f)
+        assertTrue(
+            "Right-edge destination must pad left of lens right edge",
+            rightProj.dstOffset.x + rightProj.dstSize.width < lensSize,
+        )
+        assertEquals("Right-edge crosshair must stay centered", lensRadius, rightProj.crosshairOffset.x, 0.5f)
         val topProj = computeHudLoupeProjection(540f, 18f, viewportW, viewportH, bmpW, bmpH, lensSize, lensSize)
         assertEquals(0, topProj.srcOffset.y)
-        assertTrue("Top-edge crosshair must shift above lens center", topProj.crosshairOffset.y < lensSize * 0.5f)
+        assertTrue("Top-edge destination must pad below lens top edge", topProj.dstOffset.y > 0)
+        assertEquals("Top-edge crosshair must stay centered", lensRadius, topProj.crosshairOffset.y, 0.5f)
         val bottomProj = computeHudLoupeProjection(540f, viewportH - 18f, viewportW, viewportH, bmpW, bmpH, lensSize, lensSize)
         assertEquals(bmpH - bottomProj.srcSize.height, bottomProj.srcOffset.y)
-        assertTrue("Bottom-edge crosshair must shift below lens center", bottomProj.crosshairOffset.y > lensSize * 0.5f)
+        assertTrue(
+            "Bottom-edge destination must pad above lens bottom edge",
+            bottomProj.dstOffset.y + bottomProj.dstSize.height < lensSize,
+        )
+        assertEquals("Bottom-edge crosshair must stay centered", lensRadius, bottomProj.crosshairOffset.y, 0.5f)
 
-        // All four corners: simultaneous X/Y clamping with zero aiming drift.
+        // All four corners: padded destination bounds keep the crosshair + 6dp reticle centered and visible.
         val corners = listOf(
             0f to 0f,
             viewportW to 0f,
             0f to viewportH,
             viewportW to viewportH,
             12f to 12f,
+            (viewportW - 12f) to 12f,
+            12f to (viewportH - 12f),
             (viewportW - 12f) to (viewportH - 12f),
         )
         for ((cx, cy) in corners) {
@@ -333,6 +370,9 @@ class HudLoupeAndMacrosComposeRobolectricTest {
                 lensHeightPx = lensSize,
             )
             assertZeroAimingDrift(cx, cy, proj)
+            assertReticleStrictlyInsideLens(cx, cy, proj)
+            assertEquals("Corner crosshair X must stay centered for ($cx, $cy)", lensRadius, proj.crosshairOffset.x, 0.5f)
+            assertEquals("Corner crosshair Y must stay centered for ($cx, $cy)", lensRadius, proj.crosshairOffset.y, 0.5f)
         }
 
         // Scaled snapshot bitmap (half-resolution capture): normalization still maps accurately.
@@ -348,10 +388,15 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         )
         assertEquals(0, halfBmpProj.srcOffset.x)
         assertEquals(960 - halfBmpProj.srcSize.height, halfBmpProj.srcOffset.y)
-        val halfMappedX = halfBmpProj.srcOffset.x + (halfBmpProj.crosshairOffset.x / lensSize) * halfBmpProj.srcSize.width
-        val halfMappedY = halfBmpProj.srcOffset.y + (halfBmpProj.crosshairOffset.y / lensSize) * halfBmpProj.srcSize.height
+        val halfMappedX = halfBmpProj.srcOffset.x +
+            ((halfBmpProj.crosshairOffset.x - halfBmpProj.dstOffset.x) / halfBmpProj.dstSize.width.toFloat()) *
+            halfBmpProj.srcSize.width
+        val halfMappedY = halfBmpProj.srcOffset.y +
+            ((halfBmpProj.crosshairOffset.y - halfBmpProj.dstOffset.y) / halfBmpProj.dstSize.height.toFloat()) *
+            halfBmpProj.srcSize.height
         assertEquals(27f / viewportW * 540f, halfMappedX, 0.01f)
         assertEquals(1893f / viewportH * 960f, halfMappedY, 0.01f)
+        assertReticleStrictlyInsideLens(27f, 1893f, halfBmpProj)
     }
 
     private fun dispatchWindowInsets(
@@ -653,12 +698,16 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         for ((viewport, bitmap, lensSize) in configs) {
             val (viewportW, viewportH) = viewport
             val (bmpW, bmpH) = bitmap
+            val lensRadius = lensSize * 0.5f
+            val reticleRadiusPx = lensSize * (6f / 144f)
             val samplePoints = listOf(
                 viewportW * 0.5f to viewportH * 0.5f,
                 0f to 0f,
                 viewportW to 0f,
                 0f to viewportH,
                 viewportW to viewportH,
+                12f to 12f,
+                (viewportW - 12f) to (viewportH - 12f),
                 24f to viewportH * 0.5f,
                 (viewportW - 24f) to viewportH * 0.5f,
                 viewportW * 0.5f to 24f,
@@ -677,15 +726,79 @@ class HudLoupeAndMacrosComposeRobolectricTest {
                 )
                 assertTrue(proj.srcOffset.x >= 0)
                 assertTrue(proj.srcOffset.y >= 0)
+                assertTrue(proj.srcSize.width >= 1)
+                assertTrue(proj.srcSize.height >= 1)
                 assertTrue(proj.srcOffset.x + proj.srcSize.width <= bmpW)
                 assertTrue(proj.srcOffset.y + proj.srcSize.height <= bmpH)
+                assertTrue(proj.dstSize.width >= 1)
+                assertTrue(proj.dstSize.height >= 1)
                 val expectedBmpX = (rx / viewportW).coerceIn(0f, 1f) * bmpW
                 val expectedBmpY = (ry / viewportH).coerceIn(0f, 1f) * bmpH
-                val projectedBmpX = proj.srcOffset.x + (proj.crosshairOffset.x / lensSize) * proj.srcSize.width
-                val projectedBmpY = proj.srcOffset.y + (proj.crosshairOffset.y / lensSize) * proj.srcSize.height
+                val projectedBmpX = proj.srcOffset.x +
+                    ((proj.crosshairOffset.x - proj.dstOffset.x) / proj.dstSize.width.toFloat()) * proj.srcSize.width
+                val projectedBmpY = proj.srcOffset.y +
+                    ((proj.crosshairOffset.y - proj.dstOffset.y) / proj.dstSize.height.toFloat()) * proj.srcSize.height
                 assertEquals("X aiming drift on ${bmpW}x$bmpH for ($rx, $ry)", expectedBmpX, projectedBmpX, 0.01f)
                 assertEquals("Y aiming drift on ${bmpW}x$bmpH for ($rx, $ry)", expectedBmpY, projectedBmpY, 0.01f)
+                val distFromCenter = hypot(
+                    proj.crosshairOffset.x - lensRadius,
+                    proj.crosshairOffset.y - lensRadius,
+                )
+                assertTrue(
+                    "Crosshair + reticle must stay inside circular lens on ${bmpW}x$bmpH for ($rx, $ry)",
+                    distFromCenter + reticleRadiusPx < lensRadius,
+                )
             }
+        }
+    }
+
+    @Test
+    fun computeHudLoupeProjectionHandlesTinyBitmapsAndOutOfRangeReticleInputs() {
+        val viewportW = 1080f
+        val viewportH = 1920f
+        val lensSize = 432f
+        val lensRadius = lensSize * 0.5f
+        val reticleRadiusPx = 18f
+        val samplePoints = listOf(
+            -50f to -50f,
+            0f to 0f,
+            540f to 960f,
+            viewportW to viewportH,
+            viewportW + 100f to viewportH + 100f,
+        )
+        for ((rx, ry) in samplePoints) {
+            val proj = computeHudLoupeProjection(
+                reticleX = rx,
+                reticleY = ry,
+                viewportWidthPx = viewportW,
+                viewportHeightPx = viewportH,
+                bitmapWidthPx = 1,
+                bitmapHeightPx = 1,
+                lensWidthPx = lensSize,
+                lensHeightPx = lensSize,
+            )
+            assertEquals(0, proj.srcOffset.x)
+            assertEquals(0, proj.srcOffset.y)
+            assertEquals(1, proj.srcSize.width)
+            assertEquals(1, proj.srcSize.height)
+            assertTrue(proj.dstSize.width >= 1)
+            assertTrue(proj.dstSize.height >= 1)
+            val expectedBmpX = (rx / viewportW).coerceIn(0f, 1f)
+            val expectedBmpY = (ry / viewportH).coerceIn(0f, 1f)
+            val projectedBmpX = proj.srcOffset.x +
+                ((proj.crosshairOffset.x - proj.dstOffset.x) / proj.dstSize.width.toFloat()) * proj.srcSize.width
+            val projectedBmpY = proj.srcOffset.y +
+                ((proj.crosshairOffset.y - proj.dstOffset.y) / proj.dstSize.height.toFloat()) * proj.srcSize.height
+            assertEquals("1x1 X aiming drift for ($rx, $ry)", expectedBmpX, projectedBmpX, 0.01f)
+            assertEquals("1x1 Y aiming drift for ($rx, $ry)", expectedBmpY, projectedBmpY, 0.01f)
+            val distFromCenter = hypot(
+                proj.crosshairOffset.x - lensRadius,
+                proj.crosshairOffset.y - lensRadius,
+            )
+            assertTrue(
+                "1x1 crosshair + reticle must stay strictly inside circular lens for ($rx, $ry)",
+                distFromCenter + reticleRadiusPx < lensRadius,
+            )
         }
     }
 
@@ -1059,6 +1172,29 @@ class HudLoupeAndMacrosComposeRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
             assertTrue("Opening HUD loupe must suppress world input via overlayOpen", host.worldInput.overlayOpen)
+            assertFalse(
+                "resolveViewportHoldsFocus must return false in theater cockpit when hudLoupeActive",
+                resolveViewportHoldsFocus(
+                    theaterCockpitActive = true,
+                    theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                    composeHudFocused = false,
+                    surfaceHasViewFocus = true,
+                    anyOverlayOpen = host.worldInput.overlayOpen,
+                    textInputFocused = host.worldInput.textInputFocused,
+                    imeVisible = false,
+                ),
+            )
+            assertFalse(
+                "PointerCapturePolicy must disable capture while hudLoupeActive",
+                PointerCapturePolicy.shouldCapture(
+                    isMouselook = true,
+                    worldActive = true,
+                    windowHasFocus = true,
+                    overlayOpen = host.worldInput.overlayOpen,
+                    textInputFocused = host.worldInput.textInputFocused,
+                    isInPip = false,
+                ),
+            )
 
             for (keyCode in movementKeyCodes) {
                 assertFalse(
@@ -1188,6 +1324,14 @@ class HudLoupeAndMacrosComposeRobolectricTest {
                     host.worldInput.dispatchKeyDirect(keyCode, down = true),
                 )
             }
+            assertFalse(
+                "Gamepad motion must not leak while HudTapMacroNameDialog is open",
+                host.worldInput.dispatchMotionDirect(rawLeftY = -1f, rawRightX = 1f),
+            )
+            assertFalse(
+                "Mouse scroll must not leak while HudTapMacroNameDialog is open",
+                host.worldInput.dispatchMouseScrollDirect(1f),
+            )
             composeRule.onNodeWithTag("world_hud_macro_name_input").performTextInput("wasdecfm ")
             composeRule.onNodeWithTag("world_hud_macro_name_input").assertTextContains("wasdecfm ")
             assertEquals(0f, host.worldInput.axes.value.moveForward, 0.0001f)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -620,16 +621,17 @@ fun VirtualTouchJoystick(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(frostedDiameter)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(frostedDiameter / 2f))
                     .liquidGlassSurface(
-                        tint = contrastColors.baseFill.copy(alpha = 0.72f),
+                        tint = contrastColors.frostedBaseTint,
                         accent = cs.primary,
                         highlight = lp.specularHighlight,
                         cornerRadius = frostedDiameter / 2f,
                         isLight = lp.isLight,
-                        refractionStrength = 0.85f,
+                        refractionStrength = JOYSTICK_FROSTED_REFRACTION_STRENGTH,
                         glassEnabled = true,
-                        borderColor = contrastColors.outerBorder,
+                        borderColor = contrastColors.frostedOuterBorder,
+                        drawRim = false,
                     )
                     .testTag("virtual_touch_joystick_frosted_backdrop"),
             )
@@ -670,8 +672,8 @@ fun VirtualTouchJoystick(
                     else -> colors.directionTick
                 }
                 val knobFillColor = when {
-                    isRunDetent -> cs.subtleContainerTint(ContainerTone.TERTIARY, 0.22f)
-                    isPressed -> cs.subtleContainerTint(ContainerTone.PRIMARY, 0.22f)
+                    isRunDetent -> cs.subtleContainerTint(ContainerTone.TERTIARY)
+                    isPressed -> cs.subtleContainerTint(ContainerTone.PRIMARY)
                     else -> cs.background.copy(alpha = 0.72f)
                 }
                 drawPipBoyJoystickReticle(
@@ -694,9 +696,9 @@ fun VirtualTouchJoystick(
                 return@Canvas
             }
 
-            // High-opacity themed base fill and dual-ring outer halo + border for strong separation
-            // over bright/dark 3D scenes; when frosted glass backdrop is active, liquidGlassSurface
-            // owns the translucent fill and single outer rim.
+            // High-opacity themed base fill when not frosted; when frosted glass backdrop is active,
+            // liquidGlassSurface owns the translucent fill while Canvas draws the dual-ring outer
+            // halo + border for strong separation over bright/dark 3D scenes.
             if (!useFrostedGlass) {
                 if (isAeroGloss) {
                     drawFrutigerAeroOrbGloss(
@@ -717,19 +719,19 @@ fun VirtualTouchJoystick(
                         center = center,
                     )
                 }
-                drawCircle(
-                    color = colors.outerHalo,
-                    radius = outerRadius,
-                    center = center,
-                    style = Stroke(width = outerStrokeWidth + strokePx * 2.0f),
-                )
-                drawCircle(
-                    color = colors.outerBorder,
-                    radius = outerRadius,
-                    center = center,
-                    style = Stroke(width = outerStrokeWidth),
-                )
             }
+            drawCircle(
+                color = if (useFrostedGlass) colors.frostedOuterHalo else colors.outerHalo,
+                radius = outerRadius,
+                center = center,
+                style = Stroke(width = outerStrokeWidth + strokePx * 2.0f),
+            )
+            drawCircle(
+                color = if (useFrostedGlass) colors.frostedOuterBorder else colors.outerBorder,
+                radius = outerRadius,
+                center = center,
+                style = Stroke(width = outerStrokeWidth),
+            )
             // Contrasting inner run-threshold guide ring with subtle halo
             drawCircle(
                 color = colors.guideHalo,
@@ -764,7 +766,7 @@ fun VirtualTouchJoystick(
                 isRunDetent -> cs.tertiaryContainer
                 isPressed -> cs.primaryContainer
                 isAeroGloss && !glassEnabled -> cs.surfaceContainerHigh.copy(alpha = 1f)
-                else -> cs.surfaceContainerHigh.copy(alpha = 0.94f)
+                else -> cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
             }
             val knobBorderColor = when {
                 isRunDetent -> cs.tertiary
@@ -799,11 +801,7 @@ fun VirtualTouchJoystick(
                 )
             }
             drawCircle(
-                color = when {
-                    isRunDetent -> cs.tertiary
-                    isPressed -> cs.primary
-                    else -> cs.onSurfaceVariant.copy(alpha = 0.65f)
-                },
+                color = colors.knobCenterDot,
                 radius = knobRadius * 0.24f,
                 center = knobCenter,
             )
@@ -813,6 +811,9 @@ fun VirtualTouchJoystick(
 
 internal const val JOYSTICK_BASE_FILL_IDLE_ALPHA: Float = 0.80f
 internal const val JOYSTICK_BASE_FILL_PRESSED_ALPHA: Float = 0.88f
+internal const val JOYSTICK_FROSTED_BASE_ALPHA: Float = 0.72f
+internal const val JOYSTICK_FROSTED_REFRACTION_STRENGTH: Float = 0.85f
+internal const val JOYSTICK_IDLE_KNOB_FILL_ALPHA: Float = 0.94f
 internal const val JOYSTICK_RUN_GUIDE_IDLE_ALPHA: Float = 1.0f
 internal const val JOYSTICK_RUN_GUIDE_ACTIVE_ALPHA: Float = 1.0f
 internal const val JOYSTICK_DIRECTION_TICK_ALPHA: Float = 1.0f
@@ -820,12 +821,16 @@ internal const val JOYSTICK_DIRECTION_TICK_ALPHA: Float = 1.0f
 /** Resolved high-contrast colors for [VirtualTouchJoystick] rings, halos, and direction ticks. */
 internal data class JoystickContrastColors(
     val baseFill: Color,
+    val frostedBaseTint: Color,
     val outerBorder: Color,
     val outerHalo: Color,
+    val frostedOuterBorder: Color,
+    val frostedOuterHalo: Color,
     val runGuideRing: Color,
     val guideHalo: Color,
     val directionTick: Color,
     val tickHalo: Color,
+    val knobCenterDot: Color,
 )
 
 /**
@@ -846,6 +851,19 @@ internal fun resolveJoystickContrastColors(
             else -> JOYSTICK_BASE_FILL_IDLE_ALPHA
         },
     )
+    val frostedBaseTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = baseFill,
+        alpha = JOYSTICK_FROSTED_BASE_ALPHA,
+        highlight = extra.specularHighlight,
+        isLight = extra.isLight,
+        refractionStrength = JOYSTICK_FROSTED_REFRACTION_STRENGTH,
+    )
+    val frostedEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+        tint = frostedBaseTint,
+        highlight = extra.specularHighlight,
+        isLight = extra.isLight,
+        refractionStrength = JOYSTICK_FROSTED_REFRACTION_STRENGTH,
+    )
     val outerBorder = when {
         isRunDetent -> colorScheme.tertiary
         isPressed -> colorScheme.primary
@@ -853,6 +871,17 @@ internal fun resolveJoystickContrastColors(
     }
     val outerHalo = ColorContrast.bestOnColor(
         container = outerBorder,
+        preferred = extra.reticleHalo,
+        alternate = colorScheme.surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val frostedOuterBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = outerBorder,
+        backgrounds = frostedEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val frostedOuterHalo = ColorContrast.bestOnColor(
+        container = frostedOuterBorder,
         preferred = extra.reticleHalo,
         alternate = colorScheme.surface,
         minRatio = ColorContrast.WCAG_AA_CHROME,
@@ -874,13 +903,42 @@ internal fun resolveJoystickContrastColors(
         alternate = colorScheme.surface,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val knobCenterDot = when {
+        isRunDetent -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.tertiary,
+            backgrounds = listOf(colorScheme.tertiaryContainer),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+
+        isPressed -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.primary,
+            backgrounds = listOf(colorScheme.primaryContainer),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+
+        else -> {
+            val idleKnobFill = colorScheme.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
+            val idleKnobBackgrounds = frostedEnvelope.map { bg ->
+                ColorContrast.compositeOver(idleKnobFill, bg)
+            } + colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.onSurfaceVariant,
+                backgrounds = idleKnobBackgrounds,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
     return JoystickContrastColors(
         baseFill = baseFill,
+        frostedBaseTint = frostedBaseTint,
         outerBorder = outerBorder,
         outerHalo = outerHalo,
+        frostedOuterBorder = frostedOuterBorder,
+        frostedOuterHalo = frostedOuterHalo,
         runGuideRing = runGuideRing,
         guideHalo = guideHalo,
         directionTick = directionTick,
         tickHalo = tickHalo,
+        knobCenterDot = knobCenterDot,
     )
 }

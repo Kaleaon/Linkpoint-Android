@@ -180,6 +180,26 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun m3ExpressiveSuiteHasCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedFiles = M3ExpressiveVisualSnapshotSpec.REQUIRED_SNAPSHOTS.map { fileName ->
+            "m3_expressive=$fileName" to fileName
+        }
+        assertTrue(
+            "Expected non-empty M3 Expressive snapshot specification",
+            expectedFiles.isNotEmpty(),
+        )
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid M3 Expressive Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*M3ExpressiveVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
     fun all23CanonicalScreensHaveCommittedPhoneCatalogGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
@@ -306,12 +326,20 @@ class CatalogVisualSnapshotCompletenessTest {
             }
         }
         val expectedOverlay = OverlayAndDesktopVisualSnapshotSpec.REQUIRED_SNAPSHOTS.toSet()
+        val expectedPhoneCatalog = buildSet {
+            for (bucket in PhoneCatalogVisualSnapshotSpec.REQUIRED_BUCKETS) {
+                for (screenId in PhoneCatalogVisualSnapshotSpec.expectedScreenIdsForBucket(bucket)) {
+                    add(PhoneCatalogVisualSnapshotSpec.snapshotFileName(screenId = screenId, bucket = bucket))
+                }
+            }
+        }
 
         val orphans = findOrphanedSpecManagedPngs(
             snapshotsDir = snapshotsDir,
             expectedCatalogFiles = expectedCatalog,
             expectedLayoutPackFiles = expectedLayoutPack,
             expectedOverlayFiles = expectedOverlay,
+            expectedPhoneCatalogFiles = expectedPhoneCatalog,
         )
         assertTrue(
             "Found orphaned spec-managed PNGs in ${snapshotsDir.path} (${orphans.size}):\n" +
@@ -342,6 +370,7 @@ class CatalogVisualSnapshotCompletenessTest {
         File(dir, "catalog_chat_density_comfortable.png").writeBytes(payload)
         File(dir, "layout_pack_legacy_phone_360dp.png").writeBytes(payload)
         File(dir, "overlay_retired_modal.png").writeBytes(payload)
+        File(dir, "${PhoneCatalogVisualSnapshotSpec.SNAPSHOT_PREFIX}.retiredBucket_chat.png").writeBytes(payload)
         File(dir, "app.linkpoint.viewer.ui.MetroVisualSnapshotTest.tile.png").writeBytes(payload)
 
         val orphans = findOrphanedSpecManagedPngs(
@@ -349,11 +378,13 @@ class CatalogVisualSnapshotCompletenessTest {
             expectedCatalogFiles = setOf("catalog_chat_compact_phone_360dp.png"),
             expectedLayoutPackFiles = emptySet(),
             expectedOverlayFiles = emptySet(),
+            expectedPhoneCatalogFiles = emptySet(),
         )
-        assertEquals("Expected 3 spec-managed orphan PNGs", 3, orphans.size)
+        assertEquals("Expected 4 spec-managed orphan PNGs", 4, orphans.size)
         assertTrue(orphans.any { it.contains("catalog_chat_density_comfortable.png") })
         assertTrue(orphans.any { it.contains("layout_pack_legacy_phone_360dp.png") })
         assertTrue(orphans.any { it.contains("overlay_retired_modal.png") })
+        assertTrue(orphans.any { it.contains("retiredBucket_chat.png") })
     }
 
     @Test
@@ -523,11 +554,13 @@ class CatalogVisualSnapshotCompletenessTest {
         expectedCatalogFiles: Set<String>,
         expectedLayoutPackFiles: Set<String>,
         expectedOverlayFiles: Set<String>,
+        expectedPhoneCatalogFiles: Set<String>,
     ): List<String> {
         val pngFiles = snapshotsDir.listFiles { file -> file.isFile && file.name.endsWith(".png") }
             ?.map { it.name }
             ?.sorted()
             ?: emptyList()
+        val phoneCatalogPrefix = "${PhoneCatalogVisualSnapshotSpec.SNAPSHOT_PREFIX}."
         val orphans = mutableListOf<String>()
         for (fileName in pngFiles) {
             when {
@@ -541,6 +574,10 @@ class CatalogVisualSnapshotCompletenessTest {
 
                 fileName.startsWith("overlay_") && fileName !in expectedOverlayFiles -> {
                     orphans += "overlay spec orphan: $fileName"
+                }
+
+                fileName.startsWith(phoneCatalogPrefix) && fileName !in expectedPhoneCatalogFiles -> {
+                    orphans += "phone_catalog spec orphan: $fileName"
                 }
             }
         }

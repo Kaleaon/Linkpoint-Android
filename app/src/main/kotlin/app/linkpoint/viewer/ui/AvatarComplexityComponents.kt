@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -278,7 +277,7 @@ internal fun SelfAvatarComplexitySummaryCard(
     ThemedSurface(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag(cardTestTag),
@@ -626,13 +625,16 @@ internal fun WorldComplexityXRayHudChip(
     val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
     ThemedHudChip(
         label = stringResource(R.string.world_hud_complexity_xray_chip),
-        icon = Icons.Filled.Speed,
+        icon = LinkpointIcons.System.PerformanceFps,
         checked = checked,
         accent = cs.tertiary,
         playInteractionSound = false,
         onClick = onToggle,
         modifier = Modifier
-            .defaultMinSize(minHeight = minHeight)
+            .defaultMinSize(
+                minWidth = HUD_MIN_TOUCH_TARGET,
+                minHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET),
+            )
             .semantics { contentDescription = xrayCd }
             .testTag("world_complexity_xray_chip"),
     )

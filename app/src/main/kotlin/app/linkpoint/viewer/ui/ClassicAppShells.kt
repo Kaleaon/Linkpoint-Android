@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -101,7 +102,7 @@ internal fun resolveWinampRailChromeBudget(
         WinampRailChromeBudget(
             baseHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
             minHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
-            extraFixedHeight = 16.dp,
+            extraFixedHeight = 0.dp,
         )
     }
 }
@@ -537,9 +538,7 @@ private fun WinampTransportTabButton(
                     .padding(top = 6.dp)
                     .testTag("winamp_tab_content_${destination.testTagKey}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(
-                    (LocalLinkpointLook.current.densityTokens.microSpacing * 0.5f).coerceAtMost(2.dp),
-                ),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 ShellBadgedTabIcon(
                     destination = destination,
@@ -1608,9 +1607,7 @@ internal fun FrutigerAeroShell(
                                 .padding(vertical = 2.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(
-                                (LocalLinkpointLook.current.densityTokens.microSpacing * 0.5f).coerceAtMost(2.dp),
-                            ),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
@@ -1665,6 +1662,31 @@ private fun FrutigerAeroRailHeaderSection(
     )
 }
 
+@Immutable
+internal data class PspXmbChromeColors(
+    val primaryForeground: Color,
+    val secondaryForeground: Color,
+    val accentForeground: Color,
+)
+
+internal fun resolvePspXmbChromeColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    glassEnabled: Boolean,
+): PspXmbChromeColors = if (glassEnabled) {
+    PspXmbChromeColors(
+        primaryForeground = look.liquidGlassForeground,
+        secondaryForeground = look.liquidGlassSecondaryForeground,
+        accentForeground = look.liquidGlassAccentForeground,
+    )
+} else {
+    PspXmbChromeColors(
+        primaryForeground = colorScheme.onSurface,
+        secondaryForeground = colorScheme.onSurfaceVariant,
+        accentForeground = colorScheme.primary,
+    )
+}
+
 /**
  * 16. PSP XMB (Cross Media Bar): serene animated silk wave ribbons drifting behind an
  * unboxed floating horizontal category crossbar with glowing active focus halo.
@@ -1677,6 +1699,11 @@ internal fun PspXmbShell(
     val cs = MaterialTheme.colorScheme
     val layout = state.layout
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val chromeColors = resolvePspXmbChromeColors(
+        look = state.look,
+        colorScheme = cs,
+        glassEnabled = glassEnabled,
+    )
     val navShape = state.look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -1722,7 +1749,7 @@ internal fun PspXmbShell(
                     val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
                         ShellCompactRailHeaderSection(state = state)
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.onSurface.copy(alpha = 0.16f))
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = chromeColors.primaryForeground.copy(alpha = 0.16f))
                     }
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
@@ -1757,7 +1784,7 @@ internal fun PspXmbShell(
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                        tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
                                         iconSize = if (active) 20.dp else 17.dp,
                                         active = active,
                                     )
@@ -1766,7 +1793,7 @@ internal fun PspXmbShell(
                                     text = tabLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                                    color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                    color = if (active) chromeColors.primaryForeground else chromeColors.secondaryForeground,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
                                     maxLines = 2,
@@ -1790,7 +1817,7 @@ internal fun PspXmbShell(
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                        tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
                                         iconSize = if (active) 24.dp else 19.dp,
                                         active = active,
                                     )
@@ -1799,7 +1826,7 @@ internal fun PspXmbShell(
                                     text = tabLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                                    color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                    color = if (active) chromeColors.primaryForeground else chromeColors.secondaryForeground,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
                                     maxLines = 2,
@@ -1820,7 +1847,7 @@ internal fun PspXmbShell(
                         host = state.host,
                         applySurfaceTreatment = true,
                         containerColor = cs.surfaceContainerLow,
-                        contentColor = cs.onSurface,
+                        contentColor = chromeColors.primaryForeground,
                         border = chromeBorder,
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
@@ -1877,7 +1904,7 @@ internal fun PspXmbShell(
                                                         style = MaterialTheme.typography.titleSmall,
                                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
                                                         letterSpacing = layout.headerLetterSpacing.sp,
-                                                        color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                                        color = if (active) chromeColors.primaryForeground else chromeColors.secondaryForeground,
                                                         maxLines = 1,
                                                         softWrap = !isScrollable,
                                                         overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -1898,7 +1925,7 @@ internal fun PspXmbShell(
                                                         .width(if (active) 24.dp else 0.dp)
                                                         .height(2.dp)
                                                         .clip(CircleShape)
-                                                        .background(if (active) cs.primary else Color.Transparent)
+                                                        .background(if (active) chromeColors.accentForeground else Color.Transparent)
                                                         .then(if (active) Modifier.testTag("xmb_pivot_active_bar_${dest.testTagKey}") else Modifier),
                                                 )
                                             }
@@ -1917,7 +1944,7 @@ internal fun PspXmbShell(
                                                     modifier = Modifier
                                                         .size(if (active) 7.dp else 5.dp)
                                                         .clip(CircleShape)
-                                                        .background(if (active) cs.primary else cs.onSurfaceVariant)
+                                                        .background(if (active) chromeColors.accentForeground else chromeColors.secondaryForeground)
                                                         .testTag("xmb_pivot_dot_${dest.testTagKey}"),
                                                 )
                                             }
@@ -1927,15 +1954,15 @@ internal fun PspXmbShell(
                                 if (!compactPolicy.collapseHeaderToSingleLine) {
                                     Spacer(Modifier.height((spacingUnit * 0.5f).coerceIn(2.dp, 6.dp)))
                                 }
-                                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.onSurface.copy(alpha = 0.16f))
+                                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = chromeColors.primaryForeground.copy(alpha = 0.16f))
                             },
                         ) {
                             ShellHeaderRow(
                                 state = state,
                                 titleStyle = MaterialTheme.typography.titleMedium,
                                 titleFontWeight = FontWeight.Light,
-                                titleColor = cs.onSurface,
-                                subtitleColor = cs.primary,
+                                titleColor = chromeColors.primaryForeground,
+                                subtitleColor = chromeColors.accentForeground,
                             )
                         }
                     }
@@ -1950,7 +1977,7 @@ internal fun PspXmbShell(
                         applySurfaceTreatment = true,
                         modifier = Modifier.testTag("shell_psp_xmb_crossbar"),
                     ) {
-                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.30f))
+                        ThemedHorizontalDivider(thickness = chromeRuleWidth, color = chromeColors.accentForeground.copy(alpha = 0.30f))
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
                             selectedItem = state.selectedDestination.compactSelection(),
@@ -1988,7 +2015,7 @@ internal fun PspXmbShell(
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                        tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
                                         iconSize = if (active) 22.dp else 18.dp,
                                         active = active,
                                     )
@@ -1997,7 +2024,7 @@ internal fun PspXmbShell(
                                     text = localizedTabLabel(dest),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
-                                    color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                    color = if (active) chromeColors.primaryForeground else chromeColors.secondaryForeground,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,

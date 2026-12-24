@@ -21,9 +21,7 @@ class WorldGesturesSourceTest {
 
     @Test
     fun worldScreenHasThemedGesturesChipOpeningQuickPlaySheet() {
-        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt")
+        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         val sheet = readAppSource(
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldGesturesSheet.kt",
         )
@@ -48,7 +46,7 @@ class WorldGesturesSourceTest {
     fun themedChromeCoversEveryNavChromeStyle() {
         val chrome = readAppSource(
             "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt",
-        ) + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt")
+        )
         // ThemedHudChip + ThemedToolPanel are the theming contract for the Gestures button
         // and sheet: each of the 8 layout styles must be handled explicitly.
         for (style in listOf(

@@ -1166,6 +1166,7 @@ class ControlAudioCuesComposeTest {
     }
 
     @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun topBarActionsEmitButtonTap() {
         val captured = mutableListOf<UiInteractionSound>()
         var balanceClicks = 0
@@ -1266,13 +1267,11 @@ class ControlAudioCuesComposeTest {
     fun sharedMediaScrubberEmitsSliderDetentAcrossIntervals() {
         val mediaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt")
         val scrubberBlock = mediaSrc
-            .substringAfter("val scrubberHapticTracker = remember")
-            .substringBefore("shared_media_scrubber")
+            .substringAfter("val scrubberState = stringResource(")
+            .substringBefore(".testTag(\"shared_media_scrubber\")")
         assertTrue(
-            "SharedMediaSheet scrubber must track detents with SliderHapticTracker and emit SLIDER_DETENT",
-            scrubberBlock.contains("SliderHapticTracker(") &&
-                scrubberBlock.contains("scrubberHapticTracker.onUserValueChange(") &&
-                scrubberBlock.contains("performUiAudio(UiInteractionSound.SLIDER_DETENT)"),
+            "SharedMediaSheet scrubber must route through shared ThemedSlider for centralized SLIDER_DETENT audio",
+            scrubberBlock.contains("ThemedSlider("),
         )
 
         val captured = mutableListOf<UiInteractionSound>()
@@ -1281,21 +1280,9 @@ class ControlAudioCuesComposeTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                 CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
-                    val performUiAudio = rememberUiAudioPerformer()
-                    val tracker = remember {
-                        SliderHapticTracker(initialValue = fraction, valueRange = 0f..1f, steps = 0)
-                    }
-                    SideEffect {
-                        tracker.sync(fraction, 0f..1f, 0)
-                    }
-                    SkinSlider(
+                    ThemedSlider(
                         value = fraction,
-                        onValueChange = { frac ->
-                            if (tracker.onUserValueChange(frac, 0f..1f, 0)) {
-                                performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                            }
-                            fraction = frac
-                        },
+                        onValueChange = { frac -> fraction = frac },
                         modifier = Modifier.testTag("test_shared_media_scrubber"),
                     )
                 }

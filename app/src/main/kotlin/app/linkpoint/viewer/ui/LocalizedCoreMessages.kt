@@ -620,11 +620,21 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
         }
     }
 
+    is SessionNoticeReason.WornItemCannotShare -> {
+        val name = itemName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_share, listOf(name))
+        } else {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_share_generic)
+        }
+    }
+
     is SessionNoticeReason.AncestorContainsWornItem -> {
         val resId = when (action) {
             WornItemBlockedAction.TRASH -> R.string.core_notice_ancestor_contains_worn_item
             WornItemBlockedAction.DELETE -> R.string.core_notice_ancestor_contains_worn_item_delete
             WornItemBlockedAction.EMPTY -> R.string.core_notice_ancestor_contains_worn_item_empty
+            WornItemBlockedAction.SHARE -> R.string.core_notice_ancestor_contains_worn_item_share
         }
         LocalizedStringSpec(
             resId,
@@ -774,6 +784,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
 
     is SessionNoticeReason.ItemAlreadyBeingRezzed ->
         LocalizedStringSpec(R.string.core_notice_item_already_rezzing, listOf(itemName))
+
+    is SessionNoticeReason.RestoreToWorldNoCopyBlocked ->
+        LocalizedStringSpec(R.string.world_inventory_restore_no_copy_blocked, listOf(itemName))
 
     SessionNoticeReason.OutfitOperationInProgress ->
         LocalizedStringSpec(R.string.core_notice_outfit_op_in_progress)

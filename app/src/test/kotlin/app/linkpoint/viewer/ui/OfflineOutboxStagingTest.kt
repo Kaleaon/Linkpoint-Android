@@ -47,6 +47,14 @@ class OfflineOutboxStagingTest {
 
         assertTrue(aliceFile.isFile)
         assertTrue(bobFile.isFile)
+        assertEquals(
+            File(File(File(filesDir, "offline_outbox"), "agni_alice"), "builds").canonicalPath,
+            aliceFile.parentFile?.canonicalPath,
+        )
+        assertEquals(
+            File(File(File(filesDir, "offline_outbox"), "agni_bob"), "builds").canonicalPath,
+            bobFile.parentFile?.canonicalPath,
+        )
         assertNotEquals(aliceFile.canonicalPath, bobFile.canonicalPath)
         assertNotEquals(aliceFile.parentFile?.canonicalPath, bobFile.parentFile?.canonicalPath)
         assertFalse(File(aliceFile.parentFile, "${aliceFile.name}.tmp").exists())
@@ -81,5 +89,63 @@ class OfflineOutboxStagingTest {
         assertNotEquals(file1.name, file2.name)
         assertEquals("Draft 1", file1.inputStream().use { PrimforgeProjectCodec.read(it).project.manifest.projectName })
         assertEquals("Draft 2", file2.inputStream().use { PrimforgeProjectCodec.read(it).project.manifest.projectName })
+    }
+
+    @Test
+    fun stageOfflineOutboxBuildRejectsWhenFreeSpaceIsInsufficientLeavingNoPartialFiles() {
+        val filesDir = tempFolder.newFolder("files-low-space")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-low-space", projectName = "Low Space"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Cube", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f),
+            ),
+        )
+
+        var caught: OfflineOutboxBuildStagingException? = null
+        try {
+            val _ = stageOfflineOutboxBuild(
+                filesDir = filesDir,
+                accountScope = "agni_alice",
+                project = project,
+                minFreeSpaceBytes = 16L * 1024L * 1024L,
+                freeSpaceProvider = { 4L * 1024L * 1024L },
+            )
+        } catch (e: OfflineOutboxBuildStagingException) {
+            caught = e
+        }
+
+        assertEquals(OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE, caught?.reason)
+        val outboxRoot = File(filesDir, "offline_outbox")
+        assertFalse(outboxRoot.exists())
+    }
+
+    @Test
+    fun stageOfflineOutboxBuildRejectsWhenTierQuotaIsExceededLeavingNoTmpOrPartialPfs() {
+        val filesDir = tempFolder.newFolder("files-quota-exceeded")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-quota", projectName = "Over Quota"),
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "Cube", x = 128f, y = 128f, z = 25f, sx = 1f, sy = 1f, sz = 1f),
+            ),
+        )
+
+        var caught: OfflineOutboxBuildStagingException? = null
+        try {
+            val _ = stageOfflineOutboxBuild(
+                filesDir = filesDir,
+                accountScope = "agni_alice",
+                project = project,
+                maxTotalBytes = 64L,
+                minFreeSpaceBytes = 0L,
+                freeSpaceProvider = { 1024L * 1024L * 1024L },
+            )
+        } catch (e: OfflineOutboxBuildStagingException) {
+            caught = e
+        }
+
+        assertEquals(OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED, caught?.reason)
+        val outboxRoot = File(filesDir, "offline_outbox")
+        val leftoverFiles = outboxRoot.walkTopDown().filter { it.isFile }.toList()
+        assertTrue("No .tmp or partial .pfs files should remain after quota rejection", leftoverFiles.isEmpty())
     }
 }

@@ -16,13 +16,13 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,12 +67,51 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import java.net.URI
 import kotlin.math.roundToInt
+
+private const val PARCEL_AUDIO_BAR_FROSTED_ALPHA = 0.86f
+private const val PARCEL_AUDIO_BAR_FROSTED_REFRACTION = 0.65f
+
+internal data class ParcelAudioBarFrostedSurfaceSpec(
+    val surface: FrostedControlSurfaceSpec,
+    val titleColor: Color,
+    val secondaryIconColor: Color,
+    val liveIconColor: Color,
+)
+
+/**
+ * Pure, JVM-testable frosted surface and foreground resolver for [ParcelAudioBar].
+ * Routes `surfaceContainerLow` and `outlineVariant` through [resolveFrostedControlSurface] and
+ * calibrates title and icon foregrounds against the resulting composite envelope at WCAG AA.
+ */
+internal fun resolveParcelAudioBarFrostedSurface(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    highlight: Color,
+    isLight: Boolean,
+): ParcelAudioBarFrostedSurfaceSpec {
+    val surface = resolveFrostedControlSurface(
+        baseContainer = colorScheme.surfaceContainerLow,
+        alpha = PARCEL_AUDIO_BAR_FROSTED_ALPHA,
+        refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
+        rawBorderColor = colorScheme.outlineVariant,
+        look = look,
+        highlight = highlight,
+        isLight = isLight,
+    )
+    return ParcelAudioBarFrostedSurfaceSpec(
+        surface = surface,
+        titleColor = surface.calibrateForeground(colorScheme.onSurface),
+        secondaryIconColor = surface.calibrateForeground(colorScheme.onSurfaceVariant),
+        liveIconColor = surface.calibrateForeground(colorScheme.primary),
+    )
+}
 
 /** Status pill state shown in [ParcelAudioBar]. */
 enum class ParcelAudioBadge {
@@ -284,6 +323,12 @@ fun ParcelAudioBarContent(
         surfaceTreatment = look.surfaceTreatment,
         glassEnabled = glassEnabled,
     )
+    val barTonalElevation = resolveShellChromeElevation(
+        shadowPolicy = look.shadowPolicy,
+        cardElevation = look.cardTonalElevation,
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val minTouchTarget = densityTokens.minTouchTarget
     val minRowHeight = packGeometry.toolbarHeightDp.dp.coerceAtLeast(minTouchTarget)
     val horizontalPadding = (densityTokens.controlHorizontalPadding * 0.5f).coerceIn(6.dp, 12.dp)
@@ -364,13 +409,19 @@ fun ParcelAudioBarContent(
 
     val volumePercent = ParcelAudioBarLogic.volumePercent(audioSettings.musicVolume)
     val volumeLabel = stringResource(R.string.parcel_audio_volume_label)
-    val hapticTracker = remember { SliderHapticTracker(initialValue = audioSettings.musicVolume, valueRange = 0f..1f, steps = 0) }
-    SideEffect {
-        hapticTracker.sync(audioSettings.musicVolume, 0f..1f, 0)
-    }
 
     val baseContainerColor = cs.surfaceContainerLow
     val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
+    val frostedBarSpec = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
+        resolveParcelAudioBarFrostedSurface(
+            colorScheme = cs,
+            look = look,
+            highlight = highlightColor,
+            isLight = lp.isLight,
+        )
+    } else {
+        null
+    }
     val aeroGlossColors = resolveFrutigerAeroGlossColors(cs, lp)
     val useShaderBackdrop = glassEnabled &&
         (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
@@ -434,18 +485,15 @@ fun ParcelAudioBarContent(
             cornerRadius = 0.dp,
         )
 
-        look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled -> Modifier.liquidGlassSurface(
-            tint = baseContainerColor.copy(alpha = 0.86f),
+        frostedBarSpec != null -> Modifier.liquidGlassSurface(
+            tint = frostedBarSpec.surface.effectiveTint,
             accent = cs.primary,
             highlight = highlightColor,
             cornerRadius = 0.dp,
-            isLight = lp.isLight,
-            refractionStrength = 0.65f,
+            isLight = frostedBarSpec.surface.isLight,
+            refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
             glassEnabled = true,
-            borderColor = cs.outlineVariant,
-            overlayColor = look.paletteOverlayColor,
-            overlayOpacity = look.paletteOverlayOpacity,
-            overlayBlendMode = look.paletteOverlayBlendMode,
+            borderColor = frostedBarSpec.surface.rimBorderColor,
         )
 
         look.surfaceTreatment == SurfaceTreatment.FROSTED -> Modifier.drawBehind {
@@ -467,7 +515,7 @@ fun ParcelAudioBarContent(
             .testTag("parcel_audio_bar"),
         shape = RectangleShape,
         containerColor = if (useShaderBackdrop) Color.Transparent else baseContainerColor,
-        tonalElevation = barElevation,
+        tonalElevation = barTonalElevation,
         shadowElevation = barElevation,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -483,14 +531,18 @@ fun ParcelAudioBarContent(
                     Icon(
                         imageVector = Icons.Filled.MusicNote,
                         contentDescription = null,
-                        tint = if (badge == ParcelAudioBadge.LIVE) cs.primary else cs.onSurfaceVariant,
+                        tint = if (badge == ParcelAudioBadge.LIVE) {
+                            frostedBarSpec?.liveIconColor ?: cs.primary
+                        } else {
+                            frostedBarSpec?.secondaryIconColor ?: cs.onSurfaceVariant
+                        },
                         modifier = Modifier.size(18.dp),
                     )
                 }
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                    color = cs.onSurface,
+                    color = frostedBarSpec?.titleColor ?: cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -606,15 +658,9 @@ fun ParcelAudioBarContent(
                             modifier = Modifier.testTag("parcel_audio_bar_mute_button"),
                         )
                     }
-                    SkinSlider(
+                    ThemedSlider(
                         value = audioSettings.musicVolume.coerceIn(0f, 1f),
-                        onValueChange = { next ->
-                            if (hapticTracker.onUserValueChange(next, 0f..1f, 0)) {
-                                performHaptic(HapticEffect.SLIDER_STEP)
-                                performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                            }
-                            onVolumeChange(next)
-                        },
+                        onValueChange = onVolumeChange,
                         valueRange = 0f..1f,
                         modifier = Modifier
                             .weight(1f)
@@ -628,7 +674,11 @@ fun ParcelAudioBarContent(
                     Text(
                         text = "$volumePercent%",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (audioSettings.effectiveMusicOn) cs.onSurface else cs.onSurfaceVariant,
+                        color = if (audioSettings.effectiveMusicOn) {
+                            frostedBarSpec?.titleColor ?: cs.onSurface
+                        } else {
+                            frostedBarSpec?.secondaryIconColor ?: cs.onSurfaceVariant
+                        },
                         modifier = Modifier.testTag("parcel_audio_bar_volume_percent"),
                     )
                 }

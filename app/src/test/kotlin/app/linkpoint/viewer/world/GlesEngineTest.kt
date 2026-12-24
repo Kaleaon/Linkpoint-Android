@@ -551,15 +551,11 @@ class GlesEngineTest {
 
     @Test
     fun riggedMeshShadersStayWithinEs3UniformBudgetAndWireBomParity() {
-        // ES 3.0 stores bone matrices in a std140 UBO (BoneUniforms): 255 * 64 = 16,320 <= 16,384 minimum UBO block size.
-        val es3BoneUboBytes = GlesShaderCatalog.MAX_GPU_BONES_ES3 * 64
+        // uBones[N] (4*N) + uViewProj (4) + uModel (4) + uUvTransform (1) + uUvRot (1) <= 256 ES 3.0 minimum.
+        val es3VertexUniformVectors = GlesShaderCatalog.MAX_GPU_BONES_ES3 * 4 + 10
         assertTrue(
-            "ES3 RIGGED_MESH BoneUniforms UBO size ($es3BoneUboBytes bytes) must stay <= 16384",
-            es3BoneUboBytes <= 16_384,
-        )
-        assertTrue(
-            "ES3 RIGGED_MESH vertex shader must declare BoneUniforms UBO",
-            "BoneUniforms" in GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true).vertexSource,
+            "ES3 RIGGED_MESH vertex uniform count ($es3VertexUniformVectors) must stay <= 256",
+            es3VertexUniformVectors <= 256,
         )
 
         for (useEs3 in listOf(true, false)) {
@@ -584,7 +580,7 @@ class GlesEngineTest {
         assertTrue("GlesProgram.uniform must fall back to array [0] lookup", shaderLib.contains("\"\$name[0]\""))
         assertTrue(
             "GlesWorldRenderer must require all faces rigged for GPU skinning",
-            glesRenderer.contains("faces.all { it.isRigged }"),
+            glesRenderer.contains("decoded.faces.all { it.isRigged }"),
         )
         assertTrue(
             "GlesWorldRenderer must map classic avatar body faces via FACE_TO_BAKED_SLOT",
@@ -662,7 +658,7 @@ class GlesEngineTest {
 
     @Test
     fun riggedMeshSupportsFullbrightAndSharedPoolKeysCompactedBoneLimits() {
-        assertEquals(255, GlesShaderCatalog.MAX_GPU_BONES_ES3)
+        assertEquals(56, GlesShaderCatalog.MAX_GPU_BONES_ES3)
         for (useEs3 in listOf(true, false)) {
             val rigged = GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = useEs3)
             val label = if (useEs3) "ES3" else "ES2"
@@ -843,10 +839,9 @@ class GlesEngineTest {
             "GlesWorldRenderer must pass deviceTier to env.renderSunShadowMap",
             Regex("""env\.renderSunShadowMap\([^)]*deviceTier\s*=\s*deviceTier""").find(glesRenderer) != null,
         )
-        val drawShadowState = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawShadowState.kt")
         assertTrue(
-            "GlesWorldRenderer/GlesDrawShadowState must toggle face culling for doubleSided materials",
-            glesRenderer.contains("!item.doubleSided") || drawShadowState.contains("val wantCull = !doubleSided"),
+            "GlesWorldRenderer must toggle face culling for doubleSided materials",
+            glesRenderer.contains("!item.doubleSided"),
         )
         assertTrue(
             "GlesEnvironmentPasses must gate shadow pass on sunShadowsEnabled and batterySaverEnabled",
@@ -1932,11 +1927,7 @@ class GlesEngineTest {
             assertFalse("$label FS must not call unguarded normalize(uLightDir)", "normalize(uLightDir)" in pair.fragmentSource)
             assertTrue(
                 "$label FS must guard length(uLightDir) against zero before dividing",
-                "length(uLightDir)" in pair.fragmentSource &&
-                    (
-                        "lightLen > 1e-5 ? (uLightDir.z / lightLen) : 1.0" in pair.fragmentSource ||
-                            "lightLen > 1e-5 ? (uLightDir / lightLen) : vec3(0.0, 0.0, 1.0)" in pair.fragmentSource
-                        ),
+                "length(uLightDir)" in pair.fragmentSource && "lightLen > 1e-5 ? (uLightDir.z / lightLen) : 1.0" in pair.fragmentSource,
             )
             assertTrue("$label FS must skip directional/point-light evaluation when emissive >= 0.999", "if (emissive < 0.999)" in pair.fragmentSource)
             assertTrue("$label FS must bypass lighting for emissive particles", "mix(outCol.rgb * sceneLight, outCol.rgb, emissive)" in pair.fragmentSource)

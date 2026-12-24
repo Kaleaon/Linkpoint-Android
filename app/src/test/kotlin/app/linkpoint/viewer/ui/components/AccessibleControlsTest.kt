@@ -506,6 +506,98 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun chatAnnouncementCoalescerTailFirstScanFiltersImHandlesBurstsAndHistoricalEntries() {
+        val alice = UUID.randomUUID()
+        val bob = UUID.randomUUID()
+        val localFilter: (ChatEntry) -> Boolean = {
+            it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM
+        }
+
+        class CountingList(private val delegate: List<ChatEntry>) : AbstractList<ChatEntry>() {
+            var reads: Long = 0L
+                private set
+
+            override val size: Int
+                get() = delegate.size
+
+            override fun get(index: Int): ChatEntry {
+                reads++
+                return delegate[index]
+            }
+        }
+
+        val initial = (1L..1_000L).map { id ->
+            ChatEntry(
+                id = id,
+                kind = ChatKind.LOCAL,
+                fromName = "History",
+                fromId = alice,
+                text = "Line $id",
+                timestampMs = id * 10L,
+                isHistorical = id <= 100L,
+            )
+        }
+        val coalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+        assertFalse(coalescer.ingest(initial, entryFilter = localFilter))
+
+        // 1-on-1 IM appended at tail must be skipped in O(1) without queuing, while advancing lastSeenId.
+        val withIm = CountingList(
+            initial + ChatEntry(
+                id = 1_001L,
+                kind = ChatKind.IM,
+                fromName = "Alice",
+                fromId = alice,
+                text = "Private IM",
+                outgoing = false,
+                timestampMs = 20_000L,
+            ),
+        )
+        assertFalse(coalescer.ingest(withIm, entryFilter = localFilter))
+        assertNull(coalescer.flush(nowMs = 20_000L))
+        assertTrue("Expected O(1) tail scan for IM (<= 5 reads), got ${withIm.reads}", withIm.reads <= 5L)
+
+        // Burst of 15 local messages (>12) interleaved with an IM and a historical entry.
+        val burstAdditions = buildList {
+            for (i in 1..15) {
+                this += ChatEntry(
+                    id = 1_001L + i.toLong(),
+                    kind = ChatKind.LOCAL,
+                    fromName = "Bob",
+                    fromId = bob,
+                    text = "Burst $i",
+                    outgoing = false,
+                    timestampMs = 21_000L + i * 10L,
+                )
+            }
+            this += ChatEntry(
+                id = 1_017L,
+                kind = ChatKind.IM,
+                fromName = "Alice",
+                fromId = alice,
+                text = "Ignored IM in burst",
+                outgoing = false,
+                timestampMs = 21_200L,
+            )
+            this += ChatEntry(
+                id = 1_018L,
+                kind = ChatKind.LOCAL,
+                fromName = "Archive",
+                fromId = alice,
+                text = "Historical replay",
+                outgoing = false,
+                timestampMs = 21_250L,
+                isHistorical = true,
+            )
+        }
+        val withBurst = CountingList(withIm + burstAdditions)
+        assertTrue(coalescer.ingest(withBurst, entryFilter = localFilter))
+        assertTrue("Expected bounded tail scan for burst (<= 50 reads), got ${withBurst.reads}", withBurst.reads <= 50L)
+
+        val announcement = coalescer.flush(nowMs = 22_000L)
+        assertEquals("15 new messages. Latest from Bob: Burst 15", announcement)
+    }
+
+    @Test
     fun chatAnnouncementCoalescerHandlesGroupChatAndSuppressionWithoutReplay() {
         val groupId = UUID.randomUUID()
         val mutedSender = UUID.randomUUID()
@@ -1128,6 +1220,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesLandmarkCardHeader.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateFolderDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesMoveLandmarkDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedInlineStatusBanner.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/HoldActionAccessibility.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
@@ -1635,6 +1730,10 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/UriRoutineTriggerConfirmDialogContent.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/UriGroupInspectorDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/UriParcelInspectorDialog.kt",
             )
         for (relPath in groupFiles) {
             val content = resolveAppFile(relPath).readText()
@@ -1746,8 +1845,8 @@ class AccessibleControlsTest {
     fun modalEditorTextFieldsUseWorldTextInputFocusWithoutRawFocusMutations() {
         val migratedModals =
             mapOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt" to 3,
-                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTargetAndPermissions.kt" to 1,
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt" to 6,
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTargetAndPermissions.kt" to 2,
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt" to 2,
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt" to 3,
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt" to 2,
@@ -1758,7 +1857,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
             )
         val rawFocusMutation = Regex("""onFocusChanged\s*\{[^}]*textInputFocused""")
-        val helperUsage = Regex("""\.worldTextInputFocus\(\s*(?:host|currentHost!!|it)\.worldInput\s*\)""")
+        val helperUsage = Regex("""\.worldTextInputFocus\(\s*host\.worldInput\s*\)""")
 
         for ((relPath, expectedCount) in migratedModals) {
             val file = resolveAppFile(relPath)
@@ -1956,7 +2055,7 @@ class AccessibleControlsTest {
         )
         assertTrue(
             "BuildStudioSheet must guard text fields with worldTextInputFocus(host.worldInput)",
-            Regex("""\.worldTextInputFocus\((?:host|currentHost!!)\.worldInput\)""").containsMatchIn(source),
+            source.contains(".worldTextInputFocus(host.worldInput)"),
         )
     }
 
@@ -2027,7 +2126,7 @@ class AccessibleControlsTest {
             assertTrue("Expected testTag '$markerTag' in $relPath", source.contains(markerTag))
             assertTrue(
                 "Expected .worldTextInputFocus(host.worldInput) in $relPath",
-                Regex("""\.worldTextInputFocus\((?:host|currentHost!!)\.worldInput\)""").containsMatchIn(source),
+                source.contains(".worldTextInputFocus(host.worldInput)"),
             )
         }
     }
@@ -3254,11 +3353,10 @@ class AccessibleControlsTest {
             ),
         )
 
-        // Verify AccessibleModalOverlayHost wiring in AccessibleControls.kt
-        val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText()
-        val hostFn = controlsSrc
+        // Verify AccessibleModalOverlayHost wiring in AccessibleModalOverlayHost.kt
+        val hostFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt")
+            .readText()
             .substringAfter("fun AccessibleModalOverlayHost(")
-            .substringBefore("internal class WorldTextInputFocusHandle(")
         assertTrue("AccessibleModalOverlayHost must use Dialog", hostFn.contains("Dialog("))
         assertTrue(
             "AccessibleModalOverlayHost must configure DialogProperties with full-bleed non-outside-dismiss modal isolation",
@@ -3295,16 +3393,9 @@ class AccessibleControlsTest {
         val snapshotFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
             .readText()
             .substringAfter("fun SnapshotPreviewSheet(")
-        assertTrue(
-            "SnapshotPreviewSheet must use AccessibleModalOverlayHost or ThemedBottomSheet",
-            Regex("""(?:AccessibleModalOverlayHost|ThemedBottomSheet)\(""").containsMatchIn(snapshotFn),
-        )
-        assertTrue("SnapshotPreviewSheet must pass canDismiss into overlay host", snapshotFn.contains("canDismiss = canDismiss"))
-        assertTrue(
-            "SnapshotPreviewSheet heading must use linkpointFocusableHeader",
-            Regex("""(?:\.linkpointFocusableHeader\(headerFocusRequester\)|headerFocusRequester = headerFocusRequester)""")
-                .containsMatchIn(snapshotFn),
-        )
+        assertTrue("SnapshotPreviewSheet must use AccessibleModalOverlayHost", snapshotFn.contains("AccessibleModalOverlayHost("))
+        assertTrue("SnapshotPreviewSheet must pass canDismiss into AccessibleModalOverlayHost", snapshotFn.contains("canDismiss = canDismiss"))
+        assertTrue("SnapshotPreviewSheet heading must use linkpointFocusableHeader", snapshotFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
         assertFalse("SnapshotPreviewSheet must not attach indication = null to a focusable scrim", snapshotFn.contains("indication = null"))
     }
 

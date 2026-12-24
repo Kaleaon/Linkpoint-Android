@@ -82,6 +82,11 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: pss-soak
+          key-version: v3
+          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            .gradle/configuration-cache
+            ~/.gradle/caches/*/dependencies-accessors
 
       - name: Set up and restore ccache (app-instrumentation)
         id: restore-ccache
@@ -95,50 +100,79 @@ jobs:
       - name: Run canonical multi-teleport PSS soak instrumentation suite
         id: pss-soak-tests
         timeout-minutes: 55
-        run: >-
-          ./gradlew
-          :app:pixel6Api34AtdDebugAndroidTest
-          -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest
-          -Plinkpoint.debugAbis=x86_64
-          "-Plinkpoint.ccachePath=$(command -v ccache)"
-          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
-          --dependency-verification=strict
-          --build-cache
-          --no-daemon
-          --stacktrace
+        run: |
+          set -euo pipefail
+          snapshot_config_cache() {
+            if [ -d .gradle/configuration-cache ]; then
+              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+            fi
+          }
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          mkdir -p build/reports
+          rm -f build/reports/pss-soak-gradle.log
+          GRADLE_RC=0
+          set +e
+          ./gradlew \
+            :app:pixel6Api34AtdDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest \
+            -Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true \
+            -Plinkpoint.debugAbis=x86_64 \
+            "-Plinkpoint.ccachePath=$(command -v ccache)" \
+            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
+            --dependency-verification=strict \
+            --build-cache \
+            --no-daemon \
+            --stacktrace 2>&1 | tee build/reports/pss-soak-gradle.log
+          GRADLE_RC=${PIPESTATUS[0]}
+          set -e
+          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
+          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
+            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$GRADLE_RC"
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
         run: ccache -s
 
       - name: Publish PSS soak JUnit test report
-        if: ${{ !cancelled() && steps.pss-soak-tests.outcome != 'skipped' }}
+        if: always() && !cancelled() && steps.pss-soak-tests.outcome != 'skipped'
         env:
           STEP_OUTCOME: ${{ steps.pss-soak-tests.outcome }}
         run: |
           python3 tools/ci/report_junit.py \
             --title "PSS Soak Baseline Refresh Instrumentation Tests" \
             --results-dir app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd \
-            --step-outcome "$STEP_OUTCOME"
+            --step-outcome "$STEP_OUTCOME" \
+            --log-file build/reports/pss-soak-gradle.log \
+            --log-title "PSS Soak Gradle Console Log (tail)" \
+            --log-on-failure-only
 
-      - name: Upload instrumentation JUnit XML and HTML failure reports
-        if: ${{ !cancelled() && (failure() || steps.pss-soak-tests.outcome == 'failure') }}
+      - name: Upload instrumentation JUnit XML, Gradle logs, and diagnostic reports
+        if: always() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pss-soak-instrumentation-reports-${{ github.run_attempt }}
           path: |
+            build/reports/pss-soak-gradle.log
             app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**
             app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
+            app/build/outputs/managed_device_android_test_additional_output/**
           if-no-files-found: ignore
 
       - name: Generate candidate PSS soak baseline JSON
+        if: ${{ !cancelled() && steps.pss-soak-tests.outcome != 'skipped' }}
         env:
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '20' }}
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '50' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports
+          rm -f build/reports/pss_soak_baseline_candidate.json
           TIMESTAMP_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          REPORT_RC=0
           python3 tools/ci/report_pss_soak.py \
             --title "Nightly PSS Soak Baseline Candidate" \
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
@@ -152,11 +186,15 @@ jobs:
             --provenance-gpu-mode swiftshader_indirect \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
-            --no-fail-on-regression
-          python3 tools/ci/report_pss_soak.py \
-            --validate-baseline build/reports/pss_soak_baseline_candidate.json \
-            --require-run-provenance \
-            --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
+            --no-fail-on-regression \
+            --allow-ceiling-breach-candidate || REPORT_RC=$?
+          if [ -f build/reports/pss_soak_baseline_candidate.json ]; then
+            python3 tools/ci/report_pss_soak.py \
+              --validate-baseline build/reports/pss_soak_baseline_candidate.json \
+              --require-run-provenance \
+              --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
+          fi
+          exit "$REPORT_RC"
 
       - name: Upload candidate baseline and raw PSS soak reports
         if: ${{ !cancelled() }}
@@ -168,22 +206,13 @@ jobs:
             app/build/outputs/managed_device_android_test_additional_output/**/multi-teleport-pss-soak-report-*.json
           if-no-files-found: ignore
 
-      - name: Check local Gradle configuration cache (pss-soak)
-        id: check-config-cache
-        if: always() && !cancelled() && steps.pss-soak-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
-            echo "has_entries=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_entries=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Save Gradle configuration cache (pss-soak)
-        if: always() && !cancelled() && steps.pss-soak-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.has_entries == 'true'
+        if: always() && !cancelled() && steps.pss-soak-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.pss-soak-tests.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .gradle/configuration-cache
+          path: |
+            .gradle/configuration-cache
+            ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
       - name: Check local ccache (app-instrumentation)

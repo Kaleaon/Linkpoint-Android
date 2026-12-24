@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +20,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -48,6 +51,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -56,6 +60,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -66,6 +71,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AddCustomGridDialog
 import app.linkpoint.viewer.ui.DesktopChromeState
 import app.linkpoint.viewer.ui.DesktopMenuButtonsRow
+import app.linkpoint.viewer.ui.LiveDesignPreviewCard
 import app.linkpoint.viewer.ui.LiveDesignPreviewCardForTest
 import app.linkpoint.viewer.ui.LoginCardShell
 import app.linkpoint.viewer.ui.WorldChatBar
@@ -814,6 +820,140 @@ class Win95ControlBevelComposeRobolectricTest {
     }
 
     @Test
+    fun retroLinearProgressBlockBoundsHelperMirrorsRtlAndClampsEdgeCases() {
+        val inset = 4f
+        val innerWidth = 100f
+        val blockWidth = 8f
+        val gap = 2f
+        val pitch = blockWidth + gap
+        val trackLeft = inset
+        val trackRight = inset + innerWidth
+
+        // LTR starts at left inner edge and steps rightward by pitch
+        val ltr0 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, blockWidth, gap, isRtl = false)
+        val ltr1 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 1, blockWidth, gap, isRtl = false)
+        val ltr9 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 9, blockWidth, gap, isRtl = false)
+        assertEquals(trackLeft, ltr0.leftPx, 1e-3f)
+        assertEquals(blockWidth, ltr0.widthPx, 1e-3f)
+        assertEquals(trackLeft + pitch, ltr1.leftPx, 1e-3f)
+        assertEquals(blockWidth, ltr1.widthPx, 1e-3f)
+        assertEquals(trackLeft + 9 * pitch, ltr9.leftPx, 1e-3f)
+        assertEquals(blockWidth, ltr9.widthPx, 1e-3f)
+
+        // RTL anchors index 0 to right inner edge and steps leftward by pitch
+        val rtl0 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, blockWidth, gap, isRtl = true)
+        val rtl1 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 1, blockWidth, gap, isRtl = true)
+        val rtl9 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 9, blockWidth, gap, isRtl = true)
+        assertEquals(trackRight - blockWidth, rtl0.leftPx, 1e-3f)
+        assertEquals(trackRight, rtl0.leftPx + rtl0.widthPx, 1e-3f)
+        assertEquals(blockWidth, rtl0.widthPx, 1e-3f)
+        assertEquals(pitch, rtl0.leftPx - rtl1.leftPx, 1e-3f)
+        assertEquals(blockWidth, rtl1.widthPx, 1e-3f)
+        assertEquals(trackRight - 9 * pitch - blockWidth, rtl9.leftPx, 1e-3f)
+        assertEquals(blockWidth, rtl9.widthPx, 1e-3f)
+
+        // Exact horizontal mirror symmetry across all blocks
+        for (i in 0 until 10) {
+            val ltr = resolveRetroLinearProgressBlockBounds(inset, innerWidth, i, blockWidth, gap, isRtl = false)
+            val rtl = resolveRetroLinearProgressBlockBounds(inset, innerWidth, i, blockWidth, gap, isRtl = true)
+            assertEquals(ltr.widthPx, rtl.widthPx, 1e-3f)
+            assertEquals(trackLeft + trackRight, ltr.leftPx + rtl.leftPx + rtl.widthPx, 1e-3f)
+        }
+
+        // Narrow track (innerWidth < blockWidth) clamps single block inside [inset, inset + innerWidth]
+        val narrowInnerWidth = 5f
+        val narrowLtr = resolveRetroLinearProgressBlockBounds(inset, narrowInnerWidth, 0, blockWidth, gap, isRtl = false)
+        val narrowRtl = resolveRetroLinearProgressBlockBounds(inset, narrowInnerWidth, 0, blockWidth, gap, isRtl = true)
+        assertEquals(inset, narrowLtr.leftPx, 1e-3f)
+        assertEquals(narrowInnerWidth, narrowLtr.widthPx, 1e-3f)
+        assertEquals(inset, narrowRtl.leftPx, 1e-3f)
+        assertEquals(narrowInnerWidth, narrowRtl.widthPx, 1e-3f)
+
+        // Partially clipped second block in RTL stays inside [inset, inset + innerWidth]
+        val partialRtl = resolveRetroLinearProgressBlockBounds(inset, 14f, 1, blockWidth, gap, isRtl = true)
+        assertEquals(inset, partialRtl.leftPx, 1e-3f)
+        assertEquals(4f, partialRtl.widthPx, 1e-3f)
+
+        // Out-of-range block index produces zero width in both LTR and RTL
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 10, blockWidth, gap, isRtl = false).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 10, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 25, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+
+        // Negative and non-finite inputs produce zero width (negative inset/gap clamped safely)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, -1, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, 0f, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, -10f, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, 0f, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, -4f, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(Float.NaN, innerWidth, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, Float.NaN, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, Float.POSITIVE_INFINITY, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, blockWidth, Float.NEGATIVE_INFINITY, isRtl = true).widthPx, 1e-3f)
+
+        // Negative inset and gap clamp to 0f without producing negative coordinates
+        val negInsetGapRtl = resolveRetroLinearProgressBlockBounds(-4f, 40f, 0, blockWidth, -2f, isRtl = true)
+        assertEquals(32f, negInsetGapRtl.leftPx, 1e-3f)
+        assertEquals(blockWidth, negInsetGapRtl.widthPx, 1e-3f)
+    }
+
+    @Test
+    fun themedLinearProgressIndicatorRendersCleanlyInRtlForWin95AndWinampThemes() {
+        var activePackKey by mutableStateOf("win95")
+        var activePaletteKey by mutableStateOf("win95_classic")
+        var progressValue by mutableStateOf(0.35f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = LayoutPacks.byKey(activePackKey),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        ThemedLinearProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.fillMaxWidth().testTag("rtl_linear_determinate"),
+                        )
+                        ThemedLinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().testTag("rtl_linear_indeterminate"),
+                        )
+                        ThemedLinearProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.width(12.dp).testTag("rtl_linear_narrow"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for ((packKey, paletteKey, updatedProgress) in listOf(
+            Triple("win95", "win95_classic", 0.7f),
+            Triple("winamp", "winamp_classic", 0.5f),
+        )) {
+            activePackKey = packKey
+            activePaletteKey = paletteKey
+            progressValue = 0.35f
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onAllNodesWithTag("skin_progress_linear_win95", useUnmergedTree = true)
+                .assertCountEquals(3)
+            val _ = composeRule.onNodeWithTag("rtl_linear_determinate")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.35f, range = 0f..1f))
+            val _ = composeRule.onNodeWithTag("rtl_linear_indeterminate")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo.Indeterminate)
+            val _ = composeRule.onNodeWithTag("rtl_linear_narrow")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.35f, range = 0f..1f))
+
+            progressValue = updatedProgress
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("rtl_linear_determinate")
+                .assertRangeInfoEquals(ProgressBarRangeInfo(current = updatedProgress, range = 0f..1f))
+        }
+    }
+
+    @Test
     fun themedCircularProgressIndicatorRendersWin95CircularBevelAndExposesProgressSemantics() {
         var activePackKey by mutableStateOf("win95")
         var progressValue by mutableStateOf(0.5f)
@@ -898,5 +1038,333 @@ class Win95ControlBevelComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
         val _ = insecureTlsSwitch.assertIsOn()
+    }
+
+    private fun Modifier.collectBevelElements(): List<Bevel3DFrameElement> = foldIn(mutableListOf()) { acc, element ->
+        if (element is Bevel3DFrameElement) {
+            acc += element
+        }
+        acc
+    }
+
+    private fun collectBevelElementsOnChain(
+        startLayoutInfo: LayoutInfo?,
+        stopAt: LayoutInfo? = null,
+    ): List<Bevel3DFrameElement> {
+        val result = mutableListOf<Bevel3DFrameElement>()
+        var current: LayoutInfo? = startLayoutInfo
+        while (current != null) {
+            current.getModifierInfo().forEach { info ->
+                val mod = info.modifier
+                if (mod is Bevel3DFrameElement) {
+                    result += mod
+                }
+            }
+            if (stopAt != null && current == stopAt) break
+            current = current.parentInfo
+        }
+        return result
+    }
+
+    private fun collectBevelElementsOnChain(
+        innerNode: SemanticsNode,
+        stopAt: LayoutInfo? = null,
+    ): List<Bevel3DFrameElement> = collectBevelElementsOnChain(
+        startLayoutInfo = innerNode.layoutInfo,
+        stopAt = stopAt,
+    )
+
+    @Test
+    fun bevelThicknessForAndThemedChromeSurfaceDecorationResolveWinampSingleAndWin95DoubleBevel() {
+        val winampPack = LayoutPacks.byKey("winamp")
+        val winampPalette = Palettes.byKey("winamp_classic")
+        val winampCs = buildLinkpointColorScheme(winampPalette, winampPack)
+        val winampExtra = buildLinkpointExtraColors(winampPalette, winampPack)
+        val winampLook = LookResolver.resolve(winampPack, winampCs, winampExtra)
+
+        assertEquals(
+            "WINAMP_CLASSIC bevelThicknessFor must resolve 1.25.dp from retroControlBevel",
+            1.25.dp,
+            bevelThicknessFor(winampLook, winampPack),
+        )
+        val winampChromeBevels = Modifier.themedChromeSurfaceDecoration(
+            pack = winampPack,
+            accentColor = winampCs.primary,
+            colorScheme = winampCs,
+        ).collectBevelElements()
+        assertEquals("WINAMP_CLASSIC chrome surface must attach exactly one Bevel3DFrameElement", 1, winampChromeBevels.size)
+        assertEquals("WINAMP_CLASSIC chrome surface bevel thickness must be 1.25.dp", 1.25.dp, winampChromeBevels.single().strokeWidth)
+        assertFalse("WINAMP_CLASSIC chrome surface must use single bevel", winampChromeBevels.single().doubleBevel)
+        assertFalse("WINAMP_CLASSIC chrome surface must be raised (sunken = false)", winampChromeBevels.single().sunken)
+
+        val win95Pack = LayoutPacks.byKey("win95")
+        val win95Palette = Palettes.byKey("win95_classic")
+        val win95Cs = buildLinkpointColorScheme(win95Palette, win95Pack)
+        val win95Extra = buildLinkpointExtraColors(win95Palette, win95Pack)
+        val win95Look = LookResolver.resolve(win95Pack, win95Cs, win95Extra)
+
+        assertEquals(
+            "WIN95_CLASSIC bevelThicknessFor must resolve 2.dp from retroControlBevel",
+            2.dp,
+            bevelThicknessFor(win95Look, win95Pack),
+        )
+        val win95ChromeBevels = Modifier.themedChromeSurfaceDecoration(
+            pack = win95Pack,
+            accentColor = win95Cs.primary,
+            colorScheme = win95Cs,
+        ).collectBevelElements()
+        assertEquals("WIN95_CLASSIC chrome surface must attach exactly one Bevel3DFrameElement", 1, win95ChromeBevels.size)
+        assertEquals("WIN95_CLASSIC chrome surface bevel thickness must be 2.dp", 2.dp, win95ChromeBevels.single().strokeWidth)
+        assertTrue("WIN95_CLASSIC chrome surface must use double bevel", win95ChromeBevels.single().doubleBevel)
+        assertFalse("WIN95_CLASSIC chrome surface must be raised (sunken = false)", win95ChromeBevels.single().sunken)
+    }
+
+    @Test
+    fun themedButtonResolvesWinampSingleBevelAndWin95DoubleBevel() {
+        var activePackKey by mutableStateOf("winamp")
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                ThemedButton(
+                    onClick = {},
+                    modifier = Modifier.testTag("retro_bevel_button"),
+                ) {
+                    Text("Action")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val winampBevels = collectBevelElementsOnChain(
+            innerNode = composeRule.onNodeWithTag("retro_bevel_button", useUnmergedTree = true).fetchSemanticsNode(),
+        )
+        assertEquals("WINAMP_CLASSIC ThemedButton must render exactly one Bevel3DFrameElement", 1, winampBevels.size)
+        assertEquals("WINAMP_CLASSIC ThemedButton bevel thickness must be 1.25.dp", 1.25.dp, winampBevels.single().strokeWidth)
+        assertFalse("WINAMP_CLASSIC ThemedButton must use single bevel", winampBevels.single().doubleBevel)
+
+        activePackKey = "win95"
+        composeRule.waitForIdle()
+        val win95Bevels = collectBevelElementsOnChain(
+            innerNode = composeRule.onNodeWithTag("retro_bevel_button", useUnmergedTree = true).fetchSemanticsNode(),
+        )
+        assertEquals("WIN95_CLASSIC ThemedButton must render exactly one Bevel3DFrameElement", 1, win95Bevels.size)
+        assertEquals("WIN95_CLASSIC ThemedButton bevel thickness must be 2.dp", 2.dp, win95Bevels.single().strokeWidth)
+        assertTrue("WIN95_CLASSIC ThemedButton must use double bevel", win95Bevels.single().doubleBevel)
+    }
+
+    @Test
+    fun desktopMenuButtonsRowDropdownRendersAtMostOneBevelPerContainer() {
+        var activePackKey by mutableStateOf("winamp")
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                DesktopMenuButtonsRow(
+                    desktopChrome = DesktopChromeState(),
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val winampMenuItem = composeRule.onNodeWithTag("desktop_menu_item_file_upload", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val winampDropdownBevels = collectBevelElementsOnChain(innerNode = winampMenuItem)
+        assertEquals(
+            "WINAMP_CLASSIC DesktopMenuButtonsRow dropdown must render exactly one Bevel3DFrameElement",
+            1,
+            winampDropdownBevels.size,
+        )
+        assertEquals(1.25.dp, winampDropdownBevels.single().strokeWidth)
+        assertFalse(winampDropdownBevels.single().doubleBevel)
+
+        activePackKey = "win95"
+        composeRule.waitForIdle()
+        val win95MenuItem = composeRule.onNodeWithTag("desktop_menu_item_file_upload", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val win95DropdownBevels = collectBevelElementsOnChain(innerNode = win95MenuItem)
+        assertEquals(
+            "WIN95_CLASSIC DesktopMenuButtonsRow dropdown must render exactly one Bevel3DFrameElement",
+            1,
+            win95DropdownBevels.size,
+        )
+        assertEquals(2.dp, win95DropdownBevels.single().strokeWidth)
+        assertTrue(win95DropdownBevels.single().doubleBevel)
+    }
+
+    @Test
+    fun worldChatBarRendersSingleCanonicalBevelForWinampAndWin95() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activePackKey by mutableStateOf("winamp")
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = remember { FocusRequester() },
+                    onOpenFullChat = {},
+                    modifier = Modifier.testTag("world_chat_bar_root"),
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val winampHistoryToggle = composeRule.onNodeWithTag("world_chat_history_toggle", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val winampRoot = composeRule.onNodeWithTag("world_chat_bar_root", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val winampContainerBevels = collectBevelElementsOnChain(
+            startLayoutInfo = winampHistoryToggle.layoutInfo.parentInfo,
+            stopAt = winampRoot.layoutInfo,
+        )
+        assertEquals(
+            "WINAMP_CLASSIC WorldChatBar container must render exactly one Bevel3DFrameElement",
+            1,
+            winampContainerBevels.size,
+        )
+        assertEquals(1.25.dp, winampContainerBevels.single().strokeWidth)
+        assertFalse(winampContainerBevels.single().doubleBevel)
+
+        activePackKey = "win95"
+        composeRule.waitForIdle()
+        val win95HistoryToggle = composeRule.onNodeWithTag("world_chat_history_toggle", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val win95Root = composeRule.onNodeWithTag("world_chat_bar_root", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val win95ContainerBevels = collectBevelElementsOnChain(
+            startLayoutInfo = win95HistoryToggle.layoutInfo.parentInfo,
+            stopAt = win95Root.layoutInfo,
+        )
+        assertEquals(
+            "WIN95_CLASSIC WorldChatBar container must render exactly one Bevel3DFrameElement",
+            1,
+            win95ContainerBevels.size,
+        )
+        assertEquals(2.dp, win95ContainerBevels.single().strokeWidth)
+        assertTrue(win95ContainerBevels.single().doubleBevel)
+    }
+
+    @Test
+    fun loginFormCardRendersAtMostOneBevelPerContainer() {
+        var activePackKey by mutableStateOf("winamp")
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                LoginCardShell(
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    glassEnabled = LocalGlassEffectsEnabled.current,
+                    modifier = Modifier.testTag("login_form_card_shell"),
+                ) {
+                    Text(
+                        text = "Login Form Content",
+                        modifier = Modifier.testTag("login_form_card_inner"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val winampBevels = collectBevelElementsOnChain(
+            innerNode = composeRule.onNodeWithTag("login_form_card_inner", useUnmergedTree = true).fetchSemanticsNode(),
+            stopAt = composeRule.onNodeWithTag("login_form_card_shell", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(
+            "WINAMP_CLASSIC LoginFormCard must render exactly one Bevel3DFrameElement",
+            1,
+            winampBevels.size,
+        )
+        assertEquals(1.25.dp, winampBevels.single().strokeWidth)
+        assertFalse(winampBevels.single().doubleBevel)
+
+        activePackKey = "win95"
+        composeRule.waitForIdle()
+        val win95Bevels = collectBevelElementsOnChain(
+            innerNode = composeRule.onNodeWithTag("login_form_card_inner", useUnmergedTree = true).fetchSemanticsNode(),
+            stopAt = composeRule.onNodeWithTag("login_form_card_shell", useUnmergedTree = true).fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(
+            "WIN95_CLASSIC LoginFormCard must render exactly one Bevel3DFrameElement",
+            1,
+            win95Bevels.size,
+        )
+        assertEquals(2.dp, win95Bevels.single().strokeWidth)
+        assertTrue(win95Bevels.single().doubleBevel)
+    }
+
+    @Test
+    fun appearanceLivePreviewCardRendersAtMostOneBevelOnOuterContainerAndFollowsPreviewLook() {
+        var previewPackKey by mutableStateOf("winamp")
+        composeRule.setContent {
+            val previewPack = LayoutPacks.byKey(previewPackKey)
+            val previewPalette = when (previewPackKey) {
+                "winamp" -> Palettes.byKey("winamp_classic")
+                "win95" -> Palettes.byKey("win95_classic")
+                else -> Palettes.ALL.first { !it.light }
+            }
+            // Host under an active bevel theme (win95) to ensure outer preview card does not double-stack.
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.byKey("win95"),
+            ) {
+                LiveDesignPreviewCard(
+                    activeLayout = previewPack,
+                    activePalette = previewPalette,
+                    crtEffectsEnabled = false,
+                    glassEffectsEnabled = true,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val winampOuterNode = composeRule.onNodeWithTag("appearance_live_preview_card", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val winampOuterBevels = winampOuterNode.layoutInfo.getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals(
+            "WINAMP_CLASSIC AppearanceLivePreviewCard outer container must render exactly one Bevel3DFrameElement",
+            1,
+            winampOuterBevels.size,
+        )
+        assertEquals(1.25.dp, winampOuterBevels.single().strokeWidth)
+        assertFalse(winampOuterBevels.single().doubleBevel)
+
+        previewPackKey = "win95"
+        composeRule.waitForIdle()
+        val win95OuterNode = composeRule.onNodeWithTag("appearance_live_preview_card", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val win95OuterBevels = win95OuterNode.layoutInfo.getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals(
+            "WIN95_CLASSIC AppearanceLivePreviewCard outer container must render exactly one Bevel3DFrameElement",
+            1,
+            win95OuterBevels.size,
+        )
+        assertEquals(2.dp, win95OuterBevels.single().strokeWidth)
+        assertTrue(win95OuterBevels.single().doubleBevel)
+
+        previewPackKey = "liquid_glass"
+        composeRule.waitForIdle()
+        val glassOuterNode = composeRule.onNodeWithTag("appearance_live_preview_card", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val glassOuterBevels = glassOuterNode.layoutInfo.getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals(
+            "LIQUID_GLASS AppearanceLivePreviewCard outer container must render zero Bevel3DFrameElements",
+            0,
+            glassOuterBevels.size,
+        )
     }
 }

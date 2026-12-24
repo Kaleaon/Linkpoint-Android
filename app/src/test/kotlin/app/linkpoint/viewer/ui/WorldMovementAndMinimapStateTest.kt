@@ -277,12 +277,10 @@ class WorldMovementAndMinimapStateTest {
                 worldScreen.contains("renderer.stop()"),
         )
 
-        val stateHostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateHost.kt")
-        val combinedWorldSrc = stateHostSrc + "\n" + worldScreen
-        val haltFnStart = combinedWorldSrc.indexOf("fun haltWorldInputs(")
-        val ownerLine = combinedWorldSrc.indexOf("val owner = LocalLifecycleOwner.current", haltFnStart)
+        val haltFnStart = worldScreen.indexOf("fun haltWorldInputs()")
+        val ownerLine = worldScreen.indexOf("val owner = LocalLifecycleOwner.current", haltFnStart)
         assertTrue("haltWorldInputs helper must be defined before lifecycle observer", haltFnStart > 0 && ownerLine > haltFnStart)
-        val haltBody = combinedWorldSrc.substring(haltFnStart, ownerLine)
+        val haltBody = worldScreen.substring(haltFnStart, ownerLine)
         for (expected in listOf(
             "fwdStepJob?.cancel()",
             "strafeStepJob?.cancel()",
@@ -300,10 +298,10 @@ class WorldMovementAndMinimapStateTest {
             assertTrue("haltWorldInputs must contain '$expected'", haltBody.contains(expected))
         }
 
-        val disposableEnd = combinedWorldSrc.indexOf("// Destroy Filament engine", ownerLine)
+        val disposableEnd = worldScreen.indexOf("// Destroy Filament engine", ownerLine)
         assertTrue(disposableEnd > ownerLine)
-        val lifecycleBlock = combinedWorldSrc.substring(ownerLine, disposableEnd)
-        assertTrue("syncActiveState/onDispose must invoke haltWorldInputs()", lifecycleBlock.contains("haltWorldInputs("))
+        val lifecycleBlock = worldScreen.substring(ownerLine, disposableEnd)
+        assertTrue("syncActiveState/onDispose must invoke haltWorldInputs()", lifecycleBlock.contains("haltWorldInputs()"))
 
         assertTrue(
             "60 Hz movement loop must be keyed on (isWorldInputActive, renderer)",

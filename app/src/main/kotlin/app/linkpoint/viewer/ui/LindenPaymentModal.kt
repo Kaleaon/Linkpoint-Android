@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AttachMoney
@@ -49,7 +48,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,6 +73,8 @@ import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.BlockKeypadDialog
+import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -206,10 +206,18 @@ internal class BiometricPaymentAttemptGuard {
  * `llfloaterpay.cpp` / `llpayinfo.h` (`PAY_HIDE = -1`, `PAY_DEFAULT = -2`, `[1, 5, 10, 20]`).
  */
 object LindenPaymentModalDefaults {
+    val RESIDENT_KEYPAD_PRESETS: List<Int> = listOf(50, 100, 250, 500)
+
     fun visiblePresetAmounts(isResident: Boolean, payPrice: ObjectPayPrice?): List<Int> = if (isResident) {
         ObjectPayPrice.DEFAULT_BUTTONS
     } else {
         payPrice?.visiblePresetButtons ?: emptyList()
+    }
+
+    fun keypadPresets(isResident: Boolean, payPrice: ObjectPayPrice?): List<Int> = if (isResident) {
+        RESIDENT_KEYPAD_PRESETS
+    } else {
+        payPrice?.visiblePresetButtons?.takeIf { it.isNotEmpty() } ?: RESIDENT_KEYPAD_PRESETS
     }
 
     fun isCustomInputVisible(isResident: Boolean, payPrice: ObjectPayPrice?): Boolean = if (isResident) {
@@ -463,6 +471,7 @@ fun LindenPaymentModal(
     var lastGuardrailKey by rememberSaveable(targetKey) { mutableStateOf<String?>(null) }
     var showGuardrailsDialog by remember(targetKey) { mutableStateOf(false) }
     var showDiscardConfirm by remember(targetKey) { mutableStateOf(false) }
+    var showCustomAmountKeypad by rememberSaveable(targetKey) { mutableStateOf(false) }
 
     LaunchedEffect(balance) {
         submitRejectedReason = null
@@ -850,35 +859,96 @@ fun LindenPaymentModal(
                         null
                     }
                     if (customVisible) {
-                        ThemedTextField(
-                            value = customInput,
-                            onValueChange = { raw ->
-                                customInput = LindenPaymentModalDefaults.sanitizeDigitsInput(raw)
-                                if (customInput.isNotEmpty()) selectedPreset = null
-                                submitError = null
-                                submitRejectedReason = null
-                            },
-                            label = { Text(stringResource(R.string.commerce_linden_payment_modal_custom_l_amount)) },
-                            placeholder = { Text(stringResource(R.string.commerce_linden_payment_modal_enter_positive_l_integer)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            isError = customAmountError != null,
-                            supportingText = customAmountError?.let { err ->
-                                {
-                                    Text(
-                                        text = err,
-                                        modifier = Modifier
-                                            .linkpointAssertiveAlert()
-                                            .testTag("payment_validation_error"),
+                        val look = LocalLinkpointLook.current
+                        val keypadTriggerCd = stringResource(R.string.commerce_linden_payment_keypad_trigger_cd)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.CARD,
+                                shape = look.tileShape,
+                                containerColor = cs.surfaceContainerLowest,
+                                border = look.borderStroke(
+                                    if (customAmountError != null) cs.error else cs.outlineVariant,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 56.dp)
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = keypadTriggerCd,
+                                    ) {
+                                        showCustomAmountKeypad = true
+                                    }
+                                    .linkpointFieldError(customAmountError)
+                                    .testTag("payment_custom_amount_input"),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.commerce_linden_payment_modal_custom_l_amount),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (customAmountError != null) cs.error else cs.onSurfaceVariant,
+                                        )
+                                        if (customInput.isNotEmpty()) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Text(
+                                                    text = "L$",
+                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                        fontFamily = look.monoFontFamily,
+                                                        fontWeight = FontWeight.Medium,
+                                                    ),
+                                                    color = cs.onSurfaceVariant,
+                                                )
+                                                Text(
+                                                    text = customInput,
+                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                        fontFamily = look.monoFontFamily,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                    color = if (customAmountError != null) cs.error else cs.primary,
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                text = stringResource(R.string.commerce_linden_payment_keypad_tap_hint),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = cs.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.TilesGrid,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
-                                .linkpointFieldError(customAmountError)
-                                .testTag("payment_custom_amount_input"),
-                        )
+                            }
+                            if (customAmountError != null) {
+                                Text(
+                                    text = customAmountError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.error,
+                                    modifier = Modifier
+                                        .linkpointAssertiveAlert()
+                                        .testTag("payment_validation_error"),
+                                )
+                            }
+                        }
                     }
 
                     if (target.isResident) {
@@ -1231,6 +1301,36 @@ fun LindenPaymentModal(
                 }
             }
         }
+    }
+
+    if (showCustomAmountKeypad && customVisible && step == PaymentModalStep.ENTRY) {
+        val keypadPresets = remember(target.isResident, payPrice) {
+            LindenPaymentModalDefaults.keypadPresets(target.isResident, payPrice)
+        }
+        val keypadSubtitle = if (balance != null) {
+            stringResource(R.string.commerce_linden_payment_keypad_balance_subtitle, formattedBalance)
+        } else {
+            stringResource(R.string.commerce_linden_payment_keypad_subtitle)
+        }
+        BlockKeypadDialog(
+            title = stringResource(R.string.commerce_linden_payment_keypad_title),
+            subtitle = keypadSubtitle,
+            systemCode = "FIN-01-SEND",
+            unit = "L$",
+            unitPosition = BlockKeypadUnitPosition.PREFIX,
+            minValue = 1,
+            maxValue = balance,
+            presets = keypadPresets,
+            initialValue = customInput.toIntOrNull(),
+            onConfirm = { amount ->
+                customInput = amount.toString()
+                selectedPreset = null
+                submitError = null
+                submitRejectedReason = null
+                showCustomAmountKeypad = false
+            },
+            onDismiss = { showCustomAmountKeypad = false },
+        )
     }
 
     LindenPaymentSecondaryDialogs(
@@ -1609,7 +1709,7 @@ private fun PaymentTargetSummaryCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1771,14 +1871,7 @@ internal fun BalanceAndPaymentsDialogContent(
             }
         },
     ) {
-        val listState = rememberLazyListState()
-        LaunchedEffect(isConnected) {
-            if (!isConnected) {
-                listState.scrollToItem(0)
-            }
-        }
         LazyColumn(
-            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
@@ -1795,7 +1888,7 @@ internal fun BalanceAndPaymentsDialogContent(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -2231,7 +2324,7 @@ internal fun PaymentNoticeRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

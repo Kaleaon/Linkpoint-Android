@@ -140,6 +140,14 @@ class Prefs(
         get() = sp.getBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, false)
         set(v) = sp.edit { putBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, v) }
 
+    var inventorySortSystemFoldersToTop: Boolean
+        get() = sp.getBoolean(KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, true)
+        set(v) = sp.edit { putBoolean(KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, v) }
+
+    var inventoryAlwaysSortFoldersByName: Boolean
+        get() = sp.getBoolean(KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, true)
+        set(v) = sp.edit { putBoolean(KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, v) }
+
     /** Persisted version 1 custom theme JSON, or empty string when using a built-in palette directly. */
     var customThemeJson: String
         get() = sp.getString(KEY_CUSTOM_THEME_JSON, "") ?: ""
@@ -629,6 +637,11 @@ class Prefs(
         get() = sp.getBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
         set(v) = sp.edit { putBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, v) }
 
+    /** Persisted toggle for Pocket 3D-Off mode (unmounts 3D viewport and pauses scene downloads). */
+    var pocketModeEnabled: Boolean
+        get() = sp.getBoolean(KEY_POCKET_MODE_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_POCKET_MODE_ENABLED, v) }
+
     /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
     var hideLookAtFromOthers: Boolean
         get() = sp.getBoolean(KEY_LOOKAT_HIDE_FROM_OTHERS, false)
@@ -864,6 +877,8 @@ class Prefs(
         const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
         const val KEY_PLACES_LAYOUT_MODE = "places_layout_mode"
         const val KEY_INVENTORY_RECENTS_STRIP_COLLAPSED = "inventory_recents_strip_collapsed"
+        const val KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP = "inventory_sort_system_folders_to_top"
+        const val KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME = "inventory_always_sort_folders_by_name"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
@@ -872,6 +887,7 @@ class Prefs(
         private const val MIN_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 0
         private const val MAX_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 100_000
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
+        const val KEY_POCKET_MODE_ENABLED = "pocket_mode_enabled"
         const val KEY_LOOKAT_HIDE_FROM_OTHERS = "lookat_hide_from_others"
         const val KEY_LOOKAT_DONT_SEND_ANY = "lookat_dont_send_any"
         const val KEY_LOOKAT_SHOW_CROSSHAIRS = "lookat_show_crosshairs"
@@ -972,6 +988,10 @@ class Prefs(
         const val KEY_BUILD_GRID_DECIMAL_PRECISION = "build_grid_decimal_precision"
         const val KEY_BUILD_STRETCH_BOTH_SIDES = "build_stretch_both_sides"
         const val KEY_BUILD_STRETCH_TEXTURES = "build_stretch_textures"
+        const val KEY_BUILD_SELECT_OWNED_ONLY = "build_select_owned_only"
+        const val KEY_BUILD_SELECT_MOVABLE_ONLY = "build_select_movable_only"
+        const val KEY_BUILD_LIMIT_SELECT_DISTANCE = "build_limit_select_distance"
+        const val KEY_BUILD_MAX_SELECT_DISTANCE_METERS = "build_max_select_distance_meters"
         const val KEY_LSL_PREPROCESSOR_ENABLED = "lsl_preprocessor_enabled"
         const val KEY_LSL_PREPROC_OPTIMIZER = "lsl_preproc_optimizer"
         const val KEY_LSL_PREPROC_SWITCH = "lsl_preproc_switch"
@@ -984,6 +1004,7 @@ class Prefs(
         const val KEY_HUD_SHOW_DESKTOP_CAMERA_HUD = "hud_show_desktop_camera_hud"
         const val KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY = "hud_show_inline_cam_gfx_overlay"
         const val KEY_HUD_2D_CLUSTER_POSITIONS = "hud_2d_cluster_positions"
+        const val KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE = "hud_2d_cluster_positions_landscape"
         const val KEY_HUD_ONE_HANDED_MODE = "hud_one_handed_mode"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
@@ -2801,6 +2822,9 @@ class Prefs(
             clusterPositions = HudOverlayLayoutSettings.decodeClusterPositions(
                 sp.getString(KEY_HUD_2D_CLUSTER_POSITIONS, null),
             ),
+            landscapeClusterPositions = HudOverlayLayoutSettings.decodeClusterPositions(
+                sp.getString(KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE, null),
+            ),
             topEssentialsScale = sp.getFloat("hud_scale_top_essentials", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             movementPadScale = sp.getFloat("hud_scale_movement_pad", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             actionClusterScale = sp.getFloat("hud_scale_action_cluster", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
@@ -2812,6 +2836,7 @@ class Prefs(
         set(v) {
             val normalized = v.normalized()
             val encodedPositions = HudOverlayLayoutSettings.encodeClusterPositions(normalized.clusterPositions)
+            val encodedLandscapePositions = HudOverlayLayoutSettings.encodeClusterPositions(normalized.landscapeClusterPositions)
             sp.edit {
                 putFloat("hud_global_scale", normalized.globalScale)
                 putFloat("hud_padding_horizontal", normalized.horizontalPadding)
@@ -2821,6 +2846,11 @@ class Prefs(
                     remove(KEY_HUD_2D_CLUSTER_POSITIONS)
                 } else {
                     putString(KEY_HUD_2D_CLUSTER_POSITIONS, encodedPositions)
+                }
+                if (encodedLandscapePositions.isEmpty()) {
+                    remove(KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE)
+                } else {
+                    putString(KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE, encodedLandscapePositions)
                 }
                 putFloat("hud_scale_top_essentials", normalized.topEssentialsScale)
                 putFloat("hud_scale_movement_pad", normalized.movementPadScale)

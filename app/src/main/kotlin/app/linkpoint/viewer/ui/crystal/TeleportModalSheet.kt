@@ -10,12 +10,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,10 +33,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AccountMaturityState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportMessages
@@ -48,6 +48,7 @@ import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionProfile
@@ -66,6 +67,7 @@ import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.runConnectedSessionAction
 import app.linkpoint.viewer.ui.safeTopBarPadding
 
 data class TeleportMilestone(
@@ -77,9 +79,9 @@ data class TeleportMilestone(
 
 val TELEPORT_MILESTONES = listOf(
     TeleportMilestone("initiating", R.string.teleport_milestone_resolve, 15, Icons.Filled.Place),
-    TeleportMilestone("contacting", R.string.teleport_milestone_contact, 40, Icons.Filled.Radio),
-    TeleportMilestone("preparing", R.string.teleport_milestone_prepare, 65, Icons.Filled.Description),
-    TeleportMilestone("arriving", R.string.teleport_milestone_arrive, 90, Icons.Filled.Explore),
+    TeleportMilestone("contacting", R.string.teleport_milestone_contact, 40, LinkpointIcons.Media.AudioStream),
+    TeleportMilestone("preparing", R.string.teleport_milestone_prepare, 65, LinkpointIcons.Inventory.Notecard),
+    TeleportMilestone("arriving", R.string.teleport_milestone_arrive, 90, LinkpointIcons.World.Compass),
 )
 
 @StringRes
@@ -196,14 +198,18 @@ fun TeleportModalSheet(
     session: ViewerSession,
     modifier: Modifier = Modifier,
     recentLocations: List<TeleportHistoryEntry> = emptyList(),
-    onSelectRecentLocation: (TeleportHistoryEntry) -> Unit = { entry -> session.teleportToHistoryEntry(entry) },
+    onSelectRecentLocation: ((TeleportHistoryEntry) -> Unit)? = null,
     onClearRecentHistory: (() -> Unit)? = null,
     onRaiseMaturityAndRetry: (() -> Unit)? = null,
     onOpenMaturitySettings: (() -> Unit)? = null,
     canSkipAndRetryLater: Boolean = false,
     onSkipAndRetryLater: (() -> Unit)? = null,
     suppressErrorBanner: Boolean = false,
+    maxHeightDp: Dp = Dp.Unspecified,
 ) {
+    val connectionState by session.state.collectAsStateWithLifecycle()
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val teleportState by session.teleportSession.collectAsStateWithLifecycle()
     val accountMaturity by session.accountMaturity.collectAsStateWithLifecycle()
     val mapBlocks by session.mapBlocks.collectAsStateWithLifecycle()
@@ -216,6 +222,7 @@ fun TeleportModalSheet(
     if (shouldShow && teleportState != null) {
         lastTeleport = teleportState
     }
+    var disconnectedFeedback by remember(lastTeleport?.attemptId, isConnected) { mutableStateOf<String?>(null) }
 
     val reducedMotion = rememberReducedMotionEnabled()
     val themeMotion = LocalLinkpointMotion.current
@@ -240,16 +247,37 @@ fun TeleportModalSheet(
         modifier = modifier.fillMaxWidth(),
     ) {
         val activeTeleport = lastTeleport ?: return@AnimatedVisibility
+        val handleSelectRecentLocation: (TeleportHistoryEntry) -> Unit = { entry ->
+            if (onSelectRecentLocation != null) {
+                onSelectRecentLocation(entry)
+            } else {
+                val _ = runConnectedSessionAction(
+                    session = session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { disconnectedFeedback = it },
+                ) {
+                    val _ = session.teleportToHistoryEntry(entry)
+                }
+            }
+        }
         TeleportModalSheetContent(
             teleport = activeTeleport,
             onRetry = { session.retryTeleport() },
-            onRetryHome = { session.teleportHome() },
+            onRetryHome = {
+                val _ = runConnectedSessionAction(
+                    session = session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { disconnectedFeedback = it },
+                ) {
+                    session.teleportHome()
+                }
+            },
             onCancel = { session.cancelTeleportSession() },
             onCancelAutoRetry = { session.cancelTeleportAutoRetry() },
             canSkipAndRetryLater = canSkipAndRetryLater,
             onSkipAndRetryLater = onSkipAndRetryLater,
             recentLocations = recentLocations,
-            onSelectRecentLocation = onSelectRecentLocation,
+            onSelectRecentLocation = handleSelectRecentLocation,
             onClearRecentHistory = onClearRecentHistory,
             mapBlocks = mapBlocks,
             mapBlocksFetchedAtMs = mapBlocksFetchedAtMs,
@@ -257,6 +285,9 @@ fun TeleportModalSheet(
             accountMaturity = accountMaturity,
             onRaiseMaturityAndRetry = onRaiseMaturityAndRetry,
             onOpenMaturitySettings = onOpenMaturitySettings,
+            isConnected = isConnected,
+            disconnectedNotice = if (!isConnected) disconnectedMsg else disconnectedFeedback,
+            maxHeightDp = maxHeightDp,
         )
     }
 }
@@ -280,6 +311,9 @@ fun TeleportModalSheetContent(
     onCancelAutoRetry: (() -> Unit)? = null,
     canSkipAndRetryLater: Boolean = false,
     onSkipAndRetryLater: (() -> Unit)? = null,
+    isConnected: Boolean = true,
+    disconnectedNotice: String? = null,
+    maxHeightDp: Dp = Dp.Unspecified,
 ) {
     val isFailed = teleport.phase == TeleportPhase.FAILED
     val localizedFailureReason = if (isFailed) {
@@ -314,6 +348,13 @@ fun TeleportModalSheetContent(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (maxHeightDp != Dp.Unspecified) {
+                    Modifier.heightIn(max = maxHeightDp)
+                } else {
+                    Modifier
+                },
+            )
             .safeTopBarPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.TopCenter,
@@ -335,6 +376,7 @@ fun TeleportModalSheetContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Row(
@@ -422,7 +464,7 @@ fun TeleportModalSheetContent(
                             .testTag("teleport_banner_history_toggle"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.History,
+                            imageVector = LinkpointIcons.Nav.History,
                             contentDescription = if (historyExpanded) {
                                 stringResource(R.string.world_teleport_history_hide_cd)
                             } else {
@@ -584,6 +626,16 @@ fun TeleportModalSheetContent(
                                 .testTag("teleport_auto_retry_countdown"),
                         )
                     }
+                    if (!disconnectedNotice.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = disconnectedNotice,
+                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
+                            modifier = Modifier
+                                .linkpointPoliteStatus()
+                                .testTag("teleport_banner_disconnected_notice"),
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     ThemedFlowActionRow(
                         horizontalSpacing = 8.dp,
@@ -624,7 +676,7 @@ fun TeleportModalSheetContent(
                             if (accountMaturity.canRaise && onRaiseMaturityAndRetry != null) {
                                 ThemedButton(
                                     onClick = onRaiseMaturityAndRetry,
-                                    enabled = !accountMaturity.updating,
+                                    enabled = isConnected && !accountMaturity.updating,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("teleport_maturity_raise_and_retry"),
@@ -661,7 +713,10 @@ fun TeleportModalSheetContent(
                             } else if (!accountMaturity.canRaise || onRaiseMaturityAndRetry == null) {
                                 ThemedButton(
                                     onClick = onRetry,
-                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                    enabled = isConnected,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("teleport_banner_retry_button"),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = cs.primary,
                                         contentColor = cs.onPrimary,
@@ -673,7 +728,10 @@ fun TeleportModalSheetContent(
                         } else {
                             ThemedButton(
                                 onClick = onRetry,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                enabled = isConnected,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("teleport_banner_retry_button"),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = cs.primary,
                                     contentColor = cs.onPrimary,
@@ -684,7 +742,10 @@ fun TeleportModalSheetContent(
                         }
                         ThemedButton(
                             onClick = onRetryHome,
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            enabled = isConnected,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("teleport_banner_home_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(stringResource(R.string.shell_login_home), fontWeight = FontWeight.SemiBold)

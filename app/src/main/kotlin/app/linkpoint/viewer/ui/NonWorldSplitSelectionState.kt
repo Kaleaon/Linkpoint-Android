@@ -61,11 +61,17 @@ sealed interface MuteDetailSelection {
  */
 @Stable
 class NonWorldSplitSelectionState {
-    /** True when hosted inside a visible wide or foldable [NonWorldSplitHost] showing a detail inspector. */
-    var isSplitDetailPaneActive: Boolean by mutableStateOf(false)
+    /**
+     * True when [NonWorldSplitHost] is currently rendering any secondary pane (either a contextual
+     * detail inspector or [PersistentRadarMapPane]).
+     */
+    var isSplitSecondaryPaneVisible: Boolean by mutableStateOf(false)
 
-    /** True when hosted inside any visible [NonWorldSplitHost] secondary pane (detail inspector or persistent Radar/Map). */
-    var isSplitHostPaneVisible: Boolean by mutableStateOf(false)
+    /**
+     * True when hosted inside a visible wide or foldable [NonWorldSplitHost] whose active
+     * destination routes selections to a contextual detail inspector.
+     */
+    var isSplitDetailPaneActive: Boolean by mutableStateOf(false)
 
     var selectedChatThread: ChatDetailSelection by mutableStateOf(ChatDetailSelection.Local)
         private set
@@ -95,6 +101,10 @@ class NonWorldSplitSelectionState {
         private set
 
     var selectedRadarAvatarId: UUID? by mutableStateOf(null)
+        private set
+
+    /** True while the currently selected split-pane detail target is hydrating metadata. */
+    var isDetailHydrating: Boolean by mutableStateOf(false)
         private set
 
     fun selectChatThread(thread: ChatDetailSelection) {
@@ -161,6 +171,10 @@ class NonWorldSplitSelectionState {
         selectedRadarAvatarId = avatarId
     }
 
+    fun updateDetailHydrating(hydrating: Boolean) {
+        isDetailHydrating = hydrating
+    }
+
     /** Clears all destination selections (used on account switch or disconnect). */
     fun clearAll() {
         selectedChatThread = ChatDetailSelection.Local
@@ -173,6 +187,7 @@ class NonWorldSplitSelectionState {
         selectedTransactionId = null
         selectedMuteEntry = null
         selectedRadarAvatarId = null
+        isDetailHydrating = false
     }
 
     /** Clears any selected inventory item or outfit folder that no longer exists in [inventory]. */

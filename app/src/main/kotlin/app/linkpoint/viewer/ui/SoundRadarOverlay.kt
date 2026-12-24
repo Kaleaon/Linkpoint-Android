@@ -56,6 +56,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -82,6 +84,12 @@ internal const val SOUND_RADAR_OVERLAY_TEST_TAG = "world_sound_radar_overlay"
 internal const val SOUND_RADAR_CANVAS_TEST_TAG = "world_sound_radar_canvas"
 internal const val SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG = "world_sound_radar_caption_pills_canvas"
 internal const val MAX_SOUND_RADAR_CAPTION_PILLS: Int = 3
+internal const val SOUND_RADAR_PILL_EDGE_MARGIN_DP: Float = 6f
+internal const val SOUND_RADAR_PILL_MAX_WIDTH_DP: Float = 228f
+internal const val SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP: Float = 112f
+internal const val SOUND_RADAR_PILL_RING_CLEARANCE_DP: Float = 8f
+internal const val SOUND_RADAR_PILL_OBSTACLE_CLEARANCE_DP: Float = 6f
+internal const val SOUND_RADAR_PILL_VERTICAL_GAP_DP: Float = 8f
 
 /** Elevation threshold (`30°` in radians) above which vertical offset chevrons are rendered. */
 internal const val SOUND_RADAR_ELEVATION_THRESHOLD_RAD: Float = (PI / 6.0).toFloat()
@@ -216,8 +224,8 @@ internal fun resolveSoundRadarContrastColors(
         reducedMotion = reducedMotion,
         highContrast = highContrast,
     )
-    val guideHaloOverBlack = ColorContrast.compositeOver(guideHalo, ColorContrast.PURE_BLACK)
-    val guideHaloOverWhite = ColorContrast.compositeOver(guideHalo, ColorContrast.PURE_WHITE)
+    val guideHaloOverBlack = ColorContrast.compositeOver(guideHalo, Color.Black)
+    val guideHaloOverWhite = ColorContrast.compositeOver(guideHalo, Color.White)
     fun resolveArtDecoOnHalo(tint: Color): Color = ColorContrast.ensureMinContrastAgainstBoth(
         fg = tint,
         bg1 = guideHaloOverBlack,
@@ -313,6 +321,335 @@ internal enum class SoundRadarPillEdge {
     RIGHT,
 }
 
+/** Inclusive vertical interval `[topDp, bottomDp]` in dp coordinates local to the radar overlay canvas. */
+internal data class SoundRadarVerticalInterval(
+    val topDp: Float,
+    val bottomDp: Float,
+) {
+    val heightDp: Float get() = (bottomDp - topDp).coerceAtLeast(0f)
+}
+
+/**
+ * Resolved obstacle-aware layout geometry for [SoundRadarOverlay] in local overlay dp coordinates
+ * (`[0, overlayWidthDp] x [0, overlayHeightDp]`).
+ */
+internal data class SoundRadarObstacleAwareLayout(
+    val ringTopInsetDp: Float,
+    val ringBottomInsetDp: Float,
+    val ringStartInsetDp: Float,
+    val ringEndInsetDp: Float,
+    val ringDiameterDp: Float,
+    val ringBoundsLocal: HudRect?,
+    val leftEdgeMaxPillWidthDp: Float,
+    val rightEdgeMaxPillWidthDp: Float,
+    val leftEdgeSafeIntervals: List<SoundRadarVerticalInterval>,
+    val rightEdgeSafeIntervals: List<SoundRadarVerticalInterval>,
+)
+
+/** Input pill measurement in dp for pure-Kotlin vertical lane placement. */
+internal data class SoundRadarPillLayoutRequest(
+    val index: Int,
+    val widthDp: Float,
+    val heightDp: Float,
+    val desiredCenterYDp: Float,
+)
+
+/** Resolved placement of a pill in local overlay dp coordinates. */
+internal data class SoundRadarPlacedPill(
+    val index: Int,
+    val boundsLocal: HudRect,
+)
+
+/**
+ * Computes safe vertical edge intervals, per-edge unobstructed pill width caps, and center radar
+ * ring insets from active HUD [obstacleRects] (in viewport dp coordinates).
+ *
+ * When [obstacleRects] is empty, all center ring insets are `0f`, preserving the exact default
+ * radar ring geometry.
+ */
+internal fun computeSoundRadarObstacleAwareLayout(
+    overlayWidthDp: Float,
+    overlayHeightDp: Float,
+    overlayOriginXdp: Float,
+    overlayOriginYdp: Float,
+    showRadarRing: Boolean,
+    obstacleRects: List<HudRect>,
+    edgeMarginDp: Float = SOUND_RADAR_PILL_EDGE_MARGIN_DP,
+    maxPillWidthDp: Float = SOUND_RADAR_PILL_MAX_WIDTH_DP,
+    minReadablePillWidthDp: Float = SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP,
+    ringClearanceDp: Float = SOUND_RADAR_PILL_RING_CLEARANCE_DP,
+    obstacleClearanceDp: Float = SOUND_RADAR_PILL_OBSTACLE_CLEARANCE_DP,
+): SoundRadarObstacleAwareLayout {
+    if (
+        !overlayWidthDp.isFinite() ||
+        !overlayHeightDp.isFinite() ||
+        overlayWidthDp <= 0f ||
+        overlayHeightDp <= 0f
+    ) {
+        return SoundRadarObstacleAwareLayout(
+            ringTopInsetDp = 0f,
+            ringBottomInsetDp = 0f,
+            ringStartInsetDp = 0f,
+            ringEndInsetDp = 0f,
+            ringDiameterDp = 0f,
+            ringBoundsLocal = null,
+            leftEdgeMaxPillWidthDp = 0f,
+            rightEdgeMaxPillWidthDp = 0f,
+            leftEdgeSafeIntervals = emptyList(),
+            rightEdgeSafeIntervals = emptyList(),
+        )
+    }
+
+    val localObstacles = ArrayList<HudRect>(obstacleRects.size)
+    for (rect in obstacleRects) {
+        if (
+            !rect.left.isFinite() ||
+            !rect.top.isFinite() ||
+            !rect.right.isFinite() ||
+            !rect.bottom.isFinite()
+        ) {
+            continue
+        }
+        val left = (rect.left - overlayOriginXdp).coerceIn(0f, overlayWidthDp)
+        val top = (rect.top - overlayOriginYdp).coerceIn(0f, overlayHeightDp)
+        val right = (rect.right - overlayOriginXdp).coerceIn(0f, overlayWidthDp)
+        val bottom = (rect.bottom - overlayOriginYdp).coerceIn(0f, overlayHeightDp)
+        if (right > left && bottom > top) {
+            val _ = localObstacles.add(HudRect(left = left, top = top, right = right, bottom = bottom))
+        }
+    }
+
+    var ringTopInset = 0f
+    var ringBottomInset = 0f
+    val centerBandLeft = overlayWidthDp * 0.35f
+    val centerBandRight = overlayWidthDp * 0.65f
+    for (obs in localObstacles) {
+        if (obs.left < centerBandRight && obs.right > centerBandLeft) {
+            if (obs.top <= 8f && obs.bottom < overlayHeightDp * 0.55f) {
+                ringTopInset = maxOf(ringTopInset, (obs.bottom + 4f).coerceAtMost(overlayHeightDp))
+            } else if (obs.bottom >= overlayHeightDp - 8f && obs.top > overlayHeightDp * 0.45f) {
+                ringBottomInset = maxOf(ringBottomInset, (overlayHeightDp - obs.top + 4f).coerceAtMost(overlayHeightDp))
+            }
+        }
+    }
+    if (ringTopInset + ringBottomInset > overlayHeightDp) {
+        val scale = overlayHeightDp / (ringTopInset + ringBottomInset)
+        ringTopInset *= scale
+        ringBottomInset *= scale
+    }
+
+    val ringAvailW = overlayWidthDp
+    val ringAvailH = (overlayHeightDp - ringTopInset - ringBottomInset).coerceAtLeast(0f)
+    val ringDiameter = if (showRadarRing) {
+        computeSoundRadarDiameterDp(
+            availableWidth = ringAvailW.dp,
+            availableHeight = ringAvailH.dp,
+        ).value
+    } else {
+        0f
+    }
+    val ringBoundsLocal = if (showRadarRing && ringDiameter > 0f) {
+        val ringCenterX = ringAvailW * 0.5f
+        val ringCenterY = ringTopInset + ringAvailH * 0.5f
+        val radius = ringDiameter * 0.5f
+        HudRect(
+            left = (ringCenterX - radius).coerceIn(0f, overlayWidthDp),
+            top = (ringCenterY - radius).coerceIn(0f, overlayHeightDp),
+            right = (ringCenterX + radius).coerceIn(0f, overlayWidthDp),
+            bottom = (ringCenterY + radius).coerceIn(0f, overlayHeightDp),
+        )
+    } else {
+        null
+    }
+
+    val baseMaxWidth = minOf(maxPillWidthDp, overlayWidthDp * 0.44f)
+
+    fun solveEdge(isLeft: Boolean): Pair<Float, List<SoundRadarVerticalInterval>> {
+        val minTop = edgeMarginDp.coerceIn(0f, overlayHeightDp)
+        val maxBottom = (overlayHeightDp - edgeMarginDp).coerceIn(minTop, overlayHeightDp)
+        if (maxBottom <= minTop || baseMaxWidth < minReadablePillWidthDp) {
+            return 0f to emptyList()
+        }
+
+        val spaceToRing = if (ringBoundsLocal != null) {
+            if (isLeft) {
+                ringBoundsLocal.left - edgeMarginDp - ringClearanceDp
+            } else {
+                (overlayWidthDp - edgeMarginDp) - (ringBoundsLocal.right + ringClearanceDp)
+            }
+        } else {
+            Float.POSITIVE_INFINITY
+        }
+
+        val excludeRingVertically: Boolean
+        val effectiveMaxWidth: Float
+        if (ringBoundsLocal != null && spaceToRing < minReadablePillWidthDp) {
+            excludeRingVertically = true
+            effectiveMaxWidth = baseMaxWidth
+        } else {
+            excludeRingVertically = false
+            effectiveMaxWidth = minOf(baseMaxWidth, spaceToRing)
+        }
+
+        if (effectiveMaxWidth < minReadablePillWidthDp) {
+            return 0f to emptyList()
+        }
+
+        val laneLeft = if (isLeft) {
+            edgeMarginDp
+        } else {
+            (overlayWidthDp - edgeMarginDp - effectiveMaxWidth).coerceAtLeast(edgeMarginDp)
+        }
+        val laneRight = if (isLeft) {
+            (edgeMarginDp + effectiveMaxWidth).coerceAtMost(overlayWidthDp - edgeMarginDp)
+        } else {
+            (overlayWidthDp - edgeMarginDp).coerceAtLeast(laneLeft)
+        }
+
+        val blocked = ArrayList<SoundRadarVerticalInterval>(localObstacles.size + 1)
+        for (obs in localObstacles) {
+            val overlapsHorizontally = obs.left < (laneRight + obstacleClearanceDp) &&
+                obs.right > (laneLeft - obstacleClearanceDp)
+            if (!overlapsHorizontally) continue
+            val blockTop = (obs.top - obstacleClearanceDp).coerceIn(minTop, maxBottom)
+            val blockBottom = (obs.bottom + obstacleClearanceDp).coerceIn(minTop, maxBottom)
+            if (blockBottom > blockTop) {
+                val _ = blocked.add(SoundRadarVerticalInterval(topDp = blockTop, bottomDp = blockBottom))
+            }
+        }
+        if (excludeRingVertically && ringBoundsLocal != null) {
+            val blockTop = (ringBoundsLocal.top - ringClearanceDp).coerceIn(minTop, maxBottom)
+            val blockBottom = (ringBoundsLocal.bottom + ringClearanceDp).coerceIn(minTop, maxBottom)
+            if (blockBottom > blockTop) {
+                val _ = blocked.add(SoundRadarVerticalInterval(topDp = blockTop, bottomDp = blockBottom))
+            }
+        }
+
+        if (blocked.isEmpty()) {
+            return effectiveMaxWidth to listOf(SoundRadarVerticalInterval(topDp = minTop, bottomDp = maxBottom))
+        }
+
+        blocked.sortBy { it.topDp }
+        val merged = ArrayList<SoundRadarVerticalInterval>(blocked.size)
+        var curTop = blocked[0].topDp
+        var curBottom = blocked[0].bottomDp
+        for (i in 1 until blocked.size) {
+            val next = blocked[i]
+            if (next.topDp <= curBottom) {
+                curBottom = maxOf(curBottom, next.bottomDp)
+            } else {
+                val _ = merged.add(SoundRadarVerticalInterval(topDp = curTop, bottomDp = curBottom))
+                curTop = next.topDp
+                curBottom = next.bottomDp
+            }
+        }
+        val _ = merged.add(SoundRadarVerticalInterval(topDp = curTop, bottomDp = curBottom))
+
+        val safe = ArrayList<SoundRadarVerticalInterval>(merged.size + 1)
+        var cursor = minTop
+        for (block in merged) {
+            if (block.topDp > cursor) {
+                val _ = safe.add(SoundRadarVerticalInterval(topDp = cursor, bottomDp = block.topDp))
+            }
+            cursor = maxOf(cursor, block.bottomDp)
+        }
+        if (cursor < maxBottom) {
+            val _ = safe.add(SoundRadarVerticalInterval(topDp = cursor, bottomDp = maxBottom))
+        }
+        return effectiveMaxWidth to safe
+    }
+
+    val (leftMaxW, leftSafe) = solveEdge(isLeft = true)
+    val (rightMaxW, rightSafe) = solveEdge(isLeft = false)
+    return SoundRadarObstacleAwareLayout(
+        ringTopInsetDp = ringTopInset,
+        ringBottomInsetDp = ringBottomInset,
+        ringStartInsetDp = 0f,
+        ringEndInsetDp = 0f,
+        ringDiameterDp = ringDiameter,
+        ringBoundsLocal = ringBoundsLocal,
+        leftEdgeMaxPillWidthDp = leftMaxW,
+        rightEdgeMaxPillWidthDp = rightMaxW,
+        leftEdgeSafeIntervals = leftSafe,
+        rightEdgeSafeIntervals = rightSafe,
+    )
+}
+
+/**
+ * Places edge caption pills in priority order inside [safeIntervals] without overlapping any
+ * obstacle or sibling pill. Lowest-priority overflow pills that cannot fit into any remaining
+ * collision-free vertical interval are dropped gracefully.
+ */
+internal fun placeSoundRadarEdgePills(
+    requests: List<SoundRadarPillLayoutRequest>,
+    safeIntervals: List<SoundRadarVerticalInterval>,
+    isLeft: Boolean,
+    overlayWidthDp: Float,
+    edgeMarginDp: Float = SOUND_RADAR_PILL_EDGE_MARGIN_DP,
+    pillGapDp: Float = SOUND_RADAR_PILL_VERTICAL_GAP_DP,
+): List<SoundRadarPlacedPill> {
+    if (requests.isEmpty() || safeIntervals.isEmpty() || overlayWidthDp <= 0f) return emptyList()
+    val available = ArrayList<SoundRadarVerticalInterval>(safeIntervals.size + requests.size)
+    for (iv in safeIntervals) {
+        if (iv.heightDp > 0f) {
+            val _ = available.add(iv)
+        }
+    }
+    if (available.isEmpty()) return emptyList()
+
+    val placed = ArrayList<SoundRadarPlacedPill>(requests.size)
+    for (req in requests) {
+        if (req.widthDp <= 0f || req.heightDp <= 0f) continue
+        var bestIntervalIdx = -1
+        var bestTop = 0f
+        var bestDistance = Float.POSITIVE_INFINITY
+        for (i in available.indices) {
+            val iv = available[i]
+            if (iv.heightDp < req.heightDp) continue
+            val maxLegalTop = (iv.bottomDp - req.heightDp).coerceAtLeast(iv.topDp)
+            val candidateTop = (req.desiredCenterYDp - req.heightDp * 0.5f).coerceIn(iv.topDp, maxLegalTop)
+            val dist = abs((candidateTop + req.heightDp * 0.5f) - req.desiredCenterYDp)
+            if (dist < bestDistance) {
+                bestDistance = dist
+                bestIntervalIdx = i
+                bestTop = candidateTop
+            }
+        }
+        if (bestIntervalIdx < 0) {
+            continue
+        }
+
+        val chosen = available.removeAt(bestIntervalIdx)
+        val placedBottom = bestTop + req.heightDp
+        val topRemainingEnd = bestTop - pillGapDp
+        if (topRemainingEnd > chosen.topDp) {
+            val _ = available.add(SoundRadarVerticalInterval(topDp = chosen.topDp, bottomDp = topRemainingEnd))
+        }
+        val bottomRemainingStart = placedBottom + pillGapDp
+        if (bottomRemainingStart < chosen.bottomDp) {
+            val _ = available.add(SoundRadarVerticalInterval(topDp = bottomRemainingStart, bottomDp = chosen.bottomDp))
+        }
+
+        val left = if (isLeft) {
+            edgeMarginDp
+        } else {
+            (overlayWidthDp - edgeMarginDp - req.widthDp).coerceAtLeast(edgeMarginDp)
+        }
+        val _ = placed.add(
+            SoundRadarPlacedPill(
+                index = req.index,
+                boundsLocal = HudRect(
+                    left = left,
+                    top = bestTop,
+                    right = left + req.widthDp,
+                    bottom = placedBottom,
+                ),
+            ),
+        )
+    }
+    return placed
+}
+
 /**
  * Compact directional edge caption pill model for an off-screen speaking avatar.
  */
@@ -344,8 +681,9 @@ internal data class SoundRadarCaptionPillContrastColors(
 internal fun resolveSoundRadarCaptionPillContrastColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
+    look: ResolvedLook,
 ): SoundRadarCaptionPillContrastColors {
-    val fill = colorScheme.surface.copy(alpha = 0.95f)
+    val fill = colorScheme.hudOverlaySurface(look)
     val darkBackdrop = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
     val brightBackdrop = Color(red = 1f, green = 1f, blue = 1f, alpha = 1f)
     fun compositeOver(fg: Color, bg: Color): Color {
@@ -493,6 +831,7 @@ internal fun SoundRadarOverlay(
     showEdgeVoiceCaptionPills: Boolean = false,
     allowVoiceSpeakerNames: Boolean = true,
     allowVoiceCaptions: Boolean = true,
+    obstacleRects: List<HudRect> = emptyList(),
 ) {
     if (!visible) return
     val blips by blipsFlow.collectAsStateWithLifecycle()
@@ -511,6 +850,7 @@ internal fun SoundRadarOverlay(
         showEdgeVoiceCaptionPills = showEdgeVoiceCaptionPills,
         allowVoiceSpeakerNames = allowVoiceSpeakerNames,
         allowVoiceCaptions = allowVoiceCaptions,
+        obstacleRects = obstacleRects,
         modifier = modifier,
     )
 }
@@ -528,6 +868,7 @@ internal fun SoundRadarOverlayContent(
     showEdgeVoiceCaptionPills: Boolean = false,
     allowVoiceSpeakerNames: Boolean = true,
     allowVoiceCaptions: Boolean = true,
+    obstacleRects: List<HudRect> = emptyList(),
 ) {
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
@@ -545,8 +886,8 @@ internal fun SoundRadarOverlayContent(
         )
     }
     val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
-    val aeroRingBase = remember(cs) { cs.surfaceContainerHigh.copy(alpha = 0.95f) }
-    val pillColors = remember(cs, lp) { resolveSoundRadarCaptionPillContrastColors(cs, lp) }
+    val aeroRingBase = remember(cs) { cs.surfaceContainerHigh.copy(alpha = 0.86f) }
+    val pillColors = remember(cs, lp, look) { resolveSoundRadarCaptionPillContrastColors(cs, lp, look) }
     val pillFrameStyle = remember(pack, look, cs, lp, glassEnabled) {
         resolveViewportHoverTooltipFrameStyle(
             layout = pack,
@@ -591,25 +932,47 @@ internal fun SoundRadarOverlayContent(
     val chevronPath = remember { Path() }
     val pillPath = remember { Path() }
 
+    val startPad = 8.dp + extraHudPadH
+    val endPad = maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
             .padding(
-                start = 8.dp + extraHudPadH,
-                end = maxOf(8.dp + extraHudPadH, trailingDrawerClearance),
+                start = startPad,
+                end = endPad,
                 top = hudTopClearance,
                 bottom = hudBottomClearance,
             )
             .testTag(SOUND_RADAR_OVERLAY_TEST_TAG),
     ) {
-        val ringDiameter = computeSoundRadarDiameterDp(
-            availableWidth = maxWidth,
-            availableHeight = maxHeight,
-        )
+        val obstacleLayout = remember(
+            maxWidth,
+            maxHeight,
+            startPad,
+            hudTopClearance,
+            showRadarRing,
+            obstacleRects,
+        ) {
+            computeSoundRadarObstacleAwareLayout(
+                overlayWidthDp = maxWidth.value,
+                overlayHeightDp = maxHeight.value,
+                overlayOriginXdp = startPad.value,
+                overlayOriginYdp = hudTopClearance.value,
+                showRadarRing = showRadarRing,
+                obstacleRects = obstacleRects,
+            )
+        }
+        val ringDiameter = obstacleLayout.ringDiameterDp.dp
         if (showRadarRing && ringDiameter > 0.dp) {
             Canvas(
                 modifier = Modifier
+                    .padding(
+                        start = obstacleLayout.ringStartInsetDp.dp,
+                        end = obstacleLayout.ringEndInsetDp.dp,
+                        top = obstacleLayout.ringTopInsetDp.dp,
+                        bottom = obstacleLayout.ringBottomInsetDp.dp,
+                    )
                     .size(ringDiameter)
                     .testTag(SOUND_RADAR_CANVAS_TEST_TAG),
             ) {
@@ -640,6 +1003,7 @@ internal fun SoundRadarOverlayContent(
                     pillPath = pillPath,
                     cornerStyle = pillFrameStyle.cornerStyle,
                     chamferCutDp = pillFrameStyle.cornerSizeDp,
+                    obstacleLayout = obstacleLayout,
                     useAeroGloss = pillFrameStyle.useAeroGloss,
                     aeroAccent = pillFrameStyle.aeroAccent,
                     aeroHighlight = pillFrameStyle.aeroHighlight,
@@ -661,38 +1025,38 @@ private fun DrawScope.drawOffScreenVoiceCaptionPills(
     pillPath: Path,
     cornerStyle: HudOverlayCornerStyle,
     chamferCutDp: Dp,
+    obstacleLayout: SoundRadarObstacleAwareLayout,
     useAeroGloss: Boolean = false,
     aeroAccent: Color = Color.Unspecified,
     aeroHighlight: Color = Color.Unspecified,
     glassEnabled: Boolean = true,
 ) {
     if (pills.isEmpty() || size.width <= 0f || size.height <= 0f) return
-    val edgeMarginPx = 6.dp.toPx()
     val padHPx = 10.dp.toPx()
     val padVPx = 6.dp.toPx()
     val headerGapPx = 6.dp.toPx()
     val lineGapPx = 3.dp.toPx()
-    val pillGapPx = 8.dp.toPx()
     val chevronSizePx = 10.dp.toPx()
     val borderWidthPx = 1.25.dp.toPx()
     val cornerRadiusPx = 12.dp.toPx()
     val chamferCutPx = chamferCutDp.toPx()
-    val maxPillWidthPx = minOf(228.dp.toPx(), size.width * 0.44f).coerceAtLeast(112.dp.toPx())
-    val maxContentWidthPx = (maxPillWidthPx - padHPx * 2f).roundToInt().coerceAtLeast(64)
+    val overlayWidthDp = size.width.toDp().value
+    val overlayHeightDp = size.height.toDp().value
 
     data class MeasuredPill(
         val pill: SoundRadarCaptionPill,
-        val widthPx: Float,
-        val heightPx: Float,
-        val desiredCenterY: Float,
+        val widthDp: Float,
+        val heightDp: Float,
+        val desiredCenterYDp: Float,
         val speakerLayout: androidx.compose.ui.text.TextLayoutResult,
         val distanceLayout: androidx.compose.ui.text.TextLayoutResult,
         val captionLayout: androidx.compose.ui.text.TextLayoutResult,
     )
 
-    val leftMeasured = ArrayList<MeasuredPill>(pills.size)
-    val rightMeasured = ArrayList<MeasuredPill>(pills.size)
-    for (pill in pills) {
+    fun measurePillForEdge(pill: SoundRadarCaptionPill, maxPillWidthDp: Float): MeasuredPill? {
+        if (maxPillWidthDp < SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) return null
+        val maxPillWidthPx = maxPillWidthDp.dp.toPx()
+        val maxContentWidthPx = (maxPillWidthPx - padHPx * 2f).roundToInt().coerceAtLeast(64)
         val distanceText = "${pill.distanceMeters.roundToInt()}m"
         val distanceLayout = textMeasurer.measure(
             text = AnnotatedString(distanceText),
@@ -734,59 +1098,70 @@ private fun DrawScope.drawOffScreenVoiceCaptionPills(
         // Map front/side/back azimuth + vertical elevation into a comfortable vertical anchor.
         val azimuthFraction = ((abs(pill.azimuthRad) / PI.toFloat()).coerceIn(0f, 1f) - 0.5f) * 0.42f
         val elevationFraction = (-sin(pill.elevationRad.toDouble()).toFloat()).coerceIn(-0.4f, 0.4f) * 0.35f
-        val desiredCenterY = size.height * (0.5f + azimuthFraction + elevationFraction).coerceIn(0.18f, 0.82f)
-        val measured = MeasuredPill(
+        val desiredCenterYDp = overlayHeightDp * (0.5f + azimuthFraction + elevationFraction).coerceIn(0.18f, 0.82f)
+        return MeasuredPill(
             pill = pill,
-            widthPx = pillW,
-            heightPx = pillH,
-            desiredCenterY = desiredCenterY,
+            widthDp = pillW.toDp().value,
+            heightDp = pillH.toDp().value,
+            desiredCenterYDp = desiredCenterYDp,
             speakerLayout = speakerLayout,
             distanceLayout = distanceLayout,
             captionLayout = captionLayout,
         )
+    }
+
+    val leftMeasured = ArrayList<MeasuredPill>(pills.size)
+    val rightMeasured = ArrayList<MeasuredPill>(pills.size)
+    for (pill in pills) {
         if (pill.edge == SoundRadarPillEdge.LEFT) {
-            val _ = leftMeasured.add(measured)
+            measurePillForEdge(pill, obstacleLayout.leftEdgeMaxPillWidthDp)?.let {
+                val _ = leftMeasured.add(it)
+            }
         } else {
-            val _ = rightMeasured.add(measured)
+            measurePillForEdge(pill, obstacleLayout.rightEdgeMaxPillWidthDp)?.let {
+                val _ = rightMeasured.add(it)
+            }
         }
     }
 
-    fun layoutAndDrawEdge(items: MutableList<MeasuredPill>, isLeft: Boolean) {
-        if (items.isEmpty()) return
-        items.sortBy { it.desiredCenterY }
-        val minTop = edgeMarginPx
-        val maxBottom = (size.height - edgeMarginPx).coerceAtLeast(minTop)
-        var cursorTop = minTop
-        val placedTops = FloatArray(items.size)
-        for (i in items.indices) {
-            val item = items[i]
-            val idealTop = (item.desiredCenterY - item.heightPx * 0.5f)
-                .coerceIn(minTop, (maxBottom - item.heightPx).coerceAtLeast(minTop))
-            val top = maxOf(idealTop, cursorTop)
-                .coerceAtMost((maxBottom - item.heightPx).coerceAtLeast(minTop))
-            placedTops[i] = top
-            cursorTop = top + item.heightPx + pillGapPx
+    fun layoutAndDrawEdge(
+        items: List<MeasuredPill>,
+        safeIntervals: List<SoundRadarVerticalInterval>,
+        isLeft: Boolean,
+    ) {
+        if (items.isEmpty() || safeIntervals.isEmpty()) return
+        val requests = items.mapIndexed { idx, item ->
+            SoundRadarPillLayoutRequest(
+                index = idx,
+                widthDp = item.widthDp,
+                heightDp = item.heightDp,
+                desiredCenterYDp = item.desiredCenterYDp,
+            )
         }
+        val placedPills = placeSoundRadarEdgePills(
+            requests = requests,
+            safeIntervals = safeIntervals,
+            isLeft = isLeft,
+            overlayWidthDp = overlayWidthDp,
+        )
 
-        for (i in items.indices) {
-            val item = items[i]
-            val top = placedTops[i]
-            val left = if (isLeft) {
-                edgeMarginPx
-            } else {
-                (size.width - edgeMarginPx - item.widthPx).coerceAtLeast(edgeMarginPx)
-            }
+        for (placed in placedPills) {
+            val item = items[placed.index]
+            val left = placed.boundsLocal.left.dp.toPx()
+            val top = placed.boundsLocal.top.dp.toPx()
+            val widthPx = placed.boundsLocal.width.dp.toPx()
+            val heightPx = placed.boundsLocal.height.dp.toPx()
             val borderColor = if (item.pill.isLive) colors.borderLive else colors.borderRecent
             val pillTopLeft = Offset(left, top)
-            val pillSize = Size(item.widthPx, item.heightPx)
+            val pillSize = Size(widthPx, heightPx)
             when (cornerStyle) {
                 HudOverlayCornerStyle.CHAMFER -> {
                     buildChamferedRectPath(
                         path = pillPath,
                         left = left,
                         top = top,
-                        width = item.widthPx,
-                        height = item.heightPx,
+                        width = widthPx,
+                        height = heightPx,
                         cutPx = chamferCutPx,
                     )
                     drawPath(path = pillPath, color = colors.fill)
@@ -853,7 +1228,7 @@ private fun DrawScope.drawOffScreenVoiceCaptionPills(
             val chevronCenterX = if (isLeft) {
                 left + padHPx + chevronSizePx * 0.5f
             } else {
-                left + item.widthPx - padHPx - chevronSizePx * 0.5f
+                left + widthPx - padHPx - chevronSizePx * 0.5f
             }
             val dirX = if (isLeft) -1f else 1f
             val halfW = chevronSizePx * 0.36f
@@ -905,8 +1280,8 @@ private fun DrawScope.drawOffScreenVoiceCaptionPills(
         }
     }
 
-    layoutAndDrawEdge(leftMeasured, isLeft = true)
-    layoutAndDrawEdge(rightMeasured, isLeft = false)
+    layoutAndDrawEdge(leftMeasured, obstacleLayout.leftEdgeSafeIntervals, isLeft = true)
+    layoutAndDrawEdge(rightMeasured, obstacleLayout.rightEdgeSafeIntervals, isLeft = false)
 }
 
 private fun DrawScope.drawSoundRadarRing(

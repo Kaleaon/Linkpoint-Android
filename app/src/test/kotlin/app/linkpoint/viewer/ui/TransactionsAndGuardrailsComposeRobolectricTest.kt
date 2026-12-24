@@ -64,78 +64,66 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val accountKey = app.host.activeAccountKey()
         val now = System.currentTimeMillis()
-        val stateField = app.host.session.javaClass.getDeclaredField("_state").apply {
-            isAccessible = true
-        }
-
-        @Suppress("UNCHECKED_CAST")
-        val stateFlow = stateField.get(app.host.session) as MutableStateFlow<ConnectionState>
-        val originalState = stateFlow.value
-        stateFlow.value = ConnectionState.CONNECTED
-        try {
-            val notices = (1L..8L).map { id ->
-                PaymentNotice(
-                    id = id,
-                    targetId = UUID.randomUUID(),
-                    targetName = "Merchant $id",
-                    amount = 100 * id.toInt(),
-                    direction = if (id % 2L == 0L) PaymentDirection.INCOMING else PaymentDirection.OUTGOING,
-                    isResident = true,
-                    status = PaymentStatus.CONFIRMED,
-                    timestampMs = now - id * 1_000L,
-                )
-            }
-            app.host.lindenLedger.onSessionNoticesChanged(accountKey, notices)
-            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, "all")
-            app.host.lindenLedger.updateSpendGuardrails(
-                accountKey,
-                LindenSpendGuardrailConfig(
-                    dailyCapLinden = 500,
-                    singlePaymentThresholdLinden = 250,
-                    mode = SpendGuardrailMode.SOFT_WARNING,
-                ),
+        val notices = (1L..8L).map { id ->
+            PaymentNotice(
+                id = id,
+                targetId = UUID.randomUUID(),
+                targetName = "Merchant $id",
+                amount = 100 * id.toInt(),
+                direction = if (id % 2L == 0L) PaymentDirection.INCOMING else PaymentDirection.OUTGOING,
+                isResident = true,
+                status = PaymentStatus.CONFIRMED,
+                timestampMs = now - id * 1_000L,
             )
+        }
+        app.host.lindenLedger.onSessionNoticesChanged(accountKey, notices)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, "all")
+        app.host.lindenLedger.updateSpendGuardrails(
+            accountKey,
+            LindenSpendGuardrailConfig(
+                dailyCapLinden = 500,
+                singlePaymentThresholdLinden = 250,
+                mode = SpendGuardrailMode.SOFT_WARNING,
+            ),
+        )
 
-            composeRule.setContent {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    Box(modifier = Modifier.size(width = 360.dp, height = 600.dp)) {
-                        TransactionsScreen(host = app.host)
-                    }
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 600.dp)) {
+                    TransactionsScreen(host = app.host)
                 }
             }
-
-            val list = composeRule.onNodeWithTag("transactions_notices_list")
-            val _ = list.assertIsDisplayed()
-            composeRule.onNodeWithTag("transactions_subview_tabs").assertDoesNotExist()
-            // Balance hero, primary actions, collapsed Insights toggle + over-budget pill, search,
-            // and the first ledger row must be visible above the fold on 360x600 without scrolling.
-            val _ = composeRule.onNodeWithTag("transactions_hero_card").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("transactions_balance_amount").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("transactions_send_linden_button").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("transactions_insights_toggle").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true).assertIsDisplayed()
-            val _ = list.performScrollToNode(hasTestTag("transactions_search_input"))
-            val _ = composeRule.onNodeWithTag("transactions_search_input").assertIsDisplayed()
-            val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_1"))
-            val _ = composeRule.onNodeWithTag("transactions_notice_row_1").assertIsDisplayed()
-
-            // Secondary analytics remain folded until Insights is expanded.
-            composeRule.onNodeWithTag("transactions_daily_budget_card").assertDoesNotExist()
-            composeRule.onNodeWithTag("transactions_top_recipients_card").assertDoesNotExist()
-
-            val _ = list.performScrollToNode(hasTestTag("transactions_insights_toggle"))
-            val _ = composeRule.onNodeWithTag("transactions_insights_toggle").performClick()
-            composeRule.waitForIdle()
-
-            val _ = list.performScrollToNode(hasTestTag("transactions_daily_budget_card"))
-            val _ = composeRule.onNodeWithTag("transactions_daily_budget_card").assertIsDisplayed()
-            val _ = list.performScrollToNode(hasTestTag("transactions_top_recipients_card"))
-            val _ = composeRule.onNodeWithTag("transactions_top_recipients_card").assertIsDisplayed()
-            val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_8"))
-            val _ = composeRule.onNodeWithTag("transactions_notice_row_8").assertIsDisplayed()
-        } finally {
-            stateFlow.value = originalState
         }
+
+        val list = composeRule.onNodeWithTag("transactions_notices_list")
+        val _ = list.assertIsDisplayed()
+        composeRule.onNodeWithTag("transactions_subview_tabs").assertDoesNotExist()
+        // Balance hero, primary actions, collapsed Insights toggle + over-budget pill, search,
+        // and the first ledger row must be visible above the fold on 360x600 without scrolling.
+        val _ = composeRule.onNodeWithTag("transactions_hero_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_balance_amount").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_send_linden_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_insights_toggle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true).assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("transactions_search_input"))
+        val _ = composeRule.onNodeWithTag("transactions_search_input").assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_1"))
+        val _ = composeRule.onNodeWithTag("transactions_notice_row_1").assertIsDisplayed()
+
+        // Secondary analytics remain folded until Insights is expanded.
+        composeRule.onNodeWithTag("transactions_daily_budget_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("transactions_top_recipients_card").assertDoesNotExist()
+
+        val _ = list.performScrollToNode(hasTestTag("transactions_insights_toggle"))
+        val _ = composeRule.onNodeWithTag("transactions_insights_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val _ = list.performScrollToNode(hasTestTag("transactions_daily_budget_card"))
+        val _ = composeRule.onNodeWithTag("transactions_daily_budget_card").assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("transactions_top_recipients_card"))
+        val _ = composeRule.onNodeWithTag("transactions_top_recipients_card").assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_8"))
+        val _ = composeRule.onNodeWithTag("transactions_notice_row_8").assertIsDisplayed()
     }
 
     @Test

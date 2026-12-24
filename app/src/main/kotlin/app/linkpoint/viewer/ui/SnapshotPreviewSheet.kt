@@ -1615,11 +1615,6 @@ private fun SnapshotPreviewPostcardSection(
                 .testTag("snapshot_preview_postcard_to"),
             enabled = enabled,
             isError = recipientEmailInvalid,
-            errorMessage = if (recipientEmailInvalid) {
-                stringResource(R.string.snapshot_preview_postcard_to_invalid)
-            } else {
-                null
-            },
             label = { Text(stringResource(R.string.snapshot_preview_postcard_to_label)) },
             placeholder = { Text(stringResource(R.string.snapshot_preview_postcard_to_placeholder)) },
             supportingText = if (recipientEmailInvalid) {
@@ -2223,7 +2218,7 @@ private fun SnapshotPreviewImageCard(
                 .aspectRatio(16f / 9f)
                 .clip(MaterialTheme.shapes.medium)
                 .background(cs.surfaceContainerLowest)
-                .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = MaterialTheme.shapes.medium),
+                .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.medium),
             contentAlignment = Alignment.Center,
         ) {
             if (showTransparencyCheckerboard) {
@@ -2295,7 +2290,7 @@ private fun SnapshotPreviewImageCard(
                     .padding(8.dp)
                     .clip(segShape)
                     .background(cs.surfaceContainerLowest.copy(alpha = 0.88f))
-                    .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = segShape)
+                    .themedBorder(color = cs.outlineVariant, shape = segShape)
                     .padding(2.dp)
                     .selectableGroup(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2359,7 +2354,7 @@ private fun SnapshotPreviewMotionBadge(
         modifier = modifier
             .clip(shape)
             .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
-            .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = shape)
+            .themedBorder(color = cs.outlineVariant, shape = shape)
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("snapshot_preview_motion_badge"),
         contentAlignment = Alignment.Center,

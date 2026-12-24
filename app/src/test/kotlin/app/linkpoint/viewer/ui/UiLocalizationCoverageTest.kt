@@ -23,6 +23,7 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -596,7 +597,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = resolveAppFile("../viewer-contracts/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendContracts.kt").readText()
+        val engineSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt").readText()
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -1345,8 +1346,10 @@ class UiLocalizationCoverageTest {
             val baseText = baseStrings[name] ?: continue
             val baseWithoutPlaceholders = formatPlaceholderStripRegex.replace(baseText, "")
             val hasAsciiLetters = baseAsciiLetterRegex.find(baseWithoutPlaceholders) != null
-            val isPassthrough = text.trim() == baseText.trim() ||
-                (hasAsciiLetters && normalizeForPassthroughComparison(text) == normalizeForPassthroughComparison(baseText))
+            val isPassthrough = hasAsciiLetters && (
+                text.trim() == baseText.trim() ||
+                    normalizeForPassthroughComparison(text) == normalizeForPassthroughComparison(baseText)
+                )
             if (isPassthrough && "string:$name" !in allowed) {
                 violations += "$localeDirName/$fileName:string:$name (\"$text\")"
             }
@@ -1451,7 +1454,7 @@ class UiLocalizationCoverageTest {
     )
     private val uriStripRegex = Regex("""(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+""", RegexOption.IGNORE_CASE)
     private val exemptEnglishPhrasesRegex = Regex(
-        """(?:#Linkpoint LSL Bridge v1\.0|\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b)""",
+        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val embeddedEnglishRunRegex = Regex("""\b[A-Za-z]{2,}(?:[\s\-/]+[A-Za-z]{2,}){2,}\b""")
@@ -2095,6 +2098,7 @@ class UiLocalizationCoverageTest {
             "sample_brand" to "Second Life",
             "sample_case_punct" to "Close purchase preview",
             "sample_trailing_period" to "Beacon",
+            "sample_punctuation_template" to "%1\$s. %2\$s",
         )
         val basePlurals = mapOf(
             "sample_items" to setOf("%1\$d item", "%1\$d items"),
@@ -2113,6 +2117,7 @@ class UiLocalizationCoverageTest {
                 "sample_brand" to "Second Life",
                 "sample_case_punct" to "Close Purchase Preview",
                 "sample_trailing_period" to "Beacon.",
+                "sample_punctuation_template" to "%1\$s. %2\$s",
             ),
             localizedPlurals = mapOf(
                 "sample_items" to mapOf("one" to "%1\$d item", "other" to "%1\$d objets"),
@@ -3058,6 +3063,12 @@ class UiLocalizationCoverageTest {
         ConnectionState.entries.forEach { record("ConnectionState.${it.name}", it.labelRes()) }
         GridSearchLandType.entries.forEach { record("GridSearchLandType.${it.name}", it.labelRes()) }
         GridSearchPlaceCategory.entries.forEach { record("GridSearchPlaceCategory.${it.name}", it.labelRes()) }
+        ParcelCategory.entries.forEach { record("ParcelCategory.${it.name}", it.labelRes()) }
+        assertEquals(
+            "ParcelCategory.labelRes() entries must be distinct",
+            ParcelCategory.entries.size,
+            ParcelCategory.entries.map { it.labelRes() }.toSet().size,
+        )
         GridSearchSortOrder.entries.forEach { record("GridSearchSortOrder.${it.name}", it.labelRes()) }
         GridSearchTab.entries.forEach { record("GridSearchTab.${it.name}", it.labelRes()) }
         MaturityRating.entries.forEach { record("MaturityRating.${it.name}", it.labelRes()) }

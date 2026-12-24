@@ -403,7 +403,6 @@ class OxpBackupAndImportComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.world_oxp_import_badge_full_permitted))
         val _ = composeRule.onNodeWithTag("oxp_import_permission_status")
-            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.world_oxp_import_permission_allowed))
         val _ = composeRule.onNodeWithTag("oxp_import_estimated_fee_value")

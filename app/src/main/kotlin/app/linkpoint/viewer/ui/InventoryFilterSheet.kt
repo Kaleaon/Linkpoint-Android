@@ -25,7 +25,6 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -39,6 +38,10 @@ internal fun InventoryFilterSheet(
     selectedAssetTypes: Set<Int>,
     enabled: Boolean,
     hasPersistedLastLogoff: Boolean = true,
+    sortSystemFoldersToTop: Boolean = true,
+    alwaysSortFoldersByName: Boolean = true,
+    onToggleSortSystemFoldersToTop: (Boolean) -> Unit = {},
+    onToggleAlwaysSortFoldersByName: (Boolean) -> Unit = {},
     onSelectAssetFilter: (InventoryAssetFilter) -> Unit,
     onToggleExtraAssetType: (AssetTypeFilterChip) -> Unit,
     onTogglePermissionFilter: (InventoryPermissionFilter) -> Unit,
@@ -145,6 +148,31 @@ internal fun InventoryFilterSheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    Text(
+                        text = stringResource(R.string.inventory_filter_section_folder_sorting),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.inventory_filter_system_folders_to_top),
+                        summary = stringResource(R.string.inventory_filter_system_folders_to_top_summary),
+                        checked = sortSystemFoldersToTop,
+                        onCheckedChange = onToggleSortSystemFoldersToTop,
+                        enabled = enabled,
+                        modifier = Modifier.testTag("inventory_filter_system_folders_to_top"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.inventory_filter_always_sort_folders_by_name),
+                        summary = stringResource(R.string.inventory_filter_always_sort_folders_by_name_summary),
+                        checked = alwaysSortFoldersByName,
+                        onCheckedChange = onToggleAlwaysSortFoldersByName,
+                        enabled = enabled,
+                        modifier = Modifier.testTag("inventory_filter_always_sort_folders_by_name"),
+                    )
+                }
+                ThemedHorizontalDivider()
                 val dateFilter = filterState.dateFilter
                 val relativeDateEnabled = enabled && !dateFilter.sinceLogoff
                 val dateDirectionItems = remember {
@@ -174,10 +202,9 @@ internal fun InventoryFilterSheet(
                         enabled = enabled,
                         modifier = Modifier.testTag("inventory_filter_since_logoff"),
                     )
-                    ThemedFlowActionRow(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                        verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         dateDirectionItems.forEach { (direction, labelRes) ->
                             val selected = dateFilter.direction == direction

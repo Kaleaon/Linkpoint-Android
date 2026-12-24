@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Clear
@@ -63,9 +65,8 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
-import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
-import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -435,6 +436,7 @@ private fun MarketplaceErrorBanner(
     enabled: Boolean,
     onRetry: () -> Unit,
 ) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
@@ -448,7 +450,7 @@ private fun MarketplaceErrorBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Text(
                 text = message,
@@ -493,15 +495,16 @@ private fun MarketplaceListingsBody(
         }
 
         marketplaceState.isLoading && allRows.isEmpty() -> {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("marketplace_loading_indicator"),
-                contentAlignment = Alignment.Center,
             ) {
-                LinkpointLoadingState(
-                    layout = LinkpointLoadingLayout.Block,
-                    label = stringResource(R.string.inventory_marketplace_loading),
+                SkeletonCardList(
+                    contentDescription = stringResource(R.string.inventory_marketplace_loading),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

@@ -181,8 +181,8 @@ internal fun modalChromeTokens(
         style.headerBackground != Color.Transparent &&
         style.headerBackground.alpha < 1f
     ) {
-        val anchorInk = if (isLight) ColorContrast.PURE_BLACK else ColorContrast.PURE_WHITE
-        val anchorTintTarget = if (isLight) ColorContrast.PURE_WHITE else ColorContrast.PURE_BLACK
+        val anchorInk = ColorContrast.anchorInk(isLight)
+        val anchorTintTarget = ColorContrast.anchorInk(!isLight)
         val headerAlpha = style.headerBackground.alpha
         val opaqueHeader = style.headerBackground.copy(alpha = 1f)
         fun isHeaderFeasible(candidate: Color): Boolean = frostedBodyEnvelope.all { bg ->
@@ -438,7 +438,7 @@ internal fun modalChromeTokens(
 fun ThemedModalDialog(
     onDismissRequest: () -> Unit,
     paneTitle: String,
-    properties: DialogProperties = DialogProperties(decorFitsSystemWindows = false),
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
@@ -983,6 +983,7 @@ internal fun ThemedDialog(
                         bevelShadow = 3.dp,
                         isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
                         flatOverlayChrome = style.flatOverlayChrome,
+                        suppressTonalElevation = style.suppressTonalElevation,
                     )
                     val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
                         tonalElevation

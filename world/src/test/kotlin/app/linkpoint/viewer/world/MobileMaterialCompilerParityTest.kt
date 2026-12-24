@@ -339,4 +339,91 @@ class MobileMaterialCompilerParityTest {
         val newKey = MobileMaterialCompiler.cacheFileName("prim_mask", MaterialBuilder.TargetApi.OPENGL.name, withA2c)
         assertNotEquals("Enabling alphaToCoverage must invalidate filamat_cache filename", oldKey, newKey)
     }
+
+    @Test
+    fun mapRefractionModeAndTypeMapCaseInsensitively() {
+        assertEquals(
+            MaterialBuilder.RefractionMode.NONE,
+            MobileMaterialCompiler.mapRefractionMode("none"),
+        )
+        assertEquals(
+            MaterialBuilder.RefractionMode.CUBEMAP,
+            MobileMaterialCompiler.mapRefractionMode("cubemap"),
+        )
+        assertEquals(
+            MaterialBuilder.RefractionMode.CUBEMAP,
+            MobileMaterialCompiler.mapRefractionMode("CUBEMAP"),
+        )
+        assertEquals(
+            MaterialBuilder.RefractionMode.SCREEN_SPACE,
+            MobileMaterialCompiler.mapRefractionMode("screenspace"),
+        )
+        assertEquals(
+            MaterialBuilder.RefractionMode.SCREEN_SPACE,
+            MobileMaterialCompiler.mapRefractionMode("SCREEN_SPACE"),
+        )
+        assertEquals(
+            MaterialBuilder.RefractionMode.NONE,
+            MobileMaterialCompiler.mapRefractionMode("unknown"),
+        )
+
+        assertEquals(
+            MaterialBuilder.RefractionType.SOLID,
+            MobileMaterialCompiler.mapRefractionType("solid"),
+        )
+        assertEquals(
+            MaterialBuilder.RefractionType.SOLID,
+            MobileMaterialCompiler.mapRefractionType("SOLID"),
+        )
+        assertEquals(
+            MaterialBuilder.RefractionType.THIN,
+            MobileMaterialCompiler.mapRefractionType("thin"),
+        )
+        assertEquals(
+            MaterialBuilder.RefractionType.THIN,
+            MobileMaterialCompiler.mapRefractionType("THIN"),
+        )
+        assertEquals(
+            MaterialBuilder.RefractionType.SOLID,
+            MobileMaterialCompiler.mapRefractionType("unknown"),
+        )
+    }
+
+    @Test
+    fun primLitRefractParsesRefractionDirectivesAndInvalidatesCacheKey() {
+        val parsed = MatFileParser.parse(expandedMat("prim_lit_refract.mat"))
+        assertEquals("opaque", parsed.blending)
+        assertFalse("prim_lit_refract.mat must keep doubleSided : false", parsed.doubleSided)
+        assertTrue("prim_lit_refract.mat must enable specularAntiAliasing", parsed.specularAntiAliasing)
+        assertEquals(
+            MaterialBuilder.BlendingMode.ADD,
+            MobileMaterialCompiler.mapBlending(parsed.postLightingBlending!!),
+        )
+        assertEquals(
+            MaterialBuilder.RefractionMode.SCREEN_SPACE,
+            MobileMaterialCompiler.mapRefractionMode(parsed.refractionMode),
+        )
+        assertEquals(
+            MaterialBuilder.RefractionType.SOLID,
+            MobileMaterialCompiler.mapRefractionType(parsed.refractionType),
+        )
+
+        val baseSrc = """
+            material {
+                name : prim_lit_refract,
+                shadingModel : lit,
+                blending : opaque,
+                refractionMode : screenspace,
+                refractionType : solid
+            }
+            fragment { void material(inout MaterialInputs material) { prepareMaterial(material); } }
+        """.trimIndent()
+        val thinSrc = baseSrc.replace("refractionType : solid", "refractionType : thin")
+        val noRefractSrc = baseSrc.replace("refractionMode : screenspace", "refractionMode : none")
+        val baseKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialBuilder.TargetApi.OPENGL.name, baseSrc)
+        val thinKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialBuilder.TargetApi.OPENGL.name, thinSrc)
+        val noRefractKey = MobileMaterialCompiler.cacheFileName("prim_lit_refract", MaterialBuilder.TargetApi.OPENGL.name, noRefractSrc)
+        assertNotEquals("Changing refractionType must invalidate filamat_cache filename", baseKey, thinKey)
+        assertNotEquals("Changing refractionMode must invalidate filamat_cache filename", baseKey, noRefractKey)
+    }
 }

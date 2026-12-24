@@ -105,7 +105,6 @@ class SharedStateAndParityTest {
         val bareEmptyHits = mutableListOf<String>()
         val rawLinearProgressHits = mutableListOf<String>()
         val emptyRegex = Regex("""(?<![A-Za-z0-9_.])Empty\s*\(""")
-        val rawLinearProgressRegex = Regex("""(?<![A-Za-z0-9_])LinearProgressIndicator\s*\(""")
 
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -116,7 +115,7 @@ class SharedStateAndParityTest {
                     if (emptyRegex.containsMatchIn(line) && !trimmed.startsWith("data class Empty(")) {
                         bareEmptyHits += "${file.name}:${idx + 1}: $trimmed"
                     }
-                    if (file.name != "ThemedControls.kt" && rawLinearProgressRegex.containsMatchIn(line)) {
+                    if (line.contains("LinearProgressIndicator(")) {
                         rawLinearProgressHits += "${file.name}:${idx + 1}: $trimmed"
                     }
                 }
