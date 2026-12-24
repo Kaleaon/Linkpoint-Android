@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /** Event emitted by [AutomationRuleEngine] when an automatic rule fires or is blocked. */
 sealed class AutomationRuleEvent {
@@ -346,6 +347,7 @@ class AutomationRuleEngine(
             friendIds = snapshot.nearbyFriendIds,
             friendNames = snapshot.nearbyFriendNames,
             contactSetIds = snapshot.nearbyContactSetIds,
+            contactSetMemberIds = snapshot.nearbyContactSetMemberIds,
         )
 
         AutomationTriggerType.FRIEND_ONLINE -> matchesFriendOrContactSet(
@@ -353,6 +355,7 @@ class AutomationRuleEngine(
             friendIds = snapshot.onlineFriendIds,
             friendNames = snapshot.onlineFriendNames,
             contactSetIds = snapshot.onlineContactSetIds,
+            contactSetMemberIds = snapshot.onlineContactSetMemberIds,
         )
 
         AutomationTriggerType.SCHEDULE_WINDOW_START -> {
@@ -426,6 +429,7 @@ class AutomationRuleEngine(
             friendIds = snapshot.nearbyFriendIds,
             friendNames = snapshot.nearbyFriendNames,
             contactSetIds = snapshot.nearbyContactSetIds,
+            contactSetMemberIds = snapshot.nearbyContactSetMemberIds,
         )
 
         AutomationConditionType.FRIEND_ONLINE -> matchesFriendOrContactSet(
@@ -433,6 +437,7 @@ class AutomationRuleEngine(
             friendIds = snapshot.onlineFriendIds,
             friendNames = snapshot.onlineFriendNames,
             contactSetIds = snapshot.onlineContactSetIds,
+            contactSetMemberIds = snapshot.onlineContactSetMemberIds,
         )
 
         AutomationConditionType.LOCAL_SCHEDULE -> {
@@ -524,19 +529,21 @@ class AutomationRuleEngine(
             }
 
             AutomationTriggerType.FRIEND_NEARBY -> {
-                val wasActive = matchesFriendOrContactSet(
+                val prevMatches = matchedFriendOrContactSetKeys(
                     matchValue = rule.matchValue,
                     friendIds = prev.nearbyFriendIds,
                     friendNames = prev.nearbyFriendNames,
                     contactSetIds = prev.nearbyContactSetIds,
+                    contactSetMemberIds = prev.nearbyContactSetMemberIds,
                 )
-                val isActive = matchesFriendOrContactSet(
+                val nextMatches = matchedFriendOrContactSetKeys(
                     matchValue = rule.matchValue,
                     friendIds = next.nearbyFriendIds,
                     friendNames = next.nearbyFriendNames,
                     contactSetIds = next.nearbyContactSetIds,
+                    contactSetMemberIds = next.nearbyContactSetMemberIds,
                 )
-                if (!wasActive && isActive) {
+                if ((nextMatches - prevMatches).isNotEmpty()) {
                     "${rule.name} ran when a matching friend arrived nearby"
                 } else {
                     null
@@ -544,19 +551,21 @@ class AutomationRuleEngine(
             }
 
             AutomationTriggerType.FRIEND_ONLINE -> {
-                val wasActive = matchesFriendOrContactSet(
+                val prevMatches = matchedFriendOrContactSetKeys(
                     matchValue = rule.matchValue,
                     friendIds = prev.onlineFriendIds,
                     friendNames = prev.onlineFriendNames,
                     contactSetIds = prev.onlineContactSetIds,
+                    contactSetMemberIds = prev.onlineContactSetMemberIds,
                 )
-                val isActive = matchesFriendOrContactSet(
+                val nextMatches = matchedFriendOrContactSetKeys(
                     matchValue = rule.matchValue,
                     friendIds = next.onlineFriendIds,
                     friendNames = next.onlineFriendNames,
                     contactSetIds = next.onlineContactSetIds,
+                    contactSetMemberIds = next.onlineContactSetMemberIds,
                 )
-                if (!wasActive && isActive) {
+                if ((nextMatches - prevMatches).isNotEmpty()) {
                     "${rule.name} ran when a matching friend came online"
                 } else {
                     null
@@ -673,15 +682,64 @@ class AutomationRuleEngine(
         friendIds: Set<String>,
         friendNames: Set<String>,
         contactSetIds: Set<String>,
-    ): Boolean {
+        contactSetMemberIds: Map<String, Set<String>>,
+    ): Boolean = matchedFriendOrContactSetKeys(
+        matchValue = matchValue,
+        friendIds = friendIds,
+        friendNames = friendNames,
+        contactSetIds = contactSetIds,
+        contactSetMemberIds = contactSetMemberIds,
+    ).isNotEmpty()
+
+    private fun matchedFriendOrContactSetKeys(
+        matchValue: String,
+        friendIds: Set<String>,
+        friendNames: Set<String>,
+        contactSetIds: Set<String>,
+        contactSetMemberIds: Map<String, Set<String>>,
+    ): Set<String> {
         val filter = matchValue.trim()
-        if (filter.isEmpty()) return friendIds.isNotEmpty()
+        if (filter.isEmpty()) {
+            return friendIds.mapNotNullTo(HashSet()) { id ->
+                id.trim().lowercase(Locale.ROOT).takeIf { it.isNotEmpty() }
+            }
+        }
         val contactSetId = AutomationContactSetMatch.extractContactSetId(filter)
         if (contactSetId != null) {
-            return contactSetIds.any { it.equals(contactSetId, ignoreCase = true) }
+            val memberKeys = contactSetMemberIds.entries
+                .filter { it.key.equals(contactSetId, ignoreCase = true) }
+                .flatMapTo(HashSet()) { (_, memberIds) ->
+                    memberIds.mapNotNull { id ->
+                        id.trim().lowercase(Locale.ROOT).takeIf { it.isNotEmpty() }
+                    }
+                }
+            if (memberKeys.isNotEmpty()) {
+                return memberKeys
+            }
+            return if (contactSetIds.any { it.equals(contactSetId, ignoreCase = true) }) {
+                setOf("${AutomationContactSetMatch.CONTACT_SET_PREFIX}${contactSetId.lowercase(Locale.ROOT)}")
+            } else {
+                emptySet()
+            }
         }
-        return friendIds.any { it.equals(filter, ignoreCase = true) } ||
-            friendNames.any { it.contains(filter, ignoreCase = true) }
+        return buildSet {
+            for (id in friendIds) {
+                if (id.equals(filter, ignoreCase = true)) {
+                    val normalized = id.trim().lowercase(Locale.ROOT)
+                    if (normalized.isNotEmpty()) {
+                        val _ = add("id:$normalized")
+                    }
+                }
+            }
+            for (name in friendNames) {
+                if (name.contains(filter, ignoreCase = true)) {
+                    val normalized = name.trim().lowercase(Locale.ROOT)
+                    if (normalized.isNotEmpty()) {
+                        val _ = add("name:$normalized")
+                    }
+                }
+            }
+        }
     }
 
     private fun matchesGridScope(

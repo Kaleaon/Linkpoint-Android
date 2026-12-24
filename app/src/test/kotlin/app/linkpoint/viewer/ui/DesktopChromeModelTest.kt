@@ -1351,6 +1351,201 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun desktopShortcutAndPaneCyclingGatingCombinesShellModalWorldOverlayAndTextFocus() {
+        assertFalse(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = false))
+        assertTrue(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = false))
+        assertTrue(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = true))
+        assertTrue(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = true))
+
+        val openGating = DesktopShortcutGatingState(
+            textInputFocused = false,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = false,
+        )
+        assertFalse(openGating.hasBlockingOverlay)
+
+        // When no modal, world overlay, or text field is active, Ctrl+Q, Ctrl+Shift+H, Ctrl+M, and Ctrl+K all fire.
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.Logout),
+            resolveShellPreviewShortcut(
+                key = Key.Q,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.TeleportHome),
+            resolveShellPreviewShortcut(
+                key = Key.H,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.ToggleWorldMap),
+            resolveShellPreviewShortcut(
+                key = Key.M,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+
+        val blockedStates = listOf(
+            DesktopShortcutGatingState(textInputFocused = true, hasOpenShellModal = false, hasOpenWorldOverlay = false),
+            DesktopShortcutGatingState(textInputFocused = false, hasOpenShellModal = true, hasOpenWorldOverlay = false),
+            DesktopShortcutGatingState(textInputFocused = false, hasOpenShellModal = false, hasOpenWorldOverlay = true),
+            DesktopShortcutGatingState(textInputFocused = false, hasOpenShellModal = true, hasOpenWorldOverlay = true),
+            DesktopShortcutGatingState(textInputFocused = true, hasOpenShellModal = true, hasOpenWorldOverlay = true),
+        )
+        for (blocked in blockedStates) {
+            assertNull(
+                "Ctrl+Q must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.Q,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+            assertNull(
+                "Ctrl+Shift+H must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.H,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = true,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+            assertNull(
+                "Ctrl+M must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.M,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+            assertNull(
+                "Ctrl+K must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun worldInputOverlaySyncKeepsMovementAndDesktopShortcutGatingAligned() {
+        val controller = app.linkpoint.viewer.input.WorldInputController(
+            app.linkpoint.viewer.input.InputConfig.DEFAULT,
+        )
+        controller.worldActive = true
+
+        // Opening a world overlay suppresses both 3D movement and desktop shortcuts.
+        controller.overlayOpen = true
+        assertFalse(controller.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
+        val overlayGating = DesktopShortcutGatingState(
+            textInputFocused = controller.textInputFocused,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = controller.overlayOpen,
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.Q,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = overlayGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = overlayGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+
+        // Closing the world overlay (or switching away from the world screen) restores shortcuts.
+        controller.overlayOpen = false
+        assertTrue(controller.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
+        val restoredGating = DesktopShortcutGatingState(
+            textInputFocused = controller.textInputFocused,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = controller.overlayOpen,
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.Logout),
+            resolveShellPreviewShortcut(
+                key = Key.Q,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = restoredGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = restoredGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+    }
+
+    @Test
     fun hasBlockingShortcutOverlayCombinesShellModalAndWorldOverlay() {
         assertFalse(hasBlockingShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = false))
         assertTrue(hasBlockingShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = false))
@@ -1447,9 +1642,10 @@ class DesktopChromeModelTest {
             Triple(Key.Q, false, DesktopMenuAction.Logout),
             Triple(Key.H, true, DesktopMenuAction.TeleportHome),
             Triple(Key.M, false, DesktopMenuAction.ToggleWorldMap),
+            Triple(Key.K, false, DesktopMenuAction.OpenCommandPalette),
         )
 
-        // All gates clear -> shortcuts resolve normally; Ctrl+K is not a DesktopMenuAction
+        // All gates clear -> shortcuts resolve normally
         for ((key, shift, expected) in expectedByChord) {
             assertEquals(
                 expected,
@@ -1463,16 +1659,6 @@ class DesktopChromeModelTest {
                 ),
             )
         }
-        assertNull(
-            resolveDesktopChromeFallbackShortcutAction(
-                desktopChrome = state,
-                key = Key.K,
-                type = KeyEventType.KeyDown,
-                isCtrlPressed = true,
-                isShiftPressed = false,
-                isAltPressed = false,
-            ),
-        )
 
         // Shell modal active -> suppressed
         shellModalOpen = true

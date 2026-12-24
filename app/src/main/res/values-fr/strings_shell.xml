@@ -280,7 +280,7 @@
     <string name="experiences_refresh_cd">Actualiser la liste des Expériences</string>
     <string name="experiences_retry">Réessayer</string>
     <string name="experiences_search_label">Rechercher par nom, propriétaire ou UUID</string>
-    <string name="experiences_unsupported_body">Cette grille n\'annonce ni AgentExperiences ni UpdateAgentExperiences. Les Expériences Second Life ne sont pas disponibles sur OpenSim et les grilles locales.</string>
+    <string name="experiences_unsupported_body">Cette grille n\'annonce ni GetExperiences ni ExperiencePreferences. Les Expériences Second Life ne sont pas disponibles sur OpenSim et les grilles locales.</string>
     <string name="experiences_unsupported_title">Expériences non prises en charge sur cette grille</string>
     <string name="experiences_view_allowed">Afficher les autorisées</string>
     <string name="experiences_view_blocked">Afficher les bloquées</string>
