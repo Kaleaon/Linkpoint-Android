@@ -916,7 +916,9 @@ object SoftwareOcclusionPolicy {
             val face = textures?.face(faceIdx)
             if (pbrAlpha != AlphaMode.OPAQUE && face != null && face.hasTexture &&
                 face.textureId != FaceAppearance.BLANK_ID && textureHasAlpha?.invoke(face.textureId) != false
-            ) return false
+            ) {
+                return false
+            }
             if (pbrAlpha == AlphaMode.MASK || pbrAlpha == AlphaMode.BLEND) {
                 return false
             }
