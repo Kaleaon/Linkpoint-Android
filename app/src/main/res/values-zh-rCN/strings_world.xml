@@ -919,6 +919,7 @@
     <string name="world_action_derender_temp">德伦德 (Temp)</string>
     <string name="world_action_drop_desc">丢弃到世界地面</string>
     <string name="world_action_error_request_failed">请求失败</string>
+    <string name="world_action_inspect_attachments">检查穿戴附件</string>
     <string name="world_action_object_blocked">已屏蔽该物体</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
     <string name="world_action_owner_fallback">所有者</string>
@@ -2565,6 +2566,28 @@
     <string name="world_inline_gfx_shadows_sun">太阳</string>
     <string name="world_inline_subview_cam_cd">镜头预设</string>
     <string name="world_inline_subview_gfx_cd">快速图形控制</string>
+    <string name="world_inspect_attachments_blacklist">黑名单</string>
+    <string name="world_inspect_attachments_clear_search_cd">清除搜索</string>
+    <string name="world_inspect_attachments_close_cd">关闭检查穿戴附件</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s 三角面 · 作者 %4$s</string>
+    <string name="world_inspect_attachments_creator_label">创建者：%1$s</string>
+    <string name="world_inspect_attachments_creator_profile">创建者资料</string>
+    <string name="world_inspect_attachments_derender_cd">隐藏 %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">临时隐藏</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="other">%1$s · %2$s ARC · %3$d 个附件</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">已隐藏</string>
+    <string name="world_inspect_attachments_loading">正在加载…</string>
+    <string name="world_inspect_attachments_mesh_badge">网格</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角面</string>
+    <string name="world_inspect_attachments_no_matches">没有匹配的附件。</string>
+    <string name="world_inspect_attachments_owner_profile">所有者资料</string>
+    <string name="world_inspect_attachments_search_placeholder">搜索附件或创建者</string>
+    <string name="world_inspect_attachments_sort_attach_point">附着点</string>
+    <string name="world_inspect_attachments_sort_complexity">复杂度</string>
+    <string name="world_inspect_attachments_sort_name">名称</string>
+    <string name="world_inspect_attachments_title">检查穿戴附件</string>
     <string name="world_inspector_action_derender">隐藏渲染</string>
     <string name="world_inspector_action_reset_scripts">重置脚本</string>
     <string name="world_inspector_card_geometry">变换与几何</string>

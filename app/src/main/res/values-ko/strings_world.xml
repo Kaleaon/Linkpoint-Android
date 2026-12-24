@@ -919,6 +919,7 @@
     <string name="world_action_derender_temp">디어렌더 (Temp)</string>
     <string name="world_action_drop_desc">월드 지면에 내려놓기</string>
     <string name="world_action_error_request_failed">요청 실패</string>
+    <string name="world_action_inspect_attachments">부착물 검사</string>
     <string name="world_action_object_blocked">오브젝트를 차단했습니다</string>
     <string name="world_action_object_unblocked">오브젝트 차단을 해제했습니다</string>
     <string name="world_action_owner_fallback">소유자</string>
@@ -2564,6 +2565,28 @@
     <string name="world_inline_gfx_shadows_sun">태양</string>
     <string name="world_inline_subview_cam_cd">카메라 프리셋</string>
     <string name="world_inline_subview_gfx_cd">빠른 그래픽 제어</string>
+    <string name="world_inspect_attachments_blacklist">블랙리스트</string>
+    <string name="world_inspect_attachments_clear_search_cd">검색 지우기</string>
+    <string name="world_inspect_attachments_close_cd">부착물 검사 닫기</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s 삼각형 · 제작: %4$s</string>
+    <string name="world_inspect_attachments_creator_label">제작자: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">제작자 프로필</string>
+    <string name="world_inspect_attachments_derender_cd">%1$s 숨기기</string>
+    <string name="world_inspect_attachments_derender_temp">임시 숨기기</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="other">%1$s · %2$s ARC · 부착물 %3$d개</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">숨김</string>
+    <string name="world_inspect_attachments_loading">불러오는 중…</string>
+    <string name="world_inspect_attachments_mesh_badge">메시</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 삼각형</string>
+    <string name="world_inspect_attachments_no_matches">일치하는 부착물이 없습니다.</string>
+    <string name="world_inspect_attachments_owner_profile">소유자 프로필</string>
+    <string name="world_inspect_attachments_search_placeholder">부착물 또는 제작자 검색</string>
+    <string name="world_inspect_attachments_sort_attach_point">부착 위치</string>
+    <string name="world_inspect_attachments_sort_complexity">복잡도</string>
+    <string name="world_inspect_attachments_sort_name">이름</string>
+    <string name="world_inspect_attachments_title">부착물 검사</string>
     <string name="world_inspector_action_derender">숨기기</string>
     <string name="world_inspector_action_reset_scripts">스크립트 재설정</string>
     <string name="world_inspector_card_geometry">변환 및 지오메트리</string>

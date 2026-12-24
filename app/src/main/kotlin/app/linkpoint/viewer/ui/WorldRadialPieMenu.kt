@@ -411,6 +411,7 @@ fun WorldRadialPieMenu(
     onOpenProfile: (UUID, String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onInspectAttachments: ((UUID, Long, String) -> Unit)? = null,
 ) {
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
@@ -603,7 +604,11 @@ fun WorldRadialPieMenu(
                 }
 
                 RadialPieAction.INSPECT -> {
-                    onOpenMoreActions()
+                    if (hit.isAvatar && targetId != null && !isSelfAvatar && onInspectAttachments != null) {
+                        onInspectAttachments(targetId, obj.localId, displayName)
+                    } else {
+                        onOpenMoreActions()
+                    }
                 }
 
                 RadialPieAction.TRACK -> {

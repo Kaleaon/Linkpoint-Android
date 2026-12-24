@@ -919,6 +919,7 @@
     <string name="world_action_derender_temp">入札者(テンプ)</string>
     <string name="world_action_drop_desc">ワールドの地面にドロップ</string>
     <string name="world_action_error_request_failed">リクエストに失敗しました</string>
+    <string name="world_action_inspect_attachments">装着物を検査</string>
     <string name="world_action_object_blocked">オブジェクトをブロックしました</string>
     <string name="world_action_object_unblocked">オブジェクトのブロックを解除しました</string>
     <string name="world_action_owner_fallback">所有者</string>
@@ -2564,6 +2565,28 @@
     <string name="world_inline_gfx_shadows_sun">太陽</string>
     <string name="world_inline_subview_cam_cd">カメラプリセット</string>
     <string name="world_inline_subview_gfx_cd">クイックグラフィック設定</string>
+    <string name="world_inspect_attachments_blacklist">ブラックリスト</string>
+    <string name="world_inspect_attachments_clear_search_cd">検索をクリア</string>
+    <string name="world_inspect_attachments_close_cd">装着物の検査を閉じる</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s 三角形 · 作成: %4$s</string>
+    <string name="world_inspect_attachments_creator_label">作成者: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">作成者のプロフィール</string>
+    <string name="world_inspect_attachments_derender_cd">%1$s を非表示</string>
+    <string name="world_inspect_attachments_derender_temp">一時的に非表示</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="other">%1$s · %2$s ARC · 装着物 %3$d 点</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">非表示</string>
+    <string name="world_inspect_attachments_loading">読み込み中…</string>
+    <string name="world_inspect_attachments_mesh_badge">メッシュ</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角形</string>
+    <string name="world_inspect_attachments_no_matches">一致する装着物がありません。</string>
+    <string name="world_inspect_attachments_owner_profile">所有者のプロフィール</string>
+    <string name="world_inspect_attachments_search_placeholder">装着物または作成者を検索</string>
+    <string name="world_inspect_attachments_sort_attach_point">装着ポイント</string>
+    <string name="world_inspect_attachments_sort_complexity">複雑さ</string>
+    <string name="world_inspect_attachments_sort_name">名前</string>
+    <string name="world_inspect_attachments_title">装着物を検査</string>
     <string name="world_inspector_action_derender">非表示にする</string>
     <string name="world_inspector_action_reset_scripts">スクリプトをリセット</string>
     <string name="world_inspector_card_geometry">変形とジオメトリ</string>

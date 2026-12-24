@@ -937,6 +937,7 @@
     <string name="world_action_derender_temp">Ausblenden (Temp.)</string>
     <string name="world_action_drop_desc">Auf dem Land in der Welt ablegen</string>
     <string name="world_action_error_request_failed">Anfrage fehlgeschlagen</string>
+    <string name="world_action_inspect_attachments">Anhänge prüfen</string>
     <string name="world_action_object_blocked">Objekt gesperrt</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
     <string name="world_action_owner_fallback">Eigentümer</string>
@@ -2665,6 +2666,29 @@
     <string name="world_inline_gfx_shadows_sun">SONNE</string>
     <string name="world_inline_subview_cam_cd">Kamera-Voreinstellungen</string>
     <string name="world_inline_subview_gfx_cd">Schnelle Grafiksteuerung</string>
+    <string name="world_inspect_attachments_blacklist">Sperrliste</string>
+    <string name="world_inspect_attachments_clear_search_cd">Suche löschen</string>
+    <string name="world_inspect_attachments_close_cd">Anhangsprüfung schließen</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s Dreiecke · von %4$s</string>
+    <string name="world_inspect_attachments_creator_label">Ersteller: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">Erstellerprofil</string>
+    <string name="world_inspect_attachments_derender_cd">%1$s ausblenden</string>
+    <string name="world_inspect_attachments_derender_temp">Temporär ausblenden</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="one">%1$s · %2$s ARC · %3$d Anhang</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d Anhänge</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">Ausgeblendet</string>
+    <string name="world_inspect_attachments_loading">Wird geladen…</string>
+    <string name="world_inspect_attachments_mesh_badge">Netz</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s Dreiecke</string>
+    <string name="world_inspect_attachments_no_matches">Keine passenden Anhänge.</string>
+    <string name="world_inspect_attachments_owner_profile">Eigentümerprofil</string>
+    <string name="world_inspect_attachments_search_placeholder">Anhänge oder Ersteller suchen</string>
+    <string name="world_inspect_attachments_sort_attach_point">Anhangspunkt</string>
+    <string name="world_inspect_attachments_sort_complexity">Komplexität</string>
+    <string name="world_inspect_attachments_sort_name">Bezeichnung</string>
+    <string name="world_inspect_attachments_title">Anhänge prüfen</string>
     <string name="world_inspector_action_derender">Ausblenden</string>
     <string name="world_inspector_action_reset_scripts">Skripte zurücksetzen</string>
     <string name="world_inspector_card_geometry">Transformation &amp; Geometrie</string>
