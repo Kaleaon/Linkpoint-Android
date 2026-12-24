@@ -1,6 +1,6 @@
 package app.linkpoint.core.sim
 
-import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -388,7 +388,7 @@ class LocalGridIarAssetAndBulkUpdateTest {
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(http, scope)
         try {
             val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
             val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "iar-live-push"))
