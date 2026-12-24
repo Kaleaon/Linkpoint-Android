@@ -18,8 +18,10 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -641,5 +643,68 @@ class CompanionSessionManagerTest {
         assertEquals(listOf(ariaScope), listener.detachedScopes)
 
         manager.disconnectAll()
+    }
+
+    @Test
+    fun delayedAggressiveTrimCannotDisconnectReplacementForSameAccount() = runTest(StandardTestDispatcher()) {
+        val listener = RecordingListener()
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            deviceTierProvider = { DeviceTier.CONSTRAINED },
+        )
+        val account = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val original = manager.sessionFor(account)
+        assertNotNull(original)
+
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(1, manager.activeSessionCount())
+        manager.disconnectCompanion(account)
+        val replacement = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        assertTrue(replacement is CompanionStartResult.Started)
+        val replacementSession = manager.sessionFor(account)
+        assertNotNull(replacementSession)
+        assertFalse(original === replacementSession)
+
+        runCurrent()
+        assertTrue(manager.sessionFor(account) === replacementSession)
+        assertEquals(1, manager.activeSessionCount())
+        assertEquals(listOf(account), listener.detachedScopes)
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun delayedAggressiveTrimRechecksViewedAccountAndCurrentTier() = runTest(StandardTestDispatcher()) {
+        val listener = RecordingListener()
+        var viewedScope: String? = null
+        var tier = DeviceTier.CONSTRAINED
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            isAltActivelyViewed = { it == viewedScope },
+            maxCompanionSessionsProvider = { DeviceTierDefaults.forTier(tier).maxCompanionSessions },
+            deviceTierProvider = { tier },
+        )
+        val account = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        viewedScope = account
+        runCurrent()
+        assertEquals(1, manager.activeSessionCount())
+
+        viewedScope = null
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        tier = DeviceTier.STANDARD
+        runCurrent()
+        assertEquals(1, manager.activeSessionCount())
+        assertTrue(listener.detachedScopes.isEmpty())
+
+        tier = DeviceTier.CONSTRAINED
+        manager.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        runCurrent()
+        assertEquals(0, manager.activeSessionCount())
+        assertEquals(listOf(account), listener.detachedScopes)
     }
 }
