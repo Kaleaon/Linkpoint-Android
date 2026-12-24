@@ -3357,6 +3357,7 @@ class ViewerHost(
         rootDir = File(app.filesDir, "offline_outbox"),
         maxCachedPeersPerAccount = prefs.deviceTierDefaults.offlineOutboxMaxCachedPeersPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.offlineOutboxMaxBytes,
+        maxStagedBuildBytes = prefs.deviceTierDefaults.offlineOutboxStagedBuildsMaxBytes,
     ).also { offlineOutboxStoreRef = it }
         internal set(value) {
             field = value
@@ -14496,6 +14497,7 @@ class ViewerHost(
         offlineOutboxStore.updateLimits(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
+            maxStagedBuildBytes = nextDefaults.offlineOutboxStagedBuildsMaxBytes,
         )
         offlineInventorySnapshotStore.updateLimits(
             maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
