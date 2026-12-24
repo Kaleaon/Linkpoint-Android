@@ -3138,4 +3138,227 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(89f, snap.swapPhaseMs, 0.1f)
         adpfController.close()
     }
+
+    @Test
+    fun `FilamentGpuCompletionTracker drainCompletedGpuExecutionsNanos preserves bursts and feeds telemetry`() {
+        val tracker = FilamentGpuCompletionTracker(
+            maxSlots = 4,
+            maxSampleAgeNanos = 100_000_000L,
+        )
+        val coordinator = createCoordinator()
+        val telemetry = FramePacingTelemetry(
+            windowSize = 16,
+            gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+        )
+
+        // Submit and complete 3 frames before polling.
+        assertTrue(tracker.recordSubmission(10_000_000L))
+        assertTrue(tracker.recordSubmission(20_000_000L))
+        assertTrue(tracker.recordSubmission(30_000_000L))
+        assertEquals(4_000_000L, tracker.onFrameCompleted(14_000_000L))
+        assertEquals(8_000_000L, tracker.onFrameCompleted(28_000_000L))
+        assertEquals(12_000_000L, tracker.onFrameCompleted(42_000_000L))
+
+        val drained = LongArray(4)
+        val count = tracker.drainCompletedGpuExecutionsNanos(nowNanos = 50_000_000L, outDurationsNanos = drained)
+        assertEquals(3, count)
+        assertEquals(4_000_000L, drained[0])
+        assertEquals(8_000_000L, drained[1])
+        assertEquals(12_000_000L, drained[2])
+        assertEquals(0, tracker.drainCompletedGpuExecutionsNanos(nowNanos = 55_000_000L, outDurationsNanos = drained))
+
+        val frameResult = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = drained[count - 1],
+            swapWaitNanos = 2_000_000L,
+        )
+        PostFrameGovernorReconciliation.recordRenderedTelemetry(
+            frameTelemetry = telemetry,
+            frameResult = frameResult,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 500_000L,
+            swapNanos = 2_000_000L,
+            drawCalls = 40,
+            triangleCount = 10_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            drainedGpuDurationsNanos = drained,
+            drainedGpuDurationCount = count,
+        )
+        val snap = telemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertEquals(3, snap.gpuDurationSampleCount)
+        assertEquals(8.0f, snap.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(8.0f, snap.gpuDurationP50Ms!!, 0.01f)
+        assertEquals(12.0f, snap.gpuDurationP95Ms!!, 0.01f)
+        assertEquals(
+            app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            snap.gpuDurationSource,
+        )
+
+        // Stale completions are filtered out and clear lastCompletedGpuDurationNanos when all drained are stale.
+        assertTrue(tracker.recordSubmission(60_000_000L))
+        assertEquals(5_000_000L, tracker.onFrameCompleted(65_000_000L))
+        assertEquals(0, tracker.drainCompletedGpuExecutionsNanos(nowNanos = 200_000_000L, outDurationsNanos = drained))
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            tracker.lastCompletedGpuDurationNanos,
+        )
+    }
+
+    @Test
+    fun `Filament swapWaitNanos forwarding includes swap cost in ADPF when unmeasured without double-counting measured callbacks`() {
+        val coordinator = createCoordinator()
+        val cpuWorkNs = 5_000_000L
+        val swapPhaseNs = 3_000_000L
+
+        // 1. Native callback disabled/unmeasured: swapWaitNanos = frameSwapPhaseNs flows into ADPF while telemetry GPU stays unmeasured.
+        val unmeasuredResult = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_000_000_000L,
+            workNanos = cpuWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            swapWaitNanos = swapPhaseNs,
+        )
+        assertEquals(cpuWorkNs, unmeasuredResult.adpfCpuDurationNanos)
+        assertEquals(swapPhaseNs, unmeasuredResult.adpfGpuDurationNanos)
+        assertEquals(cpuWorkNs + swapPhaseNs, unmeasuredResult.adpfTotalDurationNanos)
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            unmeasuredResult.measuredGpuDurationNanos,
+        )
+
+        // 2. Native callback measured (10ms): ADPF GPU uses 10ms callback directly and total is pipelined max(cpu+swap, gpu).
+        val measuredGpuNs = 10_000_000L
+        val measuredResult = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_016_666_667L,
+            workNanos = cpuWorkNs,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = measuredGpuNs,
+            swapWaitNanos = swapPhaseNs,
+        )
+        assertEquals(cpuWorkNs, measuredResult.adpfCpuDurationNanos)
+        assertEquals(measuredGpuNs, measuredResult.adpfGpuDurationNanos)
+        assertEquals(measuredGpuNs, measuredResult.adpfTotalDurationNanos)
+        assertEquals(measuredGpuNs, measuredResult.measuredGpuDurationNanos)
+    }
+
+    @Test
+    fun `recordGlesSurfaceErrorSkippedFrame updates framePacing, ADPF, telemetry, and governor dirty flags`() {
+        val coordinator = createCoordinator()
+        val telemetry = FramePacingTelemetry(
+            windowSize = 16,
+            gpuDurationSource = app.linkpoint.core.diagnostics.FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+        )
+        val displayTelemetry = DisplayPowerTelemetry(refreshRateHz = 60f)
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = displayTelemetry,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        var adpfReports = 0
+        var lastAdpfTotalNs = 0L
+        var lastAdpfCpuNs = 0L
+        var lastAdpfGpuNs = 0L
+        val adpfController = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, _ ->
+                object : PerformanceHintSessionAdapter {
+                    override fun reportActualWorkDuration(actualDurationNanos: Long) = Unit
+
+                    override fun reportActualWorkDuration(
+                        totalDurationNanos: Long,
+                        cpuDurationNanos: Long,
+                        gpuDurationNanos: Long,
+                        workPeriodStartTimestampNanos: Long,
+                    ) {
+                        adpfReports++
+                        lastAdpfTotalNs = totalDurationNanos
+                        lastAdpfCpuNs = cpuDurationNanos
+                        lastAdpfGpuNs = gpuDurationNanos
+                    }
+
+                    override fun updateTargetWorkDuration(targetDurationNanos: Long) = Unit
+
+                    override fun close() = Unit
+                }
+            },
+            tidProvider = { 5432 },
+        )
+
+        // Non-error statuses return null and emit nothing.
+        assertNull(
+            recordGlesSurfaceErrorSkippedFrame(
+                status = GlesEglStatus.OK,
+                framePacing = coordinator,
+                frameTelemetry = telemetry,
+                performanceHintController = adpfController,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                capturingCubemap = false,
+                targetFps = 60f,
+                workStartNanos = 1_000_000_000L,
+                workNanos = 4_000_000L,
+            ),
+        )
+        assertEquals(0, adpfReports)
+        assertEquals(0, telemetry.snapshot().sampleCount)
+
+        // Sustained SURFACE_ERROR / NOT_READY skips drive vsyncDirty, renderScaleDirty, budgetTierChanged, and ADPF.
+        var sawVsyncDirty = false
+        var sawRenderScaleDirty = false
+        var sawBudgetTierChanged = false
+        repeat(16) { idx ->
+            val status = if (idx % 2 == 0) GlesEglStatus.SURFACE_ERROR else GlesEglStatus.NOT_READY
+            val result = recordGlesSurfaceErrorSkippedFrame(
+                status = status,
+                framePacing = coordinator,
+                frameTelemetry = telemetry,
+                performanceHintController = adpfController,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                capturingCubemap = false,
+                targetFps = coordinator.currentVSyncDecision.targetFps,
+                workStartNanos = 1_000_000_000L + idx * 16_666_667L,
+                workNanos = 4_000_000L,
+            )
+            assertTrue("Expected non-null FrameCompletionResult on $status", result != null)
+            val nonNullResult = result!!
+            assertTrue(nonNullResult.deadlineMissed)
+            if (nonNullResult.vsyncDirty) sawVsyncDirty = true
+            if (nonNullResult.renderScaleDirty) sawRenderScaleDirty = true
+            if (nonNullResult.budgetTierChanged) sawBudgetTierChanged = true
+        }
+
+        assertEquals(16, adpfReports)
+        assertTrue("ADPF total duration must reflect skipped-frame backpressure", lastAdpfTotalNs > 16_666_667L)
+        assertEquals(4_000_000L, lastAdpfCpuNs)
+        assertTrue("ADPF GPU duration must be positive on skipped frame", lastAdpfGpuNs > 0L)
+        assertTrue("Sustained GLES surface errors must trip vsyncDirty", sawVsyncDirty)
+        assertTrue("Sustained GLES surface errors must trip renderScaleDirty", sawRenderScaleDirty)
+        assertTrue("Sustained GLES surface errors must trip budgetTierChanged", sawBudgetTierChanged)
+
+        val snap = telemetry.snapshot()
+        assertEquals(16, snap.sampleCount)
+        assertEquals(16, snap.jankFrames)
+        assertEquals(100f, snap.jankPercent, 0.01f)
+        adpfController.close()
+    }
 }

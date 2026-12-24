@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -162,6 +163,12 @@ interface BuildMutationBackend {
     fun updateObjectShape(
         localId: Long,
         params: PrimParams,
+        onError: (String) -> Unit = {},
+    ): Boolean
+
+    fun updateObjectSculpt(
+        localId: Long,
+        sculpt: SculptInfo?,
         onError: (String) -> Unit = {},
     ): Boolean
 

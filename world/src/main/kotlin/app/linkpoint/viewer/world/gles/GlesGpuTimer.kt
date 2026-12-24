@@ -151,6 +151,69 @@ internal class GlesGpuTimerRing(
     }
 
     /**
+     * Drains all newly completed in-flight timer queries into [outDurationsNanos] in FIFO order
+     * without blocking or heap allocations, returning the number of positive samples written (up
+     * to `outDurationsNanos.size`).
+     *
+     * Checks `GL_GPU_DISJOINT_EXT` both before and after reading query results; if raised at
+     * either point, discards all pending samples without writing to [outDurationsNanos], clears
+     * cached and fresh durations, and returns `0`.
+     */
+    fun drainCompleted(
+        outDurationsNanos: LongArray,
+        nowNanos: Long = 0L,
+    ): Int {
+        lastFreshGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        if (!enabled) return 0
+        if (pendingCount <= 0) {
+            ageCachedSample(nowNanos)
+            return 0
+        }
+
+        if (backend.checkAndClearDisjoint()) {
+            invalidateOnDisjoint()
+            return 0
+        }
+
+        var drainedCount = 0
+        var newestDurationNs = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        while (pendingCount > 0) {
+            val queryId = pendingQueryIds[head]
+            val elapsedNs = backend.pollQueryResultNanos(queryId)
+            if (elapsedNs < 0L) {
+                break
+            }
+            pendingQueryIds[head] = 0
+            head = (head + 1) % slotCount
+            pendingCount--
+            recycleOrDeleteQuery(queryId)
+            if (elapsedNs > 0L) {
+                newestDurationNs = elapsedNs
+                if (drainedCount < drainedSamples.size) {
+                    drainedSamples[drainedCount++] = elapsedNs
+                }
+            }
+        }
+        if (backend.checkAndClearDisjoint()) {
+            invalidateOnDisjoint()
+            return 0
+        }
+        if (newestDurationNs > 0L) {
+            val written = minOf(drainedCount, outDurationsNanos.size)
+            for (i in 0 until written) {
+                outDurationsNanos[i] = drainedSamples[i]
+            }
+            lastMeasuredGpuNanos = newestDurationNs
+            lastFreshGpuNanos = newestDurationNs
+            framesSinceLastCompletion = 0
+            lastCompletionTimestampNanos = if (nowNanos > 0L) nowNanos else 0L
+            return written
+        }
+        ageCachedSample(nowNanos)
+        return 0
+    }
+
+    /**
      * Polls completed in-flight timer queries without blocking.
      *
      * Checks `GL_GPU_DISJOINT_EXT` both before and after reading query results; if raised at

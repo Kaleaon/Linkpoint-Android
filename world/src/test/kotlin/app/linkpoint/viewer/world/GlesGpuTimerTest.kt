@@ -329,6 +329,51 @@ class GlesGpuTimerTest {
     }
 
     @Test
+    fun `GlesGpuTimerRing drainCompleted preserves multi-frame bursts in FIFO order and handles disjoint`() {
+        val backend = FakeGlesGpuTimerBackend()
+        val ring = GlesGpuTimerRing(maxSlots = 4, backend = backend)
+        assertTrue(ring.configure(extensionSupported = true))
+
+        // Submit 3 frames before polling.
+        repeat(3) {
+            assertTrue(ring.beginFrameQuery())
+            ring.endFrameQuery()
+        }
+        assertEquals(3, ring.activePendingCount)
+
+        // All 3 complete before the next poll -> drainCompleted preserves every sample in FIFO order.
+        backend.completedResults[1] = 4_000_000L
+        backend.completedResults[2] = 7_000_000L
+        backend.completedResults[3] = 11_000_000L
+        val out = LongArray(4)
+        val count = ring.drainCompleted(out)
+        assertEquals(3, count)
+        assertEquals(4_000_000L, out[0])
+        assertEquals(7_000_000L, out[1])
+        assertEquals(11_000_000L, out[2])
+        assertEquals(11_000_000L, ring.lastMeasuredGpuNanos)
+        assertEquals(0, ring.activePendingCount)
+        assertTrue("Drained queries should be recycled, not deleted", backend.deletedIds.isEmpty())
+
+        // Second drain with nothing pending returns 0.
+        assertEquals(0, ring.drainCompleted(out))
+
+        // Disjoint clears pending queries and returns 0.
+        backend.completedResults.clear()
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        assertTrue(ring.beginFrameQuery())
+        ring.endFrameQuery()
+        backend.disjointFlag = true
+        assertEquals(0, ring.drainCompleted(out))
+        assertEquals(0, ring.activePendingCount)
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            ring.lastMeasuredGpuNanos,
+        )
+    }
+
+    @Test
     fun `GlesGpuTimerRing pollCompleted drains every completed positive sample in FIFO order without dropping earlier queries`() {
         val backend = FakeGlesGpuTimerBackend()
         val ring = GlesGpuTimerRing(maxSlots = 4, backend = backend)
