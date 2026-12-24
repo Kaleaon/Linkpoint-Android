@@ -6487,7 +6487,14 @@ private fun OrbitalHudShell(
                     }
                 } else {
                     val posture = LocalWindowPosture.current
-                    val bookLeadingPaneWidthDp = remember(state.splitMode, state.viewportWidthDp, posture, density) {
+                    val layoutDirection = LocalLayoutDirection.current
+                    val bookLeadingPaneWidthDp = remember(
+                        state.splitMode,
+                        state.viewportWidthDp,
+                        posture,
+                        density,
+                        layoutDirection,
+                    ) {
                         if (state.splitMode == SplitCockpitMode.BOOK && state.viewportWidthDp != null) {
                             posture.hingeBoundsPx?.let { bounds ->
                                 with(density) {
@@ -6499,7 +6506,7 @@ private fun OrbitalHudShell(
                                         hingeEndPx = bounds.right.toFloat(),
                                         minHingeGapPx = minGapDp.dp.toPx(),
                                         minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
-                                    )?.leadingSizePx?.toDp()
+                                    )?.resolveForLayoutDirection(layoutDirection)?.startSizePx?.toDp()
                                 }
                             }
                         } else {

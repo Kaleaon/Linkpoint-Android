@@ -100,6 +100,22 @@ data class HingeSplitGeometry(
     val trailingSizePx: Float,
 )
 
+/**
+ * Logical start/end pixel geometry for a horizontal (`BOOK`) foldable split resolved for a
+ * specific [LayoutDirection].
+ *
+ * In [LayoutDirection.Ltr], [startSizePx] maps to physical-left [HingeSplitGeometry.leadingSizePx]
+ * and [endSizePx] maps to physical-right [HingeSplitGeometry.trailingSizePx]. In
+ * [LayoutDirection.Rtl], [startSizePx] maps to physical-right [HingeSplitGeometry.trailingSizePx]
+ * and [endSizePx] maps to physical-left [HingeSplitGeometry.leadingSizePx] so mirrored Compose
+ * `Row` children and `Alignment.TopStart` chrome stay aligned with the physical hinge.
+ */
+internal data class DirectionalHingeSplitGeometry(
+    val startSizePx: Float,
+    val hingeGapPx: Float,
+    val endSizePx: Float,
+)
+
 /** Vertical anchor for non-blocking hinge-safe overlays (toasts, banners, chips, and snackbars). */
 enum class HingeSafeOverlayVerticalAnchor {
     /** Top-anchored overlays (toasts, banners, status chips): upper pane in `TABLETOP`. */
@@ -600,6 +616,26 @@ internal fun computeHingeSplitGeometry(
         leadingSizePx = leading,
         hingeGapPx = (containerSizePx - leading - trailing).coerceAtLeast(0f),
         trailingSizePx = trailing,
+    )
+}
+
+/**
+ * Maps physical-left (`leadingSizePx`) and physical-right (`trailingSizePx`) spans from
+ * [HingeSplitGeometry] to logical start and end spans for [layoutDirection].
+ */
+internal fun HingeSplitGeometry.resolveForLayoutDirection(
+    layoutDirection: LayoutDirection,
+): DirectionalHingeSplitGeometry = if (layoutDirection == LayoutDirection.Rtl) {
+    DirectionalHingeSplitGeometry(
+        startSizePx = trailingSizePx,
+        hingeGapPx = hingeGapPx,
+        endSizePx = leadingSizePx,
+    )
+} else {
+    DirectionalHingeSplitGeometry(
+        startSizePx = leadingSizePx,
+        hingeGapPx = hingeGapPx,
+        endSizePx = trailingSizePx,
     )
 }
 
