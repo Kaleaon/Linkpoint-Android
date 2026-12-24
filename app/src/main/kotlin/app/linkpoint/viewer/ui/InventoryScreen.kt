@@ -75,6 +75,12 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     val initialRecentsStripCollapsed = remember(host) {
         host.prefs.inventoryRecentsStripCollapsed
     }
+    val initialSortSystemFoldersToTop = remember(host) {
+        host.prefs.inventorySortSystemFoldersToTop
+    }
+    val initialAlwaysSortFoldersByName = remember(host) {
+        host.prefs.inventoryAlwaysSortFoldersByName
+    }
     var lastFailedRefreshFolderId by remember { mutableStateOf<UUID?>(null) }
     val notecardEditorModeSaver = remember(host) {
         notecardEditModeSaver { itemId -> host.session.inventory.value.findItem(itemId) }
@@ -97,6 +103,10 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
             setNotecardEditorMode = { notecardEditorMode = it },
             getLinkManagerRequest = { linkManagerRequest },
             setLinkManagerRequest = { linkManagerRequest = it },
+            initialSortSystemFoldersToTop = initialSortSystemFoldersToTop,
+            onPersistSortSystemFoldersToTop = { host.prefs.inventorySortSystemFoldersToTop = it },
+            initialAlwaysSortFoldersByName = initialAlwaysSortFoldersByName,
+            onPersistAlwaysSortFoldersByName = { host.prefs.inventoryAlwaysSortFoldersByName = it },
         )
     }
     SyncUnsetInventoryLayoutMode(host, defaultLayoutMode, state::applyPackDefaultLayoutMode)
@@ -487,16 +497,34 @@ fun InventoryScreen(
         val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
             !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
         }
+        val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) {
+            !rlvaEnabled || host.session.rlva.canRez()
+        }
+        val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+        val isSecondLifeGrid = gridCapabilityProfile.platform != app.linkpoint.core.net.GridPlatform.OPENSIM &&
+            gridCapabilityProfile.platform != app.linkpoint.core.net.GridPlatform.LOCAL
         val selectedTargets = remember(inv, selectionState.selectedIds) {
             InventoryActionLogic.resolveSelectedTargets(inv, selectionState.selectedIds)
         }
-        val bulkCaps = remember(inv, selectedTargets, wornWearables, wornAttachmentIds, rlvaAllowsShare) {
+        val bulkCaps = remember(
+            inv,
+            selectedTargets,
+            wornWearables,
+            wornAttachmentIds,
+            rlvaAllowsShare,
+            rlvaAllowsRez,
+            isSecondLifeGrid,
+            host.session.allowNoCopyRezRestoreToWorld,
+        ) {
             InventoryActionLogic.bulkCapabilitiesFor(
                 state = inv,
                 targets = selectedTargets,
                 wornWearables = wornWearables,
                 wornAttachmentIds = wornAttachmentIds,
                 rlvaAllowsShare = rlvaAllowsShare,
+                rlvaAllowsRez = rlvaAllowsRez,
+                isSecondLifeGrid = isSecondLifeGrid,
+                allowNoCopyRestoreToWorld = host.session.allowNoCopyRezRestoreToWorld,
             )
         }
 
@@ -932,9 +960,29 @@ fun InventoryScreen(
         val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
         val defaultLocale = Locale.getDefault()
         val currentFolderItems = if (libraryMissing) null else inv.items[current]
-        val browseFolders = remember(inv.folders, current, isBrowseMode, libraryMissing, activeLocaleTags, defaultLocale) {
+        val folderSortItemsKey =
+            if (!alwaysSortFoldersByName && sortOrder == InventorySortOrder.NEWEST_FIRST) inv.items else null
+        val browseFolders = remember(
+            inv.folders,
+            folderSortItemsKey,
+            current,
+            sortOrder,
+            sortSystemFoldersToTop,
+            alwaysSortFoldersByName,
+            isBrowseMode,
+            libraryMissing,
+            activeLocaleTags,
+            defaultLocale,
+        ) {
             if (isBrowseMode && !libraryMissing) {
-                InventoryActionLogic.directChildren(inv, current)
+                InventoryActionLogic.directChildren(
+                    state = inv,
+                    folderId = current,
+                    locale = defaultLocale,
+                    sortOrder = sortOrder,
+                    systemFoldersToTop = sortSystemFoldersToTop,
+                    alwaysSortFoldersByName = alwaysSortFoldersByName,
+                )
             } else {
                 emptyList()
             }
@@ -2051,6 +2099,8 @@ private fun InventoryLoadingEffects(
             lastLogoffEpochSec,
             loginEpochSec,
             sortOrder,
+            sortSystemFoldersToTop,
+            alwaysSortFoldersByName,
             knownNames,
             activeLocaleTags,
             defaultLocale,
@@ -2086,6 +2136,8 @@ private fun InventoryLoadingEffects(
                 nowEpochSec = nowEpochSec,
                 lastLogoffEpochSec = lastLogoffEpochSec,
                 loginEpochSec = loginEpochSec,
+                systemFoldersToTop = sortSystemFoldersToTop,
+                alwaysSortFoldersByName = alwaysSortFoldersByName,
             )
         }
 

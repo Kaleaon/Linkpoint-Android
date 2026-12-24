@@ -13,6 +13,7 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
@@ -4027,6 +4028,50 @@ class SharedTextureCacheCoordinatorTest {
             coordinator.destroy()
         } finally {
             pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun nullUuidFailsClosedAcrossCoordinatorCaches() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val backend = FakeBackend()
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = TextureFetcher(dummyHttp(), scope, { null }),
+                sharedPool = null,
+                backend = backend,
+                maxUploadsPerFrame = 4,
+            )
+            val nullId = FaceAppearance.NULL_ID
+            coordinator.recordHint(nullId)
+            coordinator.recordPrefetchHint(nullId, PredictiveTextureUsageHint.SRGB_COLOR)
+            coordinator.enqueuePriorityLocal(
+                id = nullId,
+                priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                distanceSq = 1f,
+                targetMaxDimension = 512,
+                highPriority = true,
+            )
+            assertFalse(coordinator.hasQueuedHints(nullId))
+            assertEquals(0, coordinator.queuedHintCount)
+            assertFalse(coordinator.warmPreviewMip(nullId, PredictiveTextureUsageHint.SRGB_COLOR))
+            assertFalse(coordinator.warmPreviewMip(nullId))
+            assertFalse(
+                coordinator.updateMediaFrame(nullId, mediaFrame(32, 32), 0xFF000000.toInt(), clearFirst = true),
+            )
+            assertTrue(backend.mediaSubRectUploads.isEmpty())
+            assertNull(coordinator.get(nullId))
+            assertNull(coordinator.peekResident(nullId))
+            assertNull(coordinator.peekAnyResident(nullId))
+            assertNull(coordinator.getResidentMedia(nullId))
+            assertFalse(coordinator.isResidentFull(nullId))
+            assertFalse(coordinator.isResidentFull(nullId, TextureColorSpace.LINEAR))
+            assertFalse(coordinator.failed(nullId))
+            coordinator.touch(nullId)
+            assertTrue(coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 4).isEmpty())
+            coordinator.destroy()
+        } finally {
             scope.cancel()
         }
     }

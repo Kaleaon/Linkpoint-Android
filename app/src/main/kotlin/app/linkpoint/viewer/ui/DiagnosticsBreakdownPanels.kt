@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SimStatsFreshness
@@ -44,6 +45,7 @@ internal fun DiagnosticsTelemetryBreakdownSection(
     circuitRemote: String?,
     nowMs: Long,
     modifier: Modifier = Modifier,
+    assetTelemetry: AssetPipelineTelemetry? = null,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val isLive = simTelemetry.freshness(nowMs) == SimStatsFreshness.LIVE
@@ -69,6 +71,7 @@ internal fun DiagnosticsTelemetryBreakdownSection(
                     region = region,
                     circuitRemote = circuitRemote,
                     isLive = isLive,
+                    assetTelemetry = assetTelemetry,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -90,6 +93,7 @@ internal fun DiagnosticsTelemetryBreakdownSection(
                     region = region,
                     circuitRemote = circuitRemote,
                     isLive = isLive,
+                    assetTelemetry = assetTelemetry,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -214,6 +218,7 @@ internal fun NetworkProtocolBreakdownCard(
     circuitRemote: String?,
     isLive: Boolean,
     modifier: Modifier = Modifier,
+    assetTelemetry: AssetPipelineTelemetry? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -230,10 +235,17 @@ internal fun NetworkProtocolBreakdownCard(
     } else {
         "—"
     }
+    val hasHttpAssets = assetTelemetry != null && assetTelemetry.hasHttpBandwidthActivity
+    val httpInText = if (hasHttpAssets) {
+        LocaleFormatters.formatDecimal(assetTelemetry.totalHttpInKbps, decimals = 1, template = "%s kbps")
+    } else {
+        "—"
+    }
     val hostText = circuitRemote?.takeIf { it.isNotBlank() } ?: "—"
     val productText = region?.productName?.takeIf { it.isNotBlank() } ?: "—"
 
     val liveUdpColor = if (isLive && hasUdp) cs.primary else mutedColor
+    val liveHttpColor = if (isLive && hasHttpAssets) cs.primary else mutedColor
     val valueNeutralColor = if (isLive) cs.onSurface else mutedColor
 
     ThemedToolPanel(
@@ -260,6 +272,12 @@ internal fun NetworkProtocolBreakdownCard(
                 value = udpOutText,
                 valueColor = liveUdpColor,
                 modifier = Modifier.testTag("diagnostics_udp_outbound_row"),
+            )
+            BreakdownMetricRow(
+                label = stringResource(R.string.diagnostics_http_asset_inbound_label),
+                value = httpInText,
+                valueColor = liveHttpColor,
+                modifier = Modifier.testTag("diagnostics_http_asset_inbound_row"),
             )
             BreakdownMetricRow(
                 label = stringResource(R.string.diagnostics_region_product_label),
