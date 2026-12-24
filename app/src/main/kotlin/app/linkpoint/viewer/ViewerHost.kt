@@ -7767,6 +7767,18 @@ class ViewerHost(
                 parcelAudioHideLocation.value = hideLoc
             }
         }
+        // Silently re-redact active background notification cards and summary when Privacy Shield activates.
+        val _ = scope.launch {
+            privacyShieldState
+                .map { it.isActive }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { active ->
+                    if (active) {
+                        backgroundNotifications.onPrivacyShieldStateChanged(true)
+                    }
+                }
+        }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
         scope.launch {
             kotlinx.coroutines.flow.combine(
