@@ -468,11 +468,13 @@
         <item quantity="many">%1$d prims exportados a .zip de LOD + física · archivos: %2$d</item>
         <item quantity="other">%1$d prims exportados a .zip de LOD + física · archivos: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">Exportando COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s supera el límite de %3$d caras (cantidad de caras: %2$d). Elige Dividir mallas o Reasignar excedente para exportar.</string>
     <string name="offline_build_collada_face_policy_title">Política de límite de 8 caras</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + Física .zip</string>
     <string name="offline_build_collada_format_single_dae">Archivo .dae único</string>
     <string name="offline_build_collada_format_title">Formato</string>
+    <string name="offline_build_collada_inspecting_faces">Comprobando límites de caras de prims…</string>
     <string name="offline_build_collada_policy_fail">Fallar (&gt;8 caras)</string>
     <string name="offline_build_collada_policy_remap">Reasignar excedente</string>
     <string name="offline_build_collada_policy_split">Dividir mallas</string>
@@ -605,9 +607,16 @@
     <string name="offline_grid_iar_summary">Versión %1$s · Carpetas: %2$s · Objetos: %3$s · Recursos: %4$s</string>
     <string name="offline_grid_iar_working">Leyendo archivo .iar…</string>
     <string name="offline_grid_pfs_open_btn">Abrir .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">Abrir y reemplazar</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">Recuperar y reemplazar</string>
+    <string name="offline_grid_pfs_overwrite_open_message">Abrir un proyecto .pfs reemplaza la escena actual, borra el historial de deshacer y sobrescribe el autoguardado.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">¿Reemplazar escena actual?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">Recuperar desde el autoguardado reemplaza la escena actual, borra el historial de deshacer y sobrescribe los cambios sin guardar.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">¿Recuperar proyecto guardado?</string>
     <string name="offline_grid_pfs_recover_btn">Recuperar autoguardado</string>
     <string name="offline_grid_pfs_recovery_available">Se detectó un autoguardado o historial de deshacer pendiente.</string>
     <string name="offline_grid_pfs_save_btn">Guardar .pfs</string>
+    <string name="offline_grid_pfs_working_status">Procesando proyecto .pfs…</string>
     <string name="offline_hub_accounts_label">Cuenta</string>
     <string name="offline_hub_chat_all_channel">Todos (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Todos los canales</string>

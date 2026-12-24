@@ -44,6 +44,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -89,7 +90,7 @@ fun HopItineraryHudPill(
         else -> nextStop.title
     }
 
-    val pillContainerColor = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)
+    val pillContainerColor = cs.hudOverlaySurface(look)
     ThemedSurface(
         modifier = modifier
             .widthIn(max = maxWidth)
