@@ -472,7 +472,9 @@ private fun AlignEdgeActionButton(
             width = 1.dp,
             enforceContrast = false,
         )
+
         highlighted -> null
+
         else -> look.borderStroke(color = cs.outlineVariant, width = 1.dp)
     }
     ThemedClickableSurface(

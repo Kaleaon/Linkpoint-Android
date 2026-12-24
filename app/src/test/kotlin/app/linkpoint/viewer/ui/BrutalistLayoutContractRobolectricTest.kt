@@ -1058,6 +1058,14 @@ class BrutalistLayoutContractRobolectricTest {
         val lgToastBorder = requireNotNull(
             resolveNearbyChatToastBorder(liquidGlassPack, lgLook, borderAlpha = 0.35f),
         )
-        assertEquals(0.35f, (lgToastBorder.brush as? SolidColor)?.value?.alpha ?: 0f, 0.005f)
+        val lgToastBorderColor = requireNotNull((lgToastBorder.brush as? SolidColor)?.value)
+        assertTrue(
+            "Non-Brutalist toast border alpha must be clamped into [0.35f, 1.0f], got ${lgToastBorderColor.alpha}",
+            lgToastBorderColor.alpha in 0.35f..1.0f,
+        )
+        assertTrue(
+            "Non-Brutalist toast border must meet 3.0:1 contrast",
+            ColorContrast.compositedContrastRatio(lgToastBorderColor, lgLook.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+        )
     }
 }

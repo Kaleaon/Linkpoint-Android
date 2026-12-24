@@ -369,10 +369,7 @@ internal fun MapCoordinateJumpSuggestionRow(
         }
     }
     if (showDivider) {
-        ThemedHorizontalDivider(
-            style = ThemedDividerStyle.SUBTLE,
-            color = cs.outlineVariant.copy(alpha = 0.6f),
-        )
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     }
 }
 
