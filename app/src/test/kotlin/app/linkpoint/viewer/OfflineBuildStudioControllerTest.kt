@@ -4,9 +4,13 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.OfflinePrimShapePreset
+import app.linkpoint.viewer.ui.OfflineSceneBuildBackend
+import app.linkpoint.viewer.ui.OfflineSceneEditKind
+import app.linkpoint.viewer.ui.createLinearArray
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -18,6 +22,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -409,5 +414,163 @@ class OfflineBuildStudioControllerTest {
         val recovered = controller2.recoverFromStore()
         assertEquals(1, recovered.replayedJournalEntries.size)
         assertEquals(1, recovered.project?.prims?.size)
+    }
+
+    @Test
+    fun rezPrimMarksDirtyAndPersistsViaDebouncedAutosave() = runTest {
+        val controller1 = newController(debounceMs = 40L)
+        controller1.ensureLoaded()
+        val backend = OfflineSceneBuildBackend(controller1.state)
+
+        assertTrue(backend.rezPrim(PrimPreset.SPHERE) { error(it) })
+        val rezzed = controller1.state.primsSnapshot().single()
+
+        advanceTimeBy(100L)
+        advanceUntilIdle()
+        val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
+        assertTrue("Expected atomic .pfs project file after rezPrim debounce", store.projectFile.isFile)
+        assertNotNull(controller1.persistenceState.value.lastAutosaveTimestampMs)
+
+        val controller2 = newController(debounceMs = 40L)
+        controller2.ensureLoaded()
+
+        val restored = controller2.state.primsSnapshot().single()
+        assertEquals(rezzed.localId, restored.localId)
+        assertEquals(OfflinePrimShapePreset.SPHERE, OfflinePrimShapePreset.fromParams(restored.params))
+    }
+
+    @Test
+    fun duplicateObjectMarksDirtyAndPersistsOnFlush() = runTest {
+        val controller1 = newController(debounceMs = 60_000L)
+        controller1.ensureLoaded()
+        val backend = OfflineSceneBuildBackend(controller1.state)
+
+        assertTrue(backend.rezPrim(PrimPreset.BOX) { error(it) })
+        val original = controller1.state.primsSnapshot().single()
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        assertTrue(backend.duplicateObject(original.localId) { error(it) })
+        val flushed = controller1.flushPendingAutosaveNow()
+        assertNotNull("Expected duplicateObject to mark controller dirty", flushed)
+        assertEquals(2, flushed!!.primCount)
+        assertTrue(OfflineBuildStudioController.studioProjectStore(tempFilesDir).projectFile.isFile)
+
+        val controller2 = newController(debounceMs = 60_000L)
+        controller2.ensureLoaded()
+
+        val restored = controller2.state.primsSnapshot()
+        assertEquals(2, restored.size)
+        assertEquals(original.localId, restored[0].localId)
+        assertEquals(original.position.x + 0.5f, restored[1].position.x, 1e-4f)
+    }
+
+    @Test
+    fun commitMutationTabEditMarksDirtyAndPersistsViaDebouncedAutosave() = runTest {
+        val controller1 = newController(debounceMs = 40L)
+        controller1.ensureLoaded()
+        val backend = OfflineSceneBuildBackend(controller1.state)
+
+        assertTrue(backend.rezPrim(PrimPreset.CYLINDER) { error(it) })
+        val prim = controller1.state.primsSnapshot().single()
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        val updatedPos = Vec3(142f, 136f, 30f)
+        val updatedScale = Vec3(2.25f, 1.75f, 3.0f)
+        assertTrue(
+            backend.editObjectTransform(
+                localId = prim.localId,
+                position = updatedPos,
+                rotation = null,
+                scale = updatedScale,
+            ) { error(it) },
+        )
+
+        advanceTimeBy(100L)
+        advanceUntilIdle()
+        assertTrue(OfflineBuildStudioController.studioProjectStore(tempFilesDir).projectFile.isFile)
+
+        val controller2 = newController(debounceMs = 40L)
+        controller2.ensureLoaded()
+
+        val restored = controller2.state.primsSnapshot().single()
+        assertEquals(prim.localId, restored.localId)
+        assertEquals(updatedPos.x, restored.position.x, 1e-4f)
+        assertEquals(updatedPos.y, restored.position.y, 1e-4f)
+        assertEquals(updatedPos.z, restored.position.z, 1e-4f)
+        assertEquals(updatedScale.x, restored.scale.x, 1e-4f)
+        assertEquals(updatedScale.y, restored.scale.y, 1e-4f)
+        assertEquals(updatedScale.z, restored.scale.z, 1e-4f)
+    }
+
+    @Test
+    fun createLinearArrayMarksDirtyAndPersistsOnFlush() = runTest {
+        val controller1 = newController(debounceMs = 60_000L)
+        controller1.ensureLoaded()
+        val backend = OfflineSceneBuildBackend(controller1.state)
+
+        assertTrue(backend.rezPrim(PrimPreset.BOX) { error(it) })
+        val source = controller1.state.primsSnapshot().single()
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        assertTrue(controller1.state.createLinearArray(copies = 3, step = Vec3(2f, 0f, 0f)))
+        val flushed = controller1.flushPendingAutosaveNow()
+        assertNotNull("Expected createLinearArray to mark controller dirty", flushed)
+        assertEquals(4, flushed!!.primCount)
+        assertTrue(OfflineBuildStudioController.studioProjectStore(tempFilesDir).projectFile.isFile)
+
+        val controller2 = newController(debounceMs = 60_000L)
+        controller2.ensureLoaded()
+
+        val restored = controller2.state.primsSnapshot()
+        assertEquals(4, restored.size)
+        assertEquals(source.position.x, restored[0].position.x, 1e-4f)
+        assertEquals(source.position.x + 2f, restored[1].position.x, 1e-4f)
+        assertEquals(source.position.x + 4f, restored[2].position.x, 1e-4f)
+        assertEquals(source.position.x + 6f, restored[3].position.x, 1e-4f)
+    }
+
+    @Test
+    fun notifySceneVersionChangedMarksDirtyAndPersistsOnFlush() = runTest {
+        val controller1 = newController(debounceMs = 60_000L)
+        controller1.ensureLoaded()
+
+        val prim = controller1.state.createPrim(position = Vec3(130f, 128f, 25f))
+        assertNotNull(controller1.flushPendingAutosaveNow())
+
+        val updatedPos = Vec3(135f, 129f, 27f)
+        controller1.state.scene.updateObjectLocal(prim.localId) { it.copy(position = updatedPos) }
+        controller1.state.notifySceneVersionChanged()
+
+        val flushed = controller1.flushPendingAutosaveNow()
+        assertNotNull("Expected notifySceneVersionChanged to mark controller dirty", flushed)
+        assertEquals(1, flushed!!.primCount)
+        assertTrue(OfflineBuildStudioController.studioProjectStore(tempFilesDir).projectFile.isFile)
+
+        val controller2 = newController(debounceMs = 60_000L)
+        controller2.ensureLoaded()
+
+        val restored = controller2.state.primsSnapshot().single()
+        assertEquals(prim.localId, restored.localId)
+        assertEquals(updatedPos.x, restored.position.x, 1e-4f)
+        assertEquals(updatedPos.y, restored.position.y, 1e-4f)
+        assertEquals(updatedPos.z, restored.position.z, 1e-4f)
+    }
+
+    @Test
+    fun noopCommitMutationReturnsFalseAndLeavesControllerClean() = runTest {
+        val controller = newController(debounceMs = 60_000L)
+        controller.ensureLoaded()
+
+        val prim = controller.state.createPrim(position = Vec3(128f, 128f, 25f))
+        assertNotNull(controller.flushPendingAutosaveNow())
+
+        val mutated = controller.state.commitMutation(
+            kind = OfflineSceneEditKind.POSITION,
+            affectedLocalIds = listOf(prim.localId),
+        ) {
+            // Intentional no-op.
+        }
+        assertFalse("No-op commitMutation must return false", mutated)
+        assertNull("No-op commitMutation must not mark controller dirty", controller.flushPendingAutosaveNow())
     }
 }

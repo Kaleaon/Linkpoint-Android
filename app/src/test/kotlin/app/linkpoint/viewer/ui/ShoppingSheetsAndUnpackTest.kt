@@ -132,8 +132,8 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(buildSrc.contains("contents_copy_item"))
         assertTrue(buildSrc.contains("contents_delete_confirm"))
         assertTrue(buildSrc.contains("host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)"))
-        assertTrue(hostSrc.contains("wearFolderOutfitItems"))
-        assertTrue(coordinatorSrc.contains("wearFolderOutfitItems"))
+        assertTrue(hostSrc.contains("wearFolderOutfitItemsResult"))
+        assertTrue(coordinatorSrc.contains("wearFolderOutfitItemsResult"))
         assertTrue(buildSrc.contains("linkpointPoliteStatus"))
     }
 

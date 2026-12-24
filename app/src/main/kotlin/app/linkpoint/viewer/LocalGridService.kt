@@ -17,8 +17,12 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.sim.IarImportSummary
+import app.linkpoint.core.sim.IarInspectResult
+import app.linkpoint.core.sim.IarReadLimits
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridAccountStore
+import app.linkpoint.core.sim.LocalGridIarCodec
 import app.linkpoint.core.sim.LocalGridOarCodec
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalGridServerConfig
@@ -154,6 +158,56 @@ object LocalGridRuntime {
         } else {
             LocalGridOarCodec.importOar(input, limits)
         }
+    }
+
+    fun inspectIar(
+        input: InputStream,
+        limits: IarReadLimits = IarReadLimits(),
+    ): IarInspectResult = LocalGridIarCodec.inspectIar(input, limits)
+
+    fun importParsedIar(
+        parsed: IarInspectResult,
+        selectedFolderIds: Set<java.util.UUID>? = null,
+    ): IarImportSummary {
+        val running = activeServer
+        if (running != null) {
+            return running.importParsedIar(parsed, selectedFolderIds = selectedFolderIds)
+        }
+        val selectedFolders = if (selectedFolderIds == null) {
+            parsed.folders
+        } else {
+            val childrenByParent = parsed.folders.groupBy { it.parentId }
+            val included = LinkedHashSet<java.util.UUID>()
+            val queue = ArrayDeque<java.util.UUID>()
+            for (id in selectedFolderIds) {
+                if (parsed.folders.any { it.id == id }) queue.add(id)
+            }
+            while (queue.isNotEmpty()) {
+                val cur = queue.removeFirst()
+                if (included.add(cur)) {
+                    childrenByParent[cur].orEmpty().forEach { queue.add(it.id) }
+                }
+            }
+            parsed.folders.filter { it.id in included }
+        }
+        val includedIds = selectedFolders.mapTo(LinkedHashSet()) { it.id }
+        val selectedItems = if (selectedFolderIds == null) {
+            parsed.items
+        } else {
+            parsed.items.filter { it.parentFolderId in includedIds }
+        }
+        val assetCount = if (selectedFolderIds == null) {
+            parsed.assets.size
+        } else {
+            val refs = selectedItems.mapNotNull { it.assetId }.toSet()
+            parsed.assets.keys.count { it in refs }
+        }
+        return IarImportSummary(
+            importedFolderCount = selectedFolders.size,
+            importedItemCount = selectedItems.size,
+            importedAssetCount = assetCount,
+            targetRootFolderId = parsed.rootFolderId,
+        )
     }
 
     fun trimMemory(tier: MemoryTrimTier) {
