@@ -42,6 +42,7 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.migrateRadarAlertChannelImportance
 import app.linkpoint.viewer.notifications.ChatDirectReply
@@ -49,6 +50,7 @@ import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
 import app.linkpoint.viewer.notifications.MarkAsReadRequest
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -243,7 +245,11 @@ internal interface BackgroundNotificationPoster {
         expectedToneUri: String?,
     ): Boolean = true
     fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean = false
-    fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean = false)
+    fun postConversation(
+        snapshot: UnreadConversationSnapshot,
+        onlyAlertOnce: Boolean = false,
+        silent: Boolean = false,
+    )
     fun postSummary(snapshot: UnreadSummarySnapshot)
     fun cancel(notificationId: Int)
     fun activeBubbleNotificationIds(): Set<Int> = emptySet()
@@ -273,6 +279,16 @@ internal class AndroidBackgroundNotificationPoster(
     private val markRadarImportanceMigrated: () -> Unit = {},
     private val onChannelRevisionUpdated: (BackgroundNotificationChannel, Int) -> Unit = { channel, nextRevision ->
         val _ = runCatching { Prefs(context).setNotificationChannelRevision(channel.channelId, nextRevision) }
+    },
+    private val onDndOverrideLost: (Set<String>) -> Unit = { lost ->
+        val _ = runCatching {
+            val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
+                prefs = Prefs(context),
+                newlyLostChannelIds = lost,
+            )
+        }.onFailure { throwable ->
+            if (throwable is CancellationException) throw throwable
+        }
     },
     private val isPrivacyShieldActive: () -> Boolean = { false },
     private val canSendIm: (UUID?) -> Boolean = { true },
@@ -384,20 +400,34 @@ internal class AndroidBackgroundNotificationPoster(
             currentRevision = { channelConfigProvider(BackgroundNotificationChannel.RADAR_ALERTS).normalizedRevision },
             currentChannelImportance = { revision ->
                 val activeId = BackgroundNotificationChannel.RADAR_ALERTS.versionedChannelId(revision)
-                runCatching { nm.getNotificationChannel(activeId)?.importance }.getOrNull()
+                runCatching { nm.getNotificationChannel(activeId)?.importance }
+                    .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+                    .getOrNull()
             },
-            onRotate = { previousRevision, nextRevision ->
+            onRotate = { previousRevision, _ ->
                 val cfg = channelConfigProvider(BackgroundNotificationChannel.RADAR_ALERTS)
-                rotateChannelInternal(
-                    nm = nm,
-                    localized = localized,
+                val _ = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
+                    context = effectiveContext,
+                    prefs = null,
                     channel = BackgroundNotificationChannel.RADAR_ALERTS,
                     previousRevision = previousRevision,
-                    newRevision = nextRevision,
                     toneUri = cfg.toneUri,
-                    importanceOverride = NotificationManager.IMPORTANCE_DEFAULT,
+                    rotateChannel = { ch, prevRev, nextRev, uri ->
+                        rotateChannelInternal(
+                            nm = nm,
+                            localized = localized,
+                            channel = ch,
+                            previousRevision = prevRev,
+                            newRevision = nextRev,
+                            toneUri = uri,
+                            importanceOverride = NotificationManager.IMPORTANCE_DEFAULT,
+                        )
+                    },
+                    persistRevision = { nextRev ->
+                        onChannelRevisionUpdated(BackgroundNotificationChannel.RADAR_ALERTS, nextRev)
+                    },
+                    onDndOverrideLost = onDndOverrideLost,
                 )
-                onChannelRevisionUpdated(BackgroundNotificationChannel.RADAR_ALERTS, nextRevision)
             },
         )
         val activeChannelIds = LinkedHashSet<String>()
@@ -504,7 +534,11 @@ internal class AndroidBackgroundNotificationPoster(
         )
     }
 
-    override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+    override fun postConversation(
+        snapshot: UnreadConversationSnapshot,
+        onlyAlertOnce: Boolean,
+        silent: Boolean,
+    ) {
         if (!canPostNotifications()) return
         ensureChannelsRegistered()
         val localized = LocalizedContextProvider.wrap(context)
@@ -663,6 +697,9 @@ internal class AndroidBackgroundNotificationPoster(
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+        if (silent || effectiveSnapshot.suppressBubbleNotification) {
+            builder.setSilent(true)
+        }
         if (queuedStatus != null) {
             builder.setSubText(queuedStatus)
         }
@@ -1327,14 +1364,13 @@ internal class AndroidBackgroundNotificationPoster(
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 }.getOrNull()
             },
-        ): Uri? {
-            if (Prefs.isSilentNotificationTone(toneUri)) return null
-            val defaultUri = defaultUriProvider() ?: Settings.System.DEFAULT_NOTIFICATION_URI
-            val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return defaultUri
-            val parsed = runCatching { normalized.toUri() }.getOrNull() ?: return defaultUri
-            val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
-            return if (playable) parsed else defaultUri
-        }
+        ): Uri? = NotificationToneUriValidator.resolveSoundUri(
+            context = context,
+            toneUri = toneUri,
+            ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+            defaultUriProvider = defaultUriProvider,
+            fallbackDefaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+        )
 
         /**
          * Compares an existing Android `NotificationChannel`'s [existingSound] against a tri-state
@@ -1510,6 +1546,16 @@ class BackgroundNotificationManager internal constructor(
         isRadarImportanceMigrated: () -> Boolean = { true },
         markRadarImportanceMigrated: () -> Unit = {},
         onChannelRevisionUpdated: (BackgroundNotificationChannel, Int) -> Unit = { _, _ -> },
+        onDndOverrideLost: (Set<String>) -> Unit = { lost ->
+            val _ = runCatching {
+                val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
+                    prefs = Prefs(context.applicationContext),
+                    newlyLostChannelIds = lost,
+                )
+            }.onFailure { throwable ->
+                if (throwable is CancellationException) throw throwable
+            }
+        },
         isGroupMuted: (UUID) -> Boolean = { false },
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         isPrivacyShieldActive: () -> Boolean = { false },
@@ -1535,6 +1581,7 @@ class BackgroundNotificationManager internal constructor(
             isRadarImportanceMigrated = isRadarImportanceMigrated,
             markRadarImportanceMigrated = markRadarImportanceMigrated,
             onChannelRevisionUpdated = onChannelRevisionUpdated,
+            onDndOverrideLost = onDndOverrideLost,
             isPrivacyShieldActive = isPrivacyShieldActive,
             canSendIm = canSendIm,
         ),
@@ -2677,7 +2724,11 @@ class BackgroundNotificationManager internal constructor(
             )
         }
         notificationIpcQueue.enqueue {
-            poster.postConversation(snapshot, onlyAlertOnce = onlyAlertOnce)
+            poster.postConversation(
+                snapshot,
+                onlyAlertOnce = onlyAlertOnce,
+                silent = suppressForOpenBubble,
+            )
         }
     }
 

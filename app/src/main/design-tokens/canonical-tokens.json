@@ -55,7 +55,7 @@
       "elbowWidthDp": 30,
       "titleCapRadiusDp": 10,
       "accentBand": "PRIMARY",
-      "showElbowBar": true
+      "showElbowBar": false
     }
   },
   "layoutAliases": {
