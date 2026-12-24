@@ -117,7 +117,9 @@ class ObjectDropSessionLifecycleTest {
                 // simulator-confirmed drop releases child prim locks via descendantFullIds.
                 session.rlva.enabled = true
                 sim.inject(encodeOwnerSay(childFullId, agentId, "Scripted Prop Child", "@fly=n"))
-                val _ = session.rlvaRestrictions.awaitState(what = "child @fly=n active") { !session.rlva.canFly() }
+                val _ = session.rlvaRestrictions.awaitState(what = "child @fly=n active") { restrictions ->
+                    restrictions.any { it.objectId == childFullId && it.behaviour == "fly" }
+                }
                 assertFalse(session.rlva.canFly())
 
                 // Drop via child prim localId: must resolve to attachment root and transmit ObjectDrop.
@@ -154,7 +156,9 @@ class ObjectDropSessionLifecycleTest {
                     ),
                 )
                 val _ = session.wornAttachmentIds.first { attachItemId !in it }
-                val _ = session.rlvaRestrictions.awaitState(what = "child @fly=n released after drop") { session.rlva.canFly() }
+                val _ = session.rlvaRestrictions.awaitState(what = "child @fly=n released after drop") { restrictions ->
+                    restrictions.none { it.objectId == childFullId && it.behaviour == "fly" }
+                }
                 assertTrue(session.rlva.canFly())
 
                 // Verify COF link was removed after simulator confirmation.
@@ -290,40 +294,54 @@ class ObjectDropSessionLifecycleTest {
                 }
 
                 // 4. RLVa @detach=n self-lock -> BlockedByRlva
+                // Await published snapshots, not mutable-engine queries that can change before StateFlow emits.
                 session.rlva.enabled = true
                 sim.inject(encodeOwnerSay(normalFullId, agentId, "Normal Prop", "@detach=n"))
-                val _ = session.rlvaRestrictions.awaitState(what = "@detach=n active") {
-                    session.rlva.isAnyObjectDetachLocked(setOf(normalFullId))
+                val _ = session.rlvaRestrictions.awaitState(what = "@detach=n active") { restrictions ->
+                    restrictions.any { it.objectId == normalFullId && it.behaviour == "detach" && it.option.isEmpty() }
                 }
+                assertTrue(session.rlva.isAnyObjectDetachLocked(setOf(normalFullId)))
                 assertTrue(session.dropWornObjectResult(normalLocalId) is OutfitActionResult.BlockedByRlva)
                 assertTrue(session.dropInventoryItemResult(attachItemId) is OutfitActionResult.BlockedByRlva)
                 sim.inject(encodeOwnerSay(normalFullId, agentId, "Normal Prop", "@detach=y"))
-                val _ = session.rlvaRestrictions.awaitState(what = "@detach=n cleared") {
-                    !session.rlva.isAnyObjectDetachLocked(setOf(normalFullId))
+                val _ = session.rlvaRestrictions.awaitState(what = "@detach=n cleared") { restrictions ->
+                    restrictions.none { it.objectId == normalFullId && it.behaviour == "detach" && it.option.isEmpty() }
                 }
+                assertFalse(session.rlva.isAnyObjectDetachLocked(setOf(normalFullId)))
 
                 // 5. RLVa @remattach=n -> BlockedByRlva
                 val controllerId = UUID.randomUUID()
                 sim.inject(encodeOwnerSay(controllerId, agentId, "Controller", "@remattach=n"))
-                val _ = session.rlvaRestrictions.awaitState(what = "@remattach=n active") { !session.rlva.canRemoveAttach() }
+                val _ = session.rlvaRestrictions.awaitState(what = "@remattach=n active") { restrictions ->
+                    restrictions.any { it.objectId == controllerId && it.behaviour == "remattach" && it.option.isEmpty() }
+                }
+                assertFalse(session.rlva.canRemoveAttach())
                 assertTrue(session.dropWornObjectResult(normalLocalId) is OutfitActionResult.BlockedByRlva)
                 sim.inject(encodeOwnerSay(controllerId, agentId, "Controller", "@remattach=y"))
-                val _ = session.rlvaRestrictions.awaitState(what = "@remattach=n cleared") { session.rlva.canRemoveAttach() }
+                val _ = session.rlvaRestrictions.awaitState(what = "@remattach=n cleared") { restrictions ->
+                    restrictions.none { it.objectId == controllerId && it.behaviour == "remattach" && it.option.isEmpty() }
+                }
+                assertTrue(session.rlva.canRemoveAttach())
 
                 // 6. RLVa per-point @detach:right hand=n -> BlockedByRlva
                 sim.inject(encodeOwnerSay(controllerId, agentId, "Controller", "@detach:right hand=n"))
-                val _ = session.rlvaRestrictions.awaitState(what = "@detach:right hand=n active") {
-                    !session.rlva.canDetachPoint("right hand")
+                val _ = session.rlvaRestrictions.awaitState(what = "@detach:right hand=n active") { restrictions ->
+                    restrictions.any { it.objectId == controllerId && it.behaviour == "detach" && it.option == "right hand" }
                 }
+                assertFalse(session.rlva.canDetachPoint("right hand"))
                 assertTrue(session.dropWornObjectResult(normalLocalId, "right hand") is OutfitActionResult.BlockedByRlva)
                 sim.inject(encodeOwnerSay(controllerId, agentId, "Controller", "@detach:right hand=y"))
-                val _ = session.rlvaRestrictions.awaitState(what = "@detach:right hand=n cleared") {
-                    session.rlva.canDetachPoint("right hand")
+                val _ = session.rlvaRestrictions.awaitState(what = "@detach:right hand=n cleared") { restrictions ->
+                    restrictions.none { it.objectId == controllerId && it.behaviour == "detach" && it.option == "right hand" }
                 }
+                assertTrue(session.rlva.canDetachPoint("right hand"))
 
                 // 7. RLVa @rez=n -> BlockedByRlva + RlvaRezRestricted notice
                 sim.inject(encodeOwnerSay(controllerId, agentId, "Controller", "@rez=n"))
-                val _ = session.rlvaRestrictions.awaitState(what = "@rez=n active") { !session.rlva.canRez() }
+                val _ = session.rlvaRestrictions.awaitState(what = "@rez=n active") { restrictions ->
+                    restrictions.any { it.objectId == controllerId && it.behaviour == "rez" }
+                }
+                assertFalse(session.rlva.canRez())
                 val rezBlocked = session.dropWornObjectResult(normalLocalId)
                 assertTrue("Expected BlockedByRlva for @rez=n, got $rezBlocked", rezBlocked is OutfitActionResult.BlockedByRlva)
                 assertTrue(
@@ -338,7 +356,10 @@ class ObjectDropSessionLifecycleTest {
 
                 // Lift @rez=n and drop via dropInventoryItemResult(cofLink.id) -> succeeds!
                 sim.inject(encodeOwnerSay(controllerId, agentId, "Controller", "@rez=y"))
-                val _ = session.rlvaRestrictions.awaitState(what = "@rez=n cleared") { session.rlva.canRez() }
+                val _ = session.rlvaRestrictions.awaitState(what = "@rez=n cleared") { restrictions ->
+                    restrictions.none { it.objectId == controllerId && it.behaviour == "rez" }
+                }
+                assertTrue(session.rlva.canRez())
                 val dropInvRes = session.dropInventoryItemResult(cofLink.id)
                 assertTrue("Expected Success from dropInventoryItemResult, got $dropInvRes", dropInvRes.isSuccess)
                 assertTrue(

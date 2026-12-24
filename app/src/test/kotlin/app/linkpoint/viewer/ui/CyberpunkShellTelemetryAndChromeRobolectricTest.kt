@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -146,6 +147,151 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
+    fun formatCyberpunkRailTelemetryAccessibility_localizesAllStatusTokensAndOmitsEmDash() {
+        val resources = ApplicationProvider.getApplicationContext<TestLinkpointApp>().resources
+
+        val cases = listOf(
+            ShellTelemetrySummary(
+                fps = 58,
+                simStatus = "SIM OK",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: 58 FPS, Status: Simulator healthy, Region: Ahern",
+            ShellTelemetrySummary(
+                fps = 41,
+                simStatus = "SIM WARN",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: 41 FPS, Status: Simulator warning, Region: Ahern",
+            ShellTelemetrySummary(
+                fps = 24,
+                simStatus = "SIM LAG",
+                regionName = "Sandbox",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: 24 FPS, Status: Simulator lagging, Region: Sandbox",
+            ShellTelemetrySummary(
+                fps = null,
+                simStatus = "ONLINE",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: Unavailable, Status: Online, Region: Ahern",
+            ShellTelemetrySummary(
+                fps = 0,
+                simStatus = null,
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTING,
+            ) to "Frame rate: Unavailable, Status: Connecting, Region: Unavailable",
+            ShellTelemetrySummary(
+                fps = 45,
+                simStatus = null,
+                regionName = "Ahern",
+                connectionState = ConnectionState.RECONNECTING,
+            ) to "Frame rate: Unavailable, Status: Reconnecting, Region: Unavailable",
+            ShellTelemetrySummary(
+                fps = null,
+                simStatus = "OFFLINE",
+                regionName = "—",
+                connectionState = ConnectionState.DISCONNECTED,
+            ) to "Frame rate: Unavailable, Status: Offline, Region: Unavailable",
+            null to "Frame rate: Unavailable, Status: Offline, Region: Unavailable",
+        )
+
+        for ((summary, expected) in cases) {
+            val actual = formatCyberpunkRailTelemetryAccessibility(resources, summary)
+            assertEquals(expected, actual)
+            assertFalse(
+                "Spoken telemetry summary must not contain raw em-dash characters: '$actual'",
+                actual.contains('—'),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideCyberpunkRailTelemetry_mergesIntoSingleAccessibleNodeWithLocalizedSummary() {
+        var telemetry by mutableStateOf<ShellTelemetrySummary?>(
+            ShellTelemetrySummary(
+                fps = 60,
+                simStatus = "SIM OK",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(isWide = true, telemetry = telemetry),
+                    ) {
+                        Text("Cyberpunk World")
+                    }
+                }
+            }
+        }
+
+        val stateExpectations = listOf(
+            ShellTelemetrySummary(
+                fps = 60,
+                simStatus = "SIM OK",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: 60 FPS, Status: Simulator healthy, Region: Ahern",
+            ShellTelemetrySummary(
+                fps = 19,
+                simStatus = "SIM LAG",
+                regionName = "Sandbox",
+                connectionState = ConnectionState.CONNECTED,
+            ) to "Frame rate: 19 FPS, Status: Simulator lagging, Region: Sandbox",
+            ShellTelemetrySummary(
+                fps = null,
+                simStatus = null,
+                regionName = null,
+                connectionState = ConnectionState.RECONNECTING,
+            ) to "Frame rate: Unavailable, Status: Reconnecting, Region: Unavailable",
+            null to "Frame rate: Unavailable, Status: Offline, Region: Unavailable",
+        )
+
+        for ((nextTelemetry, expectedDescription) in stateExpectations) {
+            composeRule.runOnUiThread { telemetry = nextTelemetry }
+            composeRule.waitForIdle()
+
+            val mergedNode = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry")
+            val _ = mergedNode.assertExists()
+            val _ = mergedNode.assertContentDescriptionEquals(expectedDescription)
+
+            val semanticsNode = mergedNode.fetchSemanticsNode()
+            assertTrue(
+                "Merged telemetry container must expose zero separate child accessibility stops",
+                semanticsNode.children.isEmpty(),
+            )
+            assertEquals(
+                "Merged telemetry container must clear raw child Text semantics so TalkBack does not append raw labels",
+                null,
+                semanticsNode.config.getOrNull(SemanticsProperties.Text),
+            )
+            val descriptions = semanticsNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            assertTrue(
+                "Merged telemetry contentDescription must not contain raw em-dash characters: $descriptions",
+                descriptions.none { it.contains('—') },
+            )
+
+            // Child tags are absent from the merged tree (one focus stop) but still exist in the unmerged tree.
+            composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideCyberpunkRail_rendersLiveAndFallbackTelemetryWithinRailBoundsWithoutClippingTabs() {
@@ -177,9 +323,9 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail").assertExists()
         val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertExists()
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertTextEquals("FPS 60")
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertTextEquals("SIM OK")
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertTextEquals("AHERN")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps", useUnmergedTree = true).assertTextEquals("FPS 60")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status", useUnmergedTree = true).assertTextEquals("SIM OK")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true).assertTextEquals("AHERN")
 
         val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
         val telemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
@@ -223,9 +369,9 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         // Disconnected / null telemetry falls back gracefully without crashing
         composeRule.runOnUiThread { telemetry = null }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertTextEquals("FPS —")
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertTextEquals("OFFLINE")
-        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertTextEquals("—")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps", useUnmergedTree = true).assertTextEquals("FPS —")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status", useUnmergedTree = true).assertTextEquals("OFFLINE")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true).assertTextEquals("—")
     }
 
     @Test
@@ -561,9 +707,9 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail").assertExists()
             val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertExists()
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertTextEquals("FPS 58")
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertTextEquals("SIM OK")
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertTextEquals("AHERN")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps", useUnmergedTree = true).assertTextEquals("FPS 58")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status", useUnmergedTree = true).assertTextEquals("SIM OK")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true).assertTextEquals("AHERN")
 
             val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
             val telemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
@@ -598,9 +744,9 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             // Disconnected session at the same compact landscape viewport renders OFFLINE fallbacks.
             composeRule.runOnUiThread { connected = false }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps").assertTextEquals("FPS —")
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status").assertTextEquals("OFFLINE")
-            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region").assertTextEquals("—")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_fps", useUnmergedTree = true).assertTextEquals("FPS —")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_status", useUnmergedTree = true).assertTextEquals("OFFLINE")
+            val _ = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true).assertTextEquals("—")
         }
     }
 
