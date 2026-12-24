@@ -864,6 +864,9 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_rlva)
 
+    StudioPlanPreflightBlocker.AnchorUnavailable ->
+        stringResource(R.string.world_build_rez_studio_plan_blocker_no_anchor)
+
     StudioPlanPreflightBlocker.EmptyPlan ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_empty)
 

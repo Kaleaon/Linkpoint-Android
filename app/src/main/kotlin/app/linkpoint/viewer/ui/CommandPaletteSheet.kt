@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -93,17 +94,20 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import java.util.Locale
 
 /**
  * Inline status banner displayed inside [CommandPaletteSheet] after running a command or routine.
@@ -245,6 +249,14 @@ internal fun CommandPaletteSheetContent(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val activeLocale = remember(configuration) {
+        val locales = configuration.locales
+        if (!locales.isEmpty) locales[0] else Locale.getDefault()
+    }
+    val activeLocaleTags = remember(configuration) {
+        configuration.locales.toLanguageTags()
+    }
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val reducedMotion = rememberReducedMotionEnabled()
@@ -256,15 +268,21 @@ internal fun CommandPaletteSheetContent(
     var executingEntryId by remember { mutableStateOf<String?>(null) }
     val slotOverrides = remember { mutableStateMapOf<String, Map<String, String>>() }
 
-    val entries = remember(routines) {
-        CommandPaletteRegistry.buildEntries(routines = routines)
+    val localizedCatalog = remember(context, routines, activeLocaleTags) {
+        LocalizedCommandPalette.buildLocalizedCatalog(
+            context = context,
+            routines = routines,
+        )
     }
-    val matches = remember(query, entries, selectedCategory, recentIds) {
+    val entries = localizedCatalog.entries
+    val matches = remember(query, localizedCatalog, selectedCategory, recentIds, activeLocale) {
         CommandPaletteMatcher.search(
             query = query,
             entries = entries,
             category = selectedCategory,
             recentIds = recentIds,
+            locale = activeLocale,
+            slotAliases = localizedCatalog.slotAliases,
         )
     }
 
@@ -370,7 +388,7 @@ internal fun CommandPaletteSheetContent(
                 onRecordRecent(entry.id)
                 onStartRoutine(kind.routine)
                 feedback = CommandPaletteFeedback(
-                    message = context.getString(R.string.world_command_palette_routine_started, kind.routine.name),
+                    message = context.getString(R.string.world_command_palette_routine_started, entry.title),
                     isError = false,
                     canUndo = true,
                 )
@@ -1237,10 +1255,11 @@ private fun CommandRoutineRow(
             )
         }
         Column(modifier = Modifier.weight(1f)) {
+            val stateTokens = rememberThemedControlStateTokens()
             Text(
                 text = entry.title,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (disabled) cs.onSurface.copy(alpha = 0.45f) else cs.onSurface,
+                color = if (disabled) stateTokens.listRowDisabledTitleColor else cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1261,10 +1280,11 @@ private fun CommandRoutineRow(
                 .semantics { contentDescription = runCd }
                 .testTag("command_palette_run_${entry.id}"),
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             Icon(
                 imageVector = LinkpointIcons.Media.Play,
                 contentDescription = null,
-                tint = if (disabled) cs.onSurfaceVariant.copy(alpha = 0.35f) else cs.primary,
+                tint = if (disabled) stateTokens.listRowDisabledIconColor else cs.primary,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -1295,6 +1315,7 @@ private fun CommandActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
     ) {
+        val stateTokens = rememberThemedControlStateTokens()
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -1305,7 +1326,7 @@ private fun CommandActionRow(
             Icon(
                 imageVector = leadingIconOverride ?: iconForEntry(entry),
                 contentDescription = null,
-                tint = if (disabled) cs.onSurfaceVariant.copy(alpha = 0.4f) else cs.onSurfaceVariant,
+                tint = if (disabled) stateTokens.listRowDisabledIconColor else cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -1313,7 +1334,7 @@ private fun CommandActionRow(
             Text(
                 text = entry.title,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (disabled) cs.onSurface.copy(alpha = 0.45f) else cs.onSurface,
+                color = if (disabled) stateTokens.listRowDisabledTitleColor else cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1438,7 +1459,13 @@ private fun CommandPaletteApprovalCard(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val title = stringResource(R.string.world_command_palette_confirm_title, approval.toolTitle)
+    val context = LocalContext.current
+    val localizedToolTitle = LocalizedCommandPalette.localizedToolTitle(
+        context = context,
+        toolName = approval.toolName,
+        fallbackTitle = approval.toolTitle,
+    )
+    val title = stringResource(R.string.world_command_palette_confirm_title, localizedToolTitle)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
@@ -1477,9 +1504,9 @@ private fun CommandPaletteApprovalCard(
                     color = cs.onTertiaryContainer,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                verticalSpacing = density.listSpacing,
             ) {
                 ThemedButton(
                     onClick = onDeny,
@@ -1528,8 +1555,13 @@ private fun SectionHeading(
     text: String,
     color: Color,
 ) {
+    val configuration = LocalConfiguration.current
+    val activeLocale = remember(configuration) {
+        val locales = configuration.locales
+        if (!locales.isEmpty) locales[0] else Locale.getDefault()
+    }
     Text(
-        text = text.uppercase(),
+        text = text.uppercase(activeLocale),
         style = MaterialTheme.typography.labelSmall,
         color = color,
         fontWeight = FontWeight.SemiBold,

@@ -427,5 +427,185 @@ class OfflineLandImpactEstimatorTest {
         )
         assertTrue(withPbrChild.usesMeshAccounting)
         assertTrue(withPbrChild.landImpact > 2)
+
+        val withPbrOverrideChild = OfflineLandImpactEstimator.estimateLinkset(
+            objects = listOf(legacyTorus, legacyBox),
+            hasPbrOverride = { it.localId == legacyBox.localId },
+        )
+        assertTrue(withPbrOverrideChild.usesMeshAccounting)
+        assertTrue(withPbrOverrideChild.landImpact > 2)
+
+        val singleOverridePrim = OfflineLandImpactEstimator.estimatePrim(
+            prim = legacyTorus,
+            hasPbrOverride = true,
+        )
+        assertTrue(singleOverridePrim.usesMeshAccounting)
+        assertTrue(singleOverridePrim.landImpact > 1)
+    }
+
+    @Test
+    fun estimateSceneIsolatesLinksetsByRootAndSumsPerLinksetLandImpact() {
+        assertEquals(AdvisoryLandImpactEstimate.EMPTY, OfflineLandImpactEstimator.estimateScene(emptyList()))
+
+        val legacyTorusRoot = SimObject(
+            localId = 100L,
+            parentId = 0L,
+            scale = Vec3(2f, 2f, 2f),
+            params = PrimParams(
+                pathCurve = 0x20,
+                profileCurve = 0,
+                profileHollow = 0.6f,
+                twist = 0.9f,
+            ),
+        )
+        val legacyChild = SimObject(
+            localId = 101L,
+            parentId = 100L,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            params = PrimParams(),
+        )
+        val pbrRoot = SimObject(
+            localId = 200L,
+            parentId = 0L,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            params = PrimParams(),
+        )
+
+        val legacyLinkset = OfflineLandImpactEstimator.estimateLinkset(listOf(legacyTorusRoot, legacyChild))
+        val pbrLinkset = OfflineLandImpactEstimator.estimateLinkset(
+            objects = listOf(pbrRoot),
+            hasPbrOverride = { it.localId == pbrRoot.localId },
+        )
+        assertFalse(legacyLinkset.usesMeshAccounting)
+        assertEquals(2, legacyLinkset.landImpact)
+        assertTrue(pbrLinkset.usesMeshAccounting)
+        assertEquals(1, pbrLinkset.landImpact)
+
+        // Separate linksets: PBR override on pbrRoot must not opt legacyTorusRoot's linkset into mesh accounting.
+        val sceneEstimate = OfflineLandImpactEstimator.estimateScene(
+            objects = listOf(legacyTorusRoot, legacyChild, pbrRoot),
+            hasPbrOverride = { it.localId == pbrRoot.localId },
+        )
+        assertEquals(3, sceneEstimate.primCount)
+        assertTrue(sceneEstimate.usesMeshAccounting)
+        assertEquals(legacyLinkset.landImpact + pbrLinkset.landImpact, sceneEstimate.landImpact)
+        assertEquals(3, sceneEstimate.landImpact)
+        assertEquals(legacyLinkset.downloadWeight + pbrLinkset.downloadWeight, sceneEstimate.downloadWeight, 1e-6)
+        assertEquals(legacyLinkset.physicsWeight + pbrLinkset.physicsWeight, sceneEstimate.physicsWeight, 1e-6)
+        assertEquals(legacyLinkset.serverWeight + pbrLinkset.serverWeight, sceneEstimate.serverWeight, 1e-6)
+
+        // Linking pbrRoot into legacyTorusRoot's linkset opts the combined linkset into mesh accounting.
+        val linkedPbrChild = pbrRoot.copy(parentId = legacyTorusRoot.localId)
+        val singleLinksetScene = OfflineLandImpactEstimator.estimateScene(
+            objects = listOf(legacyTorusRoot, legacyChild, linkedPbrChild),
+            hasPbrOverride = { it.localId == linkedPbrChild.localId },
+        )
+        val expectedSingleLinkset = OfflineLandImpactEstimator.estimateLinkset(
+            objects = listOf(legacyTorusRoot, legacyChild, linkedPbrChild),
+            hasPbrOverride = { it.localId == linkedPbrChild.localId },
+        )
+        assertEquals(expectedSingleLinkset, singleLinksetScene)
+        assertTrue(singleLinksetScene.landImpact > 3)
+    }
+
+    @Test
+    fun estimateSceneHandlesOrphanedAndCyclicParentChainsSafely() {
+        val orphanTorus = SimObject(
+            localId = 300L,
+            parentId = 9999L, // Missing parent
+            scale = Vec3(2f, 2f, 2f),
+            params = PrimParams(
+                pathCurve = 0x20,
+                profileCurve = 0,
+                profileHollow = 0.6f,
+                twist = 0.9f,
+            ),
+        )
+        val selfCyclicBox = SimObject(
+            localId = 301L,
+            parentId = 301L,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            params = PrimParams(),
+        )
+        val cycleA = SimObject(
+            localId = 302L,
+            parentId = 303L,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            params = PrimParams(),
+        )
+        val cycleB = SimObject(
+            localId = 303L,
+            parentId = 302L,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            params = PrimParams(),
+        )
+
+        val estimate = OfflineLandImpactEstimator.estimateScene(
+            objects = listOf(orphanTorus, selfCyclicBox, cycleA, cycleB),
+            hasPbrOverride = { it.localId == selfCyclicBox.localId },
+        )
+        assertEquals(4, estimate.primCount)
+        assertTrue(estimate.usesMeshAccounting)
+        // Orphan legacy torus (1 LI) + self-cyclic PBR box (1 LI) + cyclic 2-prim legacy group (2 LI) = 4 LI.
+        assertEquals(4, estimate.landImpact)
+    }
+
+    @Test
+    fun studioPlanPrimInspectsSculptPhysicsAndPbrMaterialAccounting() {
+        val torusParams = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0,
+            profileHollow = 0.6f,
+            twist = 0.9f,
+        )
+        val legacyPrim = StudioPlanPrim(
+            name = "Legacy Torus",
+            preset = PrimPreset.TORUS,
+            params = torusParams,
+            scale = Vec3(2f, 2f, 2f),
+            materialIds = listOf(UUID(0L, 0L)),
+        )
+        val legacyEstimate = OfflineLandImpactEstimator.estimatePrim(legacyPrim)
+        assertFalse(legacyEstimate.usesMeshAccounting)
+        assertEquals(1, legacyEstimate.landImpact)
+
+        val pbrPrim = legacyPrim.copy(materialIds = listOf(UUID.randomUUID()))
+        val pbrEstimate = OfflineLandImpactEstimator.estimatePrim(pbrPrim)
+        assertTrue(pbrEstimate.usesMeshAccounting)
+        assertTrue(pbrEstimate.landImpact > 1)
+
+        val convexPrim = legacyPrim.copy(
+            physicsData = ObjectPhysicsData(physicsShapeType = ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL),
+        )
+        val convexEstimate = OfflineLandImpactEstimator.estimatePrim(convexPrim)
+        assertTrue(convexEstimate.usesMeshAccounting)
+        assertTrue(convexEstimate.physicsWeight < legacyEstimate.physicsWeight)
+
+        val sculptPrim = legacyPrim.copy(
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+        )
+        val sculptEstimate = OfflineLandImpactEstimator.estimatePrim(sculptPrim)
+        assertTrue(sculptEstimate.usesMeshAccounting)
+        assertTrue(sculptEstimate.downloadWeight > legacyEstimate.downloadWeight)
+
+        val mixedPlan = StudioPlan(
+            name = "Mesh Plan",
+            prims = listOf(
+                legacyPrim,
+                StudioPlanPrim(
+                    name = "PBR Accent",
+                    preset = PrimPreset.BOX,
+                    scale = Vec3(0.5f, 0.5f, 0.5f),
+                    materialIds = listOf(UUID.randomUUID()),
+                ),
+            ),
+        )
+        val planEstimate = OfflineLandImpactEstimator.estimateStudioPlan(mixedPlan)
+        assertTrue(planEstimate.usesMeshAccounting)
+        assertTrue(planEstimate.landImpact > 2)
+        assertEquals(
+            planEstimate,
+            OfflineLandImpactEstimator.estimatePrimforgeProject(mixedPlan.toPrimforgeProject()),
+        )
     }
 }
