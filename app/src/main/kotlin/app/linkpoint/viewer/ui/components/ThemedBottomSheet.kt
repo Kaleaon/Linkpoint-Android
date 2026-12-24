@@ -54,6 +54,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -839,9 +840,10 @@ private fun ThemedBottomSheetImpl(
                 )
 
                 val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
+                val sheetView = LocalView.current
                 ThemedDockedSheetSurface(
                     modifier = surfaceModifier.onPreviewKeyEvent { keyEvent ->
-                        if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                        if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = sheetView) == true) {
                             true
                         } else if (
                             isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&

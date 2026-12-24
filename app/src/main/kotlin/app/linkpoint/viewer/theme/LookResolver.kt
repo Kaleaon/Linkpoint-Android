@@ -3210,23 +3210,23 @@ object LookResolver {
      */
     fun resolveDesktopCameraHudChrome(
         desktopAdaptation: DesktopAdaptation,
-        isBevel: Boolean = false,
+        isSharpBevel: Boolean = false,
         flatOverlayChrome: Boolean = false,
         isChamfer: Boolean = false,
     ): ResolvedDesktopCameraHudChrome {
         val cameraHud = desktopAdaptation.cameraHud
-        val suppressShadow = isBevel || flatOverlayChrome
+        val suppressShadow = isSharpBevel || flatOverlayChrome
         return ResolvedDesktopCameraHudChrome(
             panelRadius = cameraHud.panelRadius,
             panelShape = resolveDesktopCornerShape(
                 radius = cameraHud.panelRadius,
-                forceSharp = isBevel,
+                forceSharp = isSharpBevel,
                 isChamfer = isChamfer,
             ),
             buttonRadius = cameraHud.buttonRadius,
             buttonShape = resolveDesktopCornerShape(
                 radius = cameraHud.buttonRadius,
-                forceSharp = isBevel,
+                forceSharp = isSharpBevel,
                 isChamfer = isChamfer,
             ),
             shadow = if (flatOverlayChrome) DesktopShadowSpec.NONE else cameraHud.shadow,

@@ -68,6 +68,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
@@ -600,7 +601,7 @@ fun SnapshotPreviewSheet(
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
         headerFocusRequester = headerFocusRequester,
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "snapshot_preview_backdrop",
     ) {
         val isBottomSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.BOTTOM_SHEET
@@ -2289,13 +2290,14 @@ private fun SnapshotPreviewImageCard(
             }
 
             // Segmented Crop / Fit toggle in bottom-right corner
-            val segShape = LocalLinkpointLook.current.segShape
+            val look = LocalLinkpointLook.current
+            val segShape = look.segShape
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .clip(segShape)
-                    .background(cs.surfaceContainerLowest.copy(alpha = 0.88f))
+                    .background(cs.hudOverlaySurface(look))
                     .themedBorder(color = cs.outlineVariant, shape = segShape)
                     .padding(2.dp)
                     .selectableGroup(),
