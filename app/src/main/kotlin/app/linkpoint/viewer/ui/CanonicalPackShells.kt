@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
@@ -892,8 +893,9 @@ private val CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT = 68.dp
 
 /**
  * Fixed vertical chrome budget passed from [CyberpunkShell] to [ScrollableShellRail] so
- * [computeFitRailMetrics] accounts for the 3dp top accent bar, 68dp [CyberpunkRailTelemetryStrip],
- * extra `Column` gaps, and conditional 48dp [ShellCompactRailHeaderSection] + divider.
+ * [computeFitRailMetrics] accounts for the 3dp top accent bar, font-scaled 68dp
+ * [CyberpunkRailTelemetryStrip], extra `Column` gaps, and conditional 48dp
+ * [ShellCompactRailHeaderSection] + divider.
  */
 @Immutable
 internal data class CyberpunkRailChromeBudget(
@@ -906,11 +908,14 @@ internal fun resolveCyberpunkRailChromeBudget(
     baseGap: Dp,
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
+    fontScale: Float = 1f,
 ): CyberpunkRailChromeBudget {
     val safeGap = baseGap.coerceAtLeast(0.dp)
     val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val telemetryStripHeight = CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT * safeFontScale
     val baseExtraFixed = CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT +
-        CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT +
+        telemetryStripHeight +
         safeGap * 2
     return if (mergeHeaderIntoRail) {
         // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
@@ -955,6 +960,7 @@ internal fun CyberpunkShell(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
+        fontScale = currentEffectiveFontScale(),
     )
 
     Row(
@@ -1017,16 +1023,16 @@ internal fun CyberpunkShell(
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
                         if (isCompressed) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 2.dp, horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
+                            Column(
+                                modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
                                     tint = if (active) cyberpunkChrome.activeTabContent else cs.secondary,
-                                    iconSize = 18.dp,
+                                    iconSize = 16.dp,
                                     active = active,
                                 )
                                 Text(
@@ -1034,10 +1040,10 @@ internal fun CyberpunkShell(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
+                                    softWrap = false,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         } else {
@@ -1116,6 +1122,7 @@ internal fun CyberpunkShell(
                         ),
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        overflowFadeColor = cs.surfaceContainerLowest,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         ShellTabSurface(
