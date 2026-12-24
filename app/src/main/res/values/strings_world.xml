@@ -87,6 +87,7 @@
     <string name="automation_match_parcel_label">Parcel name filter (blank for any)</string>
     <string name="automation_match_region_label">Region name filter (blank for any)</string>
     <string name="automation_maturity_adult">Adult</string>
+    <string name="automation_maturity_any">Any maturity</string>
     <string name="automation_maturity_general">General</string>
     <string name="automation_maturity_moderate">Moderate</string>
     <string name="automation_maturity_tiers_label">Region maturity tiers</string>
