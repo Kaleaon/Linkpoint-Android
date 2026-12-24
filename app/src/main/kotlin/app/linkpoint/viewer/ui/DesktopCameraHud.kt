@@ -65,7 +65,7 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
 internal const val DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD: Float = 0.22f
 internal const val DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD: Float = 0.14f
-internal val DESKTOP_CAMERA_HUD_WIDTH: Dp = 184.dp
+internal val DESKTOP_CAMERA_HUD_WIDTH: Dp = 200.dp
 internal val DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT: Dp = 172.dp
 internal val DESKTOP_TASKBAR_HEIGHT: Dp = 48.dp
 internal val DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH: Dp = 108.dp
@@ -369,7 +369,7 @@ internal fun DesktopCameraHud(
                             ThemedButtonVariant.TONAL
                         },
                         shape = buttonShape,
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
