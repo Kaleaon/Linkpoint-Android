@@ -67,6 +67,7 @@ import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.PointerCapturePolicy
 import app.linkpoint.viewer.world.RenderBackendStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1059,6 +1060,29 @@ class HudLoupeAndMacrosComposeRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
             assertTrue("Opening HUD loupe must suppress world input via overlayOpen", host.worldInput.overlayOpen)
+            assertFalse(
+                "resolveViewportHoldsFocus must return false in theater cockpit when hudLoupeActive",
+                resolveViewportHoldsFocus(
+                    theaterCockpitActive = true,
+                    theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                    composeHudFocused = false,
+                    surfaceHasViewFocus = true,
+                    anyOverlayOpen = host.worldInput.overlayOpen,
+                    textInputFocused = host.worldInput.textInputFocused,
+                    imeVisible = false,
+                ),
+            )
+            assertFalse(
+                "PointerCapturePolicy must disable capture while hudLoupeActive",
+                PointerCapturePolicy.shouldCapture(
+                    isMouselook = true,
+                    worldActive = true,
+                    windowHasFocus = true,
+                    overlayOpen = host.worldInput.overlayOpen,
+                    textInputFocused = host.worldInput.textInputFocused,
+                    isInPip = false,
+                ),
+            )
 
             for (keyCode in movementKeyCodes) {
                 assertFalse(
@@ -1188,6 +1212,14 @@ class HudLoupeAndMacrosComposeRobolectricTest {
                     host.worldInput.dispatchKeyDirect(keyCode, down = true),
                 )
             }
+            assertFalse(
+                "Gamepad motion must not leak while HudTapMacroNameDialog is open",
+                host.worldInput.dispatchMotionDirect(rawLeftY = -1f, rawRightX = 1f),
+            )
+            assertFalse(
+                "Mouse scroll must not leak while HudTapMacroNameDialog is open",
+                host.worldInput.dispatchMouseScrollDirect(1f),
+            )
             composeRule.onNodeWithTag("world_hud_macro_name_input").performTextInput("wasdecfm ")
             composeRule.onNodeWithTag("world_hud_macro_name_input").assertTextContains("wasdecfm ")
             assertEquals(0f, host.worldInput.axes.value.moveForward, 0.0001f)

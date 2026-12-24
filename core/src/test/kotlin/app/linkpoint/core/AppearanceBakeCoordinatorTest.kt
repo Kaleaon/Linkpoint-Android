@@ -1609,10 +1609,14 @@ class AppearanceBakeCoordinatorTest {
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
                 assertEquals(0, ssaPosts.get())
 
-                // 4. syncAvatarAppearance() falls back to legacy UDP AgentSetAppearance
+                // 4. syncAvatarAppearance() persists Shape wearable and falls back to legacy UDP AgentSetAppearance
                 sim.received.clear()
+                sim.packets.clear()
+                val syncShapeUploadResponder = launchUdpUploadResponder(sim, scope, xferId = 0x51500002L)
                 session.syncAvatarAppearance(VisualParams.defaultParams())
+                syncShapeUploadResponder.join()
                 val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 4_000) { it is AppearanceSyncState.Succeeded }
                 assertEquals(0, ssaPosts.get())
 
                 // 5. saveWearableAsCopy() -> syncWearableAppearanceToGrid() falls back to legacy UDP AgentSetAppearance
@@ -2082,8 +2086,16 @@ class AppearanceBakeCoordinatorTest {
         }
 
         val paths = listOf<Pair<String, suspend (FakeSim, ViewerSession, CoroutineScope) -> Unit>>(
-            "syncAvatarAppearance" to { _, session, _ ->
-                session.syncAvatarAppearance(localParams)
+            "syncAvatarAppearance" to { sim, session, scope ->
+                val responder = launchUdpUploadResponder(sim, scope)
+                try {
+                    session.syncAvatarAppearance(localParams)
+                    val _ = session.appearanceSyncState.awaitState(timeoutMs = 4_000) {
+                        it is AppearanceSyncState.Failed || it is AppearanceSyncState.Succeeded
+                    }
+                } finally {
+                    responder.cancel()
+                }
             },
             "applyLocalVisualParams" to { _, session, _ ->
                 applyLocalMethod.invoke(session, localParams)
@@ -2118,7 +2130,7 @@ class AppearanceBakeCoordinatorTest {
                 val session = createTestViewerSession(http, scope)
                 try {
                     session.connect(buildLogin(sim))
-                    if (label == "saveAndSyncShape") {
+                    if (label == "saveAndSyncShape" || label == "syncAvatarAppearance") {
                         syncInitialWearables(sim, session)
                     }
                     // No server AvatarAppearance has arrived yet.
