@@ -2637,7 +2637,9 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">未闭合的多行字符串字面量</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">未闭合的 SLua 块注释</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">未闭合的字符串字面量</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' 需要 %2$d 个参数，实际收到 %3$d 个：%4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="other">\'%1$s\' 需要 %2$d 个参数，实际收到 %3$d 个：%4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s 服务器上的直播脚本没有变化.</string>
     <string name="world_lsl_script_editor_load_error_fallback">模拟资产下载失败</string>
     <string name="world_lsl_script_editor_load_error_title">无法装入脚本源</string>

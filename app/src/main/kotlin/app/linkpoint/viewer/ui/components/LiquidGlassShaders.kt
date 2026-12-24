@@ -1196,6 +1196,254 @@ private fun DrawScope.drawFrutigerAeroGloss(
 }
 
 /**
+ * Luminance-clamped Frutiger Aero gloss weights and resolved base/rim colors shared by
+ * [drawFrutigerAeroCanvasGloss] and [drawFrutigerAeroOrbGloss] so Canvas overlays match
+ * [Modifier.frutigerAeroGloss] and pass WCAG 2.2 AA contrast across all palettes.
+ */
+@Immutable
+internal data class FrutigerAeroGlossWeights(
+    val effectiveBase: Color,
+    val upperPeak: Float,
+    val upperFloor: Float,
+    val bottomPeak: Float,
+    val outerRimColor: Color,
+)
+
+/**
+ * Computes the opaque-aware base color, luminance-clamped upper specular / bottom aurora weights,
+ * and WCAG-verified outer rim color for a Frutiger Aero Canvas overlay.
+ */
+internal fun resolveFrutigerAeroGlossWeights(
+    base: Color,
+    accent: Color,
+    glassEnabled: Boolean,
+): FrutigerAeroGlossWeights {
+    val effectiveBase = resolveFrutigerAeroGlossBase(base, glassEnabled)
+    val baseLum = ColorContrast.relativeLuminance(effectiveBase)
+    val upperPeak = ColorContrast.aeroGlossUpperPeak(baseLum)
+    return FrutigerAeroGlossWeights(
+        effectiveBase = effectiveBase,
+        upperPeak = upperPeak,
+        upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO,
+        bottomPeak = ColorContrast.aeroGlossBottomPeak(baseLum),
+        outerRimColor = resolveFrutigerAeroOuterRimColor(effectiveBase, accent),
+    )
+}
+
+/**
+ * Shared `DrawScope` Frutiger Aero gloss helper for rounded-rectangle Canvas overlays
+ * (nameplates, hover text pills, tooltips, and caption pills). Renders the Aero base fill,
+ * luminance-clamped upper specular horizon gradient + bottom aurora glow, inner highlight rim,
+ * and contrast-verified outer rim with zero `Path` or `RuntimeShader` allocations.
+ */
+internal fun DrawScope.drawFrutigerAeroCanvasGloss(
+    topLeft: Offset,
+    size: Size,
+    cornerRadiusPx: Float,
+    base: Color,
+    accent: Color,
+    highlight: Color,
+    glassEnabled: Boolean = true,
+    borderColor: Color? = null,
+    borderWidthPx: Float = 1.dp.toPx(),
+    drawRim: Boolean = true,
+    alphaScale: Float = 1f,
+) {
+    val clampedScale = alphaScale.coerceIn(0f, 1f)
+    if (size.width <= 0f || size.height <= 0f || clampedScale <= 0f) return
+
+    val weights = resolveFrutigerAeroGlossWeights(
+        base = base,
+        accent = accent,
+        glassEnabled = glassEnabled,
+    )
+    val effectiveBase = if (clampedScale < 1f) {
+        weights.effectiveBase.copy(alpha = weights.effectiveBase.alpha * clampedScale)
+    } else {
+        weights.effectiveBase
+    }
+    val outerRimColor = (borderColor ?: weights.outerRimColor).let { rim ->
+        if (clampedScale < 1f) rim.copy(alpha = rim.alpha * clampedScale) else rim
+    }
+    val maxRadiusPx = (minOf(size.width, size.height) * 0.5f).coerceAtLeast(0f)
+    val clampedRadiusPx = cornerRadiusPx.coerceIn(0f, maxRadiusPx)
+    val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
+
+    val glossBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to highlight.copy(alpha = weights.upperPeak * clampedScale),
+            0.47f to highlight.copy(alpha = weights.upperFloor * clampedScale),
+            0.49f to Color.Transparent,
+            1.0f to accent.copy(alpha = weights.bottomPeak * clampedScale),
+        ),
+        startY = topLeft.y,
+        endY = topLeft.y + size.height,
+    )
+
+    drawRoundRect(
+        color = effectiveBase,
+        topLeft = topLeft,
+        size = size,
+        cornerRadius = corner,
+    )
+    drawRoundRect(
+        brush = glossBrush,
+        topLeft = topLeft,
+        size = size,
+        cornerRadius = corner,
+    )
+    if (drawRim) {
+        val insetPx = 1.dp.toPx()
+        if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
+            drawRoundRect(
+                color = highlight.copy(alpha = 0.42f * clampedScale),
+                topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
+                size = Size(
+                    (size.width - 2f * insetPx).coerceAtLeast(0f),
+                    (size.height - 2f * insetPx).coerceAtLeast(0f),
+                ),
+                cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
+                style = Stroke(width = insetPx),
+            )
+        }
+        drawRoundRect(
+            color = outerRimColor,
+            topLeft = topLeft,
+            size = size,
+            cornerRadius = corner,
+            style = Stroke(width = borderWidthPx),
+        )
+    }
+}
+
+/**
+ * Shared `DrawScope` Frutiger Aero gloss helper for circular (`innerRadius == 0f`) and annular
+ * (`innerRadius > 0f`) HUD controls (touch joystick disc & knob, radial pie menu ring, and
+ * peripheral sound radar ring). Uses stroke-based annular geometry to avoid per-frame `Path`
+ * allocations while matching [Modifier.frutigerAeroGloss] luminance-clamped highlights.
+ */
+internal fun DrawScope.drawFrutigerAeroOrbGloss(
+    center: Offset,
+    radius: Float,
+    base: Color,
+    accent: Color,
+    highlight: Color,
+    innerRadius: Float = 0f,
+    glassEnabled: Boolean = true,
+    borderColor: Color? = null,
+    borderWidthPx: Float = 1.dp.toPx(),
+    drawBase: Boolean = true,
+    drawRim: Boolean = true,
+    drawOuterRim: Boolean = true,
+    alphaScale: Float = 1f,
+) {
+    val clampedScale = alphaScale.coerceIn(0f, 1f)
+    if (radius <= 0f || clampedScale <= 0f) return
+
+    val weights = resolveFrutigerAeroGlossWeights(
+        base = base,
+        accent = accent,
+        glassEnabled = glassEnabled,
+    )
+    val effectiveBase = if (clampedScale < 1f) {
+        weights.effectiveBase.copy(alpha = weights.effectiveBase.alpha * clampedScale)
+    } else {
+        weights.effectiveBase
+    }
+    val outerRimColor = (borderColor ?: weights.outerRimColor).let { rim ->
+        if (clampedScale < 1f) rim.copy(alpha = rim.alpha * clampedScale) else rim
+    }
+    val glossBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to highlight.copy(alpha = weights.upperPeak * clampedScale),
+            0.47f to highlight.copy(alpha = weights.upperFloor * clampedScale),
+            0.49f to Color.Transparent,
+            1.0f to accent.copy(alpha = weights.bottomPeak * clampedScale),
+        ),
+        startY = center.y - radius,
+        endY = center.y + radius,
+    )
+    val insetPx = 1.dp.toPx()
+    val clampedInner = innerRadius.coerceIn(0f, radius)
+
+    if (clampedInner > 0f && clampedInner < radius) {
+        val ringWidth = radius - clampedInner
+        val midRadius = (radius + clampedInner) * 0.5f
+        val ringStroke = Stroke(width = ringWidth)
+        if (drawBase) {
+            drawCircle(
+                color = effectiveBase,
+                radius = midRadius,
+                center = center,
+                style = ringStroke,
+            )
+        }
+        drawCircle(
+            brush = glossBrush,
+            radius = midRadius,
+            center = center,
+            style = ringStroke,
+        )
+        if (drawRim) {
+            if (ringWidth > 2f * insetPx) {
+                drawCircle(
+                    color = highlight.copy(alpha = 0.42f * clampedScale),
+                    radius = (radius - insetPx).coerceAtLeast(clampedInner),
+                    center = center,
+                    style = Stroke(width = insetPx),
+                )
+            }
+            if (drawOuterRim) {
+                val rimStroke = Stroke(width = borderWidthPx)
+                drawCircle(
+                    color = outerRimColor,
+                    radius = radius,
+                    center = center,
+                    style = rimStroke,
+                )
+                drawCircle(
+                    color = outerRimColor,
+                    radius = clampedInner,
+                    center = center,
+                    style = rimStroke,
+                )
+            }
+        }
+    } else {
+        if (drawBase) {
+            drawCircle(
+                color = effectiveBase,
+                radius = radius,
+                center = center,
+            )
+        }
+        drawCircle(
+            brush = glossBrush,
+            radius = radius,
+            center = center,
+        )
+        if (drawRim) {
+            if (radius > insetPx) {
+                drawCircle(
+                    color = highlight.copy(alpha = 0.42f * clampedScale),
+                    radius = (radius - insetPx).coerceAtLeast(0f),
+                    center = center,
+                    style = Stroke(width = insetPx),
+                )
+            }
+            if (drawOuterRim) {
+                drawCircle(
+                    color = outerRimColor,
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = borderWidthPx),
+                )
+            }
+        }
+    }
+}
+
+/**
  * Theme-aware `Modifier.Node` overload for [frutigerAeroGloss] that resolves accent, highlight,
  * and [LocalGlassEffectsEnabled] from the active theme in the draw phase.
  */
@@ -3713,6 +3961,7 @@ internal fun Modifier.themedSurfaceTreatment(
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = false,
     cornerRadii: SurfaceCornerRadii? = null,
+    doubleBevel: Boolean = bevelThickness >= 2.dp,
     bevelRaised: Boolean = true,
 ): Modifier {
     val isLightBackdrop = if (resolvedContainer == Color.Unspecified) {
@@ -3725,7 +3974,7 @@ internal fun Modifier.themedSurfaceTreatment(
         resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
-            bevel3DFrame(raised = bevelRaised, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
+            bevel3DFrame(raised = bevelRaised, thickness = bevelThickness, doubleBevel = doubleBevel)
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             roundedTactileBevel(
