@@ -404,8 +404,7 @@ class BuildStudioAsyncAssetResolver(
      * Schedules background resolution on [scope] using [ioDispatcher] for any materials, meshes,
      * or sculpt maps referenced by [objects] that are not yet resident in memory.
      *
-     * Invokes [onResolved] on [mainDispatcher] (defaulting to [Dispatchers.Main.immediate]) when
-     * at least one asset finishes resolving.
+     * Invokes [onResolved] on [mainDispatcher] when at least one asset finishes resolving.
      */
     fun scheduleResolution(
         scope: CoroutineScope,
