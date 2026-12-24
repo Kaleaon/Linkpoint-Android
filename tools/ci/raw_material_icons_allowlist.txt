@@ -102,7 +102,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/LoginModeAndProfileSections.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/LookCompareOverlay.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 7
-app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt 3
+app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTeleportHeader.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt 4
@@ -125,7 +125,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineDressingRoomSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineGridCards.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineOutboxUi.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt 3
+app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitFolderActionBar.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt 2
@@ -185,7 +185,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldModeBanners.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMovementPadOverlay.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt 3
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScriptDebugAndGyro.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt 20
