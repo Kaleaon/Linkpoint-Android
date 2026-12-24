@@ -5528,9 +5528,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-unit-tests",
                 "            :app:testDebugUnitTest \\\n"
+                "            :app:verifyRoborazziDebug \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            :app:testDebugUnitTest \\\n"
+                "            :app:verifyRoborazziDebug \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass --continue",
             ),
