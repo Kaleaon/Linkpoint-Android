@@ -4041,13 +4041,16 @@ private fun PolishedGlassShell(
                     containerColor = cs.surfaceContainer,
                 ) {
                     val subscreenHeader = state.subscreenHeader
-                    if (compactPolicy.collapseHeaderToSingleLine) {
+                    val useFlexibleHeaderRow =
+                        compactPolicy.collapseHeaderToSingleLine || currentEffectiveFontScale() >= 1.75f
+                    if (useFlexibleHeaderRow) {
                         ShellHeaderRow(
                             state = state,
                             titleText = subscreenHeader?.title ?: state.title,
                             subtitleText = if (subscreenHeader != null) "" else state.subtitle,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = cs.onSurface,
+                            collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
                             leadingContent = if (subscreenHeader != null) {
                                 {
                                     ThemedIconButton(

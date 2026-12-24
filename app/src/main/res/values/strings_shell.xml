@@ -1,5 +1,15 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">Clear temporary</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">Restore %1$d temporarily derendered item? You can undo this immediately afterward.</item>
+        <item quantity="other">Restore %1$d temporarily derendered items? You can undo this immediately afterward.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">Clear temporary derenders?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">Cleared %1$d temporary derender</item>
+        <item quantity="other">Cleared %1$d temporary derenders</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">Copy UUID for %1$s</string>
     <string name="blacklist_empty">No objects, avatars, or assets are blacklisted.</string>
     <string name="blacklist_empty_filtered">No blacklisted entries match the current filter.</string>
     <string name="blacklist_filter_all">All</string>
@@ -7,6 +17,9 @@
     <string name="blacklist_filter_temporary">Temporary</string>
     <string name="blacklist_play_sound">Play Sound</string>
     <string name="blacklist_restore">Restore</string>
+    <string name="blacklist_restore_permanent_confirm_message">Remove %1$s from the permanent blacklist? It will render again immediately.</string>
+    <string name="blacklist_restore_permanent_confirm_title">Restore permanently blacklisted asset?</string>
+    <string name="blacklist_restored_snackbar">Restored %1$s</string>
     <string name="blacklist_scope_permanent">Permanent</string>
     <string name="blacklist_scope_temporary">Temporary</string>
     <string name="blacklist_search_label">Search by name, UUID, or region</string>
@@ -21,6 +34,7 @@
         <item quantity="other">%1$d temporary</item>
     </plurals>
     <string name="blacklist_type_all">All types</string>
+    <string name="blacklist_unnamed_entry">Unnamed %1$s</string>
     <string name="calendar_duration_custom_label">Custom (min)</string>
     <string name="calendar_duration_label">Duration</string>
     <string name="calendar_duration_minutes_chip">%1$d min</string>
@@ -482,6 +496,18 @@
     <string name="offline_build_li_download">Download: %1$s</string>
     <string name="offline_build_li_physics">Physics: %1$s</string>
     <string name="offline_build_li_server">Server: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">Overwrite Remote</string>
+    <string name="offline_build_outbox_conflict_pause">Pause on Conflict</string>
+    <string name="offline_build_outbox_conflict_policy_label">Conflict resolution on sync</string>
+    <string name="offline_build_outbox_conflict_skip">Skip Conflicts</string>
+    <string name="offline_build_outbox_dialog_subtitle">Package the active scene into a .pfs archive for your next grid login</string>
+    <string name="offline_build_outbox_dialog_title">Queue Build to Offline Outbox</string>
+    <string name="offline_build_outbox_error_empty_scene">Add at least one prim before queueing to the Offline Outbox.</string>
+    <string name="offline_build_outbox_error_project_name_required">Enter a project name before queueing.</string>
+    <string name="offline_build_outbox_no_account_notice">Select a saved account in Offline Companion Hub before queueing builds to the Outbox.</string>
+    <string name="offline_build_outbox_preflight_note">Parcel eligibility, permissions, and upload fees will be verified on reconnect before rezzing.</string>
+    <string name="offline_build_outbox_project_name_label">Project name</string>
+    <string name="offline_build_outbox_target_region_label">Target region (optional)</string>
     <string name="offline_build_shape_box">Box</string>
     <string name="offline_build_shape_cylinder">Cylinder</string>
     <string name="offline_build_shape_prism">Prism</string>

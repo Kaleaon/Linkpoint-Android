@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitThumbnailProvenance
 import kotlinx.coroutines.CoroutineDispatcher
@@ -37,7 +38,33 @@ internal suspend fun resolveOutfitThumbnailBitmap(
     fetchRemoteTexture: suspend (UUID) -> TextureData?,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    fallbackName: String? = null,
+    onDominantColorsIndexed: ((List<Int>) -> Unit)? = null,
 ): Bitmap? {
+    suspend fun ensureDominantColorsIndexed(bitmap: Bitmap?) {
+        if (bitmap == null || bitmap.isRecycled) return
+        val existing = withContext(ioDispatcher) {
+            store.loadOutfitDominantColors(accountScope)[folderId]
+        }
+        if (!existing.isNullOrEmpty()) return
+        val extracted = withContext(decodeDispatcher) {
+            if (!bitmap.isRecycled) OutfitColorPalette.extractDominantSwatches(bitmap) else emptyList()
+        }
+        if (extracted.isNotEmpty()) {
+            val saved = withContext(ioDispatcher) {
+                store.saveOutfitDominantColors(
+                    accountScope = accountScope,
+                    folderId = folderId,
+                    colors = extracted,
+                    fallbackName = fallbackName,
+                )
+            }
+            if (saved.isNotEmpty()) {
+                onDominantColorsIndexed?.invoke(saved)
+            }
+        }
+    }
+
     val normalizedRemoteId = remoteTextureId?.takeUnless { it == Messages.NULL_UUID }
     val provenance = withContext(ioDispatcher) {
         store.loadThumbnailProvenance(accountScope, folderId)
@@ -58,6 +85,7 @@ internal suspend fun resolveOutfitThumbnailBitmap(
                 store.loadThumbnailBitmap(accountScope, folderId)
             }
             if (cachedBitmap != null && !cachedBitmap.isRecycled) {
+                ensureDominantColorsIndexed(cachedBitmap)
                 return cachedBitmap
             }
         }
@@ -68,21 +96,28 @@ internal suspend fun resolveOutfitThumbnailBitmap(
                 decoded.toBoundedThumbnailBitmap()
             }
             if (bounded != null && !bounded.isRecycled) {
-                withContext(ioDispatcher) {
-                    val _ = store.saveSyncedThumbnail(
+                val indexedColors = withContext(ioDispatcher) {
+                    val savedOk = store.saveSyncedThumbnail(
                         accountScope = accountScope,
                         folderId = folderId,
                         assetId = normalizedRemoteId,
                         source = bounded,
+                        fallbackName = fallbackName,
                     )
+                    if (savedOk) store.loadOutfitDominantColors(accountScope)[folderId].orEmpty() else emptyList()
+                }
+                if (indexedColors.isNotEmpty()) {
+                    onDominantColorsIndexed?.invoke(indexedColors)
                 }
                 return bounded
             }
         }
 
-        return withContext(ioDispatcher) {
+        val fallbackBitmap = withContext(ioDispatcher) {
             store.loadThumbnailBitmap(accountScope, folderId)
         }
+        ensureDominantColorsIndexed(fallbackBitmap)
+        return fallbackBitmap
     }
 
     if (provenance is OutfitThumbnailProvenance.Synced) {
@@ -92,7 +127,9 @@ internal suspend fun resolveOutfitThumbnailBitmap(
         return null
     }
 
-    return withContext(ioDispatcher) {
+    val localBitmap = withContext(ioDispatcher) {
         store.loadThumbnailBitmap(accountScope, folderId)
     }
+    ensureDominantColorsIndexed(localBitmap)
+    return localBitmap
 }
