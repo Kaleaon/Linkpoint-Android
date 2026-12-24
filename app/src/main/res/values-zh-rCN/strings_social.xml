@@ -1,5 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alt_monitor_accept">接受</string>
+    <string name="alt_monitor_close_cd">关闭小号监控</string>
+    <string name="alt_monitor_decline">拒绝</string>
+    <string name="alt_monitor_disconnect">断开连接</string>
+    <string name="alt_monitor_empty_alts">尚未连接小号。点击“管理小号”可在后台同时监控最多 2 个小号。</string>
+    <string name="alt_monitor_empty_inbox">%1$s 暂无新的私聊、付款、群公告或物品赠送。</string>
+    <string name="alt_monitor_group_notice">群公告</string>
+    <string name="alt_monitor_inventory_offer">物品赠送</string>
+    <string name="alt_monitor_inventory_offer_body">%1$s 赠送了“%2$s”</string>
+    <string name="alt_monitor_just_now">刚刚</string>
+    <string name="alt_monitor_manage_alts">管理小号</string>
+    <string name="alt_monitor_payment_received">收到付款</string>
+    <string name="alt_monitor_payment_sent">已付款</string>
+    <string name="alt_monitor_promote_to_3d">切换到 3D</string>
+    <string name="alt_monitor_reply_no_thread">点击一条私聊以 %1$s 身份回复</string>
+    <string name="alt_monitor_reply_placeholder">以 %1$s 身份回复…</string>
+    <string name="alt_monitor_reply_to_hint">正在回复 %1$s</string>
+    <string name="alt_monitor_send_cd">发送消息</string>
+    <string name="alt_monitor_status_connecting">正在连接…</string>
+    <string name="alt_monitor_status_offline">离线</string>
+    <string name="alt_monitor_status_online">在线</string>
+    <string name="alt_monitor_status_reconnecting">正在重连…</string>
+    <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
+    <string name="alt_monitor_title">小号监控</string>
+    <string name="alt_monitor_topbar_badge">小号 · %1$d</string>
+    <string name="alt_monitor_topbar_badge_cd">打开小号监控</string>
+    <plurals name="alt_monitor_unread_count">
+        <item quantity="other">%1$d 条未读</item>
+    </plurals>
+    <string name="alt_monitor_you_label">你</string>
     <string name="camera_permission_recovery_color_eyedropper_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而使用相机吸管实时取色。</string>
     <string name="camera_permission_recovery_color_eyedropper_title">用于颜色吸管的相机权限</string>
     <string name="camera_permission_recovery_eep_lighting_body">相机权限已关闭。请打开 Android 设置允许访问相机，以便采集现实光照并匹配 EEP 天空。</string>
@@ -530,6 +560,11 @@
     <string name="social_accounts_grid_active">%1$s · 当前</string>
     <string name="social_accounts_remove_resident_cd">移除 %1$s</string>
     <string name="social_accounts_saved_password_cd">已保存密码</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="other">最多可同时监控 %1$d 个小号。</item>
+    </plurals>
+    <string name="social_alt_monitor_password_required">请先保存此账号的密码以便在后台监控。</string>
+    <string name="social_alt_monitor_tos_required">请先接受此网格的服务条款后再进行监控。</string>
     <string name="social_alt_switch_biometric_cancelled">已取消生物识别解锁。账号切换已中止。</string>
     <string name="social_alt_switch_biometric_failed">生物识别解锁失败：%1$s</string>
     <string name="social_alt_switch_biometric_subtitle">验证您的身份以登录 %1$s</string>
@@ -1097,6 +1132,8 @@
     <string name="social_presence_and_logs_clear_chat_logs">清除聊天日志吗 ?</string>
     <string name="social_presence_and_logs_delete_all_stored_local_chat">删除所有已存储的本地聊天, IM, 以及 %1$s 的组记录簿 ? 这不能被撤销 。</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">由居民、频道或关键字过滤…</string>
+    <string name="social_presence_and_logs_monitor">监控</string>
+    <string name="social_presence_and_logs_monitoring">监控中</string>
     <string name="social_presence_and_logs_open_conversation">打开对话</string>
     <string name="social_presence_and_logs_presence_auto_response">存在自动响应( A)</string>
     <string name="social_presence_and_logs_presence_switch_alt">存在和切换替代( S)</string>

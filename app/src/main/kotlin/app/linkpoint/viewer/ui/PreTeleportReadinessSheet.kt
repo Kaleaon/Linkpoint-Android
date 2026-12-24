@@ -37,6 +37,7 @@ import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -172,7 +173,7 @@ internal fun PreTeleportReadinessSheetContent(
                         text = stringResource(readinessRatingLabelRes(rating)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
                     )
                 }
             }
@@ -195,7 +196,7 @@ internal fun PreTeleportReadinessSheetContent(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = badgeContentColor,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
                 )
             }
         }

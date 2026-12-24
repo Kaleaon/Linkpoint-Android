@@ -280,6 +280,7 @@ class CapabilityAssetCacheTest {
             assertNull(cache.request(nullId, forceRetry = true))
             assertNull(cache.peek(nullId))
             assertNull(cache.failure(nullId))
+            assertTrue("bulk snapshot must not serve the null UUID", cache.completedEntries().isEmpty())
             assertEquals(0, cache.pending)
             assertTrue(http.gets.isEmpty())
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
@@ -299,6 +300,7 @@ class CapabilityAssetCacheTest {
                 FaceAppearance.BLANK_ID,
                 AvatarTextureSlots.IMG_INVISIBLE,
                 AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
                 AvatarTextureSlots.BOM_HEAD,
                 AvatarTextureSlots.BOM_AUX3,
             )
@@ -490,6 +492,7 @@ class CapabilityAssetCacheTest {
             val sentinels = listOf(
                 AvatarTextureSlots.IMG_INVISIBLE,
                 AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
                 AvatarTextureSlots.BOM_HEAD,
                 AvatarTextureSlots.BOM_AUX3,
             )
@@ -499,6 +502,7 @@ class CapabilityAssetCacheTest {
                 assertNull("sentinel $id must not peek a sculpt map", fetcher.peek(id))
                 assertNull("sentinel $id must not record a failure", fetcher.failure(id))
             }
+            assertTrue("snapshot must not serve a sentinel sculpt", fetcher.loadedSculpts().isEmpty())
             assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
         } finally {
@@ -1864,7 +1868,7 @@ class CapabilityAssetCacheTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val meshFetcher = MeshFetcher(
                 http = http,
@@ -2268,7 +2272,7 @@ class CapabilityAssetCacheTest {
     fun capabilityAssetCacheAndMeshFetcherRecordHttpBytesInAndKbps() = runBlocking {
         val payload = ByteArray(16_384) { (it and 0x7F).toByte() }
         val http = RecordingHttp { HttpResponse(200, payload) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -2318,7 +2322,7 @@ class CapabilityAssetCacheTest {
             val _ = httpCalls.incrementAndGet()
             HttpResponse(200, checker128)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             // 1) In-memory raw promotion path (diskCache = null):
             //    partial-target fetch (64px) populates rawMemLru; promoting to full resolution (128px) misses

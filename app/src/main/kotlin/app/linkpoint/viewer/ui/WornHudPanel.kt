@@ -40,6 +40,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -770,7 +771,7 @@ internal fun WornHudPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_hud_macro_row_${macro.id}"),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     ) {
                         AdaptiveContentActionRow(
                             horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,

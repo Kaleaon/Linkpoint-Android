@@ -53,6 +53,7 @@ import app.linkpoint.core.model.ParcelPurchaseValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
@@ -294,7 +295,7 @@ fun EstateCovenantViewer(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(LocalLinkpointDensity.current.sectionSpacing),
                         contentAlignment = Alignment.Center,
                     ) {
                         LinkpointLoadingState(
@@ -356,7 +357,7 @@ fun EstateCovenantViewer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(12.dp),
+                            .padding(LocalLinkpointDensity.current.cardPadding),
                     )
                 }
             }
@@ -784,7 +785,7 @@ private fun OwnershipTogglePill(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         contentAlignment = Alignment.Center,
     ) {
         Text(

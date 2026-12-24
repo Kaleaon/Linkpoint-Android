@@ -71,6 +71,7 @@ import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -474,13 +475,13 @@ fun VisualGameControllerPanel(
                     ControllerSilhouetteBackdrop(
                         modifier = Modifier
                             .matchParentSize()
-                            .padding(8.dp),
+                            .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = if (isWide) 18.dp else 10.dp, vertical = 14.dp),
+                            .padding(horizontal = if (isWide) LocalLinkpointDensity.current.sectionSpacing else LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         // Top Deck: D-Pad (Left) · Select/Start (Center) · Face A/B/X/Y Diamond (Right)
@@ -647,7 +648,7 @@ fun VisualGameControllerPanel(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1114,7 +1115,7 @@ private fun AnalogStickCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {

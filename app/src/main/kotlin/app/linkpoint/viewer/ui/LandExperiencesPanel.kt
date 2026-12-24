@@ -38,6 +38,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -148,7 +149,7 @@ fun LandExperiencesPanel(
                     text = stringResource(R.string.settings_land_experiences_read_only_notice),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 )
             }
         }
@@ -206,7 +207,7 @@ fun LandExperiencesPanel(
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.settings_land_experiences_add_button))
         }
 
@@ -278,7 +279,7 @@ fun LandExperiencesPanel(
                     text = emptyText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                 )
             }
         } else {
@@ -304,7 +305,7 @@ fun LandExperiencesPanel(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 72.dp)
                             .testTag("${scopeTag}_experience_card_$expId"),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -583,7 +584,7 @@ private fun AddLandExperienceDialog(
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 56.dp)
                                     .testTag("${scopeTag}_experiences_search_result_${item.experienceId}"),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),

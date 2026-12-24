@@ -1,0 +1,256 @@
+package app.linkpoint.viewer.ui
+
+import android.content.Context
+import android.view.View
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
+import java.io.File
+import java.util.Locale
+
+/**
+ * Contract implemented by every `*VisualSnapshotTest.kt` suite specification so
+ * [CatalogVisualSnapshotCompletenessTest] can enforce golden PNG existence, validity,
+ * orphan detection, and suite registration uniformly across all 16 visual snapshot suites.
+ */
+interface VisualSnapshotSuiteSpec {
+    /** Simple class name of the `*VisualSnapshotTest` suite (e.g. `"LcarsVisualSnapshotTest"`). */
+    val suiteClassName: String
+
+    /** All golden PNG filenames (relative to `app/src/test/snapshots/`) owned by this suite. */
+    val expectedSnapshotFileNames: List<String>
+
+    /** All layout-invariant config names evaluated by this suite. */
+    val invariantConfigNames: Set<String>
+        get() = expectedSnapshotFileNames.mapTo(linkedSetOf()) {
+            VisualSnapshotTestSupport.invariantConfigNameForSnapshot(it)
+        }
+
+    /** Returns true if [fileName] belongs to this suite's filename namespace. */
+    fun ownsSnapshotFile(fileName: String): Boolean = fileName in expectedSnapshotFileNames
+}
+
+/**
+ * Convenience base spec for suites that use Roborazzi's default
+ * `app.linkpoint.viewer.ui.<SuiteClass>.<testMethod>.png` filename convention.
+ */
+abstract class DefaultRoborazziVisualSnapshotSpec(
+    final override val suiteClassName: String,
+    private val testMethodNames: List<String>,
+) : VisualSnapshotSuiteSpec {
+    private val snapshotPrefix: String = "app.linkpoint.viewer.ui.$suiteClassName."
+
+    final override val expectedSnapshotFileNames: List<String> = testMethodNames.map { methodName ->
+        "$snapshotPrefix$methodName.png"
+    }
+
+    override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith(snapshotPrefix)
+
+    fun invariantConfigNameForTest(methodName: String): String = VisualSnapshotTestSupport.invariantConfigNameForSnapshot("$snapshotPrefix$methodName.png")
+}
+
+/**
+ * Central registry of all `*VisualSnapshotTest.kt` suites in `:app`.
+ *
+ * [CatalogVisualSnapshotCompletenessTest] asserts a 1-to-1 match between `*VisualSnapshotTest.kt`
+ * files under `app/src/test/kotlin/` and [ALL_SUITES].
+ */
+object VisualSnapshotSuiteRegistry {
+    val ALL_SUITES: List<VisualSnapshotSuiteSpec> = listOf(
+        CatalogVisualSnapshotSpec,
+        CatalogOverlayVisualSnapshotSpec,
+        CompactDockVisualSnapshotSpec,
+        LayoutPackVisualSnapshotSpec,
+        LcarsVisualSnapshotSpec,
+        M3ExpressiveVisualSnapshotSpec,
+        MacAquaVisualSnapshotSpec,
+        MetroVisualSnapshotSpec,
+        OverlayAndDesktopVisualSnapshotSpec,
+        PhoneCatalogVisualSnapshotSpec,
+        PipBoyVisualSnapshotSpec,
+        PressVisualSnapshotSpec,
+        ResponsiveLayoutsVisualSnapshotSpec,
+        StargateVisualSnapshotSpec,
+        SwissVisualSnapshotSpec,
+        TerminalVisualSnapshotSpec,
+        WinampVisualSnapshotSpec,
+    )
+
+    val ALL_EXPECTED_SNAPSHOT_FILES: Set<String> by lazy {
+        ALL_SUITES.flatMapTo(linkedSetOf()) { it.expectedSnapshotFileNames }
+    }
+
+    val ALL_INVARIANT_CONFIG_NAMES: Set<String> by lazy {
+        ALL_SUITES.flatMapTo(linkedSetOf()) { it.invariantConfigNames }
+    }
+
+    fun resolveSuiteForFileName(fileName: String): VisualSnapshotSuiteSpec? = ALL_SUITES.firstOrNull { it.ownsSnapshotFile(fileName) }
+}
+
+/**
+ * Shared snapshot-capture and layout-invariant assertion helper adopted by all 16
+ * `*VisualSnapshotTest.kt` suites.
+ *
+ * Wraps `captureRoboImage`, [LayoutInvariantChecker.collectSurfaceViolations], and
+ * [LayoutInvariantBaseline.evaluate] with the canonical 1% perceptual diff threshold
+ * (`changeThreshold = 0.01f`).
+ */
+object VisualSnapshotTestSupport {
+
+    val DEFAULT_SNAPSHOT_OPTIONS: RoborazziOptions = RoborazziOptions(
+        compareOptions = RoborazziOptions.CompareOptions(
+            changeThreshold = 0.01f,
+        ),
+    )
+
+    fun invariantConfigNameForSnapshot(snapshotFileName: String): String {
+        val base = snapshotFileName
+            .removePrefix("app.linkpoint.viewer.ui.")
+            .removeSuffix(".png")
+        return base
+            .lowercase(Locale.US)
+            .replace(Regex("[^a-z0-9_]+"), "_")
+            .trim('_')
+    }
+
+    /**
+     * Captures a Roborazzi snapshot and enforces [LayoutInvariantChecker.collectSurfaceViolations]
+     * against [LayoutInvariantBaseline.evaluate] on the same rendered surface.
+     */
+    fun captureAndAssertSurfaceInvariants(
+        composeRule: ComposeContentTestRule,
+        surfaceId: String,
+        configName: String = surfaceId,
+        viewportWidthDp: Float? = null,
+        viewportHeightDp: Float? = null,
+        filePath: String? = null,
+        file: File? = null,
+        targetNode: SemanticsNodeInteraction? = null,
+        invariantRootNode: SemanticsNode? = null,
+        useDialogRootIfPresent: Boolean = false,
+        fontScale: Float? = null,
+        postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        layoutDirection: LayoutDirection? = null,
+        roborazziOptions: RoborazziOptions = DEFAULT_SNAPSHOT_OPTIONS,
+        baselineEntries: Set<String> = LayoutInvariantBaseline.loadEntries(),
+    ) {
+        val configuration = ApplicationProvider.getApplicationContext<Context>().resources.configuration
+        val resolvedWidthDp = viewportWidthDp ?: configuration.screenWidthDp.toFloat()
+        val resolvedHeightDp = viewportHeightDp ?: configuration.screenHeightDp.toFloat()
+        val resolvedFontScale = fontScale ?: configuration.fontScale.takeIf { it > 0f } ?: 1.0f
+        val resolvedDirection = layoutDirection ?: if (configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+            LayoutDirection.Rtl
+        } else {
+            LayoutDirection.Ltr
+        }
+
+        val captureTarget = targetNode ?: if (useDialogRootIfPresent) {
+            val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
+            if (dialogs.isNotEmpty()) {
+                composeRule.onNode(isDialog())
+            } else {
+                composeRule.onRoot()
+            }
+        } else {
+            composeRule.onRoot()
+        }
+
+        when {
+            filePath != null -> captureTarget.captureRoboImage(
+                filePath = filePath,
+                roborazziOptions = roborazziOptions,
+            )
+
+            file != null -> captureTarget.captureRoboImage(
+                file = file,
+                roborazziOptions = roborazziOptions,
+            )
+
+            else -> captureTarget.captureRoboImage(
+                roborazziOptions = roborazziOptions,
+            )
+        }
+
+        val resolvedInvariantRoot = invariantRootNode ?: targetNode?.fetchSemanticsNode()
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = surfaceId,
+            surfaceDisplayName = surfaceId,
+            configName = configName,
+            viewportWidthDp = resolvedWidthDp,
+            viewportHeightDp = resolvedHeightDp,
+            rootNode = resolvedInvariantRoot,
+            useDialogRootIfPresent = useDialogRootIfPresent,
+            fontScale = resolvedFontScale,
+            postureKind = postureKind,
+            layoutDirection = resolvedDirection,
+        )
+        val evaluation = LayoutInvariantBaseline.evaluate(
+            configName = configName,
+            observedViolations = violations,
+            baselineEntries = baselineEntries,
+        )
+        assertTrue(
+            evaluation.formatFailureReport(),
+            evaluation.isClean,
+        )
+    }
+
+    /**
+     * Captures a Roborazzi snapshot for a catalog screen entry (when [captureSnapshot] is true) and
+     * collects [CatalogScreenRegistry.collectInvariantViolations] for batch evaluation via
+     * [LayoutInvariantBaseline.evaluate].
+     */
+    fun captureAndCollectCatalogViolations(
+        composeRule: ComposeContentTestRule,
+        entry: CatalogScreenEntry,
+        config: FormFactorMatrixConfig,
+        filePath: String? = null,
+        file: File? = null,
+        captureSnapshot: Boolean = true,
+        roborazziOptions: RoborazziOptions = DEFAULT_SNAPSHOT_OPTIONS,
+    ): List<LayoutInvariantViolation> {
+        if (entry.id == "cache") {
+            val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+            runBlocking { host.awaitGridCacheIdle() }
+            host.cacheTopologyEpoch.incrementAndGet()
+            host.setCacheOverviewForTest(host.caches.initialOverview())
+            if (!composeRule.mainClock.autoAdvance) {
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            composeRule.waitForIdle()
+        }
+        if (captureSnapshot) {
+            when {
+                filePath != null -> composeRule.onRoot().captureRoboImage(
+                    filePath = filePath,
+                    roborazziOptions = roborazziOptions,
+                )
+
+                file != null -> composeRule.onRoot().captureRoboImage(
+                    file = file,
+                    roborazziOptions = roborazziOptions,
+                )
+
+                else -> composeRule.onRoot().captureRoboImage(
+                    roborazziOptions = roborazziOptions,
+                )
+            }
+        }
+        return CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = entry,
+            config = config,
+        )
+    }
+}

@@ -39,6 +39,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -368,7 +369,7 @@ fun EstateAdminTabs(
                             text = stringResource(R.string.settings_estate_admin_empty_list),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                         )
                     } else {
                         Column {
@@ -383,7 +384,7 @@ fun EstateAdminTabs(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .padding(start = 16.dp, end = 4.dp),
+                                        .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = 4.dp),
                                 ) {
                                     Text(
                                         text = label,
@@ -429,7 +430,7 @@ fun EstateAdminTabs(
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_estate_admin_quick_actions),
@@ -484,7 +485,7 @@ fun EstateAdminTabs(
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     ) {
                         EstateSwitchRow(
                             label = stringResource(R.string.settings_estate_admin_region_block_terraform),
@@ -656,7 +657,7 @@ fun EstateAdminTabs(
                 ) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     ) {
                         EstateSwitchRow(
                             label = stringResource(R.string.settings_estate_admin_estate_public_access),
@@ -760,7 +761,7 @@ fun EstateAdminTabs(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             Text(stringResource(R.string.settings_estate_admin_estate_message_btn))
                         }
                     }
@@ -1110,7 +1111,7 @@ private fun EstateDebugSwitchesCard(
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
         ) {
             EstateSwitchRow(
                 label = stringResource(R.string.settings_estate_admin_debug_disable_scripts),
@@ -1174,7 +1175,7 @@ private fun EstateObjectReturnCard(
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
         ) {
             Text(
                 text = stringResource(R.string.settings_estate_admin_debug_return_title),
@@ -1393,7 +1394,7 @@ private fun EstateAdminReadOnlyBanner() {
             text = stringResource(R.string.settings_estate_admin_read_only_notice),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
         )
     }
 }

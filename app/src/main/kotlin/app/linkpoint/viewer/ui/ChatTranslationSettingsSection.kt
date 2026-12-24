@@ -46,6 +46,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -176,7 +177,7 @@ internal fun ChatTranslationSettingsPanel(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.settings_chat_translation_target_action, targetSummaryLabel))
         }
 
@@ -241,7 +242,7 @@ internal fun ChatTranslationSettingsPanel(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.settings_chat_translation_manage_packs_action))
         }
     }
@@ -353,7 +354,7 @@ internal fun TranslationTargetLanguageSheet(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .weight(1f, fill = false)
-                                    .padding(end = 8.dp),
+                                    .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                             )
                             Text(
                                 text = resolvedAppTargetCode.uppercase(activeLocale),
@@ -389,7 +390,7 @@ internal fun TranslationTargetLanguageSheet(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .padding(end = 8.dp),
+                                .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                         )
                         Text(
                             text = lang.code.uppercase(activeLocale),

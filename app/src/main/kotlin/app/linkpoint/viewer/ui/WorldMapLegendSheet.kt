@@ -34,6 +34,7 @@ import app.linkpoint.core.net.MapItemType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -237,7 +238,7 @@ internal fun WorldMapLegendSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
@@ -329,7 +330,7 @@ internal fun WorldMapLegendSheet(
                 testTag = "world_map_legend_toggle_photo_memories",
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
         }
     }
 }
@@ -363,7 +364,7 @@ private fun WorldMapLegendToggleRow(
                 radius = 7.dp.toPx(),
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
         ThemedCheckboxRow(
             title = label,
             checked = checked,

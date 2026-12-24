@@ -230,6 +230,9 @@ open class ViewerService : Service() {
     internal var lastPresenceStatus: PresenceStatus = PresenceStatus.ONLINE
 
     @Volatile
+    internal var lastCompanionCount: Int = 0
+
+    @Volatile
     internal var lastTeleportState: TeleportLiveUpdateState? = null
 
     @Volatile
@@ -730,6 +733,7 @@ open class ViewerService : Service() {
         backgroundTaskState = lastBackgroundTaskState,
         eventCountdownState = lastEventCountdownState,
         teleportRallyState = lastTeleportRallyState,
+        companionCount = lastCompanionCount,
         nowMs = currentTimeMillis(),
         canPostPromoted = canPostPromotedNotifications(),
     )
@@ -1208,6 +1212,11 @@ open class ViewerService : Service() {
         } else {
             host?.spokenReadout?.state?.value?.isMuted ?: lastSpokenReadoutMuted
         }
+        val companionCount = if (safeIntent.hasExtra(EXTRA_COMPANION_COUNT)) {
+            safeIntent.getIntExtra(EXTRA_COMPANION_COUNT, 0).coerceAtLeast(0)
+        } else {
+            host?.companionSessionManager?.activeSessionCount() ?: lastCompanionCount
+        }
 
         lastConnectionState = connectionState
         lastGridName = gridName
@@ -1223,6 +1232,7 @@ open class ViewerService : Service() {
         lastMasterMuted = masterMuted
         lastSpokenReadoutActive = spokenReadoutActive
         lastSpokenReadoutMuted = spokenReadoutMuted
+        lastCompanionCount = companionCount
         host?.let { h ->
             lastOnlineFriendsCount = h.session.friends.value.count { it.online == true }
             lastUnreadImCount = h.session.chatUnreadState.value.messagesTotal
@@ -1298,6 +1308,7 @@ open class ViewerService : Service() {
         const val EXTRA_MASTER_MUTED = "master_muted"
         const val EXTRA_SPOKEN_READOUT_ACTIVE = "spoken_readout_active"
         const val EXTRA_SPOKEN_READOUT_MUTED = "spoken_readout_muted"
+        const val EXTRA_COMPANION_COUNT = "companion_count"
         internal const val DEFAULT_STATUS = "Connected"
         internal const val DISCONNECTING_STATUS = "Disconnecting…"
         internal const val DISCONNECT_FALLBACK_TIMEOUT_MS = 5_000L
@@ -1508,6 +1519,7 @@ open class ViewerService : Service() {
             voiceSpeakerOn: Boolean = false,
             speakerActionLabel: String = "Speaker",
             earpieceActionLabel: String = "Earpiece",
+            companionStatusText: String? = null,
         ): ViewerForegroundState {
             val fgsType = resolveForegroundServiceType(
                 sdkInt = sdkInt,
@@ -1517,6 +1529,7 @@ open class ViewerService : Service() {
             )
             val micPromoted = sdkInt >= Build.VERSION_CODES.R &&
                 (fgsType and FGS_TYPE_MICROPHONE) != 0
+            val cleanCompanionStatus = companionStatusText?.takeIf { it.isNotBlank() }
             if (voiceActive) {
                 val title = voiceCallLabel?.takeIf { it.isNotBlank() } ?: defaultVoiceTitle
                 val parts = buildList {
@@ -1527,6 +1540,7 @@ open class ViewerService : Service() {
                         add(mutedText)
                     }
                     if (mediaActive) add(nowPlaying ?: musicPlayingText)
+                    if (cleanCompanionStatus != null) add(cleanCompanionStatus)
                 }
                 return ViewerForegroundState(
                     foregroundServiceType = fgsType,
@@ -1541,6 +1555,7 @@ open class ViewerService : Service() {
             val statusParts = buildList {
                 add(statusText ?: connectedText)
                 if (mediaActive) add(nowPlaying ?: musicPlayingText)
+                if (cleanCompanionStatus != null) add(cleanCompanionStatus)
             }
             return ViewerForegroundState(
                 foregroundServiceType = fgsType,
@@ -1561,11 +1576,13 @@ open class ViewerService : Service() {
             defaultStatusText: String = DEFAULT_STATUS,
             voiceActiveText: String = "Voice active",
             musicPlayingText: String = "Music playing",
+            companionStatusText: String? = null,
         ): String {
             val statusParts = buildList {
                 add(statusText?.takeIf { it.isNotBlank() } ?: defaultStatusText)
                 if (voiceActive) add(voiceActiveText)
                 if (mediaActive) add(nowPlaying?.takeIf { it.isNotBlank() } ?: musicPlayingText)
+                companionStatusText?.takeIf { it.isNotBlank() }?.let(::add)
             }
             return statusParts.joinToString(" • ")
         }
@@ -1720,9 +1737,19 @@ open class ViewerService : Service() {
             nowMs: Long = System.currentTimeMillis(),
             canPostPromoted: Boolean = LiveUpdateNotificationSupport.canPostPromotedNotifications(context, sdkInt),
             teleportRallyState: TeleportRallyLiveUpdateState? = null,
+            companionCount: Int = 0,
         ): Notification {
             val localized = LocalizedContextProvider.wrap(context)
             ensureNotificationChannel(localized)
+            val companionStatusText = if (companionCount > 0) {
+                localized.resources.getQuantityString(
+                    R.plurals.service_status_companion_alts_online,
+                    companionCount,
+                    companionCount,
+                )
+            } else {
+                null
+            }
             val liveUpdateSpec = LiveUpdateNotificationSupport.resolveSpec(
                 context = localized,
                 sdkInt = sdkInt,
@@ -1761,6 +1788,7 @@ open class ViewerService : Service() {
                     voiceSpeakerOn = voiceSpeakerOn,
                     speakerActionLabel = localized.getString(R.string.voice_action_speaker),
                     earpieceActionLabel = localized.getString(R.string.voice_action_earpiece),
+                    companionStatusText = companionStatusText,
                 )
                 val hangUpPending = VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP)
                 val builder = NotificationCompat.Builder(localized, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
@@ -1850,8 +1878,11 @@ open class ViewerService : Service() {
 
                 is LiveUpdatePayload.EventCountdown -> payload.state.formatContentText(localized)
 
-                is LiveUpdatePayload.Voice, null -> teleportState?.formatContentText(localized)
-                    ?: info.formatContentText(connStrings)
+                is LiveUpdatePayload.Voice, null -> {
+                    val base = teleportState?.formatContentText(localized)
+                        ?: info.formatContentText(connStrings)
+                    if (companionStatusText != null) "$base • $companionStatusText" else base
+                }
             }
             val builder = NotificationCompat.Builder(localized, CHANNEL)
                 .setContentTitle(info.formatTitle(connStrings))
@@ -1993,6 +2024,7 @@ open class ViewerService : Service() {
             clearStatusText: Boolean = false,
             clearNowPlaying: Boolean = false,
             clearVoiceCallLabel: Boolean = false,
+            companionCount: Int? = null,
         ): Boolean {
             if (!isRunning) return false
             val instance = activeInstance
@@ -2020,6 +2052,7 @@ open class ViewerService : Service() {
             val resolvedGrid = gridName?.takeIf { it.isNotBlank() } ?: instance?.lastGridName
             val resolvedRegion = regionName?.takeIf { it.isNotBlank() } ?: instance?.lastRegionName
             val resolvedMasterMuted = masterMuted ?: instance?.lastMasterMuted ?: false
+            val resolvedCompanionCount = (companionCount ?: instance?.lastCompanionCount ?: 0).coerceAtLeast(0)
 
             if (instance != null) {
                 val micBlocked = instance.isMicrophoneTimedOut()
@@ -2056,6 +2089,7 @@ open class ViewerService : Service() {
                 instance.lastMediaActive = effectiveMedia
                 instance.lastNowPlaying = effectiveNowPlaying
                 instance.lastMasterMuted = resolvedMasterMuted
+                instance.lastCompanionCount = resolvedCompanionCount
                 instance.syncWifiLock()
                 if (instance.incomingCallRinging) {
                     instance.publishCurrentPresenceSnapshot()
@@ -2087,6 +2121,7 @@ open class ViewerService : Service() {
                 voiceMuted = resolvedVoiceMuted,
                 voiceSpeakerOn = resolvedVoiceSpeakerOn,
                 voiceCallLabel = resolvedVoiceCallLabel,
+                companionCount = resolvedCompanionCount,
             )
             val nm = context.getSystemService(NotificationManager::class.java)
             val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }

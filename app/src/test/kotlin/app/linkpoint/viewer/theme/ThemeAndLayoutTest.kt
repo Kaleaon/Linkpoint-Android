@@ -2966,7 +2966,7 @@ class ThemeAndLayoutTest {
             assertEquals(CardStyle.CHAMFER, pack.look.card)
             val menu = LookResolver.resolveDesktopMenuBarChrome(pack.desktopAdaptation, isSharpBevel = false, isChamfer = true)
             val taskbar = LookResolver.resolveDesktopTaskbarChrome(pack.desktopAdaptation, isSharpBevel = false, isChamfer = true)
-            val hud = LookResolver.resolveDesktopCameraHudChrome(pack.desktopAdaptation, isBevel = false, isChamfer = true)
+            val hud = LookResolver.resolveDesktopCameraHudChrome(pack.desktopAdaptation, isSharpBevel = false, isChamfer = true)
 
             assertEquals("${pack.key} menu controlShape", CutCornerShape(4.dp), menu.controlShape)
             assertEquals("${pack.key} menu dropdownShape", CutCornerShape(6.dp), menu.dropdownShape)
@@ -2989,7 +2989,7 @@ class ThemeAndLayoutTest {
         )
         val win95Hud = LookResolver.resolveDesktopCameraHudChrome(
             LayoutPacks.WIN95.desktopAdaptation,
-            isBevel = true,
+            isSharpBevel = true,
             isChamfer = true,
         )
         assertEquals(RectangleShape, win95Menu.controlShape)
@@ -3003,7 +3003,7 @@ class ThemeAndLayoutTest {
         for (pack in listOf(LayoutPacks.POLISHED, LayoutPacks.M3_EXPRESSIVE, LayoutPacks.LCARS, LayoutPacks.LIQUID_GLASS)) {
             val menu = LookResolver.resolveDesktopMenuBarChrome(pack.desktopAdaptation, isSharpBevel = false, isChamfer = false)
             val taskbar = LookResolver.resolveDesktopTaskbarChrome(pack.desktopAdaptation, isSharpBevel = false, isChamfer = false)
-            val hud = LookResolver.resolveDesktopCameraHudChrome(pack.desktopAdaptation, isBevel = false, isChamfer = false)
+            val hud = LookResolver.resolveDesktopCameraHudChrome(pack.desktopAdaptation, isSharpBevel = false, isChamfer = false)
 
             assertTrue("${pack.key} menu dropdownShape must be RoundedCornerShape", menu.dropdownShape is RoundedCornerShape)
             assertTrue("${pack.key} taskbar buttonShape must be RoundedCornerShape", taskbar.buttonShape is RoundedCornerShape)
@@ -3057,7 +3057,7 @@ class ThemeAndLayoutTest {
 
         val stargateHud = LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = stargate.desktopAdaptation,
-            isBevel = stargate.shadowPolicy == ShadowPolicy.BEVEL,
+            isSharpBevel = LookResolver.isSharpBevel(stargate),
             isChamfer = stargate.look.card == CardStyle.CHAMFER,
         )
         assertEquals(CutCornerShape(6.dp), stargateHud.panelShape)
@@ -3084,7 +3084,7 @@ class ThemeAndLayoutTest {
 
         val cyberpunkHud = LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = cyberpunk.desktopAdaptation,
-            isBevel = cyberpunk.shadowPolicy == ShadowPolicy.BEVEL,
+            isSharpBevel = LookResolver.isSharpBevel(cyberpunk),
             isChamfer = cyberpunk.look.card == CardStyle.CHAMFER,
         )
         assertEquals(CutCornerShape(10.dp), cyberpunkHud.panelShape)
@@ -3106,7 +3106,7 @@ class ThemeAndLayoutTest {
             )
             val hud = LookResolver.resolveDesktopCameraHudChrome(
                 desktopAdaptation = sharpPack.desktopAdaptation,
-                isBevel = true,
+                isSharpBevel = isSharp,
                 isChamfer = sharpPack.look.card == CardStyle.CHAMFER,
             )
             assertEquals("${sharpPack.key} controlShape", RectangleShape, menu.controlShape)
@@ -3115,23 +3115,26 @@ class ThemeAndLayoutTest {
             assertEquals("${sharpPack.key} quickChatShape", RectangleShape, taskbar.quickChatShape)
             assertEquals("${sharpPack.key} hud panelShape", RectangleShape, hud.panelShape)
             assertEquals("${sharpPack.key} hud buttonShape", RectangleShape, hud.buttonShape)
+            assertEquals("${sharpPack.key} hud shadowElevation", 0.dp, hud.shadowElevation)
         }
 
-        // Rounded packs (POLISHED, MAC_AQUA, LCARS) stay RoundedCornerShape
-        listOf(LayoutPacks.POLISHED, LayoutPacks.MAC_AQUA, LayoutPacks.LCARS).forEach { roundedPack ->
+        // Rounded packs (POLISHED, MAC_AQUA, LCARS, SKEUOMORPH) stay RoundedCornerShape
+        listOf(LayoutPacks.POLISHED, LayoutPacks.MAC_AQUA, LayoutPacks.LCARS, LayoutPacks.SKEUOMORPH).forEach { roundedPack ->
+            val isSharp = LookResolver.isSharpBevel(roundedPack)
+            assertFalse("${roundedPack.key} must not be sharp bevel", isSharp)
             val menu = LookResolver.resolveDesktopMenuBarChrome(
                 desktopAdaptation = roundedPack.desktopAdaptation,
-                isSharpBevel = LookResolver.isSharpBevel(roundedPack),
+                isSharpBevel = isSharp,
                 isChamfer = roundedPack.look.card == CardStyle.CHAMFER,
             )
             val taskbar = LookResolver.resolveDesktopTaskbarChrome(
                 desktopAdaptation = roundedPack.desktopAdaptation,
-                isSharpBevel = LookResolver.isSharpBevel(roundedPack),
+                isSharpBevel = isSharp,
                 isChamfer = roundedPack.look.card == CardStyle.CHAMFER,
             )
             val hud = LookResolver.resolveDesktopCameraHudChrome(
                 desktopAdaptation = roundedPack.desktopAdaptation,
-                isBevel = roundedPack.shadowPolicy == ShadowPolicy.BEVEL,
+                isSharpBevel = isSharp,
                 isChamfer = roundedPack.look.card == CardStyle.CHAMFER,
             )
             assertTrue("${roundedPack.key} controlShape", menu.controlShape is RoundedCornerShape)
@@ -3141,6 +3144,16 @@ class ThemeAndLayoutTest {
             assertTrue("${roundedPack.key} hud panelShape", hud.panelShape is RoundedCornerShape)
             assertTrue("${roundedPack.key} hud buttonShape", hud.buttonShape is RoundedCornerShape)
         }
+
+        // Explicit Skeuomorph Camera HUD token verification (10.dp panel, 8.dp button, positive shadow)
+        val skeuoHud = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = LayoutPacks.SKEUOMORPH.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.SKEUOMORPH),
+            isChamfer = LayoutPacks.SKEUOMORPH.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(RoundedCornerShape(10.dp), skeuoHud.panelShape)
+        assertEquals(RoundedCornerShape(8.dp), skeuoHud.buttonShape)
+        assertTrue("SKEUOMORPH hud shadowElevation must be positive", skeuoHud.shadowElevation > 0.dp)
     }
 
     @Test

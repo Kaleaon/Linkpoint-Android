@@ -22,6 +22,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -429,7 +430,7 @@ internal fun ItemRow(
                                 text = stringResource(R.string.social_info_attached_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp),
                             )
                         }
                     }

@@ -40,6 +40,7 @@ import app.linkpoint.viewer.data.placesLayoutMode
 import app.linkpoint.viewer.data.placesLayoutModeOverride
 import app.linkpoint.viewer.layout.LpLayoutPackDescriptors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -148,7 +149,7 @@ internal fun PlacesHistoryRow(
     ) {
         AdaptiveContentActionRow(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            contentPadding = PaddingValues(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = 6.dp, bottom = 6.dp),
             content = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -160,7 +161,7 @@ internal fun PlacesHistoryRow(
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = entry.regionName,

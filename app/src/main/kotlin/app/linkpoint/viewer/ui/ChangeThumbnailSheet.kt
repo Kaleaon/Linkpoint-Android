@@ -72,11 +72,13 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -410,6 +412,14 @@ internal fun encodeThumbnailBitmapToJ2c(bitmap: Bitmap): ByteArray {
 }
 
 /**
+ * Normalizes a stored thumbnail texture id for fetch/preview: null, the nil UUID, and BoM
+ * sentinels (`IMG_USE_BAKED_*`, which name no thumbnail texture -- see `parseLlsdThumbnailId`)
+ * all mean "no thumbnail". Blank/invisible stay real thumbnail textures.
+ */
+internal fun normalizeThumbnailTextureId(textureId: UUID?): UUID? =
+    textureId?.takeUnless { it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it) }
+
+/**
  * Reusable thumbnail preview composable backed by [ViewerHost.textures] (`<= 256x320` px) with a
  * styled icon fallback when [textureId] is null or still loading.
  */
@@ -422,7 +432,7 @@ internal fun InventoryThumbnailPreview(
     modifier: Modifier = Modifier,
     fallbackTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    val validId = textureId?.takeUnless { it == Messages.NULL_UUID }
+    val validId = normalizeThumbnailTextureId(textureId)
     var imageBitmap by remember(validId) { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(validId) {
@@ -562,7 +572,7 @@ internal fun ChangeThumbnailSheet(
         if (outfitFolder != null) {
             resolveOutfitRemoteTextureId(outfitFolder, inv)
         } else {
-            target.currentThumbnailId?.takeUnless { it == Messages.NULL_UUID }
+            normalizeThumbnailTextureId(target.currentThumbnailId)
         }
     }
 
@@ -739,14 +749,14 @@ internal fun ChangeThumbnailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 20.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding)
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
         ) {
             // Sheet Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = LocalLinkpointDensity.current.cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -791,7 +801,7 @@ internal fun ChangeThumbnailSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp)
+                        .padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .then(
                             if (inlineIsError) {
                                 Modifier.linkpointAssertiveAlert()
@@ -897,10 +907,10 @@ internal fun ChangeThumbnailSheet(
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
 
             // Destructive Clear Thumbnail button
-            val hasThumbnail = target.currentThumbnailId?.takeUnless { it == Messages.NULL_UUID } != null ||
+            val hasThumbnail = normalizeThumbnailTextureId(target.currentThumbnailId) != null ||
                 previewBitmap?.takeIf { !it.isRecycled } != null
             val clearEnabled = !busy && !quotingUpload && hasThumbnail
             Box(
@@ -1100,7 +1110,7 @@ private fun ChangeThumbnailPreviewHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 16.dp),
+            .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ThemedSurface(
@@ -1138,7 +1148,7 @@ private fun ChangeThumbnailPreviewHeader(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
         Text(
             text = stringResource(
                 if (aisSupported) {

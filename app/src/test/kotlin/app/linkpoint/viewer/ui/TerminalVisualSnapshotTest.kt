@@ -20,9 +20,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -52,19 +50,32 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
+
+object TerminalVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "TerminalVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactLandscape640dpTerminalShellRail",
+        "compactPhone360dpTerminalShellDark",
+        "compactPhone360dpTerminalShellFontScale150",
+        "compactPhone360dpTerminalShellLight",
+        "compactPhone360dpTerminalSkinNativeControls",
+        "compactPhone360dpTerminalThemedBottomSheet",
+        "compactPhone360dpTerminalThemedDialog",
+        "tablet1024dpTerminalWideRailShell",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for the Terminal layout pack
@@ -94,6 +105,9 @@ class TerminalVisualSnapshotTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val testName = TestName()
 
     private val terminalPack by lazy { LayoutPacks.TERMINAL }
     private val darkPalette by lazy { Palettes.ALL.first { !it.light } }
@@ -130,7 +144,12 @@ class TerminalVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = TerminalVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+        )
     }
 
     private fun captureDialogOrRootSnapshot(
@@ -138,12 +157,13 @@ class TerminalVisualSnapshotTest {
         settleTimeMs: Long = 500L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
-        if (dialogs.isNotEmpty()) {
-            composeRule.onNode(isDialog()).captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
-        } else {
-            composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
-        }
+        val configName = TerminalVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+            useDialogRootIfPresent = true,
+        )
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -500,10 +520,5 @@ class TerminalVisualSnapshotTest {
 
     private companion object {
         const val FIXED_TIMESTAMP_MS = 1_700_000_000_000L
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }

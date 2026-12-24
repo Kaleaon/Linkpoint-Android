@@ -44,6 +44,7 @@ import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
@@ -471,7 +472,7 @@ fun QuickPrefsDrawer(
                     .themedBorder(color = cs.primary, shape = constraintsShape)
             } else {
                 Modifier
-            }.padding(horizontal = 10.dp, vertical = 2.dp)
+            }.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp)
             ThemedSwitchRow(
                 title = stringResource(R.string.world_quick_prefs_disable_camera_constraints_title),
                 summary = stringResource(R.string.world_quick_prefs_disable_camera_constraints_summary),
@@ -651,7 +652,7 @@ private fun QuickPrefsHudLayoutSection(
     )
     ThemedClickableSurface(
         onClick = onOpenSettings,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)

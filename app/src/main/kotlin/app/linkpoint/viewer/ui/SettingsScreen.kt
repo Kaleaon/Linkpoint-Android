@@ -3,9 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,15 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Language
@@ -43,22 +36,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.DisplayNameFormat
@@ -68,25 +53,20 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
-import app.linkpoint.viewer.security.BiometricGate
-import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
-import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
-import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -97,19 +77,13 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -119,155 +93,6 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
-
-@Composable
-private fun AccountMaturitySettingsPanel(
-    host: ViewerHost,
-    presetGroup: PaletteFamily,
-    collapsible: Boolean = false,
-    expanded: Boolean = true,
-    onToggleExpanded: (() -> Unit)? = null,
-    collapseToggleTestTag: String? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val sessionState by host.session.state.collectAsStateWithLifecycle()
-    val isConnected = sessionState == app.linkpoint.core.model.ConnectionState.CONNECTED
-    val maturityState by host.session.accountMaturity.collectAsStateWithLifecycle()
-    val cachedMaturityCode by host.lastSyncedMaturityRating.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var confirmationMessage by remember { mutableStateOf<String?>(null) }
-
-    val fallbackCached = remember(cachedMaturityCode) {
-        app.linkpoint.core.model.MaturityRating.fromWire(cachedMaturityCode)
-    }
-    val displayCurrent = maturityState.current ?: fallbackCached
-    val maxAllowed = maturityState.maxAllowed
-
-    val currentLabel = displayCurrent?.let { stringResource(maturityRatingLabelResId(it)) }
-    val maxLabel = maxAllowed?.let { stringResource(maturityRatingLabelResId(it)) }
-    val subtitle = when {
-        currentLabel != null && maxLabel != null ->
-            stringResource(R.string.settings_maturity_subtitle_current_max, currentLabel, maxLabel)
-
-        currentLabel != null ->
-            stringResource(R.string.settings_maturity_subtitle_current_only, currentLabel)
-
-        else ->
-            stringResource(R.string.settings_maturity_subtitle_unavailable)
-    }
-
-    val syncedTemplate = stringResource(R.string.settings_maturity_synced, "%1\$s")
-    val generalLabel = stringResource(R.string.settings_maturity_option_general)
-    val moderateLabel = stringResource(R.string.settings_maturity_option_moderate)
-    val adultLabel = stringResource(R.string.settings_maturity_option_adult)
-
-    ThemedToolPanel(
-        title = stringResource(R.string.settings_maturity_title),
-        subtitle = subtitle,
-        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, presetGroup, cs, lp),
-        collapsible = collapsible,
-        expanded = expanded,
-        onToggleExpanded = onToggleExpanded,
-        collapseToggleTestTag = collapseToggleTestTag,
-        modifier = Modifier.testTag(SETTINGS_MATURITY_PANEL_KEY),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            for (rating in app.linkpoint.core.model.MaturityRating.entries) {
-                val permitted = maxAllowed != null && rating.level <= maxAllowed.level
-                val rowEnabled = isConnected && maturityState.canUpdate && !maturityState.updating && permitted
-                val optionLabel = when (rating) {
-                    app.linkpoint.core.model.MaturityRating.GENERAL -> generalLabel
-                    app.linkpoint.core.model.MaturityRating.MODERATE -> moderateLabel
-                    app.linkpoint.core.model.MaturityRating.ADULT -> adultLabel
-                }
-                val summary = if (maxAllowed != null && !permitted && maxLabel != null) {
-                    stringResource(R.string.settings_maturity_ineligible, maxLabel)
-                } else {
-                    when (rating) {
-                        app.linkpoint.core.model.MaturityRating.GENERAL ->
-                            stringResource(R.string.settings_maturity_desc_general)
-
-                        app.linkpoint.core.model.MaturityRating.MODERATE ->
-                            stringResource(R.string.settings_maturity_desc_moderate)
-
-                        app.linkpoint.core.model.MaturityRating.ADULT ->
-                            stringResource(R.string.settings_maturity_desc_adult)
-                    }
-                }
-                ThemedRadioRow(
-                    title = optionLabel,
-                    summary = summary,
-                    selected = displayCurrent == rating,
-                    enabled = rowEnabled,
-                    onClick = {
-                        if (displayCurrent == rating || !rowEnabled) return@ThemedRadioRow
-                        confirmationMessage = null
-                        scope.launch {
-                            val result = host.updateAccountMaturity(rating)
-                            result.onSuccess { confirmed ->
-                                val confirmedLabel = when (confirmed) {
-                                    app.linkpoint.core.model.MaturityRating.GENERAL -> generalLabel
-                                    app.linkpoint.core.model.MaturityRating.MODERATE -> moderateLabel
-                                    app.linkpoint.core.model.MaturityRating.ADULT -> adultLabel
-                                }
-                                confirmationMessage = syncedTemplate.replace("%1\$s", confirmedLabel)
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("settings_maturity_option_${rating.name.lowercase()}"),
-                )
-            }
-        }
-
-        if (maturityState.updating) {
-            ThemedInlineStatusText(
-                text = stringResource(R.string.settings_maturity_syncing),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                liveRegionMode = LiveRegionMode.Polite,
-                modifier = Modifier.testTag("settings_maturity_syncing"),
-            )
-        } else if (!maturityState.lastError.isNullOrBlank()) {
-            ThemedInlineStatusText(
-                text = stringResource(R.string.settings_maturity_sync_failed, maturityState.lastError.orEmpty()),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                liveRegionMode = LiveRegionMode.Assertive,
-                modifier = Modifier.testTag("settings_maturity_error"),
-            )
-        } else if (!confirmationMessage.isNullOrBlank()) {
-            ThemedInlineStatusText(
-                text = confirmationMessage.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.primary,
-                liveRegionMode = LiveRegionMode.Polite,
-                modifier = Modifier.testTag("settings_maturity_confirmed"),
-            )
-        }
-
-        if (!isConnected) {
-            Text(
-                text = stringResource(R.string.settings_maturity_notice_disconnected),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("settings_maturity_notice"),
-            )
-        } else if (!maturityState.canUpdate || maxAllowed == null) {
-            Text(
-                text = stringResource(R.string.settings_maturity_notice_unsupported),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("settings_maturity_notice"),
-            )
-        }
-    }
-}
 
 internal const val SETTINGS_BRAND_HEADER_KEY = "settings_brand_header"
 internal const val SETTINGS_APPEARANCE_PANEL_KEY = "settings_appearance_panel"
@@ -1082,7 +907,7 @@ internal fun SettingsScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp),
                                         )
-                                        Spacer(Modifier.width(8.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                         Text(stringResource(R.string.settings_language_change_action))
                                     }
                                 }
@@ -1360,7 +1185,7 @@ internal fun SettingsScreen(
                                         variant = ThemedButtonVariant.TONAL,
                                     ) {
                                         Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                         Text(stringResource(R.string.shell_more_visual_game_controller_key_mapping))
                                     }
                                 }
@@ -1993,56 +1818,6 @@ internal fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsDiagnosticsPanel(
-    subtitle: String,
-    accentColor: Color,
-    collapsible: Boolean,
-    expanded: Boolean,
-    onToggleExpanded: (() -> Unit)?,
-    collapseToggleTestTag: String?,
-    buttonShape: androidx.compose.ui.graphics.Shape,
-    developerMode: Boolean,
-    autoSaveDownloads: Boolean,
-    performanceMonitor: Boolean,
-    onOpenDeveloperSettings: () -> Unit,
-) {
-    ThemedToolPanel(
-        title = stringResource(R.string.settings_diagnostics_panel_title),
-        subtitle = subtitle,
-        accentColor = accentColor,
-        collapsible = collapsible,
-        expanded = expanded,
-        onToggleExpanded = onToggleExpanded,
-        collapseToggleTestTag = collapseToggleTestTag,
-        modifier = Modifier.testTag("settings_diagnostics_panel"),
-    ) {
-        ThemedButton(
-            onClick = onOpenDeveloperSettings,
-            shape = buttonShape,
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("settings_open_developer_settings"),
-            variant = ThemedButtonVariant.TONAL,
-        ) {
-            Icon(LinkpointIcons.Action.BuildTools, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            val onLabel = stringResource(R.string.world_always_run_state_on)
-            val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
-            Text(
-                stringResource(
-                    R.string.shell_more_developer_settings_3d_hud_log,
-                    if (developerMode) onLabel else offLabel,
-                    if (autoSaveDownloads) onLabel else offLabel,
-                    if (performanceMonitor) onLabel else offLabel,
-                ),
-            )
-        }
-    }
-}
-
-@Composable
 private fun SettingsChatTypingSection(host: ViewerHost) {
     val playTypingAnimation by host.playTypingAnimation.collectAsStateWithLifecycle()
     val sendLocalTypingIndicators by host.sendLocalTypingIndicators.collectAsStateWithLifecycle()
@@ -2093,466 +1868,7 @@ private fun SettingsChatTypingSection(host: ViewerHost) {
 }
 
 @Composable
-private fun SettingsChatCommandAndAutoReplaceSection(
-    host: ViewerHost,
-    buttonShape: androidx.compose.ui.graphics.Shape,
-) {
-    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
-    val chatAllowMuPose by host.chatAllowMuPose.collectAsStateWithLifecycle()
-    val chatAutoCloseOoc by host.chatAutoCloseOoc.collectAsStateWithLifecycle()
-    val chatAutoSplitLongMessages by host.chatAutoSplitLongMessages.collectAsStateWithLifecycle()
-    val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsStateWithLifecycle()
-    val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsStateWithLifecycle()
-    var showAutoReplaceManager by rememberSaveable { mutableStateOf(false) }
-
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_bar_command_line_title),
-        summary =
-        stringResource(
-            if (chatBarCommandLineEnabled) {
-                R.string.settings_chat_bar_command_line_summary_on
-            } else {
-                R.string.settings_chat_bar_command_line_summary_off
-            },
-        ),
-        checked = chatBarCommandLineEnabled,
-        onCheckedChange = { enabled -> host.setChatBarCommandLineEnabled(enabled) },
-        modifier = Modifier.testTag("settings_chat_bar_command_line_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_allow_mu_pose_title),
-        summary =
-        stringResource(
-            if (chatAllowMuPose) {
-                R.string.settings_chat_allow_mu_pose_summary_on
-            } else {
-                R.string.settings_chat_allow_mu_pose_summary_off
-            },
-        ),
-        checked = chatAllowMuPose,
-        onCheckedChange = { enabled -> host.setChatAllowMuPose(enabled) },
-        modifier = Modifier.testTag("settings_chat_allow_mu_pose_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_auto_close_ooc_title),
-        summary =
-        stringResource(
-            if (chatAutoCloseOoc) {
-                R.string.settings_chat_auto_close_ooc_summary_on
-            } else {
-                R.string.settings_chat_auto_close_ooc_summary_off
-            },
-        ),
-        checked = chatAutoCloseOoc,
-        onCheckedChange = { enabled -> host.setChatAutoCloseOoc(enabled) },
-        modifier = Modifier.testTag("settings_chat_auto_close_ooc_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_auto_split_long_messages_title),
-        summary =
-        stringResource(
-            if (chatAutoSplitLongMessages) {
-                R.string.settings_chat_auto_split_long_messages_summary_on
-            } else {
-                R.string.settings_chat_auto_split_long_messages_summary_off
-            },
-        ),
-        checked = chatAutoSplitLongMessages,
-        onCheckedChange = { enabled -> host.setChatAutoSplitLongMessages(enabled) },
-        modifier = Modifier.testTag("settings_chat_auto_split_long_messages_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_auto_replace_title),
-        summary =
-        stringResource(
-            if (chatAutoReplaceEnabled) {
-                R.string.settings_chat_auto_replace_summary_on
-            } else {
-                R.string.settings_chat_auto_replace_summary_off
-            },
-        ),
-        checked = chatAutoReplaceEnabled,
-        onCheckedChange = { enabled -> host.setChatAutoReplaceEnabled(enabled) },
-        modifier = Modifier.testTag("settings_chat_auto_replace_toggle"),
-    )
-    ThemedButton(
-        onClick = { showAutoReplaceManager = true },
-        shape = buttonShape,
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("settings_manage_auto_replace_lists"),
-        variant = ThemedButtonVariant.TONAL,
-    ) {
-        Text(
-            stringResource(
-                R.string.settings_manage_auto_replace_lists_button,
-                chatAutoReplaceLists.size,
-            ),
-        )
-    }
-    if (showAutoReplaceManager) {
-        AutoReplaceSettingsDialogHost(
-            host = host,
-            onDismiss = { showAutoReplaceManager = false },
-        )
-    }
-}
-
-@Composable
-internal fun AutoReplaceSettingsDialogHost(
-    host: ViewerHost,
-    onDismiss: () -> Unit,
-) {
-    val density = LocalDensity.current
-    val containerSize = LocalWindowInfo.current.containerSize
-    val windowWidthDp = with(density) { containerSize.width.toDp() }
-    val windowHeightDp = with(density) { containerSize.height.toDp() }
-    val isTabletOrDesktop = resolveTabletModalBounds(
-        windowWidthDp = windowWidthDp,
-        windowHeightDp = windowHeightDp,
-    ).isBoundedTabletModal
-    val modalShape = LocalLinkpointLook.current.cardShape
-    ThemedModalDialog(
-        onDismissRequest = onDismiss,
-        paneTitle = stringResource(R.string.settings_auto_replace_screen_title),
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-        hingeSafe = false,
-    ) { dismiss ->
-        HingeSafeModalFrame(
-            paneContentAlignment = Alignment.Center,
-            fillWindowWhenUnconstrained = isTabletOrDesktop,
-            scrimColor = if (isTabletOrDesktop) MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f) else Color.Unspecified,
-            scrimTestTag = if (isTabletOrDesktop) "auto_replace_settings_scrim" else null,
-            onScrimClick = if (isTabletOrDesktop) dismiss else null,
-            paneTestTag = "hinge_safe_auto_replace_settings_pane",
-        ) { activePane ->
-            val effectiveHeightDp = if (activePane.isConstrained && activePane.paneHeightDp > 0.dp) {
-                activePane.paneHeightDp
-            } else {
-                windowHeightDp
-            }
-            val bounds = resolveTabletModalBounds(
-                windowWidthDp = windowWidthDp,
-                windowHeightDp = windowHeightDp,
-                safePaneWidthDp = if (activePane.isConstrained) activePane.paneWidthDp else Dp.Unspecified,
-                safePaneHeightDp = if (activePane.isConstrained) activePane.paneHeightDp else Dp.Unspecified,
-                tabletMaxWidthDp = 680.dp,
-                desktopMaxWidthDp = 760.dp,
-                tabletMaxHeightDp = centeredModalMaxHeightFor(effectiveHeightDp),
-                phoneMaxHeightDp = Dp.Unspecified,
-            )
-            if (bounds.isBoundedTabletModal) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .safeAreaChromePadding()
-                        .imePadding()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.PANEL,
-                        shape = modalShape,
-                        modifier = Modifier
-                            .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
-                            .then(if (bounds.maxHeight != Dp.Unspecified) Modifier.heightIn(max = bounds.maxHeight) else Modifier)
-                            .fillMaxSize()
-                            .semantics { isTraversalGroup = true }
-                            .pointerInput(Unit) {
-                                detectTapGestures {}
-                            }
-                            .testTag("auto_replace_settings_modal_frame"),
-                    ) {
-                        AutoReplaceSettingsScreen(
-                            host = host,
-                            onBack = dismiss,
-                            embeddedInModal = true,
-                        )
-                    }
-                }
-            } else {
-                AutoReplaceSettingsScreen(
-                    host = host,
-                    onBack = dismiss,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsOverheadChatBubblesSection(
-    host: ViewerHost,
-) {
-    val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
-    val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
-    val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
-    val showObjectChatBubbles by host.showObjectChatBubbles.collectAsStateWithLifecycle()
-    val cs = MaterialTheme.colorScheme
-
-    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    ThemedSectionTitle(stringResource(R.string.settings_overhead_chat_bubbles_section_title))
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_overhead_chat_bubbles_toggle_title),
-        summary =
-        stringResource(
-            if (showChatBubbles) {
-                R.string.settings_overhead_chat_bubbles_toggle_summary_on
-            } else {
-                R.string.settings_overhead_chat_bubbles_toggle_summary_off
-            },
-        ),
-        checked = showChatBubbles,
-        onCheckedChange = { enabled -> host.setShowChatBubbles(enabled) },
-        modifier = Modifier.testTag("settings_overhead_chat_bubbles_toggle"),
-    )
-    ThemedLabeledSlider(
-        label = stringResource(R.string.settings_overhead_chat_bubbles_opacity_label),
-        value = chatBubbleOpacity,
-        onValueChange = { host.setChatBubbleOpacity(it) },
-        sliderModifier = Modifier.testTag("settings_overhead_chat_bubbles_opacity_slider"),
-        valueRange = Prefs.MIN_CHAT_BUBBLE_OPACITY..Prefs.MAX_CHAT_BUBBLE_OPACITY,
-        steps = 11,
-        unit = SliderValueUnit.PERCENT,
-        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
-        summary = stringResource(R.string.settings_overhead_chat_bubbles_opacity_summary),
-        enabled = showChatBubbles,
-    )
-    Text(
-        text = stringResource(R.string.settings_overhead_chat_bubbles_fade_label),
-        style = MaterialTheme.typography.labelLarge,
-        color = if (showChatBubbles) cs.onSurface else cs.onSurfaceVariant,
-    )
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-    ) {
-        for (seconds in Prefs.CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS) {
-            ThemedChip(
-                selected = chatBubbleFadeSeconds == seconds,
-                onClick = { host.setChatBubbleFadeSeconds(seconds) },
-                enabled = showChatBubbles,
-                label = {
-                    Text(
-                        pluralStringResource(
-                            R.plurals.settings_overhead_chat_bubbles_fade_seconds,
-                            seconds,
-                            seconds,
-                        ),
-                    )
-                },
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_overhead_chat_bubbles_duration_${seconds}s"),
-            )
-        }
-    }
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_overhead_chat_bubbles_object_title),
-        summary =
-        stringResource(
-            if (showObjectChatBubbles) {
-                R.string.settings_overhead_chat_bubbles_object_summary_on
-            } else {
-                R.string.settings_overhead_chat_bubbles_object_summary_off
-            },
-        ),
-        checked = showObjectChatBubbles,
-        onCheckedChange = { enabled -> host.setShowObjectChatBubbles(enabled) },
-        enabled = showChatBubbles,
-        modifier = Modifier.testTag("settings_overhead_chat_bubbles_object_toggle"),
-    )
-}
-
-@Composable
-internal fun SecurityBiometricSettingsPanel(
-    host: ViewerHost,
-    accentColor: Color,
-    buttonShape: androidx.compose.ui.graphics.Shape,
-    collapsible: Boolean = false,
-    expanded: Boolean = true,
-    onToggleExpanded: (() -> Unit)? = null,
-    collapseToggleTestTag: String? = null,
-) {
-    val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val capability = remember(context) { BiometricGate.capability(context) }
-    val paymentConfirmEnabled by host.biometricPaymentConfirmEnabled.collectAsStateWithLifecycle()
-    val paymentThreshold by host.biometricPaymentThresholdLinden.collectAsStateWithLifecycle()
-    val savedAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
-    val systemSearchIndexingEnabled by host.systemSearchIndexingEnabled.collectAsStateWithLifecycle()
-    var customThresholdInput by rememberSaveable(paymentThreshold) {
-        mutableStateOf(paymentThreshold.toString())
-    }
-
-    val subtitle =
-        if (!capability.isAvailable) {
-            stringResource(R.string.settings_security_subtitle_unavailable)
-        } else {
-            val parts = buildList {
-                if (paymentConfirmEnabled) {
-                    if (paymentThreshold == 0) {
-                        add(stringResource(R.string.settings_security_subtitle_payments_all))
-                    } else {
-                        add(
-                            stringResource(
-                                R.string.settings_security_subtitle_payments_threshold,
-                                paymentThreshold,
-                            ),
-                        )
-                    }
-                }
-                if (savedAccountUnlockEnabled) {
-                    add(stringResource(R.string.settings_security_subtitle_saved_accounts))
-                }
-            }
-            if (parts.isEmpty()) {
-                stringResource(R.string.settings_security_subtitle_off)
-            } else {
-                parts.joinToString(" · ")
-            }
-        }
-
-    ThemedToolPanel(
-        title = stringResource(R.string.settings_security_panel_title),
-        subtitle = subtitle,
-        accentColor = accentColor,
-        collapsible = collapsible,
-        expanded = expanded,
-        onToggleExpanded = onToggleExpanded,
-        collapseToggleTestTag = collapseToggleTestTag,
-        modifier = Modifier.testTag("settings_security_panel"),
-    ) {
-        if (!capability.isAvailable) {
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.settings_security_unavailable_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("settings_security_unavailable_notice"),
-                )
-            }
-        }
-        ThemedSwitchRow(
-            title = stringResource(R.string.settings_security_biometric_payment_title),
-            summary = when {
-                !paymentConfirmEnabled -> stringResource(R.string.settings_security_biometric_payment_summary_off)
-
-                paymentThreshold == 0 -> stringResource(R.string.settings_security_biometric_payment_summary_on_all)
-
-                else -> stringResource(
-                    R.string.settings_security_biometric_payment_summary_on_threshold,
-                    paymentThreshold,
-                )
-            },
-            checked = paymentConfirmEnabled,
-            onCheckedChange = { host.setBiometricPaymentConfirmEnabled(it) },
-            modifier = Modifier.testTag("settings_biometric_payment_toggle"),
-        )
-        if (paymentConfirmEnabled) {
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            ThemedSectionTitle(stringResource(R.string.settings_security_threshold_section_title))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            ) {
-                for (preset in BiometricGatePolicy.THRESHOLD_PRESETS_LINDEN) {
-                    ThemedChip(
-                        selected = paymentThreshold == preset,
-                        onClick = {
-                            host.setBiometricPaymentThresholdLinden(preset)
-                            customThresholdInput = preset.toString()
-                        },
-                        label = {
-                            Text(
-                                if (preset == 0) {
-                                    stringResource(R.string.settings_security_threshold_preset_all)
-                                } else {
-                                    stringResource(R.string.settings_security_threshold_preset_amount, preset)
-                                },
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_biometric_threshold_preset_$preset"),
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedTextField(
-                    value = customThresholdInput,
-                    onValueChange = { raw ->
-                        customThresholdInput = BiometricGatePolicy.sanitizeThresholdInput(raw)
-                    },
-                    label = { Text(stringResource(R.string.settings_security_threshold_custom_label)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("settings_biometric_threshold_input"),
-                )
-                ThemedButton(
-                    onClick = {
-                        val parsed = customThresholdInput.toIntOrNull() ?: paymentThreshold
-                        val clamped = BiometricGatePolicy.clampThreshold(parsed)
-                        host.setBiometricPaymentThresholdLinden(clamped)
-                        customThresholdInput = clamped.toString()
-                    },
-                    shape = buttonShape,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("settings_biometric_threshold_apply"),
-                ) {
-                    Text(stringResource(R.string.settings_security_threshold_apply))
-                }
-            }
-        }
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        ThemedSwitchRow(
-            title = stringResource(R.string.settings_security_biometric_account_title),
-            summary = stringResource(
-                if (savedAccountUnlockEnabled) {
-                    R.string.settings_security_biometric_account_summary_on
-                } else {
-                    R.string.settings_security_biometric_account_summary_off
-                },
-            ),
-            checked = savedAccountUnlockEnabled,
-            onCheckedChange = { host.setBiometricSavedAccountUnlockEnabled(it) },
-            modifier = Modifier.testTag("settings_biometric_account_unlock_toggle"),
-        )
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        ThemedSwitchRow(
-            title = stringResource(R.string.settings_privacy_system_search_title),
-            summary = stringResource(
-                if (systemSearchIndexingEnabled) {
-                    R.string.settings_privacy_system_search_summary_on
-                } else {
-                    R.string.settings_privacy_system_search_summary_off
-                },
-            ),
-            checked = systemSearchIndexingEnabled,
-            onCheckedChange = { host.setSystemSearchIndexingEnabled(it) },
-            modifier = Modifier.testTag("settings_system_search_indexing_toggle"),
-        )
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        SettingsLookAtPrivacySection(host = host)
-    }
-}
-
-@Composable
-private fun SettingsLookAtPrivacySection(host: ViewerHost) {
+internal fun SettingsLookAtPrivacySection(host: ViewerHost) {
     val hideLookAtFromOthers by host.hideLookAtFromOthers.collectAsStateWithLifecycle()
     val dontSendAnyLookAt by host.dontSendAnyLookAt.collectAsStateWithLifecycle()
     val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
@@ -2603,70 +1919,6 @@ private fun SettingsLookAtPrivacySection(host: ViewerHost) {
         onCheckedChange = host::setShowLookAtLines,
         modifier = Modifier.testTag("settings_lookat_show_lines_toggle"),
     )
-}
-
-@Composable
-private fun SettingsHudOverlayLayoutPanel(
-    host: ViewerHost,
-    accentColor: androidx.compose.ui.graphics.Color,
-    collapsible: Boolean,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
-    collapseToggleTestTag: String,
-    onEdit2dHudLayout: (() -> Unit)?,
-) {
-    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
-    val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val snackbarHost = LocalSnackbarHostState.current
-    ThemedToolPanel(
-        title = stringResource(R.string.hud_layout_section_title),
-        subtitle = stringResource(
-            R.string.hud_layout_panel_subtitle,
-            hudOverlayLayout.globalScalePercent,
-            hudOverlayLayout.horizontalPaddingPercent,
-            hudOverlayLayout.topPaddingPercent,
-            hudOverlayLayout.bottomPaddingPercent,
-        ),
-        accentColor = accentColor,
-        collapsible = collapsible,
-        expanded = expanded,
-        onToggleExpanded = onToggleExpanded,
-        collapseToggleTestTag = collapseToggleTestTag,
-        modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
-    ) {
-        HudOverlayLayoutControls(
-            settings = hudOverlayLayout,
-            onGlobalScaleChange = host::setGlobalHudScale,
-            onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
-            onMovementPadScaleChange = host::setHudMovementPadScale,
-            onActionClusterScaleChange = host::setHudActionClusterScale,
-            onChatBarScaleChange = host::setHudChatBarScale,
-            onMinimapScaleChange = host::setHudMinimapScale,
-            onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
-            onHorizontalPaddingChange = host::setHudHorizontalPadding,
-            onTopPaddingChange = host::setHudTopPadding,
-            onBottomPaddingChange = host::setHudBottomPadding,
-            onSelectPreset = host::applyHudPaddingPreset,
-            onOneHandedModeChange = host::setHudOneHandedMode,
-            onReset = {
-                resetHudOverlayLayoutSettingsWithUndo(host, ctx, scope, snackbarHost)
-            },
-            onEdit2dLayout = onEdit2dHudLayout,
-            tagPrefix = "settings_hud_layout",
-            showSummary = true,
-            visibility = hudClusterVisibility,
-            onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
-            onMovementPadVisibleChange = host::setHudMovementPadVisible,
-            onActionClusterVisibleChange = host::setHudActionClusterVisible,
-            onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
-            onMiniMapVisibleChange = host::setMiniMapVisible,
-            onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
-            onInlineCamGfxOverlayVisibleChange = host::setHudInlineCamGfxOverlayVisible,
-            onShowAllClusters = host::showAllHudClusters,
-        )
-    }
 }
 
 private fun formatLovenseError(

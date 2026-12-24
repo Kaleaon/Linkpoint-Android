@@ -1,5 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alt_monitor_accept">Annehmen</string>
+    <string name="alt_monitor_close_cd">Alt-Monitor schließen</string>
+    <string name="alt_monitor_decline">Ablehnen</string>
+    <string name="alt_monitor_disconnect">Trennen</string>
+    <string name="alt_monitor_empty_alts">Keine Begleit-Alts verbunden. Tippe auf Alts verwalten, um bis zu 2 Alts im Hintergrund zu überwachen.</string>
+    <string name="alt_monitor_empty_inbox">Noch keine aktuellen IMs, Zahlungen, Hinweise oder Angebote für %1$s.</string>
+    <string name="alt_monitor_group_notice">Gruppenhinweis</string>
+    <string name="alt_monitor_inventory_offer">Inventarangebot</string>
+    <string name="alt_monitor_inventory_offer_body">%1$s hat „%2$s“ angeboten</string>
+    <string name="alt_monitor_just_now">Gerade eben</string>
+    <string name="alt_monitor_manage_alts">Alts verwalten</string>
+    <string name="alt_monitor_payment_received">Zahlung erhalten</string>
+    <string name="alt_monitor_payment_sent">Zahlung gesendet</string>
+    <string name="alt_monitor_promote_to_3d">In 3D wechseln</string>
+    <string name="alt_monitor_reply_no_thread">Tippe auf eine IM, um als %1$s zu antworten</string>
+    <string name="alt_monitor_reply_placeholder">Als %1$s antworten…</string>
+    <string name="alt_monitor_reply_to_hint">Antwort an %1$s</string>
+    <string name="alt_monitor_send_cd">Nachricht senden</string>
+    <string name="alt_monitor_status_connecting">Verbinde…</string>
+    <string name="alt_monitor_status_offline">Offline</string>
+    <string name="alt_monitor_status_online">Online</string>
+    <string name="alt_monitor_status_reconnecting">Verbinde neu…</string>
+    <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
+    <string name="alt_monitor_title">Alt-Monitor</string>
+    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
+    <string name="alt_monitor_topbar_badge_cd">Alt-Monitor öffnen</string>
+    <plurals name="alt_monitor_unread_count">
+        <item quantity="one">%1$d ungelesen</item>
+        <item quantity="other">%1$d ungelesen</item>
+    </plurals>
+    <string name="alt_monitor_you_label">Du</string>
     <string name="camera_permission_recovery_color_eyedropper_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff zum Aufnehmen von Live-Farben mit der Kamerapipette zuzulassen.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Kamerazugriff für Farbpipette</string>
     <string name="camera_permission_recovery_eep_lighting_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um Kamerazugriff zum Abtasten realer Beleuchtung für deinen EEP-Himmel zu erlauben.</string>
@@ -557,6 +588,12 @@
     <string name="social_accounts_grid_active">%1$s · Aktiv</string>
     <string name="social_accounts_remove_resident_cd">%1$s entfernen</string>
     <string name="social_accounts_saved_password_cd">Gespeichertes Passwort</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">Es kann höchstens %1$d Begleit-Alt gleichzeitig überwacht werden.</item>
+        <item quantity="other">Es können höchstens %1$d Begleit-Alts gleichzeitig überwacht werden.</item>
+    </plurals>
+    <string name="social_alt_monitor_password_required">Speichere das Passwort dieses Kontos, um es im Hintergrund zu überwachen.</string>
+    <string name="social_alt_monitor_tos_required">Akzeptiere zuerst die Nutzungsbedingungen dieses Grids.</string>
     <string name="social_alt_switch_biometric_cancelled">Biometrische Entsperrung abgebrochen. Kontowechsel abgebrochen.</string>
     <string name="social_alt_switch_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Bestätige deine Identität, um dich als %1$s anzumelden</string>
@@ -1155,6 +1192,8 @@
     <string name="social_presence_and_logs_clear_chat_logs">Chat Logs löschen?</string>
     <string name="social_presence_and_logs_delete_all_stored_local_chat">Löschen Sie alle gespeicherten lokalen Chat-, IM- und Gruppentranskripte für %1$s?</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Filtern nach Resident, Channel oder Keyword…</string>
+    <string name="social_presence_and_logs_monitor">Überwachen</string>
+    <string name="social_presence_and_logs_monitoring">Aktiv</string>
     <string name="social_presence_and_logs_open_conversation">Unterhaltung öffnen</string>
     <string name="social_presence_and_logs_presence_auto_response">Präsenz &amp; Auto-Response</string>
     <string name="social_presence_and_logs_presence_switch_alt">Präsenz und Switch Alt</string>

@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">Eingeklappt</string>
     <string name="a11y_state_expanded">Ausgeklappt</string>
     <string name="action_cancel">Abbrechen</string>
+    <string name="action_close">Schließen</string>
     <string name="action_retry">Erneut versuchen</string>
+    <string name="action_undo">Rückgängig</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
     <string name="appearance_grid_hover_min">-2.00 m</string>
     <string name="appearance_grid_hover_step_minus">-0.01 m</string>
@@ -1445,6 +1447,7 @@
     <string name="inventory_undo_action_move">Verschieben</string>
     <string name="inventory_undo_action_rename">Umbenennen</string>
     <string name="inventory_undo_action_trash">In den Papierkorb verschieben</string>
+    <string name="inventory_undo_action_triage">Sortierung</string>
     <string name="inventory_undo_applied">%1$s rückgängig gemacht</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="one">%1$s für %2$d Objekt rückgängig gemacht (%3$d fehlgeschlagen).</item>
@@ -2453,10 +2456,12 @@
     <string name="transactions_session_outflow">Sitzungsausgänge</string>
     <string name="try_on_action_copy_and_try_on">Kopieren &amp; Anprobieren</string>
     <string name="try_on_action_keep">Behalten</string>
+    <string name="try_on_action_keep_and_file">Behalten &amp; ablegen</string>
     <string name="try_on_action_remove_item_cd">%1$s entfernen</string>
     <string name="try_on_action_restore_item_cd">%1$s wiederherstellen</string>
     <string name="try_on_action_revert">Rückgängig</string>
     <string name="try_on_action_reverting">Wird rückgängig gemacht…</string>
+    <string name="try_on_action_trash_demo_folders">Demo-Ordner in Papierkorb</string>
     <string name="try_on_action_try_on_folder">Anprobieren (umkehrbar)</string>
     <string name="try_on_action_try_on_folder_desc">In Sandbox mit Live-Diff &amp; Ein-Tipp-Rückgängig tragen</string>
     <string name="try_on_action_unpack_and_try_on">Auspacken &amp; Anprobieren</string>
@@ -2483,16 +2488,71 @@
     <string name="try_on_diff_wearable_reordered">%1$s verschoben Ebene %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s ersetzte %2$s</string>
     <string name="try_on_diff_wearables_section_title">Kleidung &amp; Alpha-Ebenen</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="one">%1$d Ordner in %2$s abgelegt.</item>
+        <item quantity="other">%1$d Ordner in %2$s abgelegt.</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="one">%1$d Demo-Ordner in den Papierkorb verschoben.</item>
+        <item quantity="other">%1$d Demo-Ordner in den Papierkorb verschoben.</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">Anprobe-Ordner ablegen</string>
     <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Der Ordner „Aktuelles Outfit“ konnte beim Rückgängigmachen der Anprobe nicht aktualisiert werden.</string>
     <string name="try_on_notice_revert_not_connected">Nicht mit Second Life verbunden. Verbinde dich zuerst, um Anprobe-Änderungen rückgängig zu machen.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa blockierte das Rückgängigmachen für: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
     <string name="try_on_notice_unresolved_revert">Fehlende Ausgangselemente konnten nicht wiederhergestellt werden: %1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="one">%1$d abgelehnten Demo-Ordner in den Papierkorb verschieben?</item>
+        <item quantity="other">%1$d abgelehnte Demo-Ordner in den Papierkorb verschieben?</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">%1$s zurückgesetzt</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d Slot geändert</item>
         <item quantity="other">%1$d Slots geändert</item>
     </plurals>
+    <string name="unpack_triage_action_button">Sortieren &amp; ablegen</string>
+    <string name="unpack_triage_category_attachments">Anhänge</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">Demo &amp; andere Größen</string>
+    <string name="unpack_triage_category_huds">HUD-Steuerungen</string>
+    <string name="unpack_triage_category_landmarks">Landmarken</string>
+    <string name="unpack_triage_category_notecards">Notizkarten</string>
+    <string name="unpack_triage_category_other">Weitere Objekte</string>
+    <string name="unpack_triage_category_scripts">Skripte</string>
+    <string name="unpack_triage_category_wearables">Kleidung &amp; Körperteile</string>
+    <string name="unpack_triage_choose_folder">Ordner wählen…</string>
+    <string name="unpack_triage_confirm_default">Anwenden</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="one">Ablegen &amp; %1$d entfernen</item>
+        <item quantity="other">Ablegen &amp; %1$d entfernen</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">Ordner ablegen</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="one">%1$d Element entfernen</item>
+        <item quantity="other">%1$d Elemente entfernen</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">Garderoben-Ziel</string>
+    <string name="unpack_triage_done_filed">Ordner in der Garderobe abgelegt.</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="one">Ordner abgelegt und %1$d Element in den Papierkorb verschoben.</item>
+        <item quantity="other">Ordner abgelegt und %1$d Elemente in den Papierkorb verschoben.</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="one">%1$d Element in den Papierkorb verschoben.</item>
+        <item quantity="other">%1$d Elemente in den Papierkorb verschoben.</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">Unerwünschte Elemente für den Papierkorb wählen</string>
+    <string name="unpack_triage_keep_current_folder">Im aktuellen Ordner belassen</string>
+    <string name="unpack_triage_no_copy_badge">Kein Kopieren</string>
+    <string name="unpack_triage_no_items">Keine Elemente in diesem Ordner gefunden.</string>
+    <string name="unpack_triage_picker_title">Garderoben-Ordner wählen</string>
+    <string name="unpack_triage_selected_destination">Ordner nach %1$s verschieben</string>
+    <string name="unpack_triage_sheet_title">Sortieren &amp; ablegen</string>
+    <string name="unpack_triage_spent_box_section">Entpackte Box</string>
+    <string name="unpack_triage_trash_spent_box_hint">Entpackte Box in den Papierkorb verschieben</string>
+    <string name="unpack_triage_undone">Sortierung rückgängig gemacht.</string>
     <string name="upload_encoding_on_device">%1$s wird auf dem Gerät kodiert…</string>
     <string name="upload_failed_detail">Asset-Upload fehlgeschlagen: %1$s</string>
     <string name="upload_failed_generic">Asset-Upload fehlgeschlagen</string>

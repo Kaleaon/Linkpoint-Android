@@ -270,6 +270,25 @@ class ExperiencePermissionTest {
     }
 
     @Test
+    fun parseExperienceSummaryMasksBomSentinelLogoLikeNull() {
+        val expId = UUID.fromString("33333333-4444-5555-6666-777777778888")
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+
+        fun summaryWithLogo(logo: UUID) = ExperienceProtocol.parseExperienceSummary(
+            raw = mapOf(
+                "public_id" to expId,
+                "name" to "Logo Experience",
+                "logo" to logo,
+            ),
+            requestedExperienceId = expId,
+        )
+        // BoM sentinel names no experience logo texture: masked like null. Blank/invisible stay real.
+        assertNull(summaryWithLogo(bomUpper)!!.logoId)
+        assertEquals(invisible, summaryWithLogo(invisible)!!.logoId)
+    }
+
+    @Test
     fun parseExperienceSummaryRejectsMismatchedUuidAndSupportsExperienceIdKey() {
         val requestedId = UUID.fromString("33333333-4444-5555-6666-777777778888")
         val otherId = UUID.fromString("99999999-8888-7777-6666-555555554444")

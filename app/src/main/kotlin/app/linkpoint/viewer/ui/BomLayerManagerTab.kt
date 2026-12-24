@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -51,6 +50,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -283,7 +283,7 @@ fun BomLayerManagerTab(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp).withShellOverlayBottom(),
+        contentPadding = LocalLinkpointDensity.current.cardContentPadding.withShellOverlayBottom(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         item(key = "bom_manager_header") {
@@ -357,7 +357,7 @@ fun BomLayerManagerTab(
                     ) {
                         Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.bom_layer_add_layer), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.bom_layer_add_layer), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     ThemedButton(
                         variant = ThemedButtonVariant.OUTLINED,
@@ -378,13 +378,13 @@ fun BomLayerManagerTab(
                             Spacer(Modifier.size(6.dp))
                             Text(
                                 stringResource(R.string.settings_outfit_bom_dialogs_rebaking),
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         } else {
                             Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text(stringResource(R.string.bom_layer_rebake_bom), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.bom_layer_rebake_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -400,7 +400,7 @@ fun BomLayerManagerTab(
                 ) {
                     Icon(Icons.Filled.Brush, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (refreshing) {
                     val syncingWearablesText = stringResource(R.string.bom_layer_syncing_wearables)
@@ -464,7 +464,7 @@ fun BomLayerManagerTab(
                 border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(

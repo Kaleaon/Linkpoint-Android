@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -203,7 +204,7 @@ internal fun OfflineTravelJournalTab(
                         .weight(1f)
                         .testTag("offline_hub_journal_list"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    contentPadding = PaddingValues(bottom = 12.dp),
+                    contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                 ) {
                     for (group in groupedRegions) {
                         val headerKey = group.regionName.orEmpty()
@@ -403,10 +404,10 @@ private fun OfflineJournalEntryCard(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
+                            .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .clip(LocalLinkpointLook.current.badgeShape)
                             .background(cs.primaryContainer)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp)
                             .testTag("offline_hub_journal_360_badge_${entry.id}"),
                     ) {
                         Text(
@@ -421,7 +422,7 @@ private fun OfflineJournalEntryCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
@@ -462,7 +463,7 @@ private fun OfflineJournalEntryCard(
                         ThemedButton(
                             onClick = { onCopySlurl(landmarkItem.slurl) },
                             variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
@@ -483,7 +484,7 @@ private fun OfflineJournalEntryCard(
                         ThemedButton(
                             onClick = { onShareSlurl(landmarkItem.slurl) },
                             variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
@@ -506,7 +507,7 @@ private fun OfflineJournalEntryCard(
                     ThemedButton(
                         onClick = { onConnectAndTeleport(landmarkItem) },
                         variant = ThemedButtonVariant.PRIMARY,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -534,7 +535,7 @@ private fun OfflineJournalEntryCard(
                 ThemedButton(
                     onClick = onRemoveEntry,
                     variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)

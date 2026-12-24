@@ -15,6 +15,13 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
+import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.core.sim.StudioJournalEntry
+import app.linkpoint.core.sim.StudioProjectRecoveryResult
+import app.linkpoint.core.sim.StudioProjectStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -35,6 +42,7 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -49,6 +57,8 @@ class LocalGridServiceLifecycleTest {
         private val startForegroundError: Exception? = null,
         private val lanAddressProvider: () -> String = { "192.168.1.42" },
         private val serverFactory: ((File, String, String, String) -> LocalGridServer)? = null,
+        private val onRestoreHook: (() -> Unit)? = null,
+        private val onTeardownTaskStart: ((String) -> Unit)? = null,
     ) : LocalGridService() {
         override val ioDispatcher: CoroutineDispatcher = workerDispatcher
 
@@ -112,6 +122,7 @@ class LocalGridServiceLifecycleTest {
             serviceName: String,
             port: Int,
             regionName: String,
+            tlsFingerprintSha256: String?,
         ) {
             registeredNsdAds += Triple(serviceName, port, regionName)
         }
@@ -123,6 +134,16 @@ class LocalGridServiceLifecycleTest {
         override fun lanAddress(): String {
             lanAddressThread.set(Thread.currentThread().name)
             return lanAddressProvider()
+        }
+
+        override fun restoreSavedProjectNow(targetServer: LocalGridServer?): StudioProjectRecoveryResult? {
+            onRestoreHook?.invoke()
+            return super.restoreSavedProjectNow(targetServer)
+        }
+
+        override fun dispatchTeardownAutosave(task: () -> Unit): Future<*> = super.dispatchTeardownAutosave {
+            onTeardownTaskStart?.invoke(Thread.currentThread().name)
+            task()
         }
 
         override fun createAndStartServer(
@@ -794,6 +815,7 @@ class LocalGridServiceLifecycleTest {
 
             service.onTimeout(201, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
 
+            assertTrue("Expected teardown autosave worker to finish", service.awaitPendingTeardownAutosave())
             assertTrue("onTimeout must persist .pfs autosave", store.projectFile.isFile)
             assertNull(service.server)
         } finally {
@@ -817,6 +839,7 @@ class LocalGridServiceLifecycleTest {
 
             service.onTaskRemoved(Intent())
 
+            assertTrue("Expected teardown autosave worker to finish", service.awaitPendingTeardownAutosave())
             assertTrue("onTaskRemoved must persist .pfs autosave", store.projectFile.isFile)
             assertNull(service.server)
         } finally {
@@ -825,40 +848,67 @@ class LocalGridServiceLifecycleTest {
     }
 
     @Test
-    fun `onDestroy and periodic autosave tick persist active LocalGrid scene`() {
+    fun `periodic and teardown autosaves are dirty-gated and only rotate backups after mutations`() {
         val service = FakeLocalGridService(
             workerDispatcher = workerDispatcher,
             storageRoot = tempDir,
             nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
             lanAddressProvider = { "127.0.0.1" },
         )
-        val _ = service.onStartCommand(Intent(), 0, 203)
-        assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
-        val store = LocalGridRuntime.studioProjectStore(tempDir)
+        try {
+            val _ = service.onStartCommand(Intent(), 0, 203)
+            assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+            val store = LocalGridRuntime.studioProjectStore(tempDir)
 
-        // Periodic autosave tick writes initial projectFile
-        val periodicResult = service.autosaveActiveProjectNow()
-        assertNotNull("Periodic autosave must succeed while server is active", periodicResult)
-        assertTrue(store.projectFile.isFile)
+            // First periodic autosave writes initial projectFile without rotating a backup.
+            val firstResult = service.autosaveActiveProjectNow()
+            assertNotNull("Initial periodic autosave must write project.pfs", firstResult)
+            assertTrue(store.projectFile.isFile)
+            assertFalse("Initial write must not create .bak.1", store.backupFile(1).isFile)
 
-        // onDestroy writes another autosave (rotating previous into .bak.1) before stopping server
-        service.onDestroy()
-        assertTrue(store.projectFile.isFile)
-        assertTrue("onDestroy autosave should rotate prior autosave to .bak.1", store.backupFile(1).isFile)
-        assertNull(service.server)
+            // Second consecutive periodic autosave with no mutations must skip and perform zero rotations.
+            val idleResult = service.autosaveActiveProjectNow()
+            assertNull("Idle periodic autosave must skip when scene revision is unchanged", idleResult)
+            assertFalse("Idle periodic autosave must not rotate .bak.1", store.backupFile(1).isFile)
+
+            // Mutate scene and verify teardown rotates prior project into .bak.1 off the caller thread.
+            service.server!!.replaceSceneObjects(
+                listOf(
+                    LocalScenePrim(
+                        localId = 88L,
+                        name = "Mutated Obelisk",
+                        x = 130f,
+                        y = 130f,
+                        z = 26f,
+                        sx = 1f,
+                        sy = 1f,
+                        sz = 5f,
+                    ),
+                ),
+            )
+            service.onDestroy()
+            assertTrue("Expected teardown autosave worker to finish", service.awaitPendingTeardownAutosave())
+            assertTrue(store.projectFile.isFile)
+            assertTrue("Dirty onDestroy autosave should rotate prior autosave to .bak.1", store.backupFile(1).isFile)
+            assertNull(service.server)
+            assertEquals(listOf("Mutated Obelisk"), store.openWithRecovery().project!!.prims.map { it.name })
+        } finally {
+            service.onDestroy()
+            val _ = service.awaitPendingTeardownAutosave()
+        }
     }
 
     @Test
     fun `restarting LocalGridService restores saved local-region project before autosave runs`() {
         val store = LocalGridRuntime.studioProjectStore(tempDir)
-        val savedProject = app.linkpoint.core.sim.PrimforgeProject(
-            manifest = app.linkpoint.core.sim.PfsManifest(
+        val savedProject = PrimforgeProject(
+            manifest = PfsManifest(
                 projectId = "local-grid-saved",
                 projectName = LocalGridServer.REGION_NAME,
             ),
             regionName = LocalGridServer.REGION_NAME,
             prims = listOf(
-                app.linkpoint.core.sim.LocalScenePrim(
+                LocalScenePrim(
                     localId = 77L,
                     name = "Saved Lighthouse",
                     x = 140f,
@@ -887,13 +937,185 @@ class LocalGridServiceLifecycleTest {
             assertEquals(1, livePrims.size)
             assertEquals("Saved Lighthouse", livePrims.single().name)
 
-            // Triggering periodic autosave now must preserve the restored project, not starter prims.
-            assertNotNull(service.autosaveActiveProjectNow())
+            // Clean restored project skips idle periodic autosave without rotating .bak.1 or overwriting.
+            assertNull(service.autosaveActiveProjectNow())
+            assertFalse("Idle restored session must not rotate .bak.1", store.backupFile(1).isFile)
             val reloaded = store.openWithRecovery().project
             assertNotNull(reloaded)
             assertEquals(listOf("Saved Lighthouse"), reloaded!!.prims.map { it.name })
         } finally {
             service.onDestroy()
+            val _ = service.awaitPendingTeardownAutosave()
+        }
+    }
+
+    @Test
+    fun `teardown during startup restore never overwrites saved project with default prims`() {
+        val store = LocalGridRuntime.studioProjectStore(tempDir)
+        val savedProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "early-teardown-saved", projectName = LocalGridServer.REGION_NAME),
+            regionName = LocalGridServer.REGION_NAME,
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 91L,
+                    name = "Protected Tower",
+                    x = 128f,
+                    y = 128f,
+                    z = 28f,
+                    sx = 2f,
+                    sy = 2f,
+                    sz = 10f,
+                ),
+            ),
+        )
+        val _ = store.saveAtomic(savedProject, clearJournal = true)
+
+        val restoreEntered = CountDownLatch(1)
+        val releaseRestore = CountDownLatch(1)
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+            onRestoreHook = {
+                restoreEntered.countDown()
+                val _ = releaseRestore.await(5, TimeUnit.SECONDS)
+            },
+        )
+        try {
+            val _ = service.onStartCommand(Intent(), 0, 205)
+            assertTrue("Expected startup to reach restoreSavedProjectNow", restoreEntered.await(5, TimeUnit.SECONDS))
+            assertNull("Server must not be published before restore completes", service.server)
+
+            // Trigger teardown while startup restore is still in progress.
+            service.onDestroy()
+            releaseRestore.countDown()
+            assertTrue(service.awaitPendingTeardownAutosave())
+
+            val reloaded = store.openWithRecovery().project
+            assertNotNull(reloaded)
+            assertEquals(listOf("Protected Tower"), reloaded!!.prims.map { it.name })
+            assertFalse("Early teardown must not rotate backups", store.backupFile(1).isFile)
+        } finally {
+            releaseRestore.countDown()
+            service.onDestroy()
+            val _ = service.awaitPendingTeardownAutosave()
+        }
+    }
+
+    @Test
+    fun `onDestroy dispatches teardown autosave off the caller thread without blocking`() {
+        val callerThreadName = Thread.currentThread().name
+        val teardownThreadName = AtomicReference<String?>(null)
+        val workerStarted = CountDownLatch(1)
+        val releaseWorker = CountDownLatch(1)
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+            onTeardownTaskStart = { threadName ->
+                teardownThreadName.set(threadName)
+                workerStarted.countDown()
+                val _ = releaseWorker.await(5, TimeUnit.SECONDS)
+            },
+        )
+        try {
+            val _ = service.onStartCommand(Intent(), 0, 206)
+            assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+
+            // onDestroy must return immediately even while the background I/O worker is blocked.
+            service.onDestroy()
+            assertTrue("Expected teardown worker to start", workerStarted.await(5, TimeUnit.SECONDS))
+            assertNotNull(teardownThreadName.get())
+            assertNotEquals(
+                "Teardown autosave must run off the caller thread",
+                callerThreadName,
+                teardownThreadName.get(),
+            )
+            releaseWorker.countDown()
+            assertTrue("Expected teardown autosave worker to finish", service.awaitPendingTeardownAutosave())
+            assertTrue(LocalGridRuntime.studioProjectStore(tempDir).projectFile.isFile)
+        } finally {
+            releaseWorker.countDown()
+            val _ = service.awaitPendingTeardownAutosave()
+        }
+    }
+
+    @Test
+    fun `recoverProject replays pending journal entries in sequence order onto active server`() {
+        val store = LocalGridRuntime.studioProjectStore(tempDir)
+        val basePrim = LocalScenePrim(
+            localId = 50L,
+            name = "Starter Block",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+        )
+        val _ = store.saveAtomic(
+            PrimforgeProject(
+                manifest = PfsManifest(projectName = LocalGridServer.REGION_NAME),
+                regionName = LocalGridServer.REGION_NAME,
+                prims = listOf(basePrim),
+            ),
+            clearJournal = true,
+        )
+        val movedPrim = basePrim.copy(x = 136f, name = "Moved Block")
+        val addedPrim = LocalScenePrim(
+            localId = 51L,
+            name = "Journaled Arch",
+            x = 142f,
+            y = 128f,
+            z = 27f,
+            sx = 2f,
+            sy = 2f,
+            sz = 3f,
+        )
+        store.appendJournalEntry(
+            StudioJournalEntry(
+                sequence = 2L,
+                localId = 51L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                beforeJson = "",
+                afterJson = PrimforgeProjectCodec.encodePrimJson(addedPrim),
+            ),
+        )
+        store.appendJournalEntry(
+            StudioJournalEntry(
+                sequence = 1L,
+                localId = 50L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(basePrim),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(movedPrim),
+            ),
+        )
+
+        val service = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            nextRequest = LocalGridService.StartRequest(enabled = true, shareable = false, accessCode = "12345678"),
+            lanAddressProvider = { "127.0.0.1" },
+        )
+        try {
+            val _ = service.onStartCommand(Intent(), 0, 207)
+            assertTrue("Expected host to start", service.hostingLatch.await(5, TimeUnit.SECONDS))
+
+            val livePrims = service.server!!.sceneObjectsSnapshot().associateBy { it.localId }
+            assertEquals(2, livePrims.size)
+            assertEquals("Moved Block", livePrims.getValue(50L).name)
+            assertEquals(136f, livePrims.getValue(50L).x, 1e-4f)
+            assertEquals("Journaled Arch", livePrims.getValue(51L).name)
+
+            val recovered = LocalGridRuntime.recoverProject(tempDir)
+            assertEquals(2, recovered.replayedJournalEntries.size)
+            assertEquals(listOf(1L, 2L), recovered.replayedJournalEntries.map { it.sequence })
+            assertEquals(2, recovered.project?.prims?.size)
+        } finally {
+            service.onDestroy()
+            val _ = service.awaitPendingTeardownAutosave()
         }
     }
 

@@ -38,6 +38,7 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
@@ -159,7 +160,7 @@ internal fun WorldMapLandmarksPanel(
         border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -215,7 +216,7 @@ internal fun WorldMapLandmarksPanel(
                         text = stringResource(R.string.world_map_landmarks_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp).testTag("world_map_landmarks_empty"),
+                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding).testTag("world_map_landmarks_empty"),
                     )
                 }
 
@@ -224,7 +225,7 @@ internal fun WorldMapLandmarksPanel(
                         text = stringResource(R.string.world_map_landmarks_empty_filtered, filterQuery),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
+                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
 

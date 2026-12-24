@@ -48,6 +48,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
@@ -303,7 +304,7 @@ internal fun FolderGridCard(
     }
     ThemedCard(
         containerColor = cardContainerColor,
-        contentPadding = PaddingValues(8.dp),
+        contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .then(interactionModifier)
@@ -447,7 +448,7 @@ internal fun ItemGridCard(
     }
     ThemedCard(
         containerColor = cardContainerColor,
-        contentPadding = PaddingValues(8.dp),
+        contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .then(interactionModifier)

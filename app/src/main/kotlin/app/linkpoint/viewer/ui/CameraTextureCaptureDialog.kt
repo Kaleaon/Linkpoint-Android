@@ -96,7 +96,9 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -591,6 +593,7 @@ internal fun CameraTextureCaptureDialog(
             }
         },
         canDismiss = !isConfirmBusy,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         restoreFocusRequester = restoreFocusRequester,
         dismissButton = {
             ThemedButton(
@@ -2142,7 +2145,7 @@ internal fun BuildStudioPbrScannerCard(
                     modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_banner"),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(

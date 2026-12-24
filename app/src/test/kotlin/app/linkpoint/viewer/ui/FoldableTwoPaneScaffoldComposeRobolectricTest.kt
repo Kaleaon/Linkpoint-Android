@@ -1246,7 +1246,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
 
         val expandedPrimary = requireNotNull(observedPrimaryClass)
         val expandedSecondary = requireNotNull(observedSecondaryClass)
-        val expectedAvailable = 1024f - 1f
+        val expectedAvailable = 1024f - TRAILING_TABLETOP_BAR_HEIGHT_DP - 1f
         assertEquals(expectedAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT, expandedPrimary.heightDp, 1f)
         assertEquals(expectedAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, expandedSecondary.heightDp, 1f)
         assertEquals(768f, expandedPrimary.widthDp, 1f)

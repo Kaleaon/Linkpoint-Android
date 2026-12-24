@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -68,7 +69,7 @@ internal fun HudMacroStripOverlay(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
         ) {
             if (macros.isEmpty()) {
                 Text(
@@ -79,7 +80,7 @@ internal fun HudMacroStripOverlay(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                         .testTag("world_hud_macro_strip_hint"),
                 )
             } else {

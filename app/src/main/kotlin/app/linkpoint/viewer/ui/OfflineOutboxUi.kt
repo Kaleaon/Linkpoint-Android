@@ -62,6 +62,7 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -316,7 +317,7 @@ internal fun OfflineOutboxTab(
                             .weight(1f)
                             .testTag("offline_outbox_list"),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        contentPadding = PaddingValues(bottom = 12.dp),
+                        contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                     ) {
                         items(items, key = { it.id }) { item ->
                             OfflineOutboxItemCard(
@@ -608,7 +609,7 @@ internal fun OfflineOutboxItemCard(
                     modifier = Modifier.testTag("offline_outbox_stale_${item.id}"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
@@ -728,7 +729,7 @@ private fun OfflineOutboxStatusBadge(status: OfflineOutboxItemStatus) {
             text = stringResource(labelRes),
             style = MaterialTheme.typography.labelSmall,
             color = fg,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
         )
     }
 }
@@ -1318,7 +1319,7 @@ internal fun OfflineOutboxReviewSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             syncNotice?.let { notice ->
@@ -1338,7 +1339,7 @@ internal fun OfflineOutboxReviewSheet(
                     .weight(1f, fill = false)
                     .testTag("offline_outbox_review_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = 8.dp),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
             ) {
                 items(items, key = { it.id }) { item ->
                     OfflineOutboxItemCard(

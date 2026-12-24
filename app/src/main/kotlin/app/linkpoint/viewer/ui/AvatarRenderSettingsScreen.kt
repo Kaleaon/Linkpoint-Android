@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -176,7 +177,7 @@ internal fun AvatarRenderSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 Row(
@@ -202,7 +203,7 @@ internal fun AvatarRenderSettingsScreen(
                         checked = alwaysShowFriends,
                         onCheckedChange = host::setAlwaysShowFriends,
                         modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
                             .testTag("avatar_render_always_show_friends_toggle"),
                     )
                 }
@@ -275,7 +276,7 @@ internal fun AvatarRenderSettingsScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
                     contentAlignment = Alignment.Center,
                 ) {
                     LinkpointStateBlock(
@@ -301,7 +302,7 @@ internal fun AvatarRenderSettingsScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp).withShellOverlayBottom(),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp).withShellOverlayBottom(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
                     items(
@@ -353,7 +354,7 @@ internal fun AvatarRenderSettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -465,7 +466,7 @@ private fun AvatarRenderOverrideCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // guardrail-allow-literal-spacing: tight micro-gap between title and metadata
@@ -558,7 +559,7 @@ private fun AvatarRenderSegmentButton(
             ),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             contentAlignment = Alignment.Center,
         ) {
             Text(

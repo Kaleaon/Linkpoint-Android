@@ -1,20 +1,31 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
@@ -25,9 +36,14 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.DEFAULT_DIALOG_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -38,11 +54,13 @@ import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose UI tests verifying that wide studio sheets, inner tool panels,
- * and [LslScriptEditorDialog] opt out of the Press layout pack's 520dp reading measure on tablet
- * viewports while prose reader sheets and standard dialogs keep their 520dp cap.
+ * wide tablet workspaces, and wide [ThemedDialog] modals opt out of the Press layout pack's 520dp
+ * reading measure on tablet viewports while prose reader sheets, docked panels, and standard
+ * dialogs keep their 520dp cap.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w1024dp-h768dp-land")
 class TabletStudioSheetReadingMeasureComposeRobolectricTest {
 
     @get:Rule
@@ -50,8 +68,14 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
 
     private val pressPack by lazy { LayoutPacks.byKey("press") }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionInventory(session: ViewerSession, state: InventoryState) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<InventoryState>).value = state
+    }
+
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     fun titledCreativeStudioSheetExceedsPressReadingMeasureWhileContentReaderCapsAt520dp() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -85,7 +109,6 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     fun titledContentReaderSheetKeepsPressReadingMeasureCap() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -119,7 +142,6 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     fun buildStudioSheetInsideCreativeStudioUsesFullStudioWidthInPress() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val obj = SimObject(
@@ -168,8 +190,7 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun shapeXmlImportPreviewSheetUsesFullStudioWidthInPress() {
+    fun shapeXmlImportPreviewSheetCapsAtPress520dpMeasure() {
         val headSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEAD_SIZE }
         val current = VisualParams.defaultParams().also {
             it[headSpec.paramIndex] = 128.toByte()
@@ -200,13 +221,82 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
             .getUnclippedBoundsInRoot()
             .width
         assertTrue(
-            "Expected ShapeXmlImportPreviewSheet body ($listWidth) to exceed Press 520.dp measure",
-            listWidth > 520.dp,
+            "Expected ShapeXmlImportPreviewSheet CONTENT_READER body ($listWidth) to stay within Press 520.dp measure",
+            listWidth <= 520.dp + 1.dp,
         )
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun snapshotPreviewSheetUsesFullStudioWidthInPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bitmap = createBitmap(64, 36, Bitmap.Config.ARGB_8888)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                    SnapshotPreviewSheet(
+                        host = app.host,
+                        rawBitmap = bitmap,
+                        selectedFormat = SnapshotFormat.PNG,
+                        selectedResolution = SnapshotResolution.NATIVE,
+                        hideHudBeforeCapture = false,
+                        retaking = false,
+                        onSelectFormat = {},
+                        onSelectResolution = {},
+                        onHideHudBeforeCaptureChange = {},
+                        onRetake = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val sheetWidth = composeRule.onNodeWithTag("snapshot_preview_sheet", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected SnapshotPreviewSheet CREATIVE_STUDIO body ($sheetWidth) to exceed Press 520.dp measure",
+                sheetWidth > 520.dp,
+            )
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun creativeStudioThemedDialogExceedsPress520dpMeasure() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                ThemedDialog(
+                    title = "Creative Studio Dialog",
+                    onDismissRequest = {},
+                    archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+                    playTransitionSound = false,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .testTag("studio_dialog_body"),
+                    ) {
+                        Text("Studio Dialog Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogBodyWidth = composeRule.onNodeWithTag("studio_dialog_body", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected CREATIVE_STUDIO ThemedDialog body ($dialogBodyWidth) to exceed Press 520.dp measure and respect 860.dp cap",
+            dialogBodyWidth > 520.dp && dialogBodyWidth <= 860.dp + 1.dp,
+        )
+    }
+
+    @Test
     fun lslScriptEditorDialogExceedsPressMeasureWhileStandardDialogCapsAt520dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val scriptItem = InventoryItem(
@@ -243,15 +333,16 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     fun standardThemedDialogStillCapsAtPress520dpMeasure() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
                 ThemedDialog(
                     title = "Standard Dialog",
                     onDismissRequest = {},
+                    modifier = Modifier.testTag("explicit_measure_dialog"),
                     maxWidth = 920.dp,
                     widthFraction = 0.96f,
+                    applyReadingMeasure = true,
                     playTransitionSound = false,
                 ) {
                     Box(
@@ -267,13 +358,224 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val dialogBodyWidth = composeRule.onNodeWithTag("standard_dialog_body", useUnmergedTree = true)
+        val dialogWidth = composeRule.onNodeWithTag("explicit_measure_dialog", useUnmergedTree = true)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
             .width
         assertTrue(
-            "Expected standard ThemedDialog body ($dialogBodyWidth) to remain capped within Press 520.dp measure",
-            dialogBodyWidth <= 520.dp + 1.dp,
+            "Expected ThemedDialog with explicit applyReadingMeasure=true ($dialogWidth) to stay within Press 520.dp measure",
+            dialogWidth <= 520.dp + 1.dp,
+        )
+    }
+
+    @Test
+    fun defaultThemedDialogCapsAtDefaultMaxWidthWithinPressMeasure() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                ThemedDialog(
+                    title = "Default Dialog",
+                    onDismissRequest = {},
+                    modifier = Modifier.testTag("default_dialog_surface"),
+                    playTransitionSound = false,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .testTag("default_dialog_body"),
+                    ) {
+                        Text("Default Dialog Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogWidth = composeRule.onNodeWithTag("default_dialog_surface", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected default ThemedDialog ($dialogWidth) to stay within DEFAULT_DIALOG_MAX_WIDTH ($DEFAULT_DIALOG_MAX_WIDTH) and Press 520.dp measure",
+            dialogWidth <= DEFAULT_DIALOG_MAX_WIDTH + 1.dp && dialogWidth <= 520.dp + 1.dp,
+        )
+    }
+
+    @Test
+    fun wideThemedDialogsAutomaticallyOptOutOfPress520dpMeasure() {
+        var requestedMaxWidth by mutableStateOf(540.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                ThemedDialog(
+                    title = "Wide Dialog",
+                    onDismissRequest = {},
+                    modifier = Modifier.testTag("wide_dialog_surface"),
+                    maxWidth = requestedMaxWidth,
+                    widthFraction = 1f,
+                    playTransitionSound = false,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .testTag("wide_dialog_body"),
+                    ) {
+                        Text("Wide Dialog Body")
+                    }
+                }
+            }
+        }
+
+        for (targetWidth in listOf(540.dp, 560.dp, 640.dp, 720.dp)) {
+            composeRule.runOnIdle {
+                requestedMaxWidth = targetWidth
+            }
+            composeRule.waitForIdle()
+
+            val dialogWidth = composeRule.onNodeWithTag("wide_dialog_surface", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected ThemedDialog(maxWidth = $targetWidth) width ($dialogWidth) to exceed Press 520.dp measure and respect $targetWidth",
+                dialogWidth > 520.dp && dialogWidth <= targetWidth + 1.dp,
+            )
+        }
+    }
+
+    @Test
+    fun inventoryScreenExceedsPress520dpMeasureUpTo840dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000000102")
+        setSessionInventory(
+            app.host.session,
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    folderId to InventoryFolder(folderId, rootId, "Objects", 6, 1),
+                ),
+                items = emptyMap(),
+                loaded = setOf(rootId, folderId),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                InventoryScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val contentWidth = composeRule.onNodeWithTag("inventory_screen_content", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected InventoryScreen content ($contentWidth) to exceed Press 520.dp measure and cap at 840.dp",
+            contentWidth > 520.dp && contentWidth <= 840.dp + 1.dp,
+        )
+    }
+
+    @Test
+    fun assetUploadScreenWideLayoutExceedsPress520dpMeasure() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                AssetUploadScreen(
+                    host = app.host,
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val twoPaneWidth = composeRule.onNodeWithTag("upload_studio_two_pane_layout", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected AssetUploadScreen two-pane body ($twoPaneWidth) to exceed Press 520.dp measure",
+            twoPaneWidth > 520.dp,
+        )
+    }
+
+    @Test
+    fun gridSplashWebDialogExceedsPress520dpMeasure() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Box(Modifier.fillMaxSize()) {
+                    GridSplashPanel(
+                        host = app.host,
+                        grid = Grid.AGNI,
+                        selectedDestination = null,
+                        onSelectDestination = {},
+                        onClearDestination = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("grid_splash_open_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val webViewWidth = composeRule.onNodeWithTag("grid_splash_webview", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected GridSplashPanel web dialog body ($webViewWidth) to exceed Press 520.dp measure",
+            webViewWidth > 520.dp,
+        )
+    }
+
+    @Test
+    fun placesDrawerExpandedDestinationsExceedsPress520dpMeasureWhileDockedKeepsCap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.selectActiveGrid(Grid.AGNI.key)
+        app.host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Box(Modifier.fillMaxSize()) {
+                    PlacesDrawer(
+                        host = app.host,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockedWidth = composeRule.onNodeWithTag("places_destinations_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected docked PlacesDrawer Destinations pane ($dockedWidth) to stay within Press 520.dp measure",
+            dockedWidth <= 520.dp + 1.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("places_destinations_open_fullscreen", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val expandedWidth = composeRule.onNodeWithTag("places_destinations_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected expanded PlacesDrawer Destinations pane ($expandedWidth) to exceed Press 520.dp measure",
+            expandedWidth > 520.dp,
         )
     }
 }

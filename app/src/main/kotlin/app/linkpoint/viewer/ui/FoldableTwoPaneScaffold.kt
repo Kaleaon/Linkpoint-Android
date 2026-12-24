@@ -42,12 +42,16 @@ internal data class SplitPaneHeightsDp(
     val secondaryHeightDp: Float,
 )
 
+internal const val TRAILING_TABLETOP_BAR_HEIGHT_DP = 49f
+
 /**
  * Computes structural primary and secondary pane heights in dp for a `PORTRAIT_STACKED` split from
- * the top-level [windowHeightDp] and configured pane weights.
+ * the top-level [windowHeightDp], optional static [bottomChromeHeightDp], and configured pane
+ * weights.
  *
- * Uses top-level window height rather than live `BoxWithConstraints.maxHeight` so soft-keyboard
- * (IME) inset changes never alter structural pane classification mid-edit.
+ * Uses top-level window height and static bottom chrome rather than live
+ * `BoxWithConstraints.maxHeight` or transient IME insets so soft-keyboard (IME) inset changes
+ * never alter structural pane classification mid-edit.
  */
 internal fun resolvePortraitStackedPaneHeightsDp(
     windowHeightDp: Float,
@@ -55,6 +59,7 @@ internal fun resolvePortraitStackedPaneHeightsDp(
     primaryWeight: Float = 0.5f,
     secondaryWeight: Float = 0.5f,
     dividerHeightDp: Float = 1f,
+    bottomChromeHeightDp: Float = 0f,
 ): SplitPaneHeightsDp {
     val safeWindowHeightDp = if (windowHeightDp.isFinite()) windowHeightDp.coerceAtLeast(0f) else 0f
     val safeOriginYDp = if (containerOriginInWindowYDp.isFinite()) {
@@ -62,8 +67,14 @@ internal fun resolvePortraitStackedPaneHeightsDp(
     } else {
         0f
     }
+    val maxBottomChromeDp = (safeWindowHeightDp - safeOriginYDp).coerceAtLeast(0f)
+    val safeBottomChromeDp = if (bottomChromeHeightDp.isFinite()) {
+        bottomChromeHeightDp.coerceIn(0f, maxBottomChromeDp)
+    } else {
+        0f
+    }
     val safeDividerDp = if (dividerHeightDp.isFinite()) dividerHeightDp.coerceAtLeast(0f) else 0f
-    val availableDp = (safeWindowHeightDp - safeOriginYDp - safeDividerDp).coerceAtLeast(0f)
+    val availableDp = (safeWindowHeightDp - safeOriginYDp - safeBottomChromeDp - safeDividerDp).coerceAtLeast(0f)
     val safePrimaryWeight = if (primaryWeight.isFinite()) primaryWeight.coerceAtLeast(0f) else 0f
     val safeSecondaryWeight = if (secondaryWeight.isFinite()) secondaryWeight.coerceAtLeast(0f) else 0f
     val totalWeight = (safePrimaryWeight + safeSecondaryWeight).takeIf { it > 0f } ?: 1f
@@ -163,6 +174,8 @@ internal fun FoldableTwoPaneScaffold(
     showSecondary: Boolean = true,
     primaryWeight: Float = 0.5f,
     secondaryWeight: Float = 0.5f,
+    structuralPrimaryWeight: Float = primaryWeight,
+    structuralSecondaryWeight: Float = secondaryWeight,
     tabletopFallbackPrimaryWeight: Float = primaryWeight,
     tabletopFallbackSecondaryWeight: Float = secondaryWeight,
     bookFallbackPrimaryWeight: Float = primaryWeight,
@@ -425,12 +438,16 @@ internal fun FoldableTwoPaneScaffold(
                     parentLayoutClass.heightDp
                 }
             val containerOriginYDp = with(density) { containerOriginInWindow.y.toDp().value }
+            val effectiveBottomChromeDp =
+                bottomChromeHeightDp.value.coerceAtLeast(0f) +
+                    if (trailingTabletopBar != null) TRAILING_TABLETOP_BAR_HEIGHT_DP else 0f
             val paneHeights = if (showSecondary) {
                 resolvePortraitStackedPaneHeightsDp(
                     windowHeightDp = structuralWindowHeightDp,
                     containerOriginInWindowYDp = containerOriginYDp,
-                    primaryWeight = primaryWeight,
-                    secondaryWeight = secondaryWeight,
+                    primaryWeight = structuralPrimaryWeight,
+                    secondaryWeight = structuralSecondaryWeight,
+                    bottomChromeHeightDp = effectiveBottomChromeDp,
                 )
             } else {
                 null

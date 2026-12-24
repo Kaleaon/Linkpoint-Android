@@ -37,6 +37,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.chat.PendingModelDownloadPrompt
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -144,7 +145,7 @@ internal fun InlineTranslationFooter(
                     ThemedButton(
                         onClick = onRetry,
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("chat_translation_retry_$messageId"),
@@ -326,7 +327,7 @@ internal fun OutgoingTranslationPreviewStrip(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {

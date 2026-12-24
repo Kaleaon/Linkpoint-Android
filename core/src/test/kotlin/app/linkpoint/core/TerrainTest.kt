@@ -469,6 +469,28 @@ class TerrainTest {
         assertEquals(mat2, terrainInfo.materialIds[2])
     }
 
+    @Test fun regionHandshakeMasksBomSentinelTerrainTexturesLikeNull() {
+        val owner = UUID.fromString("00000000-0000-0000-0000-000000000030")
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+        val detail0 = UUID.fromString("40000000-0000-0000-0000-000000000001")
+        val details = listOf(detail0, bomUpper, invisible, Messages.NULL_UUID)
+        val w = buildRegionHandshakePrefix(
+            "BomTerrainSim", owner, details,
+            floatArrayOf(5f, 6f, 7f, 8f), floatArrayOf(30f, 31f, 32f, 33f),
+        )
+            .uuid(UUID.fromString("00000000-0000-0000-0000-000000000040"))
+            .s32(7).s32(1).str1("Colo").str1("SKU").str1("PBR")
+            .u8(1).u64(0L).u64(1L)
+            .u8(1)
+            .uuid(bomUpper).uuid(invisible).uuid(Messages.NULL_UUID).uuid(detail0)
+        repeat(20) { val _ = w.f32(0f) }
+        val decoded = Messages.parse(Msg.RegionHandshake, w.toByteArray()) as Incoming.RegionHandshake
+        // BoM sentinel names no terrain texture/material: masked like null. Blank/invisible stay real.
+        assertEquals(listOf(detail0, Messages.NULL_UUID, invisible, Messages.NULL_UUID), decoded.terrainDetail)
+        assertEquals(listOf(null, invisible, null, detail0), decoded.terrainMaterialIds)
+    }
+
     @Test fun heightmapRaycastHitsFlatAndSlopedTerrain() {
         val h = Heightmap()
         // Patch (2, 2) covers x in [32..47], y in [32..47] with a steady slope z = 20 + 0.5 * (x - 32).

@@ -76,6 +76,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -554,7 +555,7 @@ internal fun DesktopDropdownMenuItemRow(
             )
             .then(interactiveModifier)
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
@@ -762,7 +763,7 @@ internal fun DesktopInlineChatInput(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = effectiveHeight)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (value.isEmpty()) {
@@ -828,7 +829,7 @@ internal fun DesktopInlineChatInput(
                         sound = submitSound,
                         onClick = onSubmit,
                     )
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
                     .testTag("desktop_taskbar_chat_say"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1218,7 +1219,7 @@ internal fun DesktopTaskbarWindowPill(
         bevelRaised = !isFocused,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
         ) {

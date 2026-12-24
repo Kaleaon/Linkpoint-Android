@@ -13,12 +13,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
@@ -561,5 +567,259 @@ class TabletNonWorldSplitNestingRobolectricTest {
         composeRule.runOnUiThread { sidePaneVisible = false }
         advanceFrames()
         val _ = composeRule.onNodeWithTag("theme_studio_two_column_layout").assertIsDisplayed()
+    }
+
+    @Test
+    fun inventorySplit_selectsNonWearableShowsPrimaryActionAndOpensViaButtonOrRetap() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000801")
+        val notecardId = UUID.fromString("20000000-0000-4000-8000-000000000802")
+        val landmarkId = UUID.fromString("20000000-0000-4000-8000-000000000803")
+        val shirtId = UUID.fromString("20000000-0000-4000-8000-000000000804")
+        val notecard = InventoryItem(
+            id = notecardId,
+            parentId = rootId,
+            name = "Welcome Guide",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "Orientation note",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000802"),
+        )
+        val landmark = InventoryItem(
+            id = landmarkId,
+            parentId = rootId,
+            name = "Home Plaza",
+            assetType = InventoryActionLogic.ASSET_LANDMARK,
+            invType = 3,
+            description = "Main arrival point",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000803"),
+        )
+        val shirt = InventoryItem(
+            id = shirtId,
+            parentId = rootId,
+            name = "Canvas Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "Everyday shirt",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000804"),
+        )
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                ),
+                items = linkedMapOf(
+                    rootId to listOf(notecard, landmark, shirt),
+                ),
+                loaded = setOf(rootId),
+            ),
+        )
+        host.inventoryPaneCoordinator.setDualPaneEnabled(false)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        val selectionState = NonWorldSplitSelectionState()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.INVENTORY,
+                sidePaneVisible = true,
+                selectionState = selectionState,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        advanceFrames()
+
+        // First tap selects the notecard and exposes the Read primary action without opening yet.
+        val _ = composeRule.onNodeWithText("Welcome Guide").performClick()
+        advanceFrames()
+        assertEquals(notecardId, selectionState.selectedInventoryItemId)
+        composeRule.onNodeWithTag("inventory_notecard_reader_modal").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("detail_inventory_action_open")
+            .assertIsDisplayed()
+            .assertTextContains("Read", substring = true)
+
+        // Tapping the inspector primary action opens the notecard reader.
+        val _ = composeRule.onNodeWithTag("detail_inventory_action_open").performClick()
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("inventory_notecard_reader_modal").assertIsDisplayed()
+
+        // Close the reader, then re-tap the already-selected row to open it directly.
+        val _ = composeRule.onNodeWithTag("inventory_notecard_close_button").performClick()
+        advanceFrames()
+        composeRule.onNodeWithTag("inventory_notecard_reader_modal").assertDoesNotExist()
+
+        val _ = composeRule.onNode(hasText("Welcome Guide") and hasClickAction()).performClick()
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("inventory_notecard_reader_modal").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("inventory_notecard_close_button").performClick()
+        advanceFrames()
+
+        // Selecting a landmark exposes Teleport and opens the landmark confirm dialog.
+        val _ = composeRule.onNodeWithText("Home Plaza").performClick()
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("detail_inventory_action_open")
+            .assertIsDisplayed()
+            .assertTextContains("Teleport", substring = true)
+        val _ = composeRule.onNodeWithTag("detail_inventory_action_open").performClick()
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("inventory_landmark_confirm_dialog").assertIsDisplayed()
+
+        // Selecting a wearable keeps Wear primary and hides detail_inventory_action_open.
+        composeRule.runOnUiThread { selectionState.selectInventoryItem(shirt) }
+        advanceFrames()
+        composeRule.onNodeWithTag("detail_inventory_action_open").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("detail_inventory_action_wear").assertIsDisplayed()
+    }
+
+    @Test
+    fun chatDetailInspector_isolatesReplyDraftAcrossThreadSwitches() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        val peerA = UUID.fromString("00000000-0000-4000-8000-000000000901")
+        val peerB = UUID.fromString("00000000-0000-4000-8000-000000000902")
+        val selectionState = NonWorldSplitSelectionState().apply {
+            selectChatThread(ChatDetailSelection.Im(peerA, "Alice Resident"))
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.CHAT,
+                sidePaneVisible = true,
+                selectionState = selectionState,
+            ) {
+                Box(Modifier.fillMaxSize())
+            }
+        }
+        advanceFrames()
+
+        composeRule.onNodeWithTag("detail_chat_reply_input")
+            .performTextInput("Private message for Alice")
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_input")
+            .assertTextContains("Private message for Alice", substring = true)
+
+        // Switching to Local Chat clears/isolates the draft so it cannot leak into public chat.
+        composeRule.runOnUiThread { selectionState.selectChatThread(ChatDetailSelection.Local) }
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+
+        // Switching to another IM peer also starts with a clean draft.
+        composeRule.runOnUiThread {
+            selectionState.selectChatThread(ChatDetailSelection.Im(peerB, "Bob Resident"))
+        }
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("detail_chat_reply_send").assertIsNotEnabled()
+    }
+
+    @Test
+    fun pipBoyDualPaneInventory_collapsesInternalWideSplitAndProvidesInSplitCockpitPane() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000951")
+        setSessionFlow(
+            host.session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                ),
+                items = emptyMap(),
+                loaded = setOf(rootId),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        host.inventoryPaneCoordinator.setDualPaneEnabled(true)
+        val selectionState = NonWorldSplitSelectionState()
+
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                TabletSplitHostFixture(
+                    host = host,
+                    destination = NavDestination.INVENTORY,
+                    sidePaneVisible = true,
+                    selectionState = selectionState,
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    InventoryScreen(host = host)
+                }
+            }
+            advanceFrames()
+
+            // Dual-pane inventory has isSplitSecondaryPaneVisible=true and isSplitDetailPaneActive=false.
+            assertTrue(selectionState.isSplitSecondaryPaneVisible)
+            assertTrue(!selectionState.isSplitDetailPaneActive)
+            val _ = composeRule.onNodeWithTag("inventory_dual_pane_secondary_host").assertIsDisplayed()
+            // Internal two-column Pip-Boy inspector pane must not nest inside dual-pane inventory.
+            composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
+            // Secondary pane receives LocalInSplitCockpitPane = true, so Pip-Boy docks thumb tabs at top
+            // (contrast with primary pane where LocalInSplitCockpitPane = false and tabs dock at bottom).
+            val primaryHostBounds = composeRule.onNodeWithTag("non_world_split_primary_pane")
+                .getUnclippedBoundsInRoot()
+            val primaryThumbTabsBounds = composeRule.onNode(
+                hasTestTag("inventory_pipboy_thumb_tabs") and
+                    hasAnyAncestor(hasTestTag("non_world_split_primary_pane")),
+            ).getUnclippedBoundsInRoot()
+            val primaryMidY = (primaryHostBounds.top + primaryHostBounds.bottom) / 2
+            assertTrue(
+                "Expected primary pane Pip-Boy thumb tabs to dock at bottom when LocalInSplitCockpitPane=false " +
+                    "(tabsTop=${primaryThumbTabsBounds.top}, hostMid=$primaryMidY)",
+                primaryThumbTabsBounds.top > primaryMidY,
+            )
+
+            val secondaryHostBounds = composeRule.onNodeWithTag("inventory_dual_pane_secondary_host")
+                .getUnclippedBoundsInRoot()
+            val secondaryThumbTabsBounds = composeRule.onNode(
+                hasTestTag("inventory_pipboy_thumb_tabs") and
+                    hasAnyAncestor(hasTestTag("inventory_dual_pane_secondary_host")),
+            ).getUnclippedBoundsInRoot()
+            val hostMidY = (secondaryHostBounds.top + secondaryHostBounds.bottom) / 2
+            assertTrue(
+                "Expected secondary pane Pip-Boy thumb tabs to dock at top when LocalInSplitCockpitPane=true " +
+                    "(tabsTop=${secondaryThumbTabsBounds.top}, hostMid=$hostMidY)",
+                secondaryThumbTabsBounds.top < hostMidY,
+            )
+        } finally {
+            host.inventoryPaneCoordinator.setDualPaneEnabled(false)
+        }
+    }
+
+    @Test
+    fun assetUploadScreen_suppressesInternalSplitUnderActiveHostAndRestoresWhenCollapsed() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TabletSplitHostFixture(
+                host = host,
+                destination = NavDestination.INVENTORY,
+                sidePaneVisible = sidePaneVisible,
+                selectionState = selectionState,
+            ) {
+                AssetUploadScreen(host = host)
+            }
+        }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("upload_studio_single_column_layout").assertIsDisplayed()
+        composeRule.onNodeWithTag("upload_studio_two_pane_layout").assertDoesNotExist()
+
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        advanceFrames()
+
+        val _ = composeRule.onNodeWithTag("upload_studio_two_pane_layout").assertIsDisplayed()
+        composeRule.onNodeWithTag("upload_studio_single_column_layout").assertDoesNotExist()
     }
 }

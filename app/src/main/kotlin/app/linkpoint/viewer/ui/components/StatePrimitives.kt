@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -264,7 +265,7 @@ fun LinkpointStateBlock(
                                 fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             ),
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                         )
                     }
                 }
@@ -459,7 +460,7 @@ fun SkeletonTree(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
-                    .padding(start = startIndent, end = 16.dp)
+                    .padding(start = startIndent, end = look.densityTokens.sectionSpacing)
                     .testTag("skeleton_tree_row_$index"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),

@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -100,6 +102,7 @@ import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -132,6 +135,7 @@ import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
@@ -154,7 +158,6 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -1502,14 +1505,10 @@ fun WorldChatBar(
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
     val localAutoTranslate by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
     val targetLanguage by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
-    val detectedLocalLanguageFlow = remember(host.chatTranslationController) {
-        host.chatTranslationController.conversationDetectedLanguages
-            .map { it[ChatTranslationController.LOCAL_CONVERSATION_ID] }
-            .distinctUntilChanged()
+    val detectedLanguages = host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+    val detectedLocalLanguage by remember(detectedLanguages) {
+        derivedStateOf { detectedLanguages.value[ChatTranslationController.LOCAL_CONVERSATION_ID] }
     }
-    val detectedLocalLanguage by detectedLocalLanguageFlow.collectAsStateWithLifecycle(
-        initialValue = host.chatTranslationController.conversationDetectedLanguages.value[ChatTranslationController.LOCAL_CONVERSATION_ID],
-    )
     val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()
 
     val speechRecognitionAvailable = remember(context) {
@@ -1949,7 +1948,7 @@ fun WorldChatBar(
                     .linkpointPoliteStatus(listeningLabel),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
@@ -1988,7 +1987,7 @@ fun WorldChatBar(
             LocalTypingIndicatorRow(
                 text = localTypingText,
                 modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp)
                     .testTag("local_typing_indicator"),
             )
         }
@@ -2004,7 +2003,7 @@ fun WorldChatBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(4.dp)
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                     .testTag("world_chat_stargate_chevron_accent"),
             )
         }
@@ -2046,14 +2045,8 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .worldChatBarTopPivotAccentBar(topPivotAccentBarHeight, topPivotAccentColor)
 
-            WorldChatBarChromeStyle.BEVEL_3D ->
-                Modifier
-                    .fillMaxWidth()
-                    .bevel3DFrame(
-                        raised = look.retroControlBevel.raisedPolarity,
-                        thickness = if (look.retroControlBevel.enabled) look.retroControlBevel.thickness else 1.5.dp,
-                        doubleBevel = look.retroControlBevel.doubleBevel,
-                    )
+            // ThemedSurface(applySurfaceTreatment = true) renders the canonical retro bevel frame.
+            WorldChatBarChromeStyle.BEVEL_3D -> Modifier.fillMaxWidth()
 
             WorldChatBarChromeStyle.SKEUOMORPH_BEVEL ->
                 Modifier
@@ -2132,9 +2125,11 @@ fun WorldChatBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .padding(horizontal = if (compactLayout) 2.dp else 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (compactLayout) look.densityTokens.microSpacing.coerceAtMost(2.dp) else look.densityTokens.microSpacing,
+                ),
             ) {
                 // Toggle recent local chat mini-feed overlay with unread local badge
                 val unreadBadgeLabel = worldChatUnreadBadgeLabel(
@@ -2223,7 +2218,8 @@ fun WorldChatBar(
                     val rangeChannelCd = stringResource(R.string.social_world_chat_range_channel_cd, rangeShortLabel, activeChannelLabel)
                     Box(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .widthIn(min = 48.dp, max = 52.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.small)
                             .audioClickable(role = Role.Button) {
                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -2243,7 +2239,7 @@ fun WorldChatBar(
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp),
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -2279,7 +2275,7 @@ fun WorldChatBar(
                             .semantics {
                                 contentDescription = rangeOnlyCd
                             }
-                            .padding(horizontal = 2.dp, vertical = 8.dp)
+                            .padding(horizontal = 2.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("world_chat_range_toggle"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -2296,7 +2292,7 @@ fun WorldChatBar(
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 5.dp),
                             )
                         }
                     }
@@ -2307,7 +2303,7 @@ fun WorldChatBar(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
-                        .padding(horizontal = if (compactLayout) 2.dp else 4.dp, vertical = 8.dp),
+                        .padding(horizontal = if (compactLayout) 0.dp else 4.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
@@ -2334,10 +2330,12 @@ fun WorldChatBar(
                         PipBoyTerminalPromptPrefix(testTagValue = "world_chat_pipboy_prompt")
                     }
                     val inputFontFamily = if (look.isCommandPromptChrome) look.monoFontFamily else null
+                    val chatInputInteractionSource = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
+                            .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well")
+                            .linkpointFocusRing(interactionSource = chatInputInteractionSource),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         BasicTextField(
@@ -2349,6 +2347,7 @@ fun WorldChatBar(
                                 composerAssist.onFieldValueChange(it)
                             },
                             singleLine = true,
+                            interactionSource = chatInputInteractionSource,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 color = chatBarContentColors.inputText,
                                 fontFamily = inputFontFamily,
@@ -2878,7 +2877,7 @@ private fun NearbyChatOverlayStrip(
                 shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
                 applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
                 modifier = Modifier
-                    .padding(end = 24.dp)
+                    .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)
                     .defaultMinSize(minHeight = 48.dp)
                     .minimumInteractiveComponentSize()
                     .then(pillChromeModifier)
@@ -2903,7 +2902,7 @@ private fun NearbyChatOverlayStrip(
                     append(body)
                 }
                 Box(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 7.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
@@ -3004,7 +3003,7 @@ private fun WorldChatMiniFeed(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.surfaceContainerHighest.copy(alpha = 0.35f))
-                    .padding(start = 12.dp, end = 4.dp),
+                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -3036,7 +3035,7 @@ private fun WorldChatMiniFeed(
                     text = stringResource(R.string.world_world_chat_bar_no_nearby_chat_yet),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 )
             } else {
                 Box(Modifier.fillMaxWidth()) {
@@ -3045,7 +3044,7 @@ private fun WorldChatMiniFeed(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 144.dp)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         items(lines, key = { it.id }) { entry ->
@@ -3119,7 +3118,7 @@ private fun WorldChatMiniFeed(
                         testTag = "world_chat_jump_to_bottom_pill",
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 8.dp, bottom = 8.dp),
+                            .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             }

@@ -14,8 +14,12 @@ import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 
@@ -32,6 +36,7 @@ class NonWorldSplitSelectionStateTest {
 
         state.selectChatThread(ChatDetailSelection.Im(peerId, "Alice Resident"))
         state.selectInventoryItemId(itemId)
+        state.requestOpenInventoryItem(itemId)
         state.selectOutfitFolder(folderId)
         state.selectObject(sampleAreaSearchItem(localId = 42L))
         state.selectParcelContext(tabKey = "objects", objectOwnerId = ownerId)
@@ -42,6 +47,7 @@ class NonWorldSplitSelectionStateTest {
 
         assertEquals(ChatDetailSelection.Local, state.selectedChatThread)
         assertNull(state.selectedInventoryItemId)
+        assertNull(state.pendingInventoryOpenRequest)
         assertNull(state.selectedOutfitFolderId)
         assertNull(state.selectedObjectLocalId)
         assertNull(state.selectedObjectSnapshot)
@@ -134,6 +140,113 @@ class NonWorldSplitSelectionStateTest {
         assertEquals(MuteDetailSelection.Sound(soundId, isPermanent = false), state.selectedMuteEntry)
         state.pruneStaleMute(emptyList(), AssetBlacklistSnapshot())
         assertNull(state.selectedMuteEntry)
+    }
+
+    @Test
+    fun inventoryOpenItemRequest_generatesMonotonicNoncesConsumesMatchingAndPrunesStale() {
+        val state = NonWorldSplitSelectionState()
+        val rootId = UUID.randomUUID()
+        val itemId = UUID.randomUUID()
+        val liveItem = InventoryItem(
+            id = itemId,
+            parentId = rootId,
+            name = "Welcome Note",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val liveInventory = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(id = rootId, parentId = UUID(0L, 0L), name = "My Inventory", typeDefault = 8, version = 0),
+            ),
+            items = mapOf(rootId to listOf(liveItem)),
+        )
+
+        state.requestOpenInventoryItem(itemId)
+        val first = state.pendingInventoryOpenRequest
+        assertNotNull(first)
+        assertEquals(itemId, first!!.itemId)
+
+        // Requesting the same item again produces a distinct nonce so repeated taps re-trigger.
+        state.requestOpenInventoryItem(itemId)
+        val second = state.pendingInventoryOpenRequest
+        assertNotNull(second)
+        assertTrue(second!!.nonce > first.nonce)
+
+        // Consuming an older request does not clear a newer pending request.
+        state.consumeInventoryOpenRequest(first)
+        assertEquals(second, state.pendingInventoryOpenRequest)
+
+        // Live item stays pending across prune; deleted item is pruned.
+        state.pruneStaleInventory(liveInventory)
+        assertEquals(second, state.pendingInventoryOpenRequest)
+        state.pruneStaleInventory(InventoryState())
+        assertNull(state.pendingInventoryOpenRequest)
+
+        // Consuming the matching request clears it.
+        state.requestOpenInventoryItem(itemId)
+        val third = state.pendingInventoryOpenRequest!!
+        state.consumeInventoryOpenRequest(third)
+        assertNull(state.pendingInventoryOpenRequest)
+    }
+
+    @Test
+    fun chatDetailSelectionDraftStorageKey_isolatesThreadsAndIgnoresDisplayNameChanges() {
+        val peerA = UUID.randomUUID()
+        val peerB = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        val localKey = ChatDetailSelection.Local.draftStorageKey()
+        val imAKey1 = ChatDetailSelection.Im(peerA, "Alice").draftStorageKey()
+        val imAKey2 = ChatDetailSelection.Im(peerA, "Alice Resident").draftStorageKey()
+        val imBKey = ChatDetailSelection.Im(peerB, "Bob").draftStorageKey()
+        val confKey = ChatDetailSelection.Conference(sessionId, "Room").draftStorageKey()
+        val groupKey = ChatDetailSelection.Group(groupId, "Builders").draftStorageKey()
+
+        assertEquals(imAKey1, imAKey2)
+        assertNotEquals(localKey, imAKey1)
+        assertNotEquals(imAKey1, imBKey)
+        assertNotEquals(imAKey1, confKey)
+        assertNotEquals(confKey, groupKey)
+        assertNotEquals(localKey, groupKey)
+    }
+
+    @Test
+    fun inventoryDetailPrimaryActionLabelRes_mapsViewableTypesAndLeavesWearablesPrimary() {
+        assertEquals(
+            R.string.notecard_action_teleport,
+            inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM),
+        )
+        assertEquals(
+            R.string.social_info_read,
+            inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_NOTECARD_READER),
+        )
+        assertEquals(
+            R.string.notecard_action_preview,
+            inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW),
+        )
+        assertEquals(
+            R.string.social_info_edit,
+            inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR),
+        )
+        assertEquals(
+            R.string.media_action_play,
+            inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW),
+        )
+        assertEquals(
+            R.string.notecard_action_preview,
+            inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW),
+        )
+        assertEquals(
+            R.string.notecard_action_open,
+            inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER),
+        )
+        assertNull(
+            inventoryDetailPrimaryActionLabelRes(InventoryPrimaryTapDecision.OPEN_ACTION_SHEET),
+        )
     }
 
     private fun sampleAreaSearchItem(localId: Long): AreaSearchItem = AreaSearchItem(

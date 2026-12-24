@@ -49,6 +49,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncLoadState
@@ -532,7 +533,7 @@ internal fun ProfileExtrasDialog(
                     ThemedButton(
                         onClick = { showEditDisplayName = true },
                         variant = ThemedButtonVariant.TONAL,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("profile_edit_display_name_btn"),
@@ -943,7 +944,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
@@ -971,7 +972,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                                         activeTexturePickerSlot = ProfilePortraitSlot.SECOND_LIFE
                                     },
                                     variant = ThemedButtonVariant.TONAL,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("profile_portraits_quick_pick_btn"),
@@ -1256,7 +1257,7 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
                 enabled = isConnected,
                 onClick = { showGroupInviteDialog = true },
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("profile_groups_invite_btn"),
@@ -1303,7 +1304,7 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1991,7 +1992,7 @@ private fun <T> ProfileSelectableEntryList(
                         .testTag(itemTestTag(item)),
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -2393,7 +2394,7 @@ private fun ProfilePortraitEditCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(LocalLinkpointDensity.current.listSpacing),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2429,7 +2430,7 @@ private fun ProfilePortraitEditCard(
                     ThemedButton(
                         onClick = onPick,
                         variant = ThemedButtonVariant.TONAL,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag(pickTag),

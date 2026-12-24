@@ -1,0 +1,1179 @@
+package app.linkpoint.viewer.world
+
+import android.os.Build
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.diagnostics.*
+import app.linkpoint.core.scene.*
+import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.viewer.world.shared.SharedGeometryKey
+import app.linkpoint.viewer.world.shared.TextureColorSpace
+import com.google.android.filament.*
+import java.util.Collections
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+internal const val WORLD_AVATAR_SKIN_DISTANCE = 48f
+internal const val WORLD_AVATAR_GPU_SKIN_DISTANCE = 96f
+
+internal fun shouldRebuildLightEntity(previousIsSpot: Boolean?, currentIsSpot: Boolean): Boolean = previousIsSpot == null || previousIsSpot != currentIsSpot
+
+internal fun buildSpotShadowOptions(
+    mapSize: Int,
+    falloffMeters: Float,
+    contactShadows: Boolean,
+): LightManager.ShadowOptions {
+    val shadowOptions = LightManager.ShadowOptions()
+    shadowOptions.mapSize = mapSize
+    shadowOptions.constantBias = 0.001f
+    shadowOptions.normalBias = 1.0f
+    shadowOptions.shadowBulbRadius = SPOT_SHADOW_BULB_RADIUS_METERS
+    shadowOptions.shadowFar = if (falloffMeters.isFinite()) falloffMeters.coerceAtLeast(1f) else 1f
+    shadowOptions.screenSpaceContactShadows = contactShadows
+    return shadowOptions
+}
+
+internal fun buildPointShadowOptions(
+    mapSize: Int,
+    falloffMeters: Float,
+    contactShadows: Boolean,
+): LightManager.ShadowOptions {
+    val shadowOptions = LightManager.ShadowOptions()
+    shadowOptions.mapSize = if (mapSize >= POINT_SHADOW_MAP_SIZE_MAX) {
+        POINT_SHADOW_MAP_SIZE_MAX
+    } else {
+        POINT_SHADOW_MAP_SIZE_MIN
+    }
+    shadowOptions.constantBias = 0.001f
+    shadowOptions.normalBias = 1.0f
+    shadowOptions.shadowBulbRadius = POINT_SHADOW_BULB_RADIUS_METERS
+    shadowOptions.shadowFar = if (falloffMeters.isFinite()) falloffMeters.coerceAtLeast(1f) else 1f
+    shadowOptions.screenSpaceContactShadows = contactShadows
+    return shadowOptions
+}
+
+internal fun effectiveWorldLodFactor(lodFactor: Float, lodScaleMultiplier: Float): Float = (lodFactor * lodScaleMultiplier).coerceAtLeast(0.25f)
+
+internal fun avatarReskinMaxDistanceSq(
+    isGpuSkinned: Boolean,
+    maxSkinD2: Float = WORLD_AVATAR_SKIN_DISTANCE * WORLD_AVATAR_SKIN_DISTANCE,
+    maxGpuSkinD2: Float = WORLD_AVATAR_GPU_SKIN_DISTANCE * WORLD_AVATAR_GPU_SKIN_DISTANCE,
+): Float = if (isGpuSkinned) maxGpuSkinD2 else maxSkinD2
+
+/**
+ * Resolve the effective [ResolvedPbr] passed to Filament's lit material builders for one face.
+ *
+ * Strict precedence:
+ * 1. Explicit glTF 2.0 PBR material or `0x4175` override ([pbr]).
+ * 2. Legacy Blinn-Phong `RenderMaterials` ([legacyMaterial]) converted to dielectric PBR (`metallic = 0.0f`).
+ * 3. Legacy `FaceAppearance.shininess` (`1..3`) mapped to bounded dielectric roughness (`metallic = 0.0f`).
+ * 4. Matte dielectric fallback: [WorldRenderer.AVATAR_SKIN_PBR] for BoM / GPU-skinned faces,
+ *    or [WorldRenderer.LEGACY_PRIM_PBR] for static non-PBR prims/meshes.
+ */
+internal fun resolveEffectiveFacePbr(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    isBom: Boolean = false,
+    isGpuSkinned: Boolean = false,
+    hud: Boolean = false,
+    shininess: Int = 0,
+): ResolvedPbr {
+    if (pbr != null) return pbr
+    if (!hud && legacyMaterial != null) return legacyMaterial.toDielectricPbr()
+    if (!hud) {
+        LegacySurfaceMaterial.toDielectricPbr(shininess)?.let { return it }
+    }
+    return if (isBom || (!hud && isGpuSkinned)) LitMaterial.AVATAR_SKIN_PBR else LitMaterial.LEGACY_PRIM_PBR
+}
+
+/**
+ * Returns `true` for classic system avatar skin faces (`FACE_HEAD`, `FACE_UPPER`, `FACE_LOWER`)
+ * eligible for Filament's `subsurface` shading model, explicitly excluding `FACE_EYES` so eyes
+ * retain crisp dielectric specular shading.
+ */
+internal fun isClassicAvatarSkinFace(faceIndex: Int): Boolean = faceIndex == AvatarBodyMesh.FACE_HEAD ||
+    faceIndex == AvatarBodyMesh.FACE_UPPER ||
+    faceIndex == AvatarBodyMesh.FACE_LOWER
+
+/**
+ * Returns `true` for non-PBR Bakes on Mesh (BoM) skin attachment faces eligible for Filament's
+ * `subsurface` shading model when rendered through opaque or masked lit paths.
+ *
+ * Excludes HUD faces, fullbright faces, explicit glTF 2.0 PBR materials, legacy Blinn-Phong
+ * `RenderMaterials`, and glossy legacy `FaceAppearance.shininess` presets.
+ */
+internal fun isNonPbrBomSkinFace(
+    isBom: Boolean,
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    hud: Boolean = false,
+    fullbright: Boolean = false,
+    shininess: Int = 0,
+): Boolean = isBom &&
+    !hud &&
+    !fullbright &&
+    pbr == null &&
+    legacyMaterial == null &&
+    (shininess and FaceAppearance.TEM_SHINY_MASK) == 0
+
+/**
+ * Whether PBR emissive textures are allowed for a face.
+ *
+ * HUD prims are always exempt from secondary-map stripping so HUD UI elements retain their
+ * emissive maps under `CONSERVE` budget tier, while world prims respect [allowSecondaryMaps].
+ */
+internal fun shouldAllowEmissiveMap(
+    hud: Boolean,
+    allowSecondaryMaps: Boolean,
+): Boolean = hud || allowSecondaryMaps
+
+/**
+ * Resolve the target decode dimension for an emissive texture fetch.
+ *
+ * When secondary maps are disabled (`secondaryTargetDim <= 0`), HUD prims still fetch emissive
+ * maps and fall back to [baseTargetDim].
+ */
+internal fun resolveEmissiveTargetDimension(
+    hud: Boolean,
+    secondaryTargetDim: Int,
+    baseTargetDim: Int,
+): Int = if (hud && secondaryTargetDim <= 0) baseTargetDim else secondaryTargetDim
+
+/**
+ * Resolve the effective legacy `FaceAppearance.bumpiness` preset (`1..17`), enforcing strict
+ * precedence so HUD faces, disallowed secondary-map policies, glTF 2.0 PBR materials, and legacy
+ * `RenderMaterials` always override procedural/luminance bumpiness fallback (`0`).
+ */
+internal fun resolveEffectiveLegacyBumpiness(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    bumpiness: Int,
+    hud: Boolean = false,
+    allowSecondaryMaps: Boolean = true,
+): Int {
+    if (hud || !allowSecondaryMaps || pbr != null || legacyMaterial != null) return LegacySurfaceMaterial.BUMP_NONE
+    val masked = LegacySurfaceMaterial.normalizedBumpiness(bumpiness)
+    return if (LegacySurfaceMaterial.isSupportedBump(masked)) masked else LegacySurfaceMaterial.BUMP_NONE
+}
+
+/**
+ * Resolve whether a Filament face material should disable backface culling.
+ *
+ * HUD faces always render double-sided to match OpenGL ES HUD drawing (`glDisable(GL_CULL_FACE)`)
+ * and two-sided HUD ray picking. Non-HUD faces respect [effectivePbrDoubleSided].
+ */
+internal fun resolveFaceDoubleSided(
+    hud: Boolean,
+    effectivePbrDoubleSided: Boolean,
+): Boolean = hud || effectivePbrDoubleSided
+
+/**
+ * Resolve the normal map texture UUID for one face with strict glTF PBR precedence over legacy
+ * `RenderMaterials` `NormMap`. HUD faces always skip legacy normal map resolution.
+ */
+internal fun resolveEffectiveNormalTextureId(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    mediaTextureId: UUID? = null,
+    hud: Boolean = false,
+): UUID? = if (pbr != null) {
+    effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaTextureId)
+} else if (!hud) {
+    legacyMaterial?.normMap
+} else {
+    null
+}
+
+/**
+ * Resolve the texture UUID bound to `uMetallicRoughnessMap` for one face with strict glTF PBR
+ * precedence over legacy `RenderMaterials` `SpecMap`. HUD faces always skip legacy specular
+ * resolution.
+ */
+internal fun resolveEffectiveMrOrSpecTextureId(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    mediaTextureId: UUID? = null,
+    hud: Boolean = false,
+): UUID? = if (pbr != null) {
+    effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaTextureId)
+} else if (!hud) {
+    legacyMaterial?.specMap
+} else {
+    null
+}
+
+/**
+ * True when a non-HUD, non-glTF-PBR face evaluates legacy Blinn-Phong `RenderMaterials` specular
+ * channels (reusing `uMetallicRoughnessMap` + `uKhrMrXform`/`uKhrMrRotation` for `SpecMap` and
+ * `NormMap.a` for per-texel glossiness).
+ */
+internal fun resolveLegacySpecularMode(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    hud: Boolean = false,
+): Boolean = !hud && pbr == null && legacyMaterial != null
+
+/**
+ * True when a non-HUD, non-glTF-PBR face uses `PRIM_ALPHA_MODE_EMISSIVE`, routing diffuse texture
+ * alpha into `material.emissive` via `uEmissiveMask`.
+ */
+internal fun resolveDiffuseAlphaEmissiveMask(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    hud: Boolean = false,
+): Boolean = !hud && pbr == null && legacyMaterial?.isEmissiveMask == true
+
+/**
+ * True when a non-HUD, non-glTF-PBR face samples a legacy Blinn-Phong `RenderMaterials` normal map
+ * (`NormMap`), so the lit shader transforms raw `getUV0()` with Second Life TextureEntry math
+ * instead of composing `khrUv` on top of the diffuse TextureEntry transform.
+ */
+internal fun resolveLegacyNormalUv(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    hud: Boolean = false,
+): Boolean = !hud && pbr == null && legacyMaterial?.normMap != null
+
+internal fun resolveWorldMeshLod(
+    distance: Float,
+    radius: Float,
+    lodFactor: Float,
+    preferredLod: String? = null,
+): String = preferredLod ?: MeshLod.selectLodName(distance, radius, lodFactor)
+
+@Suppress("UNUSED_PARAMETER")
+internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L
+
+internal fun textureAnimSignaturePart(anim: TextureAnimParams?): Int = if (anim?.isEnabled == true) anim.face + 2 else 0
+
+internal fun resolveInitialDrawnBounds(
+    minX: Float,
+    minY: Float,
+    minZ: Float,
+    maxX: Float,
+    maxY: Float,
+    maxZ: Float,
+    isGpuSkinnedRigged: Boolean,
+    initialPosedBounds: FloatArray?,
+): Pair<Vec3, Box> {
+    if (isGpuSkinnedRigged && initialPosedBounds != null && initialPosedBounds.size >= MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE) {
+        val cx = initialPosedBounds[0]
+        val cy = initialPosedBounds[1]
+        val cz = initialPosedBounds[2]
+        val hx = initialPosedBounds[3]
+        val hy = initialPosedBounds[4]
+        val hz = initialPosedBounds[5]
+        if (cx.isFinite() && cy.isFinite() && cz.isFinite() &&
+            hx.isFinite() && hy.isFinite() && hz.isFinite()
+        ) {
+            val safeHx = hx.coerceIn(MeshSkinner.MIN_POSED_HALF_EXTENT, MeshSkinner.MAX_POSED_HALF_EXTENT)
+            val safeHy = hy.coerceIn(MeshSkinner.MIN_POSED_HALF_EXTENT, MeshSkinner.MAX_POSED_HALF_EXTENT)
+            val safeHz = hz.coerceIn(MeshSkinner.MIN_POSED_HALF_EXTENT, MeshSkinner.MAX_POSED_HALF_EXTENT)
+            return Vec3(safeHx, safeHy, safeHz) to Box(cx, cy, cz, safeHx, safeHy, safeHz)
+        }
+    }
+    val rawHalfExtents = Vec3(
+        ((maxX - minX) * 0.5f).coerceAtLeast(0.02f),
+        ((maxY - minY) * 0.5f).coerceAtLeast(0.02f),
+        ((maxZ - minZ) * 0.5f).coerceAtLeast(0.02f),
+    )
+    val localBox = Box(
+        (minX + maxX) / 2f,
+        (minY + maxY) / 2f,
+        (minZ + maxZ) / 2f,
+        ((maxX - minX) / 2f).coerceAtLeast(1e-3f),
+        ((maxY - minY) / 2f).coerceAtLeast(1e-3f),
+        ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f),
+    )
+    return rawHalfExtents to localBox
+}
+
+internal fun cullingLocalHalfExtentsFromBox(
+    rawLocalHalfExtents: Vec3,
+    localBoundingBox: Box,
+): Vec3 {
+    val ctr = localBoundingBox.center
+    val he = localBoundingBox.halfExtent
+    return Vec3(
+        maxOf(abs(rawLocalHalfExtents.x), abs(ctr[0]) + abs(he[0])),
+        maxOf(abs(rawLocalHalfExtents.y), abs(ctr[1]) + abs(he[1])),
+        maxOf(abs(rawLocalHalfExtents.z), abs(ctr[2]) + abs(he[2])),
+    )
+}
+
+/** Resolves static geometry keys for [WorldRenderer.resolveStaticGeometryKey] and [StaticInstancePool]. */
+internal fun resolveStaticGeometryKey(
+    o: SimObject,
+    meshLod: String?,
+    heightmap: Heightmap? = null,
+): SharedGeometryKey? {
+    val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+    if (PCode.isFoliage(o.pcode)) {
+        val detailTier = MeshLod.detailFromName(meshLod) ?: 3
+        val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
+        val terrainKey = if (heightmap != null) FoliageMeshGenerator.terrainConformanceKey(o, heightmap) else 0L
+        return SharedGeometryKey.Foliage(o.pcode, species, detailTier, mask, terrainKey)
+    }
+    val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
+    val s = o.sculpt
+    return if (s != null) {
+        if (s.kind == SculptKind.MESH) {
+            val lod = meshLod ?: return null
+            SharedGeometryKey.Mesh(s.assetId, lod, mask, planarKey)
+        } else {
+            SharedGeometryKey.Sculpt(s.assetId, s.type, mask, MeshLod.sculptGridForLodName(meshLod), planarKey)
+        }
+    } else {
+        SharedGeometryKey.Prim(
+            o.params,
+            mask,
+            MeshLod.primDetailForLodName(meshLod),
+            planarKey,
+        )
+    }
+}
+
+/**
+ * Pure-Kotlin geometry/material cache signature backing [WorldRenderer.signature].
+ * Includes [attachmentPoint] so moving an attachment between slots invalidates cached render state.
+ */
+fun computeWorldObjectSignature(
+    o: SimObject,
+    meshLod: String? = null,
+    ownerKey: Long = 0L,
+    attachmentPoint: Int = 0,
+    gpuSkinningEnabled: Boolean = false,
+    cpuSkinRequired: Boolean = false,
+    pbrOverridesHash: Int = 0,
+    animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
+    foliageTerrainKey: Long = 0L,
+): Int {
+    // System avatars keep a stable entity signature across appearance changes; baked textures
+    // and BoM hiding update in-place inside refreshTextures without reallocating vertex buffers.
+    if (o.isAvatar) {
+        val gpuFlag = if (gpuSkinningEnabled) 1 else 0
+        return 0x41564154 xor gpuFlag
+    }
+    var h = o.params.hashCode()
+    h = h * 31 + o.pcode
+    h = h * 31 + (o.treeSpecies ?: -1)
+    h = h * 31 + foliageTerrainKey.hashCode()
+    h = h * 31 + ownerKey.hashCode()
+    h = h * 31 + attachmentPoint
+    h = h * 31 + animeshRootLocalId.hashCode()
+    h = h * 31 + (o.sculpt?.assetId?.hashCode() ?: 0)
+    h = h * 31 + (o.sculpt?.type ?: 0)
+    h = h * 31 + Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+    h = h * 31 + (PlanarUvProjector.cacheKey(o.textures, o.scale)?.hashCode() ?: 0)
+    h = h * 31 + (meshLod?.hashCode() ?: 0)
+    val te = o.textures
+    if (te != null) {
+        h = h * 31 + te.default.hashCode()
+        for (f in te.explicitFaces.sorted()) h = h * 31 + f * 7 + te.face(f).hashCode()
+    }
+    // Per-face PBR overrides (design §6, step 3a): a 0x4175 message bumps the scene
+    // version, and the changed override map must rebuild the cached Drawn.
+    h = h * 31 + pbrOverridesHash
+    // Per-face base material ids (design §6, step 3b): a Full update replaces the
+    // object with new ids, so the cached Drawn must rebuild to re-resolve them.
+    h = h * 31 + o.materialIds.hashCode()
+    // Re-evaluate rigged meshes if GPU skinning is toggled or a face fell back to CPU skinning.
+    if (o.sculpt?.kind == SculptKind.MESH) {
+        h = h * 31 + if (gpuSkinningEnabled) 1 else 0
+        h = h * 31 + if (cpuSkinRequired) 1 else 0
+    }
+    // Texture animation transitions a prim between shared (0L) and per-object isolated materials.
+    h = h * 31 + textureAnimSignaturePart(o.textureAnim)
+    return h
+}
+
+/**
+ * Resolved Filament `View` anti-aliasing configuration derived solely from
+ * [WorldRenderOptimization.QualityPostOptionsProfile] (keeping FXAA, TAA, and MSAA mutually
+ * exclusive) with power/thermal/tier throttling guards.
+ */
+internal data class ResolvedWorldViewAntiAliasing(
+    val fxaaEnabled: Boolean,
+    val taaEnabled: Boolean,
+    val taaUpscalingFactor: Float,
+    val taaMotionVectorsEnabled: Boolean = false,
+    val taaFeedback: Float = WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
+    val msaaEnabled: Boolean,
+    val msaaSampleCount: Int,
+    val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
+) {
+    val taaPreventFlickering: Boolean
+        get() = taaPlan.preventFlickering
+
+    val taaBoxType: FilamentTaaBoxType
+        get() = taaPlan.boxType
+
+    val taaVarianceGamma: Float
+        get() = taaPlan.varianceGamma
+
+    val taaDepthDisocclusion: Boolean
+        get() = taaPlan.depthDisocclusion
+
+    val taaSharpness: Float
+        get() = taaPlan.sharpness
+}
+
+/**
+ * Resolve Filament `View` anti-aliasing options (`FXAA`, `TAA`, `MSAA`) for [WorldRenderer]
+ * using [WorldRenderOptimization.resolveQualityPostOptions] as the single anti-aliasing owner.
+ */
+internal fun resolveWorldViewAntiAliasing(
+    profile: WorldRenderOptimization.QualityPostOptionsProfile,
+    powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): ResolvedWorldViewAntiAliasing {
+    val throttled = !powerPolicy.allowHighViewQuality ||
+        !RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa
+    val taaEnabled = !throttled && profile.taaEnabled
+    val taaMotionVectorsEnabled = taaEnabled && profile.taaMotionVectorsEnabled
+    val taaPlan = if (taaEnabled) {
+        val basePlan = if (profile.taaPlan.enabled) {
+            profile.taaPlan
+        } else {
+            FilamentTaaQualityPlan(
+                enabled = true,
+                feedback = profile.taaFeedback,
+                upscaling = profile.taaUpscalingFactor,
+                preventFlickering = true,
+                boxType = FilamentTaaBoxType.AABB_VARIANCE,
+                varianceGamma = FilamentRenderPolicy.HIGH_TAA_VARIANCE_GAMMA,
+                depthDisocclusion = false,
+                sharpness = if (profile.taaUpscalingFactor > WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR) {
+                    FilamentRenderPolicy.TAA_UPSCALING_SHARPNESS
+                } else {
+                    FilamentRenderPolicy.TAA_NATIVE_SHARPNESS
+                },
+            )
+        }
+        val effectiveFeedback = if (taaMotionVectorsEnabled) {
+            basePlan.feedback
+        } else {
+            WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS
+        }
+        basePlan.copy(
+            enabled = true,
+            feedback = effectiveFeedback,
+            upscaling = profile.taaUpscalingFactor,
+        )
+    } else {
+        FilamentTaaQualityPlan.DISABLED
+    }
+    val msaaSampleCount = if (throttled) 1 else profile.msaaSampleCount.coerceAtLeast(1)
+    return ResolvedWorldViewAntiAliasing(
+        fxaaEnabled = profile.fxaaEnabled,
+        taaEnabled = taaPlan.enabled,
+        taaUpscalingFactor = taaPlan.upscaling,
+        taaMotionVectorsEnabled = taaMotionVectorsEnabled,
+        taaFeedback = taaPlan.feedback,
+        msaaEnabled = msaaSampleCount > 1,
+        msaaSampleCount = msaaSampleCount,
+        taaPlan = taaPlan,
+    )
+}
+
+internal fun FilamentTaaBoxType.toFilamentBoxType(): View.TemporalAntiAliasingOptions.BoxType = when (this) {
+    FilamentTaaBoxType.AABB -> View.TemporalAntiAliasingOptions.BoxType.AABB
+    FilamentTaaBoxType.AABB_VARIANCE -> View.TemporalAntiAliasingOptions.BoxType.AABB_VARIANCE
+}
+
+internal fun FilamentQualityLevel.toFilamentViewQualityLevel(): View.QualityLevel = when (this) {
+    FilamentQualityLevel.LOW -> View.QualityLevel.LOW
+    FilamentQualityLevel.MEDIUM -> View.QualityLevel.MEDIUM
+    FilamentQualityLevel.HIGH -> View.QualityLevel.HIGH
+    FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA
+}
+
+/**
+ * Resolve Filament `View.RenderQuality.hdrColorBuffer` precision for [WorldRenderer] with
+ * tier and power/thermal throttling guards (`MEDIUM` = 32-bit `R11F_G11F_B10F`, `HIGH` = 64-bit
+ * `RGBA16F`).
+ */
+internal fun resolveWorldViewHdrColorBufferQuality(
+    viewQuality: FilamentViewQualityPlan,
+    profile: WorldRenderOptimization.QualityPostOptionsProfile,
+    powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): FilamentQualityLevel {
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val throttled = !powerPolicy.allowHighViewQuality || !tierPolicy.allowHeavyPostAndAa
+    return if (
+        !throttled &&
+        tierPolicy.hdrColorBufferQuality >= FilamentQualityLevel.HIGH &&
+        viewQuality.hdrColorBufferQuality >= FilamentQualityLevel.HIGH &&
+        profile.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
+    ) {
+        FilamentQualityLevel.HIGH
+    } else {
+        FilamentQualityLevel.MEDIUM
+    }
+}
+
+/**
+ * Resolved Filament 1.81.1 `View.AmbientOcclusionOptions` configuration for [WorldRenderer],
+ * including bilateral upsampling, bent normals, and conservative mobile SSCT contact-shadow defaults.
+ */
+internal data class ResolvedWorldViewSsaoOptions(
+    val enabled: Boolean,
+    val resolution: Float,
+    val radius: Float,
+    val intensity: Float,
+    val bilateralThreshold: Float,
+    val quality: FilamentQualityLevel,
+    val upsampling: FilamentQualityLevel,
+    val bentNormals: Boolean,
+    val ssctEnabled: Boolean,
+    val ssctLightConeRad: Float = DEFAULT_SSCT_LIGHT_CONE_RAD,
+    val ssctShadowDistance: Float = DEFAULT_SSCT_SHADOW_DISTANCE,
+    val ssctContactDistanceMax: Float = DEFAULT_SSCT_CONTACT_DISTANCE_MAX,
+    val ssctIntensity: Float = DEFAULT_SSCT_INTENSITY,
+    val ssctDepthBias: Float = DEFAULT_SSCT_DEPTH_BIAS,
+    val ssctDepthSlopeBias: Float = DEFAULT_SSCT_DEPTH_SLOPE_BIAS,
+    val ssctSampleCount: Int = DEFAULT_SSCT_SAMPLE_COUNT,
+    val ssctRayCount: Int = DEFAULT_SSCT_RAY_COUNT,
+) {
+    companion object {
+        const val DEFAULT_SSCT_LIGHT_CONE_RAD: Float = 0.5f
+        const val DEFAULT_SSCT_SHADOW_DISTANCE: Float = 0.25f
+        const val DEFAULT_SSCT_CONTACT_DISTANCE_MAX: Float = 0.75f
+        const val DEFAULT_SSCT_INTENSITY: Float = 0.65f
+        const val DEFAULT_SSCT_DEPTH_BIAS: Float = 0.015f
+        const val DEFAULT_SSCT_DEPTH_SLOPE_BIAS: Float = 0.015f
+        const val DEFAULT_SSCT_SAMPLE_COUNT: Int = 4
+        const val DEFAULT_SSCT_RAY_COUNT: Int = 1
+    }
+}
+
+fun isHdrSnapshotRenderStateEligible(
+    deviceTier: DeviceTier,
+    batterySaverActive: Boolean,
+    started: Boolean,
+    destroyed: Boolean,
+    viewportWidth: Int,
+    viewportHeight: Int,
+    stereoPreviewEnabled: Boolean,
+    cubemapCaptureActive: Boolean,
+    externalDisplayOnlyMode: Boolean,
+    externalViewportWidth: Int = viewportWidth,
+    externalViewportHeight: Int = viewportHeight,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    thermalProtectionActive: Boolean = false,
+): Boolean {
+    if (
+        !SnapshotCapture.isUltraHdrSupported(
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverActive,
+            sdkInt = sdkInt,
+            thermalProtectionActive = thermalProtectionActive,
+        )
+    ) {
+        return false
+    }
+    val activeWidth = if (externalDisplayOnlyMode) externalViewportWidth else viewportWidth
+    val activeHeight = if (externalDisplayOnlyMode) externalViewportHeight else viewportHeight
+    if (!started || destroyed || activeWidth <= 0 || activeHeight <= 0) return false
+    if (stereoPreviewEnabled || cubemapCaptureActive) return false
+    return true
+}
+
+/**
+ * Resolve the GPU upload [TextureColorSpace] for any prim/mesh/HUD face's base-color texture.
+ *
+ * All visible color faces — lit, fullbright, HUD, and unlit opaque/mask/blend — upload in
+ * [TextureColorSpace.SRGB] so hardware mipmaps filter in linear light, shaders skip redundant
+ * per-fragment `pow(2.4)` decoding, and shared color textures occupy a single GPU cache entry.
+ */
+internal fun resolveBaseColorSpaceForFace(
+    hud: Boolean,
+    fullbright: Boolean,
+    glow: Float,
+    allowLitBlend: Boolean,
+    faceAlpha: Float,
+    isBom: Boolean,
+    textureHasAlpha: Boolean,
+    textureFullyTransparent: Boolean,
+    pbr: ResolvedPbr?,
+    legacyMat: LegacyMaterial?,
+): TextureColorSpace {
+    if (hud || fullbright || pbr?.unlit == true) return TextureColorSpace.SRGB
+    val resolvedAlpha = AlphaResolver.resolve(
+        hud = false,
+        isInvisibleTexture = false,
+        faceAlpha = faceAlpha,
+        isBom = isBom,
+        textureHasAlpha = textureHasAlpha,
+        textureFullyTransparent = textureFullyTransparent,
+        pbrAlphaMode = pbr?.alphaMode,
+        pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
+        legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+        legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
+    )
+    return when (
+        WorldRenderOptimization.selectFilamentFaceShader(
+            resolvedAlpha = resolvedAlpha,
+            fullbright = false,
+            glow = glow,
+            hud = false,
+            allowLitBlend = allowLitBlend,
+            isUnlit = pbr?.unlit == true,
+        )
+    ) {
+        WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+        WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+        WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+        WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+        WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+        WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+        WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+        WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+        -> TextureColorSpace.SRGB
+    }
+}
+
+/**
+ * Resolve Filament `View.AmbientOcclusionOptions` for [WorldRenderer] with bilateral upsampling
+ * on half-resolution presets, bent normals on unthrottled High+ presets, and conservative SSCT
+ * contact shadows on unthrottled High-Ultra/Ultra presets on non-constrained tiers.
+ */
+internal fun resolveWorldViewSsaoOptions(
+    viewQuality: FilamentViewQualityPlan,
+    profile: WorldRenderOptimization.QualityPostOptionsProfile,
+    powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    directionalContactShadowsActive: Boolean = false,
+): ResolvedWorldViewSsaoOptions {
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val throttled = !powerPolicy.allowHighViewQuality || !tierPolicy.allowHeavyPostAndAa
+    val enabled = !throttled && profile.ssaoEnabled
+    if (!enabled) {
+        return ResolvedWorldViewSsaoOptions(
+            enabled = false,
+            resolution = 0.5f,
+            radius = profile.ssaoRadius,
+            intensity = 0f,
+            bilateralThreshold = profile.ssaoBilateralThreshold,
+            quality = FilamentQualityLevel.LOW,
+            upsampling = FilamentQualityLevel.LOW,
+            bentNormals = false,
+            ssctEnabled = false,
+        )
+    }
+    val quality = when {
+        profile.ssaoQuality == SsaoQuality.HIGH && viewQuality.ssaoQuality == FilamentQualityLevel.ULTRA -> FilamentQualityLevel.ULTRA
+        profile.ssaoQuality == SsaoQuality.HIGH -> FilamentQualityLevel.HIGH
+        profile.ssaoQuality == SsaoQuality.MEDIUM -> FilamentQualityLevel.MEDIUM
+        else -> FilamentQualityLevel.LOW
+    }
+    val upsampling = if (profile.ssaoResolution < 1.0f) {
+        FilamentQualityLevel.HIGH
+    } else {
+        FilamentQualityLevel.LOW
+    }
+    val bentNormals = profile.ssaoBentNormals && viewQuality.ssaoBentNormals
+    val ssctEnabled = profile.ssaoSsctEnabled &&
+        viewQuality.ssaoSsctEnabled &&
+        deviceTier != DeviceTier.CONSTRAINED &&
+        !directionalContactShadowsActive
+    return ResolvedWorldViewSsaoOptions(
+        enabled = true,
+        resolution = profile.ssaoResolution,
+        radius = profile.ssaoRadius,
+        intensity = profile.ssaoIntensity,
+        bilateralThreshold = profile.ssaoBilateralThreshold,
+        quality = quality,
+        upsampling = upsampling,
+        bentNormals = bentNormals,
+        ssctEnabled = ssctEnabled,
+    )
+}
+
+/**
+ * Resolve Filament's world-space `AmbientOcclusionOptions.ssctLightDirection` light-travel vector
+ * from `Lighting.lightDir` (which points towards the active sun or moon).
+ *
+ * Filament 1.81.1 transforms `ssct.lightDirection` into view space and negates it for cone tracing,
+ * so it expects the normalized light-travel vector `-lightDir`, matching `LightManager.setDirection`.
+ * Falls back to downward Z `(0f, 0f, -1f)` if [lightDir] is short, non-finite, or near zero.
+ */
+internal fun resolveSsctLightDirection(lightDir: FloatArray): FloatArray {
+    if (lightDir.size < 3) {
+        return floatArrayOf(0f, 0f, -1f)
+    }
+    val dx = -lightDir[0].toDouble()
+    val dy = -lightDir[1].toDouble()
+    val dz = -lightDir[2].toDouble()
+    if (!dx.isFinite() || !dy.isFinite() || !dz.isFinite()) {
+        return floatArrayOf(0f, 0f, -1f)
+    }
+    val len = sqrt(dx * dx + dy * dy + dz * dz)
+    if (!len.isFinite() || len <= 1e-6) {
+        return floatArrayOf(0f, 0f, -1f)
+    }
+    val nx = (dx / len).toFloat()
+    val ny = (dy / len).toFloat()
+    val nz = (dz / len).toFloat()
+    return floatArrayOf(
+        if (nx == 0f) 0f else nx,
+        if (ny == 0f) 0f else ny,
+        if (nz == 0f) 0f else nz,
+    )
+}
+
+/**
+ * Hysteresis check for SSCT light direction updates so tiny sun/moon drift does not churn
+ * `View.ambientOcclusionOptions` while significant movement updates contact shadows promptly.
+ */
+internal fun shouldUpdateSsctLightDirection(
+    applied: FloatArray?,
+    candidate: FloatArray,
+    dotThreshold: Float = 0.999f,
+): Boolean {
+    if (applied == null || applied.size < 3 || candidate.size < 3) {
+        return true
+    }
+    val dot = applied[0] * candidate[0] + applied[1] * candidate[1] + applied[2] * candidate[2]
+    if (!dot.isFinite()) {
+        return true
+    }
+    return dot < dotThreshold
+}
+
+/**
+ * Pure-Kotlin helper returning the current [LegacyMaterialFetcher.completionVersion], or `0L` when
+ * legacy material fetching is disabled (null fetcher).
+ */
+internal fun resolveLegacyMaterialCompletionVersion(
+    legacyMaterialFetcher: LegacyMaterialFetcher?,
+): Long = legacyMaterialFetcher?.completionVersion ?: 0L
+
+/**
+ * Pure-Kotlin helper reporting whether [legacyMaterialFetcher] has queued or in-flight requests.
+ */
+internal fun hasPendingLegacyMaterials(
+    legacyMaterialFetcher: LegacyMaterialFetcher?,
+): Boolean = (legacyMaterialFetcher?.pending ?: 0) > 0
+
+/**
+ * Returns `true` when [textureId] matches a non-null, non-[FaceAppearance.NULL_ID] viewer-local
+ * Shared Media UUID ([SimObject.mediaTextureIds]).
+ */
+internal fun isSyntheticMediaTextureId(
+    textureId: UUID?,
+    mediaId: UUID?,
+): Boolean {
+    val sanitizedMediaId = mediaId?.takeUnless { it == FaceAppearance.NULL_ID } ?: return false
+    return textureId == sanitizedMediaId
+}
+
+/**
+ * Resolve a Filament prim face texture slot (base color or PBR emissive).
+ *
+ * Synthetic Shared Media UUIDs from [SimObject.mediaTextureIds] are looked up via
+ * [getResidentMedia] and never call [getTexture] or [enqueuePriority] when no media frame has
+ * arrived yet. Ordinary asset UUIDs continue normal [getTexture] and [enqueuePriority] fetching.
+ */
+internal inline fun <T> resolveFilamentFaceTextureSlot(
+    textureId: UUID?,
+    mediaId: UUID?,
+    getResidentMedia: (UUID) -> T?,
+    getTexture: (UUID) -> T?,
+    isPreviewMip: (T) -> Boolean,
+    enqueuePriority: (UUID) -> Unit,
+): T? {
+    if (textureId == null) return null
+    if (isSyntheticMediaTextureId(textureId, mediaId)) {
+        return getResidentMedia(textureId)
+    }
+    val res = getTexture(textureId)
+    if (res == null || isPreviewMip(res)) {
+        enqueuePriority(textureId)
+    }
+    return res
+}
+
+/**
+ * Compute the desired pending texture UUID to record in a face's `desiredBase`/`desiredEmissive`
+ * slot. Synthetic Shared Media UUIDs never stay pending while awaiting their first media frame so
+ * [HudSyncGate.hasPendingTextures] does not poll continuously.
+ */
+internal fun pendingDesiredTextureId(
+    textureId: UUID?,
+    isMedia: Boolean,
+    isPending: Boolean,
+): UUID? = if (textureId != null && !isMedia && isPending) textureId else null
+
+/**
+ * Pure-Kotlin local probe detachment helper executed before [LocalProbeCapturePass.releaseTargets]
+ * across frame fallback, aggressive memory trim, and device-tier downgrade teardown paths.
+ *
+ * Clears local probe texture/SH state whenever either is active, restores the outdoor sky
+ * cubemap and SH when [dynamicSkyIbl] is enabled, and destroys the scene [IndirectLight]
+ * immediately when [dynamicSkyIbl] is disabled while an `IndirectLight` is still installed so
+ * retiring cached probe cubemaps into `FilamentTextureDestroyer` (or flushing them during a
+ * stopped memory trim) can never trigger an `FTexture` use-after-free.
+ */
+internal inline fun detachLocalProbeBeforeRelease(
+    hasActiveLocalProbe: Boolean,
+    dynamicSkyIbl: Boolean,
+    iblInstalled: Boolean,
+    clearActiveLocalProbe: () -> Unit,
+    restoreOutdoorReflections: () -> Unit,
+    destroyIndirectLight: () -> Unit,
+) {
+    if (hasActiveLocalProbe) {
+        clearActiveLocalProbe()
+        if (dynamicSkyIbl) {
+            restoreOutdoorReflections()
+        }
+    }
+    if (!dynamicSkyIbl && iblInstalled) {
+        destroyIndirectLight()
+    }
+}
+
+/** 1 Hz cadence for periodic [WorldRenderer.syncEnvironment] updates when `dynamicSkyIbl` is unchanged. */
+internal const val ENVIRONMENT_SYNC_INTERVAL_NS: Long = 1_000_000_000L
+
+/**
+ * Pure-Kotlin throttle decision for [WorldRenderer.syncEnvironment]. Bypasses the 1 Hz throttle
+ * on the first sync (`lastEnvNanos == 0L`) and whenever [dynamicSkyIbl] transitions so IBL
+ * teardown or rebuild runs immediately on the next frame.
+ */
+internal fun shouldThrottleEnvironmentSync(
+    nowNanos: Long,
+    lastEnvNanos: Long,
+    lastSyncedDynamicSkyIbl: Boolean?,
+    dynamicSkyIbl: Boolean,
+    intervalNanos: Long = ENVIRONMENT_SYNC_INTERVAL_NS,
+): Boolean = lastEnvNanos != 0L &&
+    lastSyncedDynamicSkyIbl == dynamicSkyIbl &&
+    nowNanos - lastEnvNanos < intervalNanos
+
+/**
+ * Pure-Kotlin lifecycle stop dispatcher executed by [WorldRenderer.stop] when the renderer is
+ * backgrounded. Stops active manual recordings, disarms armed Instant Replay buffers without
+ * saving a clip, and cleans up any pending encoder fault on the Filament thread.
+ */
+inline fun handleVideoRecorderLifecycleStop(
+    currentState: VideoRecordingState?,
+    stopRecording: (VideoStopReason) -> Unit,
+    disarmReplay: (VideoStopReason) -> Unit,
+    cleanupPendingFault: () -> Unit,
+) {
+    when (currentState) {
+        VideoRecordingState.RECORDING, VideoRecordingState.STARTING -> stopRecording(VideoStopReason.BACKGROUNDED)
+        VideoRecordingState.ARMED_REPLAY -> disarmReplay(VideoStopReason.BACKGROUNDED)
+        VideoRecordingState.ERROR -> cleanupPendingFault()
+        VideoRecordingState.IDLE, VideoRecordingState.STOPPING, null -> Unit
+    }
+}
+
+/**
+ * Pure-Kotlin memory-trim guard executed by [WorldRenderer.drainPendingTrim]. Disarms Instant
+ * Replay strictly on [MemoryTrimTier.AGGRESSIVE] when the recorder is in
+ * [VideoRecordingState.ARMED_REPLAY] so [MemoryTrimTier.MODERATE]/[MemoryTrimTier.NORMAL] trims
+ * preserve the user's buffer and active `RECORDING`/`STARTING` sessions are never interrupted.
+ */
+inline fun disarmArmedReplayOnMemoryTrim(
+    tier: MemoryTrimTier,
+    currentState: VideoRecordingState?,
+    disarmReplay: (VideoStopReason) -> Unit,
+) {
+    if (tier.isAggressive && currentState == VideoRecordingState.ARMED_REPLAY) {
+        disarmReplay(VideoStopReason.POWER_OR_THERMAL_POLICY)
+    }
+}
+
+/**
+ * Pure-Kotlin device-tier guard executed by [WorldRenderer.drainPendingDeviceTier]. When
+ * downgrading to [DeviceTier.CONSTRAINED] while [VideoRecordingState.ARMED_REPLAY], records
+ * [VideoPolicyBlockReason.CONSTRAINED_DEVICE] before disarming so observers see the block reason
+ * alongside the [VideoRecordingState.IDLE] transition, without interfering with active
+ * `RECORDING` or `STARTING` sessions.
+ */
+inline fun disarmArmedReplayOnDeviceTierChange(
+    nextTier: DeviceTier,
+    currentState: VideoRecordingState?,
+    recordBlockReason: (VideoPolicyBlockReason) -> Unit,
+    disarmReplay: (VideoStopReason) -> Unit,
+) {
+    if (nextTier == DeviceTier.CONSTRAINED && currentState == VideoRecordingState.ARMED_REPLAY) {
+        recordBlockReason(VideoPolicyBlockReason.CONSTRAINED_DEVICE)
+        disarmReplay(VideoStopReason.POWER_OR_THERMAL_POLICY)
+    }
+}
+
+/**
+ * Pure-Kotlin memory-trim teardown helper for ARCore passthrough GPU resources executed by
+ * [WorldRenderer.drainPendingTrim]. Always destroys the scene layer when passthrough is inactive
+ * (`!arCoreSessionActive`), and under [MemoryTrimTier.AGGRESSIVE] deactivates an active session
+ * before releasing the layer so OES textures, materials, and geometry buffers are reclaimed.
+ */
+internal inline fun trimArCorePassthroughResources(
+    tier: MemoryTrimTier,
+    arCoreSessionActive: Boolean,
+    hasSceneLayer: Boolean,
+    deactivateActiveSession: () -> Unit,
+    destroySceneLayer: () -> Unit,
+): Boolean {
+    if (tier.isAggressive && arCoreSessionActive) {
+        deactivateActiveSession()
+    }
+    val shouldDestroyLayer = hasSceneLayer && (!arCoreSessionActive || tier.isAggressive)
+    if (shouldDestroyLayer) {
+        destroySceneLayer()
+    }
+    return shouldDestroyLayer
+}
+
+/**
+ * Returns true when `WorldRenderer.doFrame` should pump a 1x1 headless pbuffer `SwapChain` for
+ * background asset warmup. Suppresses headless `SwapChain` creation while a visible
+ * `WorldSurfaceView` is already attached and awaiting `SurfaceHolder.Callback.surfaceCreated`,
+ * preventing short-lived pbuffer/window `SwapChain` churn on software GLES drivers.
+ */
+internal fun shouldRunHeadlessBackgroundWarmup(
+    backgroundWarmupEnabled: Boolean,
+    effectiveBatterySaver: Boolean,
+    hasVisibleAttachedSurface: Boolean,
+    pocketModeEnabled: Boolean = false,
+): Boolean = backgroundWarmupEnabled && !effectiveBatterySaver && !hasVisibleAttachedSurface && !pocketModeEnabled
+
+/** Bounded main-thread Filament flush budget during stopped memory trims (500 ms, well below 5 s ANR). */
+internal const val WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS: Long = 500_000_000L
+
+/** Bounded main-thread Filament flush budget during [WorldRenderer.destroy] (1.2 s, matching SwapChain teardown). */
+internal const val WORLD_DESTROY_FLUSH_TIMEOUT_NS: Long =
+    SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS
+
+/**
+ * Flush Filament during a stopped memory trim with a bounded timeout and only call
+ * [flushAllTextures] when the flush completes before [timeoutNanos], preventing `FTexture`
+ * use-after-free if the backend thread is stalled.
+ */
+internal inline fun flushStoppedTrimTexturesBounded(
+    timeoutNanos: Long = WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS,
+    flushAndWait: (Long) -> Boolean,
+    flushAllTextures: () -> Unit,
+    onTimeout: (Long) -> Unit,
+): Boolean {
+    val flushed = flushFilamentEngineBounded(
+        timeoutNanos = timeoutNanos,
+        flushAndWait = flushAndWait,
+        onTimeout = onTimeout,
+    )
+    if (flushed) {
+        flushAllTextures()
+    }
+    return flushed
+}
+
+/**
+ * Returns the caller-provided [resolvedBase] when present, or falls back to resolving
+ * [effectiveRawTexId] without an owning avatar so synthetic `IMG_USE_BAKED_*` sentinels
+ * never leak into Filament material invisibility checks or luminance bump lookups.
+ */
+internal fun resolveInstanceBaseTexture(
+    resolvedBase: ResolvedAvatarTexture?,
+    effectiveRawTexId: UUID?,
+): ResolvedAvatarTexture = resolvedBase
+    ?: AvatarAppearanceResolver.resolveFaceTexture(effectiveRawTexId, hasOwnerAvatar = false)
+
+/**
+ * Idempotent release guard for offscreen HDR capture GPU resources. Calling [markAbandoned]
+ * transitions the guard to the released state without invoking native Filament teardown APIs so
+ * any queued `readRenderTargetPixels` callback running after engine abandonment becomes a no-op.
+ */
+internal class HdrCaptureReleaseGuard {
+    private val released = AtomicBoolean(false)
+
+    val isReleased: Boolean
+        get() = released.get()
+
+    fun markAbandoned() {
+        released.set(true)
+    }
+
+    inline fun releaseOnce(action: () -> Unit): Boolean {
+        if (!released.compareAndSet(false, true)) return false
+        action()
+        return true
+    }
+}
+
+internal interface HdrCaptureResourceHandle {
+    val isReleased: Boolean
+    fun markAbandoned()
+}
+
+/**
+ * Thread-safe tracker for in-flight offscreen HDR capture resource handles.
+ * Separates normal teardown ([drainAndReleaseAll]) from stalled-engine abandonment ([abandonAll])
+ * so abandoned handles are marked released before clearing without invoking native destroy calls.
+ */
+internal class HdrCaptureResourceTracker<T : HdrCaptureResourceHandle> {
+    private val inFlight: MutableSet<T> = Collections.synchronizedSet(mutableSetOf())
+
+    val activeCount: Int
+        get() = synchronized(inFlight) { inFlight.size }
+
+    fun track(handle: T) {
+        val _ = inFlight.add(handle)
+    }
+
+    fun finishHandle(
+        handle: T,
+        teardownAbandoned: Boolean,
+        releaseNative: (T) -> Unit,
+    ) {
+        val _ = inFlight.remove(handle)
+        if (teardownAbandoned) {
+            handle.markAbandoned()
+        } else {
+            releaseNative(handle)
+        }
+    }
+
+    fun drainAndReleaseAll(releaseNative: (T) -> Unit) {
+        val remaining = synchronized(inFlight) {
+            val copy = inFlight.toList()
+            inFlight.clear()
+            copy
+        }
+        for (handle in remaining) {
+            releaseNative(handle)
+        }
+    }
+
+    fun abandonAll() {
+        synchronized(inFlight) {
+            for (handle in inFlight) {
+                handle.markAbandoned()
+            }
+            inFlight.clear()
+        }
+    }
+}
+
+/**
+ * Executes the completion and cleanup lifecycle for an asynchronous `readRenderTargetPixels`
+ * callback. Always clears the direct readback buffer in `finally`, and skips native Filament
+ * resource destruction whenever [teardownAbandoned] is true or the handle was already abandoned.
+ */
+internal fun <T : HdrCaptureResourceHandle> finishHdrReadbackCallback(
+    cancelled: Boolean,
+    destroyed: Boolean,
+    teardownAbandoned: () -> Boolean,
+    hasBuffer: Boolean,
+    readFrame: () -> HdrLinearFrame?,
+    finishRequest: (HdrLinearFrame?) -> Unit,
+    clearBuffer: () -> Unit,
+    tracker: HdrCaptureResourceTracker<T>,
+    handle: T,
+    releaseNative: (T) -> Unit,
+) {
+    try {
+        if (cancelled || destroyed || teardownAbandoned() || !hasBuffer) {
+            finishRequest(null)
+        } else {
+            finishRequest(readFrame())
+        }
+    } catch (_: Exception) {
+        finishRequest(null)
+    } finally {
+        clearBuffer()
+        tracker.finishHandle(handle, teardownAbandoned(), releaseNative)
+    }
+}
+
+/**
+ * Pure-Kotlin sun shadow casting enablement decision shared between [WorldRenderer.syncSunShadows]
+ * and [WorldRenderer.applyArCoreHdrLightEstimate].
+ */
+internal fun resolveSunShadowCastingEnabled(
+    shadowDetail: Int,
+    gpuOverloaded: Boolean,
+    batterySaver: Boolean,
+    cascadeReduction: Int,
+    deviceTier: DeviceTier,
+    cascades: Int = FilamentRenderPolicy.resolveSunCascadeCount(
+        shadowDetail = shadowDetail,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+        cascadeReduction = cascadeReduction,
+        deviceTier = deviceTier,
+    ),
+): Boolean = sunShadowsEnabled(shadowDetail) && cascades > 0
+
+/**
+ * Applies an [ArCoreHdrLightEstimate] to the directional sun light while preserving the same
+ * shadow-casting guardrails as [WorldRenderer.syncSunShadows]. Returns the resolved shadow-caster
+ * state (`true` or `false`).
+ */
+internal inline fun applyArCoreSunLightEstimate(
+    estimate: ArCoreHdrLightEstimate,
+    shadowDetail: Int,
+    gpuOverloaded: Boolean,
+    batterySaver: Boolean,
+    cascadeReduction: Int,
+    deviceTier: DeviceTier,
+    appliedSunShadowCaster: Boolean?,
+    cascades: Int = FilamentRenderPolicy.resolveSunCascadeCount(
+        shadowDetail = shadowDetail,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+        cascadeReduction = cascadeReduction,
+        deviceTier = deviceTier,
+    ),
+    setDirection: (Float, Float, Float) -> Unit,
+    setColor: (Float, Float, Float) -> Unit,
+    setIntensity: (Float) -> Unit,
+    setShadowCaster: (Boolean) -> Unit,
+): Boolean {
+    setDirection(estimate.directionX, estimate.directionY, estimate.directionZ)
+    setColor(estimate.colorR, estimate.colorG, estimate.colorB)
+    setIntensity(estimate.intensityLux)
+    val shouldCastSunShadows = resolveSunShadowCastingEnabled(
+        shadowDetail = shadowDetail,
+        gpuOverloaded = gpuOverloaded,
+        batterySaver = batterySaver,
+        cascadeReduction = cascadeReduction,
+        deviceTier = deviceTier,
+        cascades = cascades,
+    )
+    if (appliedSunShadowCaster != shouldCastSunShadows) {
+        setShadowCaster(shouldCastSunShadows)
+    }
+    return shouldCastSunShadows
+}
+
+/**
+ * Pure-Kotlin coordinator for releasing ARCore session, Filament scene-layer GPU resources,
+ * tracking status, and lighting overrides on passthrough deactivation or aggressive memory trim.
+ */
+internal inline fun teardownArCorePassthroughLifecycle(
+    hasActiveSession: Boolean,
+    hasSceneLayer: Boolean,
+    hasLightingOverride: Boolean,
+    pauseAndCloseSession: () -> Unit,
+    destroySceneLayer: () -> Unit,
+    resetTrackingStatus: () -> Unit,
+    restoreLighting: () -> Unit,
+) {
+    if (hasActiveSession) {
+        pauseAndCloseSession()
+        resetTrackingStatus()
+    }
+    if (hasSceneLayer) {
+        destroySceneLayer()
+    }
+    if (hasLightingOverride) {
+        restoreLighting()
+    }
+}

@@ -57,6 +57,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.refreshSelfAvatarTextures
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -199,7 +200,7 @@ fun AvatarHealthSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AvatarHealthDiagnosticCell(
@@ -324,7 +325,7 @@ fun AvatarHealthSheet(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                     .linkpointPoliteStatus()
                     .testTag("avatar_health_status"),
             )
@@ -341,7 +342,7 @@ fun AvatarHealthSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
@@ -383,6 +384,7 @@ fun AvatarHealthSheet(
                         } else {
                             entries.take(5)
                         }
+                        val inventory by host.session.inventory.collectAsStateWithLifecycle()
                         val detachLabel = stringResource(R.string.world_avatar_health_complexity_detach)
                         for ((idx, entry) in visibleEntries.withIndex()) {
                             if (idx > 0) {
@@ -391,7 +393,7 @@ fun AvatarHealthSheet(
                             val resolvedName = resolveComplexityAttachmentName(
                                 entry = entry,
                                 host = host,
-                                inv = host.session.inventory.value,
+                                inv = inventory,
                             )
                             val pointLabel = if (entry.attachmentPoint > 0) {
                                 AttachmentPoints.nameOf(entry.attachmentPoint)
@@ -505,7 +507,7 @@ fun AvatarHealthSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
@@ -616,7 +618,7 @@ fun AvatarHealthSheet(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .padding(end = 8.dp),
+                                            .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                                     ) {
                                         Text(
                                             text = entry.name,
@@ -748,7 +750,7 @@ private fun AvatarHealthActionRow(
             .defaultMinSize(minHeight = 52.dp)
             .clip(cardShape)
             .audioClickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 10.dp),
+            .padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {

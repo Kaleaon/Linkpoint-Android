@@ -43,6 +43,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -101,7 +102,10 @@ internal fun PocketModeHeaderPill(
             borderColor = cs.outlineVariant,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = if (compact) 8.dp else 12.dp, vertical = 7.dp),
+                modifier = Modifier.padding(
+                    horizontal = if (compact) look.densityTokens.textButtonHorizontalPadding else look.densityTokens.cardPadding,
+                    vertical = 7.dp,
+                ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
@@ -274,12 +278,13 @@ internal fun PocketModeCommuterDeckContent(
             .testTag("pocket_mode_commuter_deck"),
         contentAlignment = Alignment.TopCenter,
     ) {
+        val density = LocalLinkpointDensity.current
         Column(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = density.sectionSpacing, vertical = density.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(sectionGap),
         ) {
             // 1. Concise Status Summary Line
@@ -296,7 +301,7 @@ internal fun PocketModeCommuterDeckContent(
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(density.sectionSpacing))
                 Text(
                     text = stringResource(R.string.pocket_mode_zero_mb_badge),
                     style = MaterialTheme.typography.labelMedium,
@@ -320,7 +325,7 @@ internal fun PocketModeCommuterDeckContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(density.sectionSpacing),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -339,7 +344,7 @@ internal fun PocketModeCommuterDeckContent(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(density.cardPadding))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(listGap),
                         verticalAlignment = Alignment.CenterVertically,
@@ -432,7 +437,7 @@ internal fun PocketModeCommuterDeckContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(density.sectionSpacing),
                     verticalArrangement = Arrangement.spacedBy(sectionGap),
                 ) {
                     Column {
@@ -475,7 +480,7 @@ internal fun PocketModeCommuterDeckContent(
                                 .testTag("pocket_mode_voice_mute_button"),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.cardPadding),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -488,7 +493,7 @@ internal fun PocketModeCommuterDeckContent(
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(density.listSpacing))
                                 Text(
                                     text = micLabel,
                                     style = MaterialTheme.typography.labelLarge,
@@ -537,7 +542,7 @@ internal fun PocketModeCommuterDeckContent(
                                 .testTag("pocket_mode_voice_ptt_button"),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.cardPadding),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -546,7 +551,7 @@ internal fun PocketModeCommuterDeckContent(
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(density.listSpacing))
                                 Text(
                                     text = pttLabel,
                                     style = MaterialTheme.typography.labelLarge,
@@ -572,7 +577,7 @@ internal fun PocketModeCommuterDeckContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(density.sectionSpacing),
                     verticalArrangement = Arrangement.spacedBy(listGap),
                 ) {
                     Row(
@@ -613,7 +618,7 @@ internal fun PocketModeCommuterDeckContent(
                                     onClickLabel = stringResource(R.string.pocket_mode_view_radar),
                                     onClick = onViewRadar,
                                 )
-                                .padding(horizontal = 8.dp)
+                                .padding(horizontal = density.textButtonHorizontalPadding)
                                 .testTag("pocket_mode_view_radar_button"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -638,7 +643,7 @@ internal fun PocketModeCommuterDeckContent(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .padding(vertical = 8.dp),
+                                        .padding(vertical = density.menuItemVerticalPadding),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -654,7 +659,7 @@ internal fun PocketModeCommuterDeckContent(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    Spacer(Modifier.width(12.dp))
+                                    Spacer(Modifier.width(density.cardPadding))
                                     Text(
                                         text = distLabel,
                                         style = MaterialTheme.typography.labelSmall,
@@ -689,7 +694,7 @@ internal fun PocketModeCommuterDeckContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = density.sectionSpacing, vertical = density.menuItemHorizontalPadding),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -698,7 +703,7 @@ internal fun PocketModeCommuterDeckContent(
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(density.listSpacing))
                     Text(
                         text = stringResource(R.string.pocket_mode_resume_3d_world),
                         style = MaterialTheme.typography.labelLarge,

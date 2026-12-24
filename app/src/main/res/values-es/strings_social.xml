@@ -1,5 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alt_monitor_accept">Aceptar</string>
+    <string name="alt_monitor_close_cd">Cerrar monitor de alts</string>
+    <string name="alt_monitor_decline">Rechazar</string>
+    <string name="alt_monitor_disconnect">Desconectar</string>
+    <string name="alt_monitor_empty_alts">No hay alts acompañantes conectados. Toca Gestionar alts para supervisar hasta 2 alts en segundo plano.</string>
+    <string name="alt_monitor_empty_inbox">Aún no hay mensajes, pagos, avisos ni ofertas recientes para %1$s.</string>
+    <string name="alt_monitor_group_notice">Aviso de grupo</string>
+    <string name="alt_monitor_inventory_offer">Oferta de inventario</string>
+    <string name="alt_monitor_inventory_offer_body">%1$s ofreció «%2$s»</string>
+    <string name="alt_monitor_just_now">Ahora mismo</string>
+    <string name="alt_monitor_manage_alts">Gestionar alts</string>
+    <string name="alt_monitor_payment_received">Pago recibido</string>
+    <string name="alt_monitor_payment_sent">Pago enviado</string>
+    <string name="alt_monitor_promote_to_3d">Pasar a 3D</string>
+    <string name="alt_monitor_reply_no_thread">Toca un MI para responder como %1$s</string>
+    <string name="alt_monitor_reply_placeholder">Responder como %1$s…</string>
+    <string name="alt_monitor_reply_to_hint">Respondiendo a %1$s</string>
+    <string name="alt_monitor_send_cd">Enviar mensaje</string>
+    <string name="alt_monitor_status_connecting">Conectando…</string>
+    <string name="alt_monitor_status_offline">Desconectado</string>
+    <string name="alt_monitor_status_online">En línea</string>
+    <string name="alt_monitor_status_reconnecting">Reconectando…</string>
+    <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
+    <string name="alt_monitor_title">Monitor de alts</string>
+    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
+    <string name="alt_monitor_topbar_badge_cd">Abrir monitor de alts</string>
+    <plurals name="alt_monitor_unread_count">
+        <item quantity="one">%1$d sin leer</item>
+        <item quantity="many">%1$d sin leer</item>
+        <item quantity="other">%1$d sin leer</item>
+    </plurals>
+    <string name="alt_monitor_you_label">Tú</string>
     <string name="camera_permission_recovery_color_eyedropper_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y muestrear colores en vivo con el cuentagotas de cámara.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Acceso a la cámara para cuentagotas de color</string>
     <string name="camera_permission_recovery_eep_lighting_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y muestrear la iluminación real para tu cielo EEP.</string>
@@ -584,6 +616,13 @@
     <string name="social_accounts_grid_active">%1$s · Activa</string>
     <string name="social_accounts_remove_resident_cd">Eliminar a %1$s</string>
     <string name="social_accounts_saved_password_cd">Contraseña guardada</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">Se puede supervisar hasta %1$d alt acompañante a la vez.</item>
+        <item quantity="many">Se pueden supervisar hasta %1$d alts acompañantes a la vez.</item>
+        <item quantity="other">Se pueden supervisar hasta %1$d alts acompañantes a la vez.</item>
+    </plurals>
+    <string name="social_alt_monitor_password_required">Guarda la contraseña de esta cuenta para supervisarla en segundo plano.</string>
+    <string name="social_alt_monitor_tos_required">Acepta los términos de servicio de esta red antes de supervisar.</string>
     <string name="social_alt_switch_biometric_cancelled">Desbloqueo biométrico cancelado. Cambio de cuenta cancelado.</string>
     <string name="social_alt_switch_biometric_failed">Error en el desbloqueo biométrico: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verifica tu identidad para iniciar sesión como %1$s</string>
@@ -1213,6 +1252,8 @@
     <string name="social_presence_and_logs_clear_chat_logs">¿Libros claros?</string>
     <string name="social_presence_and_logs_delete_all_stored_local_chat">Eliminar todas las transcripciones de chat locales almacenadas, IM y grupos para %1$s? Esto no se puede deshacer.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Filtro por residente, canal o palabra clave…</string>
+    <string name="social_presence_and_logs_monitor">Supervisar</string>
+    <string name="social_presence_and_logs_monitoring">Supervisando</string>
     <string name="social_presence_and_logs_open_conversation">Abrir conversación</string>
     <string name="social_presence_and_logs_presence_auto_response">Presencia y respuesta automática</string>
     <string name="social_presence_and_logs_presence_switch_alt">Presencia y cambiar de alt</string>

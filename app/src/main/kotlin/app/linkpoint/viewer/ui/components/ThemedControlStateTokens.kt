@@ -880,6 +880,8 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     shadowElevation: Dp = 0.dp,
     minBackdropAlpha: Float = 0f,
     inFrostedHost: Boolean = false,
+    isSharpBevel: Boolean = false,
+    allowRuleBorderRouting: Boolean = true,
 ): ThemedSurfaceBackdropPolicy {
     val eligibleForBackdrop = resolvedContainerColor != Color.Transparent &&
         resolvedContainerColor.alpha >= minBackdropAlpha
@@ -941,7 +943,14 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     val isFrostedShader = useShaderBackdrop && surfaceTreatment == SurfaceTreatment.FROSTED
     val callerSolidColor = (callerBorder?.brush as? SolidColor)?.value
     val routeCallerBorderToFrostedRim = isFrostedShader && callerBorder != null && callerSolidColor != null
+    val suppressSharpBevelBorder = isSharpBevel &&
+        useDefaultBorder &&
+        allowRuleBorderRouting &&
+        surfaceTreatment == SurfaceTreatment.BEVEL &&
+        resolvedContainerColor != Color.Transparent &&
+        (callerBorder == null || callerSolidColor != null)
     val surfaceBorder = when {
+        suppressSharpBevelBorder -> null
         isFrostedShader && callerBorder == null -> null
         routeCallerBorderToFrostedRim -> null
         nestedInFrostedHost && callerBorder != null -> callerBorder
@@ -1016,21 +1025,51 @@ internal fun shouldSuppressFlatSurfaceBorder(
     look.look.card == CardStyle.FLAT &&
     (border == null || border.brush is SolidColor)
 
+internal fun shouldSuppressSharpBevelSurfaceBorder(
+    look: ResolvedLook,
+    useDefaultBorder: Boolean = true,
+    border: BorderStroke?,
+    containerColor: Color,
+    allowSurfaceTreatment: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
+): Boolean = useDefaultBorder &&
+    allowSurfaceTreatment &&
+    allowRuleBorderRouting &&
+    LookResolver.isSharpBevel(look) &&
+    look.surfaceTreatment == SurfaceTreatment.BEVEL &&
+    containerColor != Color.Transparent &&
+    (border == null || border.brush is SolidColor)
+
 internal fun shouldSuppressSurfaceRoleBorder(
     look: ResolvedLook,
     role: ThemedSurfaceRole,
     useDefaultBorder: Boolean,
     border: BorderStroke?,
     allowRuleBorderRouting: Boolean = true,
-): Boolean = when (role) {
-    ThemedSurfaceRole.CARD ->
-        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
+    containerColor: Color = Color.Unspecified,
+    allowSurfaceTreatment: Boolean = true,
+): Boolean {
+    if (shouldSuppressSharpBevelSurfaceBorder(
+            look = look,
+            useDefaultBorder = useDefaultBorder,
+            border = border,
+            containerColor = containerColor,
+            allowSurfaceTreatment = allowSurfaceTreatment,
+            allowRuleBorderRouting = allowRuleBorderRouting,
+        )
+    ) {
+        return true
+    }
+    return when (role) {
+        ThemedSurfaceRole.CARD ->
+            shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
+                shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
+
+        ThemedSurfaceRole.TILE ->
             shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
 
-    ThemedSurfaceRole.TILE ->
-        shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
-
-    ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL -> false
+        ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL -> false
+    }
 }
 
 internal fun resolveThemedCardAccentBarColor(
@@ -1066,6 +1105,7 @@ internal fun resolveThemedCardSurfacePolicy(
     allowRuleBorderRouting: Boolean = true,
     inFrostedHost: Boolean = false,
 ): ThemedCardSurfacePolicy {
+    val resolvedContainerColor = containerColor ?: look.cardSurface
     val suppressCallerBorder = shouldRouteCardBorderColorToRule(
         look = look,
         useDefaultBorder = useDefaultBorder,
@@ -1075,6 +1115,13 @@ internal fun resolveThemedCardSurfacePolicy(
         look = look,
         useDefaultBorder = useDefaultBorder,
         border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    ) || shouldSuppressSharpBevelSurfaceBorder(
+        look = look,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        containerColor = resolvedContainerColor,
+        allowSurfaceTreatment = true,
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
     val callerBorder = if (suppressCallerBorder) {
@@ -1086,7 +1133,7 @@ internal fun resolveThemedCardSurfacePolicy(
         surfaceTreatment = look.surfaceTreatment,
         colorScheme = colorScheme,
         glassEnabled = glassEnabled,
-        resolvedContainerColor = containerColor ?: look.cardSurface,
+        resolvedContainerColor = resolvedContainerColor,
         defaultBorder = look.cardBorder,
         callerBorder = callerBorder,
         useDefaultBorder = useDefaultBorder,
@@ -1103,6 +1150,8 @@ internal fun resolveThemedCardSurfacePolicy(
             useShaderBackdrop = false,
         ),
         inFrostedHost = inFrostedHost,
+        isSharpBevel = LookResolver.isSharpBevel(look),
+        allowRuleBorderRouting = allowRuleBorderRouting,
     )
 }
 
@@ -1123,12 +1172,20 @@ internal fun resolveThemedSurfacePolicy(
     allowRuleBorderRouting: Boolean = true,
     inFrostedHost: Boolean = false,
 ): Pair<ThemedSurfaceStyle, ThemedSurfaceBackdropPolicy> {
+    val resolvedContainerColor = containerColor ?: when (role) {
+        ThemedSurfaceRole.CARD -> look.cardSurface
+        ThemedSurfaceRole.TILE -> look.tileSurface
+        ThemedSurfaceRole.BADGE -> look.sectionSurface
+        ThemedSurfaceRole.PANEL -> look.panelSurface
+    }
     val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
         look = look,
         role = role,
         useDefaultBorder = useDefaultBorder,
         border = border,
         allowRuleBorderRouting = allowRuleBorderRouting,
+        containerColor = resolvedContainerColor,
+        allowSurfaceTreatment = allowSurfaceTreatment,
     )
     val effectiveBorder = if (suppressCallerBorder) {
         null
@@ -1146,6 +1203,7 @@ internal fun resolveThemedSurfacePolicy(
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
+        allowSurfaceTreatment = allowSurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
     val defaultBorder = when (role) {
@@ -1176,6 +1234,8 @@ internal fun resolveThemedSurfacePolicy(
         shadowElevation = resolvedShadowElevation,
         minBackdropAlpha = 0.7f,
         inFrostedHost = inFrostedHost,
+        isSharpBevel = LookResolver.isSharpBevel(look),
+        allowRuleBorderRouting = allowRuleBorderRouting,
     )
     return style to policy
 }

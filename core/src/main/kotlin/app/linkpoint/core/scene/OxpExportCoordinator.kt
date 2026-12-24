@@ -159,19 +159,17 @@ sealed interface OxpExportOutcome {
  * PBR or legacy material slot has no material there, so export must not
  * audit, resolve, or fetch it (matching the raw-export fetch refusal).
  */
-private fun isSentinelMaterialId(id: UUID): Boolean =
-    id == FaceAppearance.NULL_ID ||
-        id == FaceAppearance.BLANK_ID ||
-        AvatarTextureSlots.isInvisibleTexture(id) ||
-        AvatarTextureSlots.isBomSentinel(id)
+private fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+    id == FaceAppearance.BLANK_ID ||
+    AvatarTextureSlots.isInvisibleTexture(id) ||
+    AvatarTextureSlots.isBomSentinel(id)
 
 /**
  * True when [id] can never name a texture asset: the null UUID and Bakes on
  * Mesh sentinels. The blank and built-in invisible textures stay fetchable --
  * they are real texture assets a face can legitimately carry.
  */
-private fun isUnfetchableTextureId(id: UUID): Boolean =
-    id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
+private fun isUnfetchableTextureId(id: UUID): Boolean = id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
 
 /**
  * Minimal session contract required by [OxpExportCoordinator], backed by [ViewerSession] via
@@ -877,7 +875,11 @@ class OxpExportCoordinator(
                     synchronized(stateLock) {
                         emitDownloadProgressLocked(item.name)
                     }
-                    val effectiveAssetId = item.assetId?.takeIf { it != Llsd.NIL_UUID } ?: item.itemId
+                    // A sentinel asset id names no asset: bundle the
+                    // task-fetched payload under the item id, never under
+                    // the sentinel.
+                    val effectiveAssetId =
+                        item.assetId?.takeUnless { isSentinelMaterialId(it) } ?: item.itemId
                     val bytes = fetchContentBytes(contentEntry)
                     if (bytes != null && bytes.isNotEmpty()) {
                         val entrySize = bytes.size.toLong()
@@ -971,6 +973,11 @@ class OxpExportCoordinator(
 
             // Build sanitized OxpPrim list containing ONLY permitted prims, permitted texture/material UUIDs, and permitted contents.
             val permittedAssetIds = audit.permittedAssets.map { it.assetId }.toHashSet()
+            val permittedPbrMaterialIds = audit.permittedAssets
+                .asSequence()
+                .filter { it.assetType == OxpArchiveCodec.ASSET_TYPE_MATERIAL && !isSentinelMaterialId(it.assetId) }
+                .map { it.assetId }
+                .toHashSet()
             val permittedLegacyMaterialIds = audit.legacyMaterials.keys
             val primsByLocalId = audit.primEntries.associate { it.prim.localId to it.prim }
             val auditedRootPrim = audit.primEntries.firstOrNull { it.isRoot }?.prim
@@ -992,7 +999,7 @@ class OxpExportCoordinator(
                     sanitizeTextureEntryForExport(te, permittedAssetIds, permittedLegacyMaterialIds)
                 }
                 val sanitizedMaterials = prim.materialIds.map { matId ->
-                    if (matId in permittedAssetIds) matId else Llsd.NIL_UUID
+                    if (matId in permittedPbrMaterialIds) matId else Llsd.NIL_UUID
                 }
                 val sanitizedLightImage = prim.lightImage?.let { li ->
                     if (li.texture in permittedAssetIds) li else li.copy(texture = Llsd.NIL_UUID)
@@ -1113,7 +1120,17 @@ class OxpExportCoordinator(
     private suspend fun fetchContentBytes(entry: OxpContentAuditEntry): ByteArray? {
         val item = entry.item
         val taskId = entry.primFullId
-        if (taskId != null && (item.assetId == null || item.assetId == Llsd.NIL_UUID || item.isScript || item.isNotecard)) {
+        // A sentinel asset id is masked, not readable: route through the
+        // task transfer (identified by task + item) like a null/masked
+        // asset id, for every content type -- not just scripts/notecards.
+        // A sentinel task or item id can never be transferred, so only a
+        // readable asset id may still be raw-fetched then.
+        val rawAssetId = item.assetId
+        val assetMasked = rawAssetId == null || isSentinelMaterialId(rawAssetId)
+        val taskReadable = taskId != null &&
+            !isSentinelMaterialId(taskId) &&
+            !isSentinelMaterialId(item.itemId)
+        if (taskId != null && taskReadable && (assetMasked || item.isScript || item.isNotecard)) {
             session.fetchTaskAssetBytes(
                 taskId = taskId,
                 itemId = item.itemId,
@@ -1122,7 +1139,7 @@ class OxpExportCoordinator(
                 assetId = item.assetId,
             )?.takeIf { it.isNotEmpty() }?.let { return it }
         }
-        val assetId = item.assetId?.takeIf { it != Llsd.NIL_UUID } ?: return null
+        val assetId = item.assetId?.takeUnless { isSentinelMaterialId(it) } ?: return null
         return session.fetchRawAssetBytes(assetId, item.assetType)
     }
 
@@ -1302,7 +1319,10 @@ class OxpExportCoordinator(
         for (folderItems in state.items.values) {
             for (item in folderItems) {
                 val assetId = item.assetId ?: continue
-                if (!AvatarTextureSlots.isBomSentinel(assetId) && assetId != Llsd.NIL_UUID && assetId !in map) {
+                // No sentinel (null/blank/invisible/BoM) may index as an
+                // eligibility match: a poisoned inventory record claiming
+                // one must not verify creator ownership for export.
+                if (!isSentinelMaterialId(assetId) && assetId !in map) {
                     map[assetId] = item
                 }
             }

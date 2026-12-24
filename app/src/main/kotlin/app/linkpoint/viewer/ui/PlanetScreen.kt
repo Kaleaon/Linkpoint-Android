@@ -79,6 +79,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -303,20 +304,6 @@ fun PlanetScreen(
         )
     }
     var showLeaveConfirm by remember(session) { mutableStateOf(false) }
-    val planetSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val planetBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
-    RegisterSoftKeys(
-        left = null,
-        center = SoftKeyAction(
-            label = planetSelectSoftKeyLabel,
-            legendOnly = true,
-        ),
-        right = SoftKeyAction(
-            label = planetBackSoftKeyLabel,
-            onInvoke = { showLeaveConfirm = true },
-        ),
-        enabled = !isInPip,
-    )
     var retryNonce by remember(session) { mutableIntStateOf(0) }
     var rendererErrorDetail by remember(session) { mutableStateOf<String?>(null) }
     var activeRenderer by remember { mutableStateOf<PlanetRenderSurface?>(null) }
@@ -621,8 +608,7 @@ fun PlanetScreen(
         },
         center = SoftKeyAction(
             label = planetSoftKeySelectLabel,
-            enabled = false,
-            onInvoke = {},
+            legendOnly = true,
         ),
         right = SoftKeyAction(
             label = planetSoftKeyBackLabel,
@@ -655,10 +641,10 @@ fun PlanetScreen(
         val initErrorDetail = rendererErrorDetail
         if (initErrorDetail != null) {
             ThemedCard(
-                contentPadding = PaddingValues(20.dp),
+                contentPadding = PaddingValues(LocalLinkpointDensity.current.sectionSpacing),
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding)
                     .testTag("planet_renderer_unavailable"),
             ) {
                 Column(
@@ -728,7 +714,7 @@ fun PlanetScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeAreaChromePadding()
-                    .padding(12.dp)
+                    .padding(LocalLinkpointDensity.current.cardPadding)
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
@@ -766,7 +752,7 @@ fun PlanetScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -793,7 +779,7 @@ fun PlanetScreen(
                             ThemedButton(
                                 onClick = { requestLeaveConfirm() },
                                 variant = ThemedButtonVariant.OUTLINED,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .focusRequester(primaryHudFocusRequester)

@@ -56,7 +56,7 @@ class AvatarVertexMorphSyncTest {
     )
 
     @Test
-    fun filamentSyncUploadsMorphedBindVerticesOnlyOnVertexMorphRevisionChange() {
+    fun filamentSyncUpdatesGpuMorphWeightsOnlyOnVertexMorphRevisionChangeWithoutCpuMeshRebuilds() {
         val scene = SceneStore()
         val coordinator = SharedAvatarPoseCoordinator(animFetcher = null)
         val avatar = makeAvatar(localId = 42L)
@@ -72,28 +72,29 @@ class AvatarVertexMorphSyncTest {
             dt = 0.016f,
             nowNanos = 1_000_000_000L,
             ownAvatarId = avatarId,
+            gpuMorphTargetsSupported = true,
         )
         val state = coordinator.stateFor(avatar.localId)!!
         assertEquals(0L, state.vertexMorphRevision)
         assertSame(AvatarBodyMesh.COMPACTED_MESH, state.cachedBodyCompactedMesh)
+        assertEquals(0L, coordinator.bodyMorphRebuildCount)
 
         var appliedPoseRev = state.poseRevision
         var appliedMorphRev = state.vertexMorphRevision
-        var morphUploadCount = 0
+        var morphWeightUpdateCount = 0
         var boneUploadCount = 0
-        var lastUploadedFaces: List<MeshFace>? = null
+        var lastUploadedWeights: ClassicVertexMorphWeights? = null
 
         fun runFilamentSync() {
             syncFilamentAvatarBodyState(
                 state = state,
                 isGpuSkinned = true,
-                ownsFaces = true,
                 faceCount = AvatarBodyMesh.FACES.size,
                 appliedPoseRevision = appliedPoseRev,
                 appliedVertexMorphRevision = appliedMorphRev,
-                uploadMorphedBindVertices = { faces ->
-                    morphUploadCount++
-                    lastUploadedFaces = faces
+                updateGpuMorphWeights = { weights ->
+                    morphWeightUpdateCount++
+                    lastUploadedWeights = weights
                 },
                 uploadGpuBonePalette = { _: AvatarPose ->
                     boneUploadCount++
@@ -108,19 +109,20 @@ class AvatarVertexMorphSyncTest {
             )
         }
 
-        // 1. Steady animated frame with unchanged shape: bone palette uploads, zero morph rebuilds.
+        // 1. Steady animated frame with unchanged shape: bone palette uploads, zero morph weight updates.
         coordinator.updatePoses(
             all = all,
             scene = scene,
             dt = 0.1f,
             nowNanos = 2_000_000_000L,
             ownAvatarId = avatarId,
+            gpuMorphTargetsSupported = true,
         )
         runFilamentSync()
-        assertEquals(0, morphUploadCount)
+        assertEquals(0, morphWeightUpdateCount)
         assertEquals(1, boneUploadCount)
 
-        // 2. Sweep Chin Cleft to max: morph revision advances and morphed bind-pose vertices upload once.
+        // 2. Sweep Chin Cleft to max: morph revision advances and GPU morph weights update once with zero CPU mesh rebuilds.
         val chinCleftSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_CHIN_CLEFT }
         val morphedVp = VisualParams.writeSlider(defaultVp, chinCleftSpec, 1f)
         setVisualParams(scene, avatarId, morphedVp, version = 2)
@@ -130,35 +132,39 @@ class AvatarVertexMorphSyncTest {
             dt = 0.016f,
             nowNanos = 2_100_000_000L,
             ownAvatarId = avatarId,
+            gpuMorphTargetsSupported = true,
         )
         assertEquals(1L, state.vertexMorphRevision)
-        val cachedMorphedMesh = state.cachedBodyCompactedMesh
-        assertNotSame(AvatarBodyMesh.COMPACTED_MESH, cachedMorphedMesh)
+        assertSame(
+            "GPU-morphed avatar must keep sharing neutral COMPACTED_MESH without CPU rebuilds",
+            AvatarBodyMesh.COMPACTED_MESH,
+            state.cachedBodyCompactedMesh,
+        )
+        assertEquals(0L, coordinator.bodyMorphRebuildCount)
 
         runFilamentSync()
-        assertEquals(1, morphUploadCount)
+        assertEquals(1, morphWeightUpdateCount)
         assertEquals(2, boneUploadCount)
-        val uploadedLowerHead = lastUploadedFaces!![AvatarBodyMesh.FACE_HEAD_LOWER]
         assertTrue(
-            "Uploaded lower head must carry Chin Cleft vertex deformation",
-            maxDelta(AvatarBodyMesh.COMPACTED_MESH.faces[AvatarBodyMesh.FACE_HEAD_LOWER].positions, uploadedLowerHead.positions) > 0.002f,
+            "Updated GPU morph weights must carry Chin Cleft deformation",
+            requireNotNull(lastUploadedWeights).chinCleft > 0.5f,
         )
 
-        // 3. Subsequent animated frames with unchanged vertex morphs reuse cached mesh & GPU skinning only.
+        // 3. Subsequent animated frames with unchanged vertex morphs reuse GPU skinning without morph weight re-uploads.
         coordinator.updatePoses(
             all = all,
             scene = scene,
             dt = 0.1f,
             nowNanos = 3_500_000_000L,
             ownAvatarId = avatarId,
+            gpuMorphTargetsSupported = true,
         )
-        assertSame(cachedMorphedMesh, state.cachedBodyCompactedMesh)
         assertEquals(1L, state.vertexMorphRevision)
         runFilamentSync()
-        assertEquals("Steady animation frames must not re-upload morphed vertices", 1, morphUploadCount)
+        assertEquals("Steady animation frames must not re-push morph weights", 1, morphWeightUpdateCount)
         assertEquals(3, boneUploadCount)
 
-        // 4. Resetting back to default restores neutral compacted mesh and uploads once.
+        // 4. Resetting back to default pushes neutral weights once with zero CPU mesh rebuilds.
         setVisualParams(scene, avatarId, defaultVp.copyOf(), version = 3)
         coordinator.updatePoses(
             all = all,
@@ -166,11 +172,70 @@ class AvatarVertexMorphSyncTest {
             dt = 0.016f,
             nowNanos = 3_600_000_000L,
             ownAvatarId = avatarId,
+            gpuMorphTargetsSupported = true,
         )
         assertEquals(2L, state.vertexMorphRevision)
         assertSame(AvatarBodyMesh.COMPACTED_MESH, state.cachedBodyCompactedMesh)
+        assertEquals(0L, coordinator.bodyMorphRebuildCount)
         runFilamentSync()
-        assertEquals(2, morphUploadCount)
+        assertEquals(2, morphWeightUpdateCount)
+        assertEquals(ClassicVertexMorphWeights.NEUTRAL, lastUploadedWeights)
+    }
+
+    @Test
+    fun filamentCpuSkinningFallbackPreservesCpuBakedMorphedCompactedMesh() {
+        val scene = SceneStore()
+        val coordinator = SharedAvatarPoseCoordinator(animFetcher = null)
+        val avatar = makeAvatar(localId = 43L)
+        val avatarId = requireNotNull(avatar.fullId)
+        val all = listOf(avatar)
+        scene.putForTest(avatar)
+
+        val defaultVp = VisualParams.defaultParams()
+        val chinCleftSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_CHIN_CLEFT }
+        val morphedVp = VisualParams.writeSlider(defaultVp, chinCleftSpec, 1f)
+        setVisualParams(scene, avatarId, morphedVp, version = 1)
+        coordinator.updatePoses(
+            all = all,
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = avatarId,
+            gpuMorphTargetsSupported = false,
+        )
+        val state = coordinator.stateFor(avatar.localId)!!
+        assertNotSame(AvatarBodyMesh.COMPACTED_MESH, state.cachedBodyCompactedMesh)
+        assertEquals(1L, coordinator.bodyMorphRebuildCount)
+
+        var cpuSkinCalls = 0
+        var lastSkinnedMesh: MeshSkinner.CompactedRiggedMesh? = null
+        syncFilamentAvatarBodyState(
+            state = state,
+            isGpuSkinned = false,
+            faceCount = AvatarBodyMesh.FACES.size,
+            appliedPoseRevision = -1L,
+            appliedVertexMorphRevision = 0L,
+            updateGpuMorphWeights = {
+                throw AssertionError("CPU-skinned fallback must not push GPU morph weights")
+            },
+            uploadGpuBonePalette = {
+                throw AssertionError("CPU-skinned fallback must not upload GPU bone palette")
+            },
+            skinCpuBody = { compacted, _ ->
+                cpuSkinCalls++
+                lastSkinnedMesh = compacted
+            },
+            onApplied = { _, _, _ -> },
+        )
+        assertEquals(1, cpuSkinCalls)
+        assertSame(state.cachedBodyCompactedMesh, lastSkinnedMesh)
+        assertTrue(
+            "CPU-skinned fallback mesh must carry Chin Cleft deformation",
+            maxDelta(
+                AvatarBodyMesh.COMPACTED_MESH.faces[AvatarBodyMesh.FACE_HEAD_LOWER].positions,
+                requireNotNull(lastSkinnedMesh).faces[AvatarBodyMesh.FACE_HEAD_LOWER].positions,
+            ) > 0.002f,
+        )
     }
 
     @Test

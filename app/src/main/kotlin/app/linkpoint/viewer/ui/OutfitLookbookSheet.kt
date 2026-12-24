@@ -55,6 +55,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
@@ -62,6 +63,7 @@ import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.data.WardrobeHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -87,24 +89,28 @@ import java.util.UUID
 /**
  * Resolves the remote Second Life texture asset UUID for an outfit folder in Official Viewer
  * priority order (`lloutfitgallery.cpp:L1320-L1371`):
- * 1. Server-synced `folder.thumbnailId` (`thumbnail.asset_id`), when non-null and non-nil.
+ * 1. Server-synced `folder.thumbnailId` (`thumbnail.asset_id`), when non-null, non-nil, and
+ *    not a BoM sentinel (`IMG_USE_BAKED_*` names no thumbnail texture; blank/invisible stay real).
  * 2. Legacy texture link inside `inv.items[folder.id]` (an item whose resolved asset type is
- *    `ASSET_TEXTURE = 0` with a non-nil `assetId`).
+ *    `ASSET_TEXTURE = 0` with a non-nil, non-BoM `assetId`).
  * 3. `null` when neither is present.
  */
 internal fun resolveOutfitRemoteTextureId(
     folder: InventoryFolder,
     inv: InventoryState,
 ): UUID? {
-    val synced = folder.thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+    val synced = folder.thumbnailId?.takeUnless {
+        it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
+    }
     if (synced != null) return synced
     val children = inv.items[folder.id].orEmpty()
     for (item in children) {
         val resolved = inv.resolveItem(item)
         if (resolved.assetType == InventoryActionLogic.ASSET_LINK) continue
         if (inv.effectiveAssetTypeForResolved(resolved) == InventoryActionLogic.ASSET_TEXTURE) {
-            val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
+            val candidate = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
                 ?: item.assetId?.takeUnless { it == Messages.NULL_UUID }
+            val assetId = candidate?.takeUnless { AvatarTextureSlots.isBomSentinel(it) }
             if (assetId != null) return assetId
         }
     }
@@ -189,7 +195,7 @@ internal fun OutfitLookbookThumbnailBox(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                modifier = Modifier.padding(8.dp).testTag("outfit_thumb_fallback_${folder.id}"),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding).testTag("outfit_thumb_fallback_${folder.id}"),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Avatar.Outfit,
@@ -218,14 +224,14 @@ internal fun OutfitLookbookThumbnailBox(
                 containerColor = cs.primaryContainer,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(8.dp)
+                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .testTag(activeBadgeTestTag),
             ) {
                 Text(
                     text = stringResource(R.string.outfits_active_badge),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                 )
             }
         }
@@ -610,7 +616,7 @@ fun OutfitLookbookSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 20.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
                     .testTag("outfit_lookbook_empty"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -635,7 +641,7 @@ fun OutfitLookbookSheet(
                     .testTag("outfit_lookbook_grid"),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = 8.dp),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
             ) {
                 items(visibleOutfits, key = { it.id }) { folder ->
                     val isActive = folder.id == activeBaseOutfitId
@@ -680,7 +686,7 @@ fun OutfitLookbookSheet(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 val expandedStateLabel = stringResource(R.string.a11y_state_expanded)

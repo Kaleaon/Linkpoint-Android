@@ -40,6 +40,7 @@ import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -259,7 +260,7 @@ internal fun ConferenceConversationView(
             .testTag("conference_session_view"),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
@@ -380,7 +381,7 @@ internal fun ConferenceConversationView(
         ThemedHorizontalDivider()
         LinkpointInlineStatusBanner(
             feedback = conferenceInviteFeedback,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
             onDismiss = { conferenceInviteFeedback = AsyncActionFeedback.Idle },
             testTag = "conference_invite_feedback_banner",
         )
@@ -413,7 +414,7 @@ internal fun ConferenceConversationView(
                 ResponsiveLazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 ) {
                     items(visibleEntries, key = { it.id }) { line ->
                         val locale = Locale.getDefault()
@@ -617,7 +618,7 @@ internal fun ConferenceConversationView(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(stringResource(R.string.chat_conference_add_participant))
                 }
             },
@@ -626,7 +627,7 @@ internal fun ConferenceConversationView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 if (participants.isEmpty()) {

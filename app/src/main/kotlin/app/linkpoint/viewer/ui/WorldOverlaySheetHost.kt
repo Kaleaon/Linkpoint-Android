@@ -68,6 +68,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -130,7 +131,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 if (isOneHandedActive) {
                     val activeEdgeAlignment = bottomSlots.physicalMovementPadAlignment
                     val activeHorizontalAlignment = bottomSlots.physicalMovementPadHorizontalAlignment
-                    val edgePadding = 12.dp + extraHudPadH
+                    val edgePadding = LocalLinkpointDensity.current.screenPadding + extraHudPadH
                     val solvedOuterWidth = oneHandedLayout?.outerStackWidthDp?.dp
                     val solvedActionMaxHeight = oneHandedLayout?.actionClusterBounds?.height?.dp
                     Column(
@@ -143,7 +144,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 } else {
                                     edgePadding
                                 },
-                                top = 12.dp,
+                                top = LocalLinkpointDensity.current.cardPadding,
                                 bottom = hudBottomClearance,
                             )
                             .then(
@@ -190,13 +191,13 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             protectedTopEndBounds = protectedTopEndBounds,
                             defaultAlignment = bottomSlots.movementPadAlignment,
                             defaultModeModifier = Modifier.padding(
-                                start = 12.dp + extraHudPadH,
+                                start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
                                 end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
-                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                    maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
                                 } else {
-                                    12.dp + extraHudPadH
+                                    LocalLinkpointDensity.current.screenPadding + extraHudPadH
                                 },
-                                top = 12.dp,
+                                top = LocalLinkpointDensity.current.cardPadding,
                                 bottom = hudBottomClearance,
                             ),
                             trailingDrawerClearanceDp = trailingDrawerClearance,
@@ -238,13 +239,13 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             protectedTopEndBounds = protectedTopEndBounds,
                             defaultAlignment = bottomSlots.camFlyAlignment,
                             defaultModeModifier = Modifier.padding(
-                                start = 12.dp + extraHudPadH,
+                                start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
                                 end = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
-                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                    maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
                                 } else {
-                                    12.dp + extraHudPadH
+                                    LocalLinkpointDensity.current.screenPadding + extraHudPadH
                                 },
-                                top = 12.dp,
+                                top = LocalLinkpointDensity.current.cardPadding,
                                 bottom = hudBottomClearance,
                             ),
                             trailingDrawerClearanceDp = trailingDrawerClearance,
@@ -326,7 +327,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             val showInlineGfxReadoutStrip = canShowWorldInlineGfxReadoutStrip(
                 availableVerticalClearanceDp = availableInlineVerticalClearance,
             )
-            if (shouldShowWorldInlineSubViewOverlay(
+            if (!(maxWidth < 340.dp && maxHeight < 420.dp) &&
+                shouldShowWorldInlineSubViewOverlay(
                     showInlineCamGfxOverlay = hudVisibility.showInlineCamGfxOverlay,
                     zenMode = zenMode,
                     isInPip = isInPip,
@@ -348,7 +350,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     paneTestTag = "world_inline_subview_hinge_pane",
                     modifier = Modifier.fillMaxSize(),
                 ) { overlayMetrics ->
-                    val inlineStartPad = 12.dp + extraHudPadH
+                    val inlineStartPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH
                     val inlineEndPad = if (
                         overlayMetrics.isConstrained &&
                         overlayMetrics.postureKind == DevicePostureKind.BOOK
@@ -558,8 +560,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         defaultAlignment = Alignment.BottomCenter,
                         modifier = Modifier.widthIn(max = effectiveChatBarMaxWidth),
                         defaultModeModifier = Modifier.padding(
-                            start = 8.dp + extraHudPadH,
-                            end = 8.dp + extraHudPadH,
+                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
                             top = 6.dp,
                             bottom = 6.dp + extraHudPadBottom,
                         ),
@@ -1748,7 +1750,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             else -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
                             ) {
                                 when (activeTool) {
                                     ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked) {

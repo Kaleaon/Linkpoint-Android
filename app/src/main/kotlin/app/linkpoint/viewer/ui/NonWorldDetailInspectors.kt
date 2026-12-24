@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -154,7 +155,8 @@ internal fun ChatDetailInspector(
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
     val thread = selectionState.selectedChatThread
-    var replyDraft by rememberSaveable { mutableStateOf("") }
+    val draftKey = remember(thread) { thread.draftStorageKey() }
+    var replyDraft by rememberSaveable(draftKey) { mutableStateOf("") }
 
     val threadTitle = when (thread) {
         ChatDetailSelection.Local -> stringResource(R.string.inbound_share_dest_local_chat)
@@ -299,6 +301,20 @@ internal fun ChatDetailInspector(
     }
 }
 
+@StringRes
+internal fun inventoryDetailPrimaryActionLabelRes(
+    decision: InventoryPrimaryTapDecision,
+): Int? = when (decision) {
+    InventoryPrimaryTapDecision.OPEN_LANDMARK_TELEPORT_CONFIRM -> R.string.notecard_action_teleport
+    InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> R.string.social_info_read
+    InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> R.string.notecard_action_preview
+    InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> R.string.social_info_edit
+    InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW -> R.string.media_action_play
+    InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW -> R.string.notecard_action_preview
+    InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> R.string.notecard_action_open
+    InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> null
+}
+
 @Composable
 internal fun InventoryDetailInspector(
     host: ViewerHost,
@@ -358,6 +374,12 @@ internal fun InventoryDetailInspector(
         }
 
         val resolved = remember(inv, selectedItem) { inv.resolveItem(selectedItem) }
+        val primaryTapDecision = remember(inv, selectedItem) {
+            InventoryActionLogic.primaryTapDecision(inv, selectedItem)
+        }
+        val primaryOpenActionLabelRes = remember(primaryTapDecision) {
+            inventoryDetailPrimaryActionLabelRes(primaryTapDecision)
+        }
         val creatorName = remember(resolved.creatorId) {
             if (resolved.creatorId == UUID(0L, 0L)) "—" else host.session.knownName(resolved.creatorId) ?: resolved.creatorId.toString()
         }
@@ -498,6 +520,22 @@ internal fun InventoryDetailInspector(
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
+                if (primaryOpenActionLabelRes != null) {
+                    ThemedButton(
+                        onClick = {
+                            if (!isTrashBusy && !isRenameBusy) {
+                                selectionState.requestOpenInventoryItem(selectedItem.id)
+                            }
+                        },
+                        enabled = !isTrashBusy && !isRenameBusy,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("detail_inventory_action_open"),
+                    ) {
+                        Text(stringResource(primaryOpenActionLabelRes))
+                    }
+                }
                 ThemedButton(
                     onClick = {
                         if (isConnected && !isTrashBusy && !isRenameBusy) {
@@ -521,7 +559,11 @@ internal fun InventoryDetailInspector(
                         }
                     },
                     enabled = isConnected && !isTrashBusy && !isRenameBusy,
-                    variant = ThemedButtonVariant.PRIMARY,
+                    variant = if (primaryOpenActionLabelRes == null) {
+                        ThemedButtonVariant.PRIMARY
+                    } else {
+                        ThemedButtonVariant.OUTLINED
+                    },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_inventory_action_wear"),

@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -352,7 +353,7 @@ fun ChatScreen(host: ViewerHost) {
         Column(Modifier.fillMaxSize()) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     testTag = "chat_reconnecting_banner",
                 )
             }
@@ -405,12 +406,12 @@ fun ChatScreen(host: ViewerHost) {
                         host.silenceIncomingCallRingtone()
                     },
                     busy = callActionState.isBusy,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                 )
             }
             LinkpointInlineStatusBanner(
                 feedback = callActionState.feedbackForScope("incoming"),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                 onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
                 testTag = "chat_incoming_voice_call_feedback_banner",
             )
@@ -425,7 +426,7 @@ fun ChatScreen(host: ViewerHost) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 2.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -504,7 +505,7 @@ fun ChatScreen(host: ViewerHost) {
                     activeGroupName = activeGroupThreadName,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                 )
             }
             when (activeSubView) {
@@ -696,8 +697,8 @@ fun ChatScreen(host: ViewerHost) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 24.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             ) {
                 VoiceControlsSheet(
                     host = host,
@@ -832,7 +833,7 @@ internal fun BubbleChatPanel(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -870,7 +871,7 @@ internal fun BubbleChatPanel(
                 Text(
                     text = stringResource(R.string.bubble_chat_disconnected_banner),
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 )
             }
         }
@@ -1100,7 +1101,7 @@ private fun LocalChat(
             LocalTypingIndicatorRow(
                 text = localTypingText,
                 modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
                     .testTag("local_typing_indicator"),
             )
         }
@@ -1278,7 +1279,7 @@ private fun LocalChatComposerSection(
                         .testTag("chat_shout_switch"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
@@ -1686,7 +1687,7 @@ private fun Messages(
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
                         .testTag("im_thread_switcher_strip"),
                 ) {
                     for (entryIndex in partitioned.inline) {
@@ -1848,7 +1849,7 @@ private fun Messages(
                     modifier = Modifier
                         .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                     horizontalSpacing = 8.dp,
                     verticalSpacing = 8.dp,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2178,7 +2179,7 @@ private fun Messages(
                     )
                 }
                 AdaptiveHeaderActionBar(
-                    contentPadding = PaddingValues(end = 8.dp),
+                    contentPadding = PaddingValues(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                     horizontalSpacing = 2.dp,
                     leadingAction = {
                         ThemedIconButton(
@@ -2254,7 +2255,7 @@ private fun Messages(
                 )
                 LinkpointInlineStatusBanner(
                     feedback = imShareFeedback,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
                     onDismiss = { imShareFeedback = AsyncActionFeedback.Idle },
                     testTag = "im_share_feedback_banner",
                 )
@@ -2275,7 +2276,7 @@ private fun Messages(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         ThemedButton(
@@ -2421,7 +2422,7 @@ private fun Messages(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
                             .testTag("im_typing_indicator"),
                     )
                 }

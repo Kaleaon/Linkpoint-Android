@@ -3919,7 +3919,12 @@ internal fun resolveThemedOutlinedButtonBorderPolicy(
     glassEnabled: Boolean,
     callerBorder: BorderStroke? = null,
 ): ThemedOutlinedButtonBorderPolicy {
-    val resolvedBorder = callerBorder ?: resolveThemedOutlinedButtonBorder(
+    val effectiveCallerBorder = if (isRetroBevel && callerBorder?.brush is SolidColor) {
+        null
+    } else {
+        callerBorder
+    }
+    val resolvedBorder = effectiveCallerBorder ?: resolveThemedOutlinedButtonBorder(
         enabled = enabled,
         isRetroBevel = isRetroBevel,
         look = look,

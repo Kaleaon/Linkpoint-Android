@@ -698,6 +698,7 @@ internal class WorldScreenState(
         hudEditLayoutMode ||
         hud2dEditLayoutMode ||
         chatMiniFeedExpanded ||
+        cameraPassthroughState.active ||
         showSnapshotPreview ||
         capturing360 ||
         pendingMacroDraftHit != null ||

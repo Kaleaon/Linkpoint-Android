@@ -487,6 +487,116 @@ class CacheAndCredentialsTest {
     }
 
     @Test
+    fun prefetchAvatarAssetsSkipsSentinelMeshSculptMaterialAndAnimIds() {
+        // BoM/invisible/blank/default-avatar sentinels name no mesh,
+        // sculpt map, material, or animation: prefetch must not request
+        // them (warmTexture already skips the full set).
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "prefetch-sentinel-assets"),
+            initialTotalLimitBytes = 64L * 1024L * 1024L,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val engine = BackgroundAssetCacheEngine(
+            cacheManager = manager,
+            scope = scope,
+            ioDispatcher = Dispatchers.IO,
+        )
+        try {
+            val selfId = UUID.randomUUID()
+            val bom = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+            val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+            val realMesh = UUID.randomUUID()
+            val realMaterial = UUID.randomUUID()
+            val realAnim = UUID.randomUUID()
+            val store = SceneStore()
+            store.putForTest(
+                SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(100f, 100f, 25f)),
+            )
+            store.putForTest(
+                SimObject(
+                    localId = 10L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 1L,
+                    attachmentPoint = 1,
+                    sculpt = SculptInfo(bom, 5),
+                    materialIds = listOf(
+                        bom,
+                        invisible,
+                        FaceAppearance.BLANK_ID,
+                        AvatarTextureSlots.IMG_DEFAULT_AVATAR,
+                        realMaterial,
+                    ),
+                ),
+            )
+            store.putForTest(
+                SimObject(
+                    localId = 11L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 10L,
+                    sculpt = SculptInfo(invisible, 1),
+                ),
+            )
+            store.putForTest(
+                SimObject(
+                    localId = 12L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 10L,
+                    sculpt = SculptInfo(realMesh, 5),
+                ),
+            )
+            store.putForTest(
+                SimObject(
+                    localId = 13L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 10L,
+                    sculpt = SculptInfo(FaceAppearance.BLANK_ID, 5),
+                ),
+            )
+            store.putForTest(
+                SimObject(
+                    localId = 14L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 10L,
+                    sculpt = SculptInfo(AvatarTextureSlots.IMG_DEFAULT_AVATAR, 1),
+                ),
+            )
+            store.applyAvatarAnimation(
+                selfId,
+                listOf(
+                    bom,
+                    invisible,
+                    FaceAppearance.NULL_ID,
+                    FaceAppearance.BLANK_ID,
+                    AvatarTextureSlots.IMG_DEFAULT_AVATAR,
+                    realAnim,
+                ),
+            )
+            val meshes = LinkedHashSet<UUID>()
+            val sculpts = LinkedHashSet<UUID>()
+            val materials = LinkedHashSet<UUID>()
+            val anims = LinkedHashSet<UUID>()
+            engine.prefetchAvatarAssets(
+                scene = store,
+                selfId = selfId,
+                hooks = AvatarPrefetchHooks(
+                    requestMesh = { val _ = meshes.add(it) },
+                    requestSculpt = { val _ = sculpts.add(it) },
+                    requestMaterial = { val _ = materials.add(it) },
+                    requestAnim = { val _ = anims.add(it) },
+                ),
+                maxAvatars = 2,
+            )
+            assertEquals(setOf(realMesh), meshes)
+            assertEquals(emptySet<UUID>(), sculpts)
+            assertEquals(setOf(realMaterial), materials)
+            assertEquals(setOf(realAnim), anims)
+        } finally {
+            engine.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun prefetchAvatarAssetsHandlesMultiPrimLinksetsCapZeroAndDenseWorldPrims() {
         val manager = AssetCacheManager(
             initialRootDir = File(tempRoot, "prefetch-indexed"),

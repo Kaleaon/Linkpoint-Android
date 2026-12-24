@@ -89,10 +89,12 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -272,6 +274,7 @@ fun RoutinesAndRulesDialog(
         showCloseButton = true,
         closeTestTag = "routines_rules_close_button",
         scrollableBody = false,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("routines_rules_dialog"),
@@ -452,7 +455,7 @@ fun RoutinesAndRulesContent(
                         }
                     },
                     variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("routines_rules_new_button"),
@@ -495,7 +498,7 @@ fun RoutinesAndRulesContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -510,7 +513,7 @@ fun RoutinesAndRulesContent(
                                 onClick = onResetKillSwitch,
                                 variant = ThemedButtonVariant.TEXT,
                                 colors = ButtonDefaults.textButtonColors(contentColor = errorColors.content),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("automation_kill_switch_reset_button"),
@@ -699,7 +702,7 @@ fun RoutinesAndRulesContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -717,7 +720,7 @@ fun RoutinesAndRulesContent(
                                 containerColor = cs.errorContainer,
                                 contentColor = cs.onErrorContainer,
                             ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("routines_studio_stop_button"),
@@ -739,7 +742,7 @@ fun RoutinesAndRulesContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -755,7 +758,7 @@ fun RoutinesAndRulesContent(
                             ThemedButton(
                                 onClick = onUndoBanner,
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("routines_studio_undo_button"),
@@ -769,7 +772,7 @@ fun RoutinesAndRulesContent(
                             ThemedButton(
                                 onClick = onDismissBanner,
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("routines_studio_dismiss_button"),
@@ -956,7 +959,7 @@ private fun AutomationRuleCard(
                 ThemedButton(
                     onClick = onEdit,
                     variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_rule_edit_${rule.id}"),
@@ -967,7 +970,7 @@ private fun AutomationRuleCard(
                 ThemedButton(
                     onClick = onDelete,
                     variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_rule_delete_${rule.id}"),
@@ -1045,7 +1048,7 @@ private fun RoutineManageCard(
                     onClick = onRun,
                     enabled = canRun,
                     variant = ThemedButtonVariant.TONAL,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_routine_run_${routine.id}"),
@@ -1063,7 +1066,7 @@ private fun RoutineManageCard(
                     ThemedButton(
                         onClick = onWriteNfcTag,
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("automation_routine_nfc_${routine.id}"),
@@ -1076,7 +1079,7 @@ private fun RoutineManageCard(
                     ThemedButton(
                         onClick = onPinShortcut,
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("automation_routine_pin_${routine.id}"),
@@ -1114,7 +1117,7 @@ private fun RoutineManageCard(
                 ThemedButton(
                     onClick = onEdit,
                     variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_routine_edit_${routine.id}"),
@@ -1133,7 +1136,7 @@ private fun RoutineManageCard(
                     ThemedButton(
                         onClick = onDelete,
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("automation_routine_delete_${routine.id}"),
@@ -1388,7 +1391,7 @@ private fun RoutineBuilderSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp),
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
@@ -2155,7 +2158,7 @@ private fun AutomationRuleEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp),
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(

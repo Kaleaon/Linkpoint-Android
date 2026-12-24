@@ -1224,10 +1224,26 @@ class LitMaterialTest {
             assertEquals("$name must preserve add postLightingBlending", "add", parsed.postLightingBlending)
         }
 
+        val subsurfaceLitMaterials = mapOf(
+            "avatar_skin_sss.mat" to "opaque",
+            "avatar_skin_sss_mask.mat" to "masked",
+        )
+        for ((name, expectedBlending) in subsurfaceLitMaterials) {
+            val parsed = MatFileParser.parse(mat(name))
+            assertEquals("$name must use subsurface shadingModel", "subsurface", parsed.shadingModel)
+            assertEquals("$name must use $expectedBlending blending", expectedBlending, parsed.blending)
+            assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
+            assertEquals("$name must enable bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
+            assertTrue("$name must enable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
+            assertEquals("$name must preserve transparent postLightingBlending", "transparent", parsed.postLightingBlending)
+            assertFalse("$name must never list ssr in variantFilter", "ssr" in parsed.variantFilter)
+        }
+
         val allLitNames = depthWritingPostLightingBlending.keys +
             transparentLitPolicies.keys +
             lowTierConstrainedLitPostLightingBlending.keys +
-            refractiveLitMaterials
+            refractiveLitMaterials +
+            subsurfaceLitMaterials.keys
         val allMatFiles = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
         assertTrue("Expected at least ${allLitNames.size} lit materials in materials/", allMatFiles.size >= allLitNames.size)
         for (file in allMatFiles) {
@@ -1470,7 +1486,7 @@ class LitMaterialTest {
             assertTrue("$name must gate specular RGB on bit 1", src.contains("specMask >= 1.5"))
             val samplerCount = samplerRegex.findAll(src).count()
             assertTrue("$name must stay within Filament FL1 9-sampler ceiling (found $samplerCount)", samplerCount <= 9)
-            assertEquals("$name must keep variantFilter = [stereo] without ssr", listOf("stereo"), parsed.variantFilter)
+            assertEquals("$name must keep variantFilter = [stereo, fog] without ssr", listOf("stereo", "fog"), parsed.variantFilter)
         }
     }
 

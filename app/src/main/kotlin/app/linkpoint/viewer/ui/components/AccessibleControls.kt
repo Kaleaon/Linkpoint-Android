@@ -9,12 +9,14 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,8 +40,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -58,6 +62,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +83,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -139,6 +145,7 @@ import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
@@ -1599,6 +1606,168 @@ fun Modifier.linkpointBringIntoViewOnFocus(
 }
 
 /**
+ * CompositionLocal set to `true` inside [LinkpointHorizontalScrollStrip] so shared interactive
+ * controls (`ThemedHudChip`, `ThemedChip`, `ThemedIconButton`) automatically attach
+ * [Modifier.linkpointBringIntoViewOnFocus] when rendered inside a horizontal strip.
+ */
+val LocalInsideHorizontalScrollStrip = compositionLocalOf { false }
+
+/**
+ * Focus-safe horizontal scrolling strip for compact viewports. Provides
+ * [LocalInsideHorizontalScrollStrip] = `true` so shared controls automatically scroll into view
+ * when receiving keyboard or D-pad focus. Custom focusable children inside [content] should also
+ * attach [Modifier.linkpointBringIntoViewOnFocus].
+ */
+@Composable
+fun LinkpointHorizontalScrollStrip(
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    content: @Composable RowScope.() -> Unit,
+) {
+    CompositionLocalProvider(LocalInsideHorizontalScrollStrip provides true) {
+        Row(
+            modifier = modifier.horizontalScroll(scrollState),
+            horizontalArrangement = horizontalArrangement,
+            verticalAlignment = verticalAlignment,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Focus-safe inline single-line text field wrapper modeled on the desktop taskbar chat input.
+ * Binds a shared [MutableInteractionSource] to [Modifier.linkpointFocusRing] on the outer
+ * [ThemedSurface] and [BasicTextField], preserves a 48 dp minimum touch target and accessible
+ * field label, and dispatches [onSubmit] on hardware `Key.Enter` / `Key.NumPadEnter` as well as
+ * IME action triggers.
+ */
+@Composable
+fun LinkpointInlineTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    fieldLabel: String,
+    modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier,
+    placeholder: String? = null,
+    textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+    placeholderStyle: TextStyle = textStyle,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    singleLine: Boolean = true,
+    imeAction: ImeAction = ImeAction.Done,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = imeAction),
+    onSubmit: (() -> Unit)? = null,
+    shape: Shape? = null,
+    containerColor: Color? = null,
+    border: BorderStroke? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+    fieldVerticalPadding: Dp = 12.dp,
+    minHeight: Dp = 48.dp,
+    interactionSource: MutableInteractionSource? = null,
+    leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val resolvedShape = shape ?: look.inputShape
+    val resolvedContainerColor = containerColor ?: cs.surfaceContainerLow
+    val resolvedBorder = border ?: look.borderStroke(cs.outlineVariant)
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val resolvedKeyboardActions = if (onSubmit != null) {
+        KeyboardActions(
+            onDone = { onSubmit() },
+            onGo = { onSubmit() },
+            onSearch = { onSubmit() },
+            onSend = { onSubmit() },
+        )
+    } else {
+        KeyboardActions.Default
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = resolvedShape,
+        containerColor = resolvedContainerColor,
+        border = resolvedBorder,
+        modifier = modifier
+            .defaultMinSize(minHeight = minHeight)
+            .linkpointFocusRing(interactionSource = resolvedInteractionSource, shape = resolvedShape),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            if (leadingContent != null) {
+                leadingContent()
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                readOnly = readOnly,
+                singleLine = singleLine,
+                interactionSource = resolvedInteractionSource,
+                textStyle = textStyle.copy(color = cs.onSurface),
+                cursorBrush = SolidColor(cs.primary),
+                keyboardOptions = keyboardOptions,
+                keyboardActions = resolvedKeyboardActions,
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .padding(vertical = fieldVerticalPadding),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (value.isEmpty() && !placeholder.isNullOrBlank()) {
+                            Text(
+                                text = placeholder,
+                                style = placeholderStyle,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .autoWorldTextInputFocus()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .linkpointFieldLabel(fieldLabel)
+                    .then(
+                        if (onSubmit != null) {
+                            Modifier.onPreviewKeyEvent { keyEvent ->
+                                if (keyEvent.type == KeyEventType.KeyDown &&
+                                    (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
+                                ) {
+                                    onSubmit()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .then(inputModifier),
+            )
+            if (trailingContent != null) {
+                trailingContent()
+            }
+        }
+    }
+}
+
+/**
  * Semantics property exposing whether a 2D interactive control is currently in D-pad capture mode
  * (arrows manipulate the control) versus navigation mode (arrows move focus past the control).
  */
@@ -2024,12 +2193,89 @@ internal class WorldTextInputFocusHandle(
 }
 
 /**
+ * CompositionLocal exposing the active [WorldInputController] so text inputs (such as
+ * `ThemedTextField` and raw `BasicTextField` inputs) automatically guard hardware soft keys
+ * and 3D movement hotkeys while focused without threading `host.worldInput` manually.
+ */
+val LocalWorldInputController = staticCompositionLocalOf<WorldInputController?> { null }
+
+/**
  * Tracks focus on a Compose text input and updates [WorldInputController.textInputFocused] so
  * typing never triggers 3D movement keys (WASD / Space / E / C), while guaranteeing cleanup via
  * [Modifier.Node.onDetach] if the field leaves composition while focused and guarding multi-field
  * focus handoffs with a reference counter.
  */
 fun Modifier.worldTextInputFocus(worldInput: WorldInputController): Modifier = this then WorldTextInputFocusElement(worldInput = worldInput)
+
+/**
+ * Automatically tracks focus on a Compose text input against [LocalWorldInputController] and
+ * [app.linkpoint.viewer.ui.LocalSoftKeyRegistry] so soft-key interception and 3D movement keys
+ * are blocked whenever the field holds focus.
+ */
+@Composable
+fun Modifier.autoWorldTextInputFocus(): Modifier {
+    val worldInput = LocalWorldInputController.current
+    val softKeyHost = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
+    var resolved = this
+    if (worldInput != null) {
+        resolved = resolved.worldTextInputFocus(worldInput)
+    }
+    if (softKeyHost != null) {
+        resolved = resolved then SoftKeyTextInputFocusElement(softKeyHost = softKeyHost)
+    }
+    return resolved
+}
+
+private data class SoftKeyTextInputFocusElement(
+    val softKeyHost: app.linkpoint.viewer.ui.SoftKeyHost,
+) : ModifierNodeElement<SoftKeyTextInputFocusNode>() {
+
+    override fun create(): SoftKeyTextInputFocusNode = SoftKeyTextInputFocusNode(softKeyHost = softKeyHost)
+
+    override fun update(node: SoftKeyTextInputFocusNode) {
+        node.update(softKeyHost = softKeyHost)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "softKeyTextInputFocus"
+        properties["softKeyHost"] = softKeyHost
+    }
+}
+
+private class SoftKeyTextInputFocusNode(
+    private var softKeyHost: app.linkpoint.viewer.ui.SoftKeyHost,
+) : Modifier.Node(),
+    FocusEventModifierNode {
+
+    private var focused: Boolean = false
+
+    fun update(softKeyHost: app.linkpoint.viewer.ui.SoftKeyHost) {
+        if (this.softKeyHost !== softKeyHost) {
+            if (focused) {
+                this.softKeyHost.releaseTextInputFocus()
+                softKeyHost.acquireTextInputFocus()
+            }
+            this.softKeyHost = softKeyHost
+        }
+    }
+
+    override fun onFocusEvent(focusState: FocusState) {
+        val nextFocused = focusState.isFocused
+        if (nextFocused == focused) return
+        focused = nextFocused
+        if (nextFocused) {
+            softKeyHost.acquireTextInputFocus()
+        } else {
+            softKeyHost.releaseTextInputFocus()
+        }
+    }
+
+    override fun onDetach() {
+        if (!focused) return
+        focused = false
+        softKeyHost.releaseTextInputFocus()
+    }
+}
 
 private data class WorldTextInputFocusElement(
     val worldInput: WorldInputController,
@@ -2270,7 +2516,7 @@ fun ThemedCheckboxRow(
                 checked = checked,
                 enabled = enabled,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -2667,7 +2913,7 @@ fun ThemedDropdownSelector(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2901,7 +3147,7 @@ fun ThemedLabeledSlider(
                         )
                         titleAccessory?.invoke()
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     if (useValuePill) {
                         val pillCd = stringResource(R.string.shell_slider_value_pill_cd, label, formattedValue)
                         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
@@ -2959,7 +3205,7 @@ fun ThemedLabeledSlider(
                                     text = formattedValue,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (enabled) cs.primary else cs.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                                 )
                             }
                         }
@@ -3437,7 +3683,7 @@ private fun SliderNumericValueChip(
                         }
                     }
                     .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
             ) {
                 Text(
                     text = chipDisplayText,
@@ -3473,7 +3719,7 @@ private fun SliderNumericValueChip(
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
             ) {
                 Text(
                     text = chipDisplayText,
@@ -3848,7 +4094,7 @@ fun ThemedStatusBadge(
         borderColor = colors.borderColor,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {

@@ -23,7 +23,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -52,18 +51,33 @@ import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
+
+object MacAquaVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "MacAquaVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactPhone360dpMacAquaGelControlsLight",
+        "compactPhone360dpMacAquaLoginLight",
+        "compactPhone360dpMacAquaReducedEffectsLight",
+        "compactPhone360dpMacAquaShellDark",
+        "compactPhone360dpMacAquaShellFontScale150Light",
+        "compactPhone360dpMacAquaShellLight",
+        "desktop1440dpMacAquaMenuBarViewDropdownLight",
+        "desktop1440dpMacAquaWorkspaceWithCanonicalFloatersLight",
+        "tablet1024dpMacAquaHudAndChatLight",
+        "tablet1024dpMacAquaShellWideLight",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for Mac OS X Aqua ([LayoutPacks.MAC_AQUA])
@@ -97,6 +111,9 @@ class MacAquaVisualSnapshotTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val testName = TestName()
 
     private val aquaPinstripePalette: PaletteDef by lazy { Palettes.byKey("aqua_pinstripe") }
     private val darkPalette: PaletteDef by lazy { Palettes.ALL.first { !it.light } }
@@ -132,7 +149,12 @@ class MacAquaVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = MacAquaVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+        )
     }
 
     private fun seedDeterministicHost(
@@ -788,17 +810,15 @@ class MacAquaVisualSnapshotTest {
             advanceDeterministicFrames(frameCount = 4)
             val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
             advanceDeterministicFrames(frameCount = 6, settleTimeMs = 300L)
-            composeRule.onNode(isPopup()).captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+            val configName = MacAquaVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+            VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+                composeRule = composeRule,
+                surfaceId = configName,
+                configName = configName,
+                targetNode = composeRule.onNode(isPopup()),
+            )
         } finally {
             desktopHost.close()
         }
-    }
-
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }

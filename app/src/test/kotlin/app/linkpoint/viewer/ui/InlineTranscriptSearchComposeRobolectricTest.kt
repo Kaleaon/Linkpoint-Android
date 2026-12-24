@@ -23,10 +23,13 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -58,6 +61,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
@@ -697,6 +701,191 @@ class InlineTranscriptSearchComposeRobolectricTest {
             "Expected zero sibling overlap or touch-target violations in InlineTranscriptSearchBar, got:\n" +
                 violations.joinToString("\n") { it.detail },
             violations.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tabletInlineTranscriptSearchCentersControlsWithin760dpAndPress520dpWhileSurfaceStaysFullWidth() {
+        val defaultPack = LayoutPacks.ALL.first { it.look.measure == null }
+        val pressPack = LayoutPacks.byKey("press")
+        var activePack by mutableStateOf(defaultPack)
+        val worldInput = WorldInputController()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                InlineTranscriptSearchBar(
+                    visible = true,
+                    query = "Cordova",
+                    onQueryChange = {},
+                    activeMatchIndex = 0,
+                    totalMatches = 2,
+                    onPrevious = {},
+                    onNext = {},
+                    onClose = {},
+                    worldInput = worldInput,
+                    testTagPrefix = "local_chat",
+                    showSearchOlderLogs = true,
+                    onSearchOlderLogs = {},
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected tablet viewport width (~1024 dp), got ${rootBounds.width.value} dp",
+            rootBounds.width.value >= 900f,
+        )
+
+        fun assertInlineSearchAlignedToMeasure(measureDp: Float, label: String) {
+            val barBounds = composeRule.onNodeWithTag("local_chat_search_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected $label local_chat_search_bar (${barBounds.width.value} dp) to stay full width (~${rootBounds.width.value} dp)",
+                barBounds.width.value >= rootBounds.width.value - 2f,
+            )
+
+            val inputBounds = composeRule.onNodeWithTag("local_chat_search_input", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val closeBounds = composeRule.onNodeWithTag("local_chat_search_close", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val olderLogsBounds = composeRule.onNodeWithTag("local_chat_search_older_logs", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertWithinCenteredColumn(inputBounds, rootBounds, "$label search input", measureDp)
+            assertWithinCenteredColumn(closeBounds, rootBounds, "$label search close", measureDp)
+            assertWithinCenteredColumn(olderLogsBounds, rootBounds, "$label older logs button", measureDp)
+
+            val controlsSpanWidth = closeBounds.right.value - inputBounds.left.value
+            assertTrue(
+                "Expected $label controls span ($controlsSpanWidth dp) <= $measureDp dp",
+                controlsSpanWidth > 0f && controlsSpanWidth <= measureDp + 1f,
+            )
+            val rootCenterX = (rootBounds.left.value + rootBounds.right.value) / 2f
+            val controlsCenterX = (inputBounds.left.value + closeBounds.right.value) / 2f
+            assertTrue(
+                "Expected $label controls center ($controlsCenterX dp) near root center ($rootCenterX dp)",
+                abs(controlsCenterX - rootCenterX) <= 12f,
+            )
+        }
+
+        assertInlineSearchAlignedToMeasure(measureDp = 760f, label = "default 760dp")
+
+        composeRule.runOnIdle { activePack = pressPack }
+        composeRule.waitForIdle()
+
+        assertInlineSearchAlignedToMeasure(measureDp = 520f, label = "Press 520dp")
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tabletGroupSearchControlsCenterWithin760dpAndPress520dpReadingColumns() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Builders Collective", acceptNotices = true)),
+        )
+        host.chatNavigationState.clearActiveGroup()
+        host.chatNavigationState.setGroupSearchQuery("")
+
+        val defaultPack = LayoutPacks.ALL.first { it.look.measure == null }
+        val pressPack = LayoutPacks.byKey("press")
+        var activePack by mutableStateOf(defaultPack)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                GroupsChat(
+                    host = host,
+                    groupTarget = null,
+                    isConnected = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected tablet viewport width (~1024 dp), got ${rootBounds.width.value} dp",
+            rootBounds.width.value >= 900f,
+        )
+
+        fun assertGroupSearchAlignedToMeasure(measureDp: Float, label: String) {
+            val searchInputBounds = composeRule.onNodeWithTag("group_chat_search_input", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val listBounds = composeRule.onNodeWithTag("group_conversations_list", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertHorizontallyCenteredWithinMeasure(
+                bounds = searchInputBounds,
+                rootBounds = rootBounds,
+                label = "$label group_chat_search_input",
+                maxMeasureDp = measureDp,
+            )
+            assertHorizontallyCenteredWithinMeasure(
+                bounds = listBounds,
+                rootBounds = rootBounds,
+                label = "$label group_conversations_list",
+                maxMeasureDp = measureDp,
+            )
+            assertWithinCenteredColumn(searchInputBounds, rootBounds, "$label group_chat_search_input", measureDp)
+        }
+
+        assertGroupSearchAlignedToMeasure(measureDp = 760f, label = "default 760dp")
+
+        composeRule.runOnIdle { activePack = pressPack }
+        composeRule.waitForIdle()
+
+        assertGroupSearchAlignedToMeasure(measureDp = 520f, label = "Press 520dp")
+    }
+
+    private fun assertHorizontallyCenteredWithinMeasure(
+        bounds: DpRect,
+        rootBounds: DpRect,
+        label: String,
+        maxMeasureDp: Float,
+    ) {
+        val width = bounds.width.value
+        assertTrue(
+            "Expected $label width ($width dp) to be > 0 and <= $maxMeasureDp dp",
+            width > 0f && width <= maxMeasureDp + 1f,
+        )
+        val rootCenterX = (rootBounds.left.value + rootBounds.right.value) / 2f
+        val nodeCenterX = (bounds.left.value + bounds.right.value) / 2f
+        assertTrue(
+            "Expected $label center ($nodeCenterX dp) to be centered on root ($rootCenterX dp)",
+            abs(nodeCenterX - rootCenterX) <= 4f,
+        )
+    }
+
+    private fun assertWithinCenteredColumn(
+        bounds: DpRect,
+        rootBounds: DpRect,
+        label: String,
+        measureDp: Float,
+    ) {
+        val rootCenterX = (rootBounds.left.value + rootBounds.right.value) / 2f
+        val columnLeft = rootCenterX - measureDp / 2f
+        val columnRight = rootCenterX + measureDp / 2f
+        assertTrue(
+            "Expected $label left (${bounds.left.value} dp) >= column left ($columnLeft dp)",
+            bounds.left.value >= columnLeft - 2f,
+        )
+        assertTrue(
+            "Expected $label right (${bounds.right.value} dp) <= column right ($columnRight dp)",
+            bounds.right.value <= columnRight + 2f,
         )
     }
 

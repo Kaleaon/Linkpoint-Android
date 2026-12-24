@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -69,9 +71,53 @@ import java.util.Locale
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
+internal const val PORTRAIT_STACKED_IME_FOCUSED_WEIGHT = 0.64f
+internal const val PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT = 0.36f
 internal const val PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP = 520f
 internal const val PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP = 180f
 internal const val PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP = 360f
+
+internal data class SplitPaneWeights(
+    val primaryWeight: Float,
+    val secondaryWeight: Float,
+)
+
+/**
+ * Resolves live primary/secondary pane weights for [NonWorldSplitHost].
+ *
+ * When [SplitCockpitMode.PORTRAIT_STACKED] and the soft keyboard (IME) are both active, vertical
+ * allocation temporarily shifts in favor of the focused pane so text inputs and action buttons
+ * remain unobstructed above the keyboard without altering structural [LocalWindowLayoutClass].
+ */
+internal fun resolveNonWorldSplitWeights(
+    splitMode: SplitCockpitMode,
+    imeVisible: Boolean,
+    primaryFocused: Boolean,
+    secondaryFocused: Boolean,
+): SplitPaneWeights {
+    if (splitMode != SplitCockpitMode.PORTRAIT_STACKED || !imeVisible) {
+        return SplitPaneWeights(
+            primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+            secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        )
+    }
+    return when {
+        secondaryFocused -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+        )
+
+        primaryFocused -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+        )
+
+        else -> SplitPaneWeights(
+            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
+            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
+        )
+    }
+}
 
 /** Display mode for the persistent Radar and Map side pane on non-detail destinations. */
 enum class PersistentSidePaneMode {
@@ -245,18 +291,20 @@ internal fun resolveEffectiveSidePaneMode(
 
 /**
  * Returns `true` when the switchable Radar/Map secondary pane is visible for [destination] in a
- * non-world split layout (all 11 non-world destinations whenever split mode is active and the
- * side pane is expanded).
+ * non-world split layout using the post-rail [containerWidthDp] (all 11 non-world destinations
+ * whenever split mode is active and the side pane is expanded).
  */
 internal fun isSwitchableSecondaryPaneVisible(
     destination: NavDestination,
-    availWidthDp: Float,
-    posture: WindowPostureState,
+    windowClass: LinkpointWindowClass,
+    containerWidthDp: Float,
     sidePaneVisible: Boolean,
-    availHeightDp: Float = COMPACT_HEIGHT_MIN_DP,
 ): Boolean = destination != NavDestination.WORLD &&
     sidePaneVisible &&
-    resolveNonWorldSplitMode(availWidthDp, posture, availHeightDp) != SplitCockpitMode.NONE
+    resolveNonWorldSplitMode(
+        windowClass = windowClass,
+        containerWidthDp = containerWidthDp,
+    ) != SplitCockpitMode.NONE
 
 /**
  * Resolves the active split mode for non-world destinations.
@@ -358,13 +406,23 @@ internal fun NonWorldSplitHost(
     val isBookMode = splitMode == SplitCockpitMode.BOOK
     val isTabletopMode = splitMode == SplitCockpitMode.TABLETOP
     val isPortraitStackedMode = splitMode == SplitCockpitMode.PORTRAIT_STACKED
-    val useCompactSplitChrome = isBookMode || isTabletopMode
+    val useCompactSplitChrome = isBookMode || isTabletopMode || isPortraitStackedMode
     val useHeaderCollapse =
-        isBookMode || isTabletopMode || splitMode == SplitCockpitMode.WIDE_HORIZONTAL
+        isBookMode || isTabletopMode || isPortraitStackedMode || splitMode == SplitCockpitMode.WIDE_HORIZONTAL
     val headerCollapseAction: (() -> Unit)? =
         if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
     val headerCollapseIcon: ImageVector =
-        if (isTabletopMode) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
+        if (isTabletopMode || isPortraitStackedMode) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
+    val imeVisible = rememberImeVisible()
+    val isPortraitStackedImeActive = isPortraitStackedMode && imeVisible
+    var primaryPaneHasFocus by remember { mutableStateOf(false) }
+    var secondaryPaneHasFocus by remember { mutableStateOf(false) }
+    val splitWeights = resolveNonWorldSplitWeights(
+        splitMode = splitMode,
+        imeVisible = imeVisible,
+        primaryFocused = primaryPaneHasFocus,
+        secondaryFocused = secondaryPaneHasFocus,
+    )
     val isSecondaryPaneVisible = splitMode != SplitCockpitMode.NONE && sidePaneVisible
     val isSplitDetailActive = isSecondaryPaneVisible &&
         !isDualPaneInventoryActive &&
@@ -619,8 +677,10 @@ internal fun NonWorldSplitHost(
         containerHeightPx = containerHeightPx,
         modifier = modifier.testTag("non_world_split_host"),
         showSecondary = sidePaneVisible,
-        primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
-        secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        primaryWeight = splitWeights.primaryWeight,
+        secondaryWeight = splitWeights.secondaryWeight,
+        structuralPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+        structuralSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
         tabletopFallbackPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
         tabletopFallbackSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
         bookFallbackPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
@@ -635,15 +695,22 @@ internal fun NonWorldSplitHost(
         trailingTabletopBar = if (useHeaderCollapse && sidePaneVisible) null else sidePaneToggleBar,
         primaryContent = { paneModifier ->
             Box(
-                modifier = paneModifier.testTag("non_world_split_primary_pane"),
+                modifier = paneModifier
+                    .onFocusChanged { primaryPaneHasFocus = it.hasFocus }
+                    .testTag("non_world_split_primary_pane"),
             ) {
                 wrappedPrimaryContent()
             }
         },
         secondaryContent = { paneModifier ->
-            CompositionLocalProvider(LocalNonWorldSplitSelection provides selectionState) {
+            CompositionLocalProvider(
+                LocalNonWorldSplitSelection provides selectionState,
+                LocalInSplitCockpitPane provides true,
+            ) {
                 Box(
-                    modifier = paneModifier.testTag("non_world_split_secondary_pane"),
+                    modifier = paneModifier
+                        .onFocusChanged { secondaryPaneHasFocus = it.hasFocus }
+                        .testTag("non_world_split_secondary_pane"),
                 ) {
                     if (isDualPaneInventoryActive) {
                         CompositionLocalProvider(
@@ -678,6 +745,7 @@ internal fun NonWorldSplitHost(
                             onSelectPaneMode = handleSelectPaneMode,
                             selectionState = selectionState,
                             compactChrome = useCompactSplitChrome,
+                            hideSummaryChrome = isPortraitStackedImeActive,
                             onCollapseSidePane = headerCollapseAction,
                             collapseIcon = headerCollapseIcon,
                             modifier = Modifier.fillMaxSize(),
@@ -737,6 +805,7 @@ internal fun NonWorldDetailSidePane(
     selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
     isDetailHydrating: Boolean = selectionState.isDetailHydrating,
     compactChrome: Boolean = false,
+    hideSummaryChrome: Boolean = false,
     onCollapseSidePane: (() -> Unit)? = null,
     collapseIcon: ImageVector = LinkpointIcons.Nav.ChevronRight,
 ) {
@@ -882,15 +951,17 @@ internal fun NonWorldDetailSidePane(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(bodySpacing),
                 ) {
-                    Text(
-                        text = summaryLine,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("non_world_detail_summary"),
-                    )
-                    ThemedHorizontalDivider()
+                    if (!hideSummaryChrome) {
+                        Text(
+                            text = summaryLine,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("non_world_detail_summary"),
+                        )
+                        ThemedHorizontalDivider()
+                    }
                     DetailInspectorStatusBannerHost(
                         coordinator = actionCoordinator,
                         modifier = Modifier.fillMaxWidth(),
@@ -1145,7 +1216,7 @@ internal fun PersistentRadarMapPane(
                         .fillMaxWidth()
                         .background(cs.surfaceContainer)
                         .padding(
-                            horizontal = if (compactChrome) 8.dp else 10.dp,
+                            horizontal = if (compactChrome) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
                             vertical = if (compactChrome) 4.dp else 6.dp,
                         )
                         .testTag("persistent_radar_map_header"),
@@ -1166,7 +1237,7 @@ internal fun PersistentRadarMapPane(
                         .fillMaxWidth()
                         .background(cs.surfaceContainer)
                         .padding(
-                            horizontal = if (compactChrome) 8.dp else 10.dp,
+                            horizontal = if (compactChrome) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
                             vertical = if (compactChrome) 4.dp else 6.dp,
                         )
                         .testTag("persistent_radar_map_header"),
@@ -1201,7 +1272,11 @@ internal fun PersistentRadarMapPane(
                                 availableHeightDp = maxHeight.value,
                             )
                         ) {
-                            Row(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .shellOverlayBottomPadding(),
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
@@ -1243,6 +1318,7 @@ internal fun PersistentRadarMapPane(
                                             Modifier
                                         },
                                     )
+                                    .shellOverlayBottomPadding()
                                     .padding(contentPadding),
                                 verticalArrangement = Arrangement.spacedBy(contentPadding),
                             ) {

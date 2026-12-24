@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -601,7 +602,7 @@ internal fun ProfileScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSecondaryContainer,
                             modifier = Modifier
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .testTag("profile_feedback_banner")
                                 .linkpointPoliteStatus(),
                         )
@@ -774,7 +775,12 @@ private fun ProfileHeroHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 12.dp, top = 82.dp),
+                // guardrail-allow-literal-padding: avatar hero banner overlap offset
+                .padding(
+                    start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                    end = LocalLinkpointDensity.current.screenPadding,
+                    top = 82.dp,
+                ),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -799,7 +805,7 @@ private fun ProfileHeroHeader(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(bottom = 10.dp),
+                    .padding(bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
             ) {
                 Text(
@@ -1384,7 +1390,7 @@ private fun ProfileGroupsCard(
                                 color = cs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                             )
                         }
                     }

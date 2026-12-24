@@ -176,6 +176,18 @@ object PrimforgeProjectCodec {
         explicitNulls = false
     }
 
+    /** Serializes a single [LocalScenePrim] to JSON for companion journal entries. */
+    fun encodePrimJson(prim: LocalScenePrim): String = json.encodeToString(primToDto(prim))
+
+    /** Deserializes a single [LocalScenePrim] JSON payload written by [encodePrimJson], or returns `null`. */
+    fun decodePrimJson(rawJson: String): LocalScenePrim? {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching {
+            dtoToPrim(json.decodeFromString<PfsPrimDto>(trimmed))
+        }.getOrNull()
+    }
+
     private val DRIVE_PREFIX_REGEX = Regex("^[A-Za-z]:")
     private val SAFE_EXT_REGEX = Regex("[^A-Za-z0-9_-]")
 

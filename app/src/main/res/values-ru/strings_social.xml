@@ -1,5 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alt_monitor_accept">Принять</string>
+    <string name="alt_monitor_close_cd">Закрыть монитор альтов</string>
+    <string name="alt_monitor_decline">Отклонить</string>
+    <string name="alt_monitor_disconnect">Отключить</string>
+    <string name="alt_monitor_empty_alts">Нет подключённых альтов. Нажмите «Управление альтами», чтобы отслеживать до 2 альтов в фоне.</string>
+    <string name="alt_monitor_empty_inbox">Для %1$s пока нет новых ЛС, платежей, уведомлений групп или передач.</string>
+    <string name="alt_monitor_group_notice">Объявление группы</string>
+    <string name="alt_monitor_inventory_offer">Передача инвентаря</string>
+    <string name="alt_monitor_inventory_offer_body">%1$s предлагает «%2$s»</string>
+    <string name="alt_monitor_just_now">Только что</string>
+    <string name="alt_monitor_manage_alts">Управление альтами</string>
+    <string name="alt_monitor_payment_received">Платёж получен</string>
+    <string name="alt_monitor_payment_sent">Платёж отправлен</string>
+    <string name="alt_monitor_promote_to_3d">Открыть в 3D</string>
+    <string name="alt_monitor_reply_no_thread">Нажмите на ЛС, чтобы ответить от %1$s</string>
+    <string name="alt_monitor_reply_placeholder">Ответить как %1$s…</string>
+    <string name="alt_monitor_reply_to_hint">Ответ для %1$s</string>
+    <string name="alt_monitor_send_cd">Отправить сообщение</string>
+    <string name="alt_monitor_status_connecting">Подключение…</string>
+    <string name="alt_monitor_status_offline">Не в сети</string>
+    <string name="alt_monitor_status_online">В сети</string>
+    <string name="alt_monitor_status_reconnecting">Переподключение…</string>
+    <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
+    <string name="alt_monitor_title">Монитор альтов</string>
+    <string name="alt_monitor_topbar_badge">Альты · %1$d</string>
+    <string name="alt_monitor_topbar_badge_cd">Открыть монитор альтов</string>
+    <plurals name="alt_monitor_unread_count">
+        <item quantity="one">%1$d непрочитанное</item>
+        <item quantity="few">%1$d непрочитанных</item>
+        <item quantity="many">%1$d непрочитанных</item>
+        <item quantity="other">%1$d непрочитанных</item>
+    </plurals>
+    <string name="alt_monitor_you_label">Вы</string>
     <string name="camera_permission_recovery_color_eyedropper_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы выбирать цвета в реальном времени пипеткой камеры.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Доступ к камере для пипетки цвета</string>
     <string name="camera_permission_recovery_eep_lighting_body">Доступ к камере отключён. Откройте настройки Android и разрешите доступ к камере, чтобы сэмплировать реальное освещение для неба EEP.</string>
@@ -611,6 +644,14 @@
     <string name="social_accounts_grid_active">%1$s · Активна</string>
     <string name="social_accounts_remove_resident_cd">Удалить %1$s</string>
     <string name="social_accounts_saved_password_cd">Сохранённый пароль</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">Одновременно можно отслеживать не более %1$d альта.</item>
+        <item quantity="few">Одновременно можно отслеживать не более %1$d альтов.</item>
+        <item quantity="many">Одновременно можно отслеживать не более %1$d альтов.</item>
+        <item quantity="other">Одновременно можно отслеживать не более %1$d альта.</item>
+    </plurals>
+    <string name="social_alt_monitor_password_required">Сохраните пароль этого аккаунта для фонового отслеживания.</string>
+    <string name="social_alt_monitor_tos_required">Примите условия обслуживания этой сети перед отслеживанием.</string>
     <string name="social_alt_switch_biometric_cancelled">Биометрическая разблокировка отменена. Смена аккаунта прервана.</string>
     <string name="social_alt_switch_biometric_failed">Ошибка биометрической разблокировки: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Подтвердите личность, чтобы войти как %1$s</string>
@@ -1271,6 +1312,8 @@
     <string name="social_presence_and_logs_clear_chat_logs">Очистить журналы чата?</string>
     <string name="social_presence_and_logs_delete_all_stored_local_chat">Удалить все сохранённые журналы локального чата, ЛС и групп для %1$s? Это действие нельзя отменить.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Фильтр по жителю, каналу или слову…</string>
+    <string name="social_presence_and_logs_monitor">Следить</string>
+    <string name="social_presence_and_logs_monitoring">Активен</string>
     <string name="social_presence_and_logs_open_conversation">Открыть беседу</string>
     <string name="social_presence_and_logs_presence_auto_response">Статус и автоответ</string>
     <string name="social_presence_and_logs_presence_switch_alt">Статус и смена аккаунта</string>

@@ -36,6 +36,7 @@ import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -261,7 +262,7 @@ fun RlvaLockedScreenPlaceholder(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
         contentAlignment = Alignment.Center,
     ) {
         RlvaLockedModalPlaceholder(
@@ -299,7 +300,7 @@ fun LovenseConsentBanner(
         accentColor = cs.tertiary,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
             .testTag("lovense_consent_banner"),
     ) {
         Text(

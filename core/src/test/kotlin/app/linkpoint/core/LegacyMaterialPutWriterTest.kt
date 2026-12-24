@@ -15,7 +15,6 @@ import app.linkpoint.core.scene.LegacyMaterialPutEntry
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -130,7 +129,7 @@ class LegacyMaterialPutWriterTest {
         // Verify both https:// (SL) and http:// (OpenSim) capability URLs are preserved verbatim.
         for (capUrl in listOf("https://sim.test/cap/render-materials", "http://opensim.test:9000/CAPS/rm/")) {
             val sim = FakeSim()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val putRequests = ArrayList<Pair<String, ByteArray>>()
             val gateStarted = CompletableDeferred<Unit>()
             val gateRelease = CompletableDeferred<Unit>()
@@ -178,7 +177,7 @@ class LegacyMaterialPutWriterTest {
                 }
             }
 
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,

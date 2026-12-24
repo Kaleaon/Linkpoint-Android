@@ -1122,7 +1122,22 @@ class Prefs(
         val normalizedGrid = if (normalizedUrl != grid.loginUrl) grid.copy(loginUrl = normalizedUrl) else grid
         val incomingKey = normalizedGrid.key.trim().lowercase(Locale.US)
         val incomingScope = GridCacheKey.fromGrid(normalizedGrid)
-        val updated = loadCustomGrids().filterNot {
+        val existing = loadCustomGrids()
+        val matching = existing.filter {
+            it.key.trim().lowercase(Locale.US) == incomingKey ||
+                (normalizedUrl.isNotEmpty() && it.loginUrl.equals(normalizedUrl, ignoreCase = true)) ||
+                GridCacheKey.fromGrid(it) == incomingScope
+        }
+        require(
+            matching.all {
+                it.tlsFingerprintSha256 == null || (
+                    it.tlsFingerprintSha256 == normalizedGrid.tlsFingerprintSha256 &&
+                        it.loginUrl.equals(normalizedUrl, ignoreCase = true) &&
+                        !normalizedGrid.allowCleartextCaps && !normalizedGrid.allowInsecureTls
+                    )
+            },
+        ) { "Remove the pinned grid and pair again to change its fingerprint or transport." }
+        val updated = existing.filterNot {
             it.key.trim().lowercase(Locale.US) == incomingKey ||
                 (normalizedUrl.isNotEmpty() && it.loginUrl == normalizedUrl) ||
                 GridCacheKey.fromGrid(it) == incomingScope
@@ -1144,6 +1159,14 @@ class Prefs(
             key = preservedKey,
             loginUrl = normalizedUrl,
         )
+        val existingGrid = existing[existingIndex]
+        require(
+            existingGrid.tlsFingerprintSha256 == null || (
+                existingGrid.tlsFingerprintSha256 == replacement.tlsFingerprintSha256 &&
+                    existingGrid.loginUrl.equals(normalizedUrl, ignoreCase = true) &&
+                    !replacement.allowCleartextCaps && !replacement.allowInsecureTls
+                ),
+        ) { "Remove the pinned grid and pair again to change its fingerprint or transport." }
         val incomingScope = GridCacheKey.fromGrid(replacement)
         val duplicateOther = existing.withIndex().any { (index, other) ->
             index != existingIndex && (

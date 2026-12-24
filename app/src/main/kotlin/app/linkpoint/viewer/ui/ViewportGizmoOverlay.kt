@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -213,7 +214,7 @@ internal fun ViewportGizmoOverlay(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                 )
             }
         }
@@ -226,7 +227,7 @@ internal fun ViewportGizmoOverlay(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(safeDrawingInsets)
-                    .padding(top = topHudClearance, start = 12.dp, end = 12.dp)
+                    .padding(top = topHudClearance, start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding)
                     .testTag("viewport_gizmo_mode_bar"),
             ) {
                 ThemedFlowActionRow(

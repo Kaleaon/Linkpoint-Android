@@ -978,6 +978,10 @@
     <string name="service_live_update_rally_content_short">Sammlung · %1$d/%2$d angekommen</string>
     <string name="service_region_restart_content">Region startet neu</string>
     <string name="service_status_audio_muted">Weltaudio stummgeschaltet</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="one">%1$d Alt online</item>
+        <item quantity="other">%1$d Alts online</item>
+    </plurals>
     <string name="service_status_connected">Verbunden</string>
     <string name="service_status_connecting_grid">Verbinde mit Grid…</string>
     <string name="service_status_connecting_region">Verbinde mit %1$s…</string>

@@ -88,6 +88,7 @@ import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -950,7 +951,10 @@ private fun LindeXBuyPackageDialog(
                 ThemedButton(
                     onClick = { onSelectPackage(amount) },
                     variant = ThemedButtonVariant.TONAL,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                        vertical = LocalLinkpointDensity.current.cardPadding,
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)
@@ -992,7 +996,10 @@ private fun LindeXBuyPackageDialog(
             ThemedButton(
                 onClick = onSelectCustomAmount,
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(
+                    horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.cardPadding,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 56.dp)
@@ -1064,7 +1071,7 @@ private fun TransactionsHeroCard(
     }
 
     ThemedCard(
-        contentPadding = PaddingValues(8.dp),
+        contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("transactions_hero_card"),
@@ -1124,7 +1131,7 @@ private fun TransactionsHeroCard(
                         )
                     }
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 ThemedButton(
                     enabled = isConnected,
                     onClick = onRefresh,
@@ -1325,7 +1332,7 @@ private fun TransactionsMetricTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
@@ -1528,9 +1535,9 @@ fun OfflineGridScreen(
             .fillMaxSize()
             .then(
                 if (hasShellOverlayBottom) {
-                    Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)
+                    Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, top = LocalLinkpointDensity.current.cardPadding, end = LocalLinkpointDensity.current.screenPadding)
                 } else {
-                    Modifier.padding(12.dp)
+                    Modifier.padding(LocalLinkpointDensity.current.cardPadding)
                 },
             )
             .testTag("offline_grid_screen"),
@@ -1540,7 +1547,7 @@ fun OfflineGridScreen(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("offline_grid_tab_$activeSubView"),
             maxWidth = 760.dp,
-            contentPadding = PaddingValues(bottom = 12.dp),
+            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
             applyShellOverlayBottomPadding = true,
         ) {
             when (activeSubView) {
@@ -2720,12 +2727,12 @@ fun GridConsoleScreen(
                             containerColor = cs.background,
                             contentColor = lp.ok,
                             modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(16.dp),
+                            contentPadding = LocalLinkpointDensity.current.screenContentPadding,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 12.dp),
+                                    .padding(vertical = LocalLinkpointDensity.current.cardPadding),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(
@@ -2778,7 +2785,7 @@ fun GridConsoleScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(cs.background)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                         )
                     }
                 }
@@ -2810,7 +2817,7 @@ private fun GridConsoleSeverityToggleChip(
             contentColor = if (selected) activeContentColor else inactiveContentColor,
         ),
         border = LocalLinkpointLook.current.borderStroke(color = if (selected) activeContainerColor else cs.outlineVariant),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .testTag(testTag),

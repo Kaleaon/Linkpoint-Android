@@ -623,15 +623,25 @@ class LegacyMaterialFetcher(
     private var flushScheduled = false
     private var drainJob: kotlinx.coroutines.Job? = null
 
+    // The null/blank UUIDs, built-in invisible textures, and Bakes on
+    // Mesh sentinels can never name a legacy material (MaterialFetcher
+    // already refuses the same set for glTF materials): a material slot
+    // carrying one has no RenderMaterials entry to fetch, so never
+    // download, cache, tombstone, or serve a poisoned entry for it.
+    private fun isSentinelLegacyMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+        id == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(id) ||
+        AvatarTextureSlots.isBomSentinel(id)
+
     /** Return the cached [LegacyMaterial] if available, or null if pending, absent, or unknown. */
     fun peek(id: UUID): LegacyMaterial? {
-        if (id == FaceAppearance.NULL_ID) return null
+        if (isSentinelLegacyMaterialId(id)) return null
         return synchronized(lock) { lru[id]?.material }
     }
 
     /** True while [id] is queued or actively being fetched from `RenderMaterials`. */
     fun isPending(id: UUID): Boolean {
-        if (id == FaceAppearance.NULL_ID) return false
+        if (isSentinelLegacyMaterialId(id)) return false
         return synchronized(lock) { id in inFlight }
     }
 
@@ -648,7 +658,7 @@ class LegacyMaterialFetcher(
 
     /** Return the active transient failure while its cooldown is running, or null if retryable. */
     fun failure(id: UUID): Throwable? {
-        if (id == FaceAppearance.NULL_ID) return null
+        if (isSentinelLegacyMaterialId(id)) return null
         return failures.get(id)
     }
 
@@ -661,7 +671,7 @@ class LegacyMaterialFetcher(
      * successful `RenderMaterials` PUT response) and bump [completionVersion].
      */
     fun put(id: UUID, material: LegacyMaterial) {
-        if (id == FaceAppearance.NULL_ID) return
+        if (isSentinelLegacyMaterialId(id)) return
         synchronized(lock) {
             failures.remove(id)
             putBoundedLocked(id, CacheSlot(material))
@@ -674,7 +684,7 @@ class LegacyMaterialFetcher(
      * re-fetches updated material data from `RenderMaterials`, bumping [completionVersion].
      */
     fun invalidate(id: UUID) {
-        if (id == FaceAppearance.NULL_ID) return
+        if (isSentinelLegacyMaterialId(id)) return
         synchronized(lock) {
             val _ = lru.remove(id)
             failures.remove(id)
@@ -687,7 +697,7 @@ class LegacyMaterialFetcher(
      * frame from render loops; duplicate requests are O(1) no-ops.
      */
     fun request(id: UUID) {
-        if (id == FaceAppearance.NULL_ID) return
+        if (isSentinelLegacyMaterialId(id)) return
         if (capability() == null) return
         val shouldSchedule: Boolean
         val batchGen: Long
@@ -863,7 +873,7 @@ class LegacyMaterialFetcher(
      * negative-cached (`CacheSlot(null)`), transient failure cooldown, and pending/in-flight
      * state, bumping [completionVersion] when any entry was removed.
      *
-     * Skips [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic
+     * Skips sentinel IDs, including [FaceAppearance.NULL_ID], [FaceAppearance.BLANK_ID], and synthetic
      * [app.linkpoint.core.image.LocalTextureRegistry] UUIDs. Returns the number of unique
      * material entries evicted.
      */
@@ -871,7 +881,7 @@ class LegacyMaterialFetcher(
         if (ids.isEmpty()) return 0
         val sanitized = LinkedHashSet<UUID>(ids.size)
         for (id in ids) {
-            if (id == FaceAppearance.NULL_ID || id == FaceAppearance.BLANK_ID) continue
+            if (isSentinelLegacyMaterialId(id)) continue
             if (app.linkpoint.core.image.LocalTextureRegistry.isLocalTextureId(id)) continue
             val _ = sanitized.add(id)
         }

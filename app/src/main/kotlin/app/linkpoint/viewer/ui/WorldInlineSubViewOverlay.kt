@@ -32,6 +32,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -541,7 +542,7 @@ private fun WorldInlineGfxReadoutTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(

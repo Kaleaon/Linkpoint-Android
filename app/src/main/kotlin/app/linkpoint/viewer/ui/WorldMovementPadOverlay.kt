@@ -57,6 +57,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
@@ -147,13 +148,13 @@ internal fun BoxScope.WorldMovementPadOverlay(
                     Modifier
                         .align(bottomSlots.movementPadAlignment)
                         .padding(
-                            start = 12.dp + extraHudPadH,
+                            start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
                             end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
-                                maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
                             } else {
-                                12.dp + extraHudPadH
+                                LocalLinkpointDensity.current.screenPadding + extraHudPadH
                             },
-                            top = 12.dp,
+                            top = LocalLinkpointDensity.current.cardPadding,
                             bottom = hudBottomClearance,
                         )
                 }

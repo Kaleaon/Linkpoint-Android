@@ -54,6 +54,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -385,7 +387,7 @@ internal fun ThemedSheetDragHandle(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 10.dp, bottom = 6.dp),
+            .padding(top = LocalLinkpointDensity.current.rowVerticalPadding, bottom = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         when (style) {
@@ -838,9 +840,10 @@ private fun ThemedBottomSheetImpl(
                 )
 
                 val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
+                val sheetView = LocalView.current
                 ThemedDockedSheetSurface(
                     modifier = surfaceModifier.onPreviewKeyEvent { keyEvent ->
-                        if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                        if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = sheetView) == true) {
                             true
                         } else if (
                             isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -1188,7 +1191,7 @@ private fun ThemedBottomSheetImpl(
                             .fillMaxSize()
                             .safeAreaChromePadding()
                             .imePadding()
-                            .padding(24.dp),
+                            .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(

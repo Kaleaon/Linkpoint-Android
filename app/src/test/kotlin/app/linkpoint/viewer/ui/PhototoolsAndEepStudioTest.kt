@@ -139,7 +139,8 @@ class PhototoolsAndEepStudioTest {
     @Test
     fun phototoolsAndWorldScreenWireHandheldGyroViewfinderControlsAndLifecycle() {
         val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
+        val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCameraTab.kt")
 
         assertTrue(
             "WorldScreen must instantiate HandheldGyroViewfinderController",
@@ -178,7 +179,8 @@ class PhototoolsAndEepStudioTest {
 
     @Test
     fun phototoolsDrawerExposesColorGradingSlidersAndSavedLookPresets() {
-        val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
+        val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt")
 
         assertTrue("PhototoolsDrawer must use ThemedLabeledSlider", drawer.contains("ThemedLabeledSlider("))
         assertTrue("PhototoolsDrawer must use ThemedTextField for saved look names", drawer.contains("ThemedTextField("))

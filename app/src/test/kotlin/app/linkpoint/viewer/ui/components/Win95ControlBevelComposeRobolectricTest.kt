@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.LayoutInfo
@@ -72,6 +73,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AddCustomGridDialog
@@ -1372,6 +1374,559 @@ class Win95ControlBevelComposeRobolectricTest {
             0,
             glassOuterBevels.size,
         )
+    }
+
+    private fun countBorderModifiersOnChain(
+        startLayoutInfo: LayoutInfo?,
+        stopAt: LayoutInfo? = null,
+    ): Int {
+        var count = 0
+        var current: LayoutInfo? = startLayoutInfo
+        while (current != null) {
+            current.getModifierInfo().forEach { info ->
+                info.modifier.foldIn(Unit) { _, element ->
+                    if (element.javaClass.name.contains("BorderModifier")) {
+                        count++
+                    }
+                }
+            }
+            if (stopAt != null && current == stopAt) break
+            current = current.parentInfo
+        }
+        return count
+    }
+
+    @Test
+    fun sharpBevelSurfacePoliciesSuppressSolidCallerBordersWhilePreservingTransparentNonSolidOptOutAndOtherPacks() {
+        val sharpPacks = listOf("win95" to "win95_classic", "winamp" to "winamp_classic")
+        for ((packKey, paletteKey) in sharpPacks) {
+            val pack = LayoutPacks.byKey(packKey)
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val solidBorder = look.borderStroke(cs.primary)
+            val gradientBorder = BorderStroke(1.5.dp, Brush.linearGradient(listOf(cs.primary, cs.secondary)))
+
+            assertTrue(
+                "$packKey must suppress solid caller border on opaque sharp-bevel surface",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = solidBorder,
+                    containerColor = look.cardSurface,
+                ),
+            )
+            assertFalse(
+                "$packKey must preserve caller border on Color.Transparent container",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = solidBorder,
+                    containerColor = Color.Transparent,
+                ),
+            )
+            assertFalse(
+                "$packKey must preserve non-solid brush border",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = gradientBorder,
+                    containerColor = look.cardSurface,
+                ),
+            )
+            assertFalse(
+                "$packKey must preserve caller border when allowRuleBorderRouting is false",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = solidBorder,
+                    containerColor = look.cardSurface,
+                    allowRuleBorderRouting = false,
+                ),
+            )
+            assertFalse(
+                "$packKey must preserve caller border when allowSurfaceTreatment is false",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = solidBorder,
+                    containerColor = look.cardSurface,
+                    allowSurfaceTreatment = false,
+                ),
+            )
+            assertFalse(
+                "$packKey must preserve caller border when useDefaultBorder is false",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    useDefaultBorder = false,
+                    border = solidBorder,
+                    containerColor = look.cardSurface,
+                ),
+            )
+
+            for (role in ThemedSurfaceRole.entries) {
+                val (styleWithBorder, policyWithBorder) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = role,
+                    border = solidBorder,
+                )
+                assertNull("$packKey $role resolveThemedSurfaceStyle must suppress solid border", styleWithBorder.border)
+                assertNull("$packKey $role resolveThemedSurfacePolicy must suppress solid border", policyWithBorder.surfaceBorder)
+
+                val (styleWithBorderColor, policyWithBorderColor) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = role,
+                    borderColor = cs.primary,
+                )
+                assertNull("$packKey $role resolveThemedSurfaceStyle must suppress borderColor", styleWithBorderColor.border)
+                assertNull("$packKey $role resolveThemedSurfacePolicy must suppress borderColor", policyWithBorderColor.surfaceBorder)
+
+                val directStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = role,
+                    border = solidBorder,
+                )
+                assertNull("$packKey $role direct resolveThemedSurfaceStyle must suppress solid border", directStyle.border)
+            }
+
+            val cardPolicyBorder = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                border = solidBorder,
+            )
+            assertNull("$packKey resolveThemedCardSurfacePolicy must suppress solid border", cardPolicyBorder.surfaceBorder)
+
+            val cardPolicyBorderColor = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                borderColor = cs.primary,
+            )
+            assertNull("$packKey resolveThemedCardSurfacePolicy must suppress borderColor", cardPolicyBorderColor.surfaceBorder)
+
+            val directBackdropPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = SurfaceTreatment.BEVEL,
+                colorScheme = cs,
+                glassEnabled = true,
+                resolvedContainerColor = look.cardSurface,
+                defaultBorder = solidBorder,
+                callerBorder = solidBorder,
+                isSharpBevel = true,
+            )
+            assertNull("$packKey resolveThemedSurfaceBackdropPolicy must suppress solid sharp-bevel border", directBackdropPolicy.surfaceBorder)
+
+            // Preserved cases: transparent container, non-solid brush, opt-out routing, disabled treatment.
+            val (transparentStyle, transparentPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                containerColor = Color.Transparent,
+                border = solidBorder,
+            )
+            assertEquals("$packKey transparent surface style must keep solid border", solidBorder, transparentStyle.border)
+            assertEquals("$packKey transparent surface policy must keep solid border", solidBorder, transparentPolicy.surfaceBorder)
+
+            val transparentCardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                containerColor = Color.Transparent,
+                borderColor = cs.primary,
+            )
+            assertEquals("$packKey transparent card must keep borderColor", solidBorder, transparentCardPolicy.surfaceBorder)
+
+            val (_, gradientPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                border = gradientBorder,
+            )
+            assertEquals("$packKey non-solid brush must be preserved", gradientBorder, gradientPolicy.surfaceBorder)
+
+            val (_, optOutPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                border = solidBorder,
+                allowRuleBorderRouting = false,
+            )
+            assertEquals("$packKey allowRuleBorderRouting=false must preserve solid border", solidBorder, optOutPolicy.surfaceBorder)
+
+            val (_, noTreatmentPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                border = solidBorder,
+                allowSurfaceTreatment = false,
+            )
+            assertEquals("$packKey allowSurfaceTreatment=false must preserve solid border", solidBorder, noTreatmentPolicy.surfaceBorder)
+        }
+
+        // Non-sharp packs must retain caller borders (and FROSTED must keep rim routing).
+        for (packKey in listOf("skeuomorph", "liquid_glass", "frutiger_aero", "stargate")) {
+            val pack = LayoutPacks.byKey(packKey)
+            val palette = Palettes.byKey("win95_classic")
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val solidBorder = look.borderStroke(cs.primary)
+
+            assertFalse(
+                "$packKey must not suppress caller border as sharp bevel",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = solidBorder,
+                    containerColor = look.cardSurface,
+                ),
+            )
+
+            val (style, policyGlassOn) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                border = solidBorder,
+            )
+            assertEquals("$packKey resolveThemedSurfaceStyle must keep solid border", solidBorder, style.border)
+            if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                assertNull("$packKey FROSTED with glass on must continue routing solid border to rim", policyGlassOn.surfaceBorder)
+                assertEquals("$packKey FROSTED rim color must match caller border", cs.primary, policyGlassOn.frostedRimBorderColor)
+                val (_, policyGlassOff) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    border = solidBorder,
+                )
+                assertEquals("$packKey FROSTED with glass off must keep surfaceBorder", solidBorder, policyGlassOff.surfaceBorder)
+            } else {
+                assertEquals("$packKey resolveThemedSurfacePolicy must keep solid border", solidBorder, policyGlassOn.surfaceBorder)
+            }
+
+            val cardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                border = solidBorder,
+            )
+            assertEquals("$packKey resolveThemedCardSurfacePolicy must keep solid border", solidBorder, cardPolicy.surfaceBorder)
+        }
+    }
+
+    @Test
+    fun outlinedButtonBorderPolicySuppressesSolidCallerBorderOnlyForRetroBevels() {
+        for (packKey in listOf("win95", "winamp", "skeuomorph", "liquid_glass", "frutiger_aero")) {
+            val pack = LayoutPacks.byKey(packKey)
+            val palette = Palettes.byKey(if (packKey == "winamp") "winamp_classic" else "win95_classic")
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+            val isRetro = look.usesRetroBevelChrome()
+            val solidBorder = look.borderStroke(cs.primary)
+            val gradientBorder = BorderStroke(1.5.dp, Brush.linearGradient(listOf(cs.primary, cs.secondary)))
+
+            val solidPolicy = resolveThemedOutlinedButtonBorderPolicy(
+                enabled = true,
+                isRetroBevel = isRetro,
+                look = look,
+                stateTokens = stateTokens,
+                glassEnabled = true,
+                callerBorder = solidBorder,
+            )
+            val gradientPolicy = resolveThemedOutlinedButtonBorderPolicy(
+                enabled = true,
+                isRetroBevel = isRetro,
+                look = look,
+                stateTokens = stateTokens,
+                glassEnabled = true,
+                callerBorder = gradientBorder,
+            )
+
+            assertEquals("$packKey non-solid outlined caller border must be preserved", gradientBorder, gradientPolicy.buttonBorder)
+            when {
+                isRetro -> {
+                    assertNull("$packKey retro bevel outlined button must suppress solid caller border", solidPolicy.buttonBorder)
+                    assertFalse("$packKey retro bevel must not route to frosted rim", solidPolicy.useFrostedRimBorder)
+                }
+
+                look.surfaceTreatment == SurfaceTreatment.FROSTED -> {
+                    assertTrue("$packKey FROSTED outlined button must keep frosted rim routing", solidPolicy.useFrostedRimBorder)
+                    assertNull("$packKey FROSTED outlined button must keep buttonBorder null when rim owns stroke", solidPolicy.buttonBorder)
+                    assertEquals("$packKey FROSTED outlined rim color must match caller border", cs.primary, solidPolicy.frostedRimBorderColor)
+                }
+
+                else -> {
+                    assertEquals("$packKey non-retro outlined button must preserve solid caller border", solidBorder, solidPolicy.buttonBorder)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveThemedBorderSpecAndThemedBorderSuppressFlatStrokesOnRetroBevelWithOptInOverride() {
+        for (packKey in listOf("win95", "winamp", "skeuomorph", "liquid_glass", "frutiger_aero")) {
+            val pack = LayoutPacks.byKey(packKey)
+            val palette = Palettes.byKey(if (packKey == "winamp") "winamp_classic" else "win95_classic")
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            val defaultSpec = resolveThemedBorderSpec(look = look, color = cs.primary, width = 1.5.dp)
+            val optInSpec = resolveThemedBorderSpec(
+                look = look,
+                color = cs.primary,
+                width = 1.5.dp,
+                allowOnRetroBevel = true,
+            )
+            if (look.usesRetroBevelChrome()) {
+                assertEquals("$packKey resolveThemedBorderSpec must suppress width to 0.dp by default", 0.dp, defaultSpec.width)
+                assertEquals("$packKey resolveThemedBorderSpec must honor allowOnRetroBevel=true", 1.5.dp, optInSpec.width)
+            } else {
+                assertEquals("$packKey resolveThemedBorderSpec must keep width", 1.5.dp, defaultSpec.width)
+                assertEquals("$packKey resolveThemedBorderSpec optIn must keep width", 1.5.dp, optInSpec.width)
+            }
+        }
+
+        var activePackKey by mutableStateOf("win95")
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val solidStroke = BorderStroke(1.5.dp, cs.primary)
+                val gradientStroke = BorderStroke(1.5.dp, Brush.linearGradient(listOf(cs.primary, cs.secondary)))
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .themedBorder(color = cs.primary, width = 1.5.dp)
+                            .testTag("tb_color_default"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .themedBorder(color = cs.primary, width = 1.5.dp, allowOnRetroBevel = true)
+                            .testTag("tb_color_opt_in"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .themedBorder(border = solidStroke)
+                            .testTag("tb_stroke_default"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .themedBorder(border = solidStroke, allowOnRetroBevel = true)
+                            .testTag("tb_stroke_opt_in"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .themedBorder(border = gradientStroke)
+                            .testTag("tb_stroke_gradient"),
+                    )
+                }
+            }
+        }
+
+        for (packKey in listOf("win95", "winamp", "skeuomorph", "liquid_glass", "frutiger_aero")) {
+            activePackKey = packKey
+            composeRule.waitForIdle()
+            val isRetro = packKey == "win95" || packKey == "winamp"
+            val expectedDefaultCount = if (isRetro) 0 else 1
+
+            val colorDefaultNode = composeRule.onNodeWithTag("tb_color_default", useUnmergedTree = true).fetchSemanticsNode()
+            val colorOptInNode = composeRule.onNodeWithTag("tb_color_opt_in", useUnmergedTree = true).fetchSemanticsNode()
+            val strokeDefaultNode = composeRule.onNodeWithTag("tb_stroke_default", useUnmergedTree = true).fetchSemanticsNode()
+            val strokeOptInNode = composeRule.onNodeWithTag("tb_stroke_opt_in", useUnmergedTree = true).fetchSemanticsNode()
+            val strokeGradientNode = composeRule.onNodeWithTag("tb_stroke_gradient", useUnmergedTree = true).fetchSemanticsNode()
+
+            assertEquals(
+                "$packKey themedBorder(color, width) default border modifier count",
+                expectedDefaultCount,
+                countBorderModifiersOnChain(colorDefaultNode.layoutInfo, stopAt = colorDefaultNode.layoutInfo),
+            )
+            assertEquals(
+                "$packKey themedBorder(color, width, allowOnRetroBevel=true) must always attach border modifier",
+                1,
+                countBorderModifiersOnChain(colorOptInNode.layoutInfo, stopAt = colorOptInNode.layoutInfo),
+            )
+            assertEquals(
+                "$packKey themedBorder(BorderStroke) default border modifier count",
+                expectedDefaultCount,
+                countBorderModifiersOnChain(strokeDefaultNode.layoutInfo, stopAt = strokeDefaultNode.layoutInfo),
+            )
+            assertEquals(
+                "$packKey themedBorder(BorderStroke, allowOnRetroBevel=true) must always attach border modifier",
+                1,
+                countBorderModifiersOnChain(strokeOptInNode.layoutInfo, stopAt = strokeOptInNode.layoutInfo),
+            )
+            assertEquals(
+                "$packKey themedBorder(gradient BorderStroke) must always preserve non-solid brush",
+                1,
+                countBorderModifiersOnChain(strokeGradientNode.layoutInfo, stopAt = strokeGradientNode.layoutInfo),
+            )
+        }
+    }
+
+    @Test
+    fun composeControlsSuppressCallerBordersOverSharpBevelsAcrossSurfacesCardsButtonsAndIconButtons() {
+        var activePackKey by mutableStateOf("win95")
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val callerBorder = look.borderStroke(cs.primary)
+                Column(modifier = Modifier.testTag("caller_border_test_root")) {
+                    ThemedSurface(
+                        border = callerBorder,
+                        modifier = Modifier.testTag("surface_border_host"),
+                    ) {
+                        Text("Surface Border", modifier = Modifier.testTag("surface_border_child"))
+                    }
+                    ThemedSurface(
+                        borderColor = cs.primary,
+                        modifier = Modifier.testTag("surface_border_color_host"),
+                    ) {
+                        Text("Surface BorderColor", modifier = Modifier.testTag("surface_border_color_child"))
+                    }
+                    ThemedSurface(
+                        containerColor = Color.Transparent,
+                        border = callerBorder,
+                        modifier = Modifier.testTag("surface_transparent_host"),
+                    ) {
+                        Text("Transparent Surface", modifier = Modifier.testTag("surface_transparent_child"))
+                    }
+                    ThemedCard(
+                        border = callerBorder,
+                        modifier = Modifier.testTag("card_border_host"),
+                    ) {
+                        Text("Card Border", modifier = Modifier.testTag("card_border_child"))
+                    }
+                    ThemedCard(
+                        borderColor = cs.primary,
+                        modifier = Modifier.testTag("card_border_color_host"),
+                    ) {
+                        Text("Card BorderColor", modifier = Modifier.testTag("card_border_color_child"))
+                    }
+                    ThemedClickableSurface(
+                        onClick = {},
+                        border = callerBorder,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("clickable_surface_host"),
+                    ) {
+                        Text("Clickable Surface", modifier = Modifier.testTag("clickable_surface_child"))
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.PRIMARY,
+                        border = callerBorder,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("button_primary_host"),
+                    ) {
+                        Text("Primary", modifier = Modifier.testTag("button_primary_child"))
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.TONAL,
+                        border = callerBorder,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("button_tonal_host"),
+                    ) {
+                        Text("Tonal", modifier = Modifier.testTag("button_tonal_child"))
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.OUTLINED,
+                        border = callerBorder,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("button_outlined_host"),
+                    ) {
+                        Text("Outlined", modifier = Modifier.testTag("button_outlined_child"))
+                    }
+                    ThemedFilledTonalIconButton(
+                        onClick = {},
+                        playInteractionSound = false,
+                        modifier = Modifier
+                            .themedBorder(color = cs.primary, width = 1.5.dp, shape = look.buttonShape)
+                            .testTag("icon_button_host"),
+                    ) {
+                        Text("+", modifier = Modifier.testTag("icon_button_child"))
+                    }
+                }
+            }
+        }
+
+        val opaqueControlTags = listOf(
+            "surface_border_host" to "surface_border_child",
+            "surface_border_color_host" to "surface_border_color_child",
+            "card_border_host" to "card_border_child",
+            "card_border_color_host" to "card_border_color_child",
+            "clickable_surface_host" to "clickable_surface_child",
+            "button_primary_host" to "button_primary_child",
+            "button_tonal_host" to "button_tonal_child",
+            "button_outlined_host" to "button_outlined_child",
+            "icon_button_host" to "icon_button_child",
+        )
+
+        for (packKey in listOf("win95", "winamp", "skeuomorph", "liquid_glass", "frutiger_aero")) {
+            activePackKey = packKey
+            composeRule.waitForIdle()
+            val isSharpRetro = packKey == "win95" || packKey == "winamp"
+
+            for ((hostTag, childTag) in opaqueControlTags) {
+                val hostNode = composeRule.onNodeWithTag(hostTag, useUnmergedTree = true).fetchSemanticsNode()
+                val childNode = composeRule.onNodeWithTag(childTag, useUnmergedTree = true).fetchSemanticsNode()
+                val borderCount = countBorderModifiersOnChain(
+                    startLayoutInfo = childNode.layoutInfo,
+                    stopAt = hostNode.layoutInfo,
+                )
+                val bevelCount = collectBevelElementsOnChain(
+                    innerNode = childNode,
+                    stopAt = hostNode.layoutInfo,
+                ).size
+
+                if (isSharpRetro) {
+                    assertEquals("$packKey $hostTag must suppress flat BorderModifier over 3D bevel", 0, borderCount)
+                    assertEquals("$packKey $hostTag must retain Bevel3DFrameElement", 1, bevelCount)
+                } else {
+                    assertEquals("$packKey $hostTag must not install sharp Bevel3DFrameElement", 0, bevelCount)
+                    val routedToFrostedRim = packKey == "liquid_glass" && hostTag in setOf(
+                        "surface_border_host",
+                        "surface_border_color_host",
+                        "card_border_host",
+                        "card_border_color_host",
+                        "clickable_surface_host",
+                        "button_outlined_host",
+                    )
+                    if (!routedToFrostedRim) {
+                        assertTrue("$packKey $hostTag must retain caller BorderModifier", borderCount >= 1)
+                    }
+                }
+            }
+
+            // Transparent container must always preserve its caller border and never install a sharp bevel.
+            val transparentHost = composeRule.onNodeWithTag("surface_transparent_host", useUnmergedTree = true).fetchSemanticsNode()
+            val transparentChild = composeRule.onNodeWithTag("surface_transparent_child", useUnmergedTree = true).fetchSemanticsNode()
+            val transparentBorders = countBorderModifiersOnChain(
+                startLayoutInfo = transparentChild.layoutInfo,
+                stopAt = transparentHost.layoutInfo,
+            )
+            val transparentBevels = collectBevelElementsOnChain(
+                innerNode = transparentChild,
+                stopAt = transparentHost.layoutInfo,
+            ).size
+            assertTrue("$packKey transparent ThemedSurface must retain caller BorderModifier", transparentBorders >= 1)
+            assertEquals("$packKey transparent ThemedSurface must not install Bevel3DFrameElement", 0, transparentBevels)
+        }
     }
 
     @Test

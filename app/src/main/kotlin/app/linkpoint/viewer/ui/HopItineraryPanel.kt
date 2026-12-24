@@ -54,6 +54,7 @@ import app.linkpoint.viewer.HopItineraryUiState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -171,7 +172,7 @@ fun ColumnScope.HopItineraryPanel(
         }
     }
 
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
 
     if (state.itineraries.isEmpty()) {
         ThemedCard(
@@ -192,7 +193,7 @@ fun ColumnScope.HopItineraryPanel(
                 .fillMaxWidth()
                 .testTag("hop_itinerary_list"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            contentPadding = PaddingValues(bottom = 12.dp),
+            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
         ) {
             itemsIndexed(state.itineraries, key = { _, item -> item.id }) { index, itinerary ->
                 val isActive = state.activeItineraryId == itinerary.id
@@ -370,7 +371,7 @@ private fun HopItineraryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
@@ -403,7 +404,7 @@ private fun HopItineraryCard(
                     enabled = isActive || itinerary.stops.isNotEmpty(),
                     variant = if (isActive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
                     selected = isActive,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("hop_itinerary_start_${itinerary.id}"),

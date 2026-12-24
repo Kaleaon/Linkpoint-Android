@@ -23,6 +23,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
@@ -127,13 +128,14 @@ fun AccessibleModalOverlayHost(
                 )
 
                 val showModalSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !rememberImeVisible()
+                val overlayView = LocalView.current
                 Box(
                     modifier = modifier
                         .fillMaxSize()
                         .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                         .accessibleOverlayPane(paneTitle)
                         .onPreviewKeyEvent { keyEvent ->
-                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = overlayView) == true) {
                                 true
                             } else if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
                                 dpadCaptureCoordinator.tryExitActiveCapture()

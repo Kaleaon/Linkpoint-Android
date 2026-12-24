@@ -42,15 +42,13 @@ data class SplitSpecularKey(
  * these in either slot has no real source texture for that channel, so packing is refused and
  * callers keep the progressive single-channel fallback instead of fetching a sentinel.
  */
-fun isDisallowedSplitSpecularTextureId(id: UUID): Boolean =
-    (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
-        AvatarTextureSlots.isBomSentinel(id) ||
-        AvatarTextureSlots.isInvisibleTexture(id)
+fun isDisallowedSplitSpecularTextureId(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
+    AvatarTextureSlots.isBomSentinel(id) ||
+    AvatarTextureSlots.isInvisibleTexture(id)
 
 /** True when either source id in this key is disallowed; see [isDisallowedSplitSpecularTextureId]. */
-fun SplitSpecularKey.hasDisallowedTextureId(): Boolean =
-    isDisallowedSplitSpecularTextureId(specularTextureId) ||
-        isDisallowedSplitSpecularTextureId(specularColorTextureId)
+fun SplitSpecularKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(specularTextureId) ||
+    isDisallowedSplitSpecularTextureId(specularColorTextureId)
 
 /**
  * Output of [packSplitSpecularRgba]: a bottom-up `RGBA8` [TextureData] whose RGB channels come from
@@ -472,7 +470,8 @@ class SplitSpecularPackCache(
         get() = synchronized(lock) { currentBytes }
 
     /** Peek a packed result without triggering background work. */
-    fun get(key: SplitSpecularKey): PackedSpecularResult? = synchronized(lock) { lru[key] }
+    fun get(key: SplitSpecularKey): PackedSpecularResult? =
+        if (key.hasDisallowedTextureId()) null else synchronized(lock) { lru[key] }
 
     /** Directly insert a pre-packed result (used by tests and synchronous helpers). */
     fun put(key: SplitSpecularKey, result: PackedSpecularResult): List<SplitSpecularKey> {

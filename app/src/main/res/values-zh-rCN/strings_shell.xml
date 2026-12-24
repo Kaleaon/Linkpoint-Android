@@ -947,6 +947,9 @@
     <string name="service_live_update_rally_content_short">集结 · 已到达 %1$d/%2$d</string>
     <string name="service_region_restart_content">区域即将重启</string>
     <string name="service_status_audio_muted">世界音频已静音</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="other">%1$d 个小号在线</item>
+    </plurals>
     <string name="service_status_connected">已连接</string>
     <string name="service_status_connecting_grid">正在连接到网格…</string>
     <string name="service_status_connecting_region">正在连接到 %1$s…</string>

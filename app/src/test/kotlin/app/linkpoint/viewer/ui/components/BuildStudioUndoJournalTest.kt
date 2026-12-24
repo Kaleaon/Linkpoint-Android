@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LightParams
@@ -9,6 +10,7 @@ import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.StudioProjectStore
+import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.ui.BuildEditKind
 import app.linkpoint.viewer.ui.BuildFeaturesSnapshot
 import app.linkpoint.viewer.ui.BuildObjectFlagsSnapshot
@@ -121,6 +123,47 @@ class BuildStudioUndoJournalTest {
         assertEquals(1, evicted)
         assertEquals(setOf(10L), cache.trackedObjectIds())
         assertNull(cache.get(30L))
+    }
+
+    @Test
+    fun dedicatedUndoJournalSurvivesLocalGridAutosaveAndParticipatesInStorageContributor() = runTest {
+        val filesDir = tempFolder.newFolder("decoupled-undo-files")
+        val undoStore = LocalGridRuntime.studioUndoJournalStore(filesDir, DeviceTierDefaults.STANDARD)
+        val journal = BuildStudioUndoJournal(store = undoStore, debounceMs = 0L)
+
+        val before = sampleSnapshot(x = 128f, hollow = 0f, kind = BuildEditKind.TRANSFORM)
+        val after = sampleSnapshot(x = 136f, hollow = 0.25f, kind = BuildEditKind.SHAPE)
+        journal.appendTransition(localId = 42L, before = before, after = after)
+        assertTrue(undoStore.journalFile.isFile)
+
+        // Periodic LocalGrid autosave clears the project store's recovery journal but must NOT touch undo history.
+        val _ = LocalGridRuntime.autosaveProject(filesDir = filesDir, tierDefaults = DeviceTierDefaults.STANDARD)
+        assertTrue("Dedicated undo journal must survive LocalGrid autosave", undoStore.journalFile.isFile)
+
+        val relaunched = BuildStudioUndoJournal(
+            store = LocalGridRuntime.studioUndoJournalStore(filesDir, DeviceTierDefaults.STANDARD),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            debounceMs = 0L,
+        )
+        val hydrated = relaunched.hydrate()
+        assertEquals(1, hydrated.size)
+        assertEquals(after, hydrated.getValue(42L).current)
+        assertEquals(before, hydrated.getValue(42L).undo())
+
+        // Storage contributor accounts for and reclaims dedicated undo journal under disk pressure.
+        val contributor = LocalGridRuntime.studioProjectStorageContributor(filesDir) { DeviceTierDefaults.STANDARD }
+        val projectBytes = LocalGridRuntime.studioProjectStore(filesDir).totalBytesOnDisk()
+        val undoBytes = undoStore.totalBytesOnDisk()
+        assertTrue(undoBytes > 0L)
+        assertEquals(projectBytes + undoBytes, contributor.bytesUsedProvider())
+
+        val purge = contributor.reclaimer(Long.MAX_VALUE)
+        assertTrue("Expected undo journal bytes to be reclaimed under disk pressure", purge.bytesFreed >= undoBytes)
+        assertTrue(
+            "Primary LocalGrid project.pfs must remain intact",
+            LocalGridRuntime.studioProjectStore(filesDir).projectFile.isFile,
+        )
+        assertFalse("Undo journal should be reclaimed under extreme disk pressure", undoStore.journalFile.isFile)
     }
 
     @Test

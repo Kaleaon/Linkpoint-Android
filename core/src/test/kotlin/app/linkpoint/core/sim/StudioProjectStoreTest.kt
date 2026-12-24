@@ -263,6 +263,96 @@ class StudioProjectStoreTest {
         assertEquals("Version 25", recovered.project!!.manifest.projectName)
     }
 
+    @Test
+    fun replayJournalEntriesAppliesCreateUpdateDeleteInSequenceOrderAndSkipsInvalidPayloads() {
+        val basePrim = LocalScenePrim(
+            localId = 10L,
+            name = "Base Cube",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+        )
+        val movedPrim = basePrim.copy(x = 135f, name = "Moved Cube")
+        val addedPrim = LocalScenePrim(
+            localId = 11L,
+            name = "Added Spire",
+            x = 140f,
+            y = 128f,
+            z = 30f,
+            sx = 2f,
+            sy = 2f,
+            sz = 8f,
+        )
+        val baseProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Replay Test"),
+            regionName = "Replay Test",
+            prims = listOf(basePrim),
+        )
+
+        val entries = listOf(
+            // Deliberately out of sequence order to verify sorting.
+            StudioJournalEntry(
+                sequence = 3L,
+                localId = 10L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_DELETE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(movedPrim),
+                afterJson = "",
+            ),
+            StudioJournalEntry(
+                sequence = 1L,
+                localId = 10L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(basePrim),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(movedPrim),
+            ),
+            StudioJournalEntry(
+                sequence = 2L,
+                localId = 11L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                beforeJson = "",
+                afterJson = PrimforgeProjectCodec.encodePrimJson(addedPrim),
+            ),
+            StudioJournalEntry(
+                sequence = 4L,
+                localId = 99L,
+                editKind = "LEGACY",
+                beforeJson = """{"x":1}""",
+                afterJson = """{"x":2}""",
+            ),
+        )
+
+        val replayed = StudioProjectStore.replayJournalEntries(
+            project = baseProject,
+            entries = entries,
+        )
+        assertEquals(3, replayed.appliedEntries.size)
+        assertEquals(listOf(1L, 2L, 3L), replayed.appliedEntries.map { it.sequence })
+        assertNotNull(replayed.project)
+        assertEquals(listOf(addedPrim), replayed.project!!.prims)
+
+        // Also verify replay synthesizes a project when no base .pfs exists yet.
+        val journalOnly = StudioProjectStore.replayJournalEntries(
+            project = null,
+            entries = listOf(
+                StudioJournalEntry(
+                    sequence = 1L,
+                    localId = 11L,
+                    editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                    beforeJson = "",
+                    afterJson = PrimforgeProjectCodec.encodePrimJson(addedPrim),
+                ),
+            ),
+            defaultProjectName = "Recovered Without Pfs",
+        )
+        assertNotNull(journalOnly.project)
+        assertEquals("Recovered Without Pfs", journalOnly.project!!.manifest.projectName)
+        assertEquals(listOf(addedPrim), journalOnly.project.prims)
+        assertEquals(1, journalOnly.appliedEntries.size)
+    }
+
     private fun sampleProject(name: String, x: Float): PrimforgeProject = PrimforgeProject(
         manifest = PfsManifest(projectName = name),
         regionName = "Studio Region",

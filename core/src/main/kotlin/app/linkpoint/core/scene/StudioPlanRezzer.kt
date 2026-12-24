@@ -2086,7 +2086,9 @@ class StudioPlanRezCoordinator(
                                 // its manifest record for a later reconciliation instead of untracking it.
                                 if (removed.isLiveInScene ||
                                     removed.manifestRecord.lastGridLocalId?.let { session.scene.get(it) } != null
-                                ) continue
+                                ) {
+                                    continue
+                                }
                                 if (manifestPrims.remove(removed.localPrimId) != null) {
                                     untrackedCount += 1
                                     manifestDirty = true

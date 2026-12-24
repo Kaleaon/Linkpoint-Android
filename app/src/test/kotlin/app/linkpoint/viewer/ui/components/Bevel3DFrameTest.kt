@@ -4,14 +4,24 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.ChipColors
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -978,6 +988,254 @@ class Bevel3DFrameTest {
     }
 
     @Test
+    fun retroBevelControlsPaintFlushBackgroundFillInsideBevelForWinampAndWin95() {
+        val backdrop = Color(0xFF3A004D)
+        val cases = listOf(
+            "winamp" to (Palettes.byKey("winamp_classic") to LayoutPacks.WINAMP),
+            "win95" to (Palettes.ALL.first() to LayoutPacks.WIN95),
+        )
+        var activeCase by mutableStateOf(cases.first())
+        var rootViewRef: View? = null
+        var capturedPrimaryContainer = Color.Unspecified
+        var capturedDisabledPrimaryContainer = Color.Unspecified
+        var capturedChipActive = Color.Unspecified
+        var capturedChipInactive = Color.Unspecified
+        var capturedChipDisabled = Color.Unspecified
+        var capturedTonalIconColors: IconButtonColors? = null
+        var capturedRetroFilterColors: SelectableChipColors? = null
+        var expectedRetroFilterColors: SelectableChipColors? = null
+        var capturedRetroAssistColors: ChipColors? = null
+
+        composeRule.setContent {
+            val (_, pair) = activeCase
+            val (palette, pack) = pair
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = pack,
+                ) {
+                    rootViewRef = LocalView.current
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+                    capturedPrimaryContainer = look.primaryButtonContainer
+                    capturedDisabledPrimaryContainer = stateTokens.buttonPrimaryDisabledContainerColor
+                    capturedChipActive = look.chipActiveContainer
+                    capturedChipInactive = look.chipInactiveContainer
+                    capturedChipDisabled = stateTokens.chipDisabledContainerColor
+                    capturedTonalIconColors = resolveThemedFilledTonalIconButtonColors(look, cs, stateTokens)
+                    capturedRetroFilterColors = resolveThemedFilterChipColors(
+                        selected = true,
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = stateTokens,
+                        useRetroBevelContainer = true,
+                    )
+                    expectedRetroFilterColors = FilterChipDefaults.filterChipColors(
+                        containerColor = Color.Transparent,
+                        labelColor = look.chipInactiveContent,
+                        iconColor = look.chipInactiveContent,
+                        disabledContainerColor = Color.Transparent,
+                        disabledLabelColor = stateTokens.chipDisabledSelectedContentColor,
+                        disabledLeadingIconColor = stateTokens.chipDisabledSelectedContentColor,
+                        disabledTrailingIconColor = stateTokens.chipDisabledSelectedContentColor,
+                        selectedContainerColor = Color.Transparent,
+                        disabledSelectedContainerColor = Color.Transparent,
+                        selectedLabelColor = look.chipActiveContent,
+                        selectedLeadingIconColor = look.chipActiveContent,
+                    )
+                    capturedRetroAssistColors = resolveThemedAssistChipColors(
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = stateTokens,
+                        useRetroBevelContainer = true,
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .background(backdrop)
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.PRIMARY,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_btn_primary"),
+                            ) { Text("Apply") }
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.PRIMARY,
+                                enabled = false,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_btn_primary_disabled"),
+                            ) { Text("Off") }
+                            ThemedButton(
+                                onClick = {},
+                                variant = ThemedButtonVariant.OUTLINED,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_btn_outlined"),
+                            ) { Text("Cancel") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemedChip(
+                                onClick = {},
+                                label = { Text("EQ On") },
+                                selected = true,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_chip_selected"),
+                            )
+                            ThemedChip(
+                                onClick = {},
+                                label = { Text("Shuffle") },
+                                selected = false,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_chip_unselected"),
+                            )
+                            ThemedChip(
+                                onClick = {},
+                                label = { Text("Locked") },
+                                selected = false,
+                                enabled = false,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_chip_disabled"),
+                            )
+                            ThemedChip(
+                                onClick = {},
+                                label = { Text("Reset") },
+                                selected = null,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_chip_assist"),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemedFilledTonalIconButton(
+                                onClick = {},
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_tonal_icon_enabled"),
+                            ) { Icon(Icons.Filled.Tune, contentDescription = "EQ") }
+                            ThemedFilledTonalIconButton(
+                                onClick = {},
+                                enabled = false,
+                                playInteractionSound = false,
+                                modifier = Modifier.testTag("retro_tonal_icon_disabled"),
+                            ) { Icon(Icons.Filled.Tune, contentDescription = "EQ Off") }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (entry in cases) {
+            activeCase = entry
+            val (label, pair) = entry
+            val pack = pair.second
+            composeRule.waitForIdle()
+            val rootView = requireNotNull(rootViewRef)
+            val isWin95 = pack == LayoutPacks.WIN95
+            val buttonInset = if (isWin95) 4 else 2
+            val chipInset = if (isWin95) 5 else 2
+            val tonalIconInset = if (isWin95) 4 else 2
+
+            val retroFilterColors = requireNotNull(capturedRetroFilterColors)
+            assertEquals(
+                "$label FilterChip colors must use transparent containers when retro bevel paints the outer fill",
+                requireNotNull(expectedRetroFilterColors),
+                retroFilterColors,
+            )
+            val retroAssistColors = requireNotNull(capturedRetroAssistColors)
+            assertEquals("$label AssistChip containerColor must be transparent", Color.Transparent, retroAssistColors.containerColor)
+            assertEquals("$label AssistChip disabledContainerColor must be transparent", Color.Transparent, retroAssistColors.disabledContainerColor)
+
+            // Primary enabled button: flush fill right inside top/bottom bevel (no 4dp gap)
+            val primaryBtn = captureTouchBoundsBitmap(rootView, "retro_btn_primary")
+            assertTrue("$label primary button height (${primaryBtn.height}px) >= 48px", primaryBtn.height >= 48)
+            val expectedPrimary = capturedPrimaryContainer.compositeOver(backdrop)
+            assertColorClose("$label primary button top inner strip is flush", expectedPrimary, primaryBtn.pixelColor(primaryBtn.width / 2, buttonInset))
+            assertColorClose(
+                "$label primary button bottom inner strip is flush",
+                expectedPrimary,
+                primaryBtn.pixelColor(primaryBtn.width / 2, primaryBtn.height - 1 - buttonInset),
+            )
+
+            // Primary disabled button: flush disabled fill right inside top/bottom bevel
+            val disabledBtn = captureTouchBoundsBitmap(rootView, "retro_btn_primary_disabled")
+            assertTrue("$label disabled button height (${disabledBtn.height}px) >= 48px", disabledBtn.height >= 48)
+            val expectedDisabledBtn = capturedDisabledPrimaryContainer.compositeOver(backdrop)
+            assertColorClose("$label disabled button top inner strip is flush", expectedDisabledBtn, disabledBtn.pixelColor(disabledBtn.width / 2, buttonInset))
+            assertColorClose(
+                "$label disabled button bottom inner strip is flush",
+                expectedDisabledBtn,
+                disabledBtn.pixelColor(disabledBtn.width / 2, disabledBtn.height - 1 - buttonInset),
+            )
+
+            // Outlined enabled button: preserves transparent background (shows backdrop inside bevel)
+            val outlinedBtn = captureTouchBoundsBitmap(rootView, "retro_btn_outlined")
+            assertTrue("$label outlined button height (${outlinedBtn.height}px) >= 48px", outlinedBtn.height >= 48)
+            assertColorClose("$label outlined button top inner strip remains transparent", backdrop, outlinedBtn.pixelColor(outlinedBtn.width / 2, buttonInset))
+            assertColorClose(
+                "$label outlined button bottom inner strip remains transparent",
+                backdrop,
+                outlinedBtn.pixelColor(outlinedBtn.width / 2, outlinedBtn.height - 1 - buttonInset),
+            )
+
+            // Selected, unselected, disabled FilterChip and AssistChip: flush fill inside 48dp bevel (no 8dp dark bands)
+            val chipExpectations = listOf(
+                Triple("retro_chip_selected", "selected chip", capturedChipActive),
+                Triple("retro_chip_unselected", "unselected chip", capturedChipInactive),
+                Triple("retro_chip_disabled", "disabled chip", capturedChipDisabled),
+                Triple("retro_chip_assist", "assist chip", capturedChipInactive),
+            )
+            for ((tag, name, containerColor) in chipExpectations) {
+                val chipBmp = captureTouchBoundsBitmap(rootView, tag)
+                assertTrue("$label $name height (${chipBmp.height}px) >= 48px", chipBmp.height >= 48)
+                val expectedChip = containerColor.compositeOver(backdrop)
+                assertColorClose("$label $name top inner strip is flush", expectedChip, chipBmp.pixelColor(chipBmp.width / 2, chipInset))
+                assertColorClose(
+                    "$label $name bottom inner strip is flush",
+                    expectedChip,
+                    chipBmp.pixelColor(chipBmp.width / 2, chipBmp.height - 1 - chipInset),
+                )
+            }
+
+            // FilledTonalIconButton enabled and disabled: flush fill inside 48dp bevel on all 4 sides (no 4dp gap)
+            val tonalColors = requireNotNull(capturedTonalIconColors)
+            val tonalEnabledBmp = captureTouchBoundsBitmap(rootView, "retro_tonal_icon_enabled")
+            assertTrue("$label tonal icon enabled width (${tonalEnabledBmp.width}px) >= 48px", tonalEnabledBmp.width >= 48)
+            assertTrue("$label tonal icon enabled height (${tonalEnabledBmp.height}px) >= 48px", tonalEnabledBmp.height >= 48)
+            val expectedTonalEnabled = tonalColors.containerColor.compositeOver(backdrop)
+            assertColorClose("$label tonal icon enabled top strip is flush", expectedTonalEnabled, tonalEnabledBmp.pixelColor(tonalEnabledBmp.width / 2, tonalIconInset))
+            assertColorClose(
+                "$label tonal icon enabled bottom strip is flush",
+                expectedTonalEnabled,
+                tonalEnabledBmp.pixelColor(tonalEnabledBmp.width / 2, tonalEnabledBmp.height - 1 - tonalIconInset),
+            )
+            assertColorClose("$label tonal icon enabled left strip is flush", expectedTonalEnabled, tonalEnabledBmp.pixelColor(tonalIconInset, tonalEnabledBmp.height / 2))
+            assertColorClose(
+                "$label tonal icon enabled right strip is flush",
+                expectedTonalEnabled,
+                tonalEnabledBmp.pixelColor(tonalEnabledBmp.width - 1 - tonalIconInset, tonalEnabledBmp.height / 2),
+            )
+
+            val tonalDisabledBmp = captureTouchBoundsBitmap(rootView, "retro_tonal_icon_disabled")
+            assertTrue("$label tonal icon disabled width (${tonalDisabledBmp.width}px) >= 48px", tonalDisabledBmp.width >= 48)
+            assertTrue("$label tonal icon disabled height (${tonalDisabledBmp.height}px) >= 48px", tonalDisabledBmp.height >= 48)
+            val expectedTonalDisabled = tonalColors.disabledContainerColor.compositeOver(backdrop)
+            assertColorClose(
+                "$label tonal icon disabled top strip is flush",
+                expectedTonalDisabled,
+                tonalDisabledBmp.pixelColor(tonalDisabledBmp.width / 2, tonalIconInset),
+            )
+            assertColorClose(
+                "$label tonal icon disabled bottom strip is flush",
+                expectedTonalDisabled,
+                tonalDisabledBmp.pixelColor(tonalDisabledBmp.width / 2, tonalDisabledBmp.height - 1 - tonalIconInset),
+            )
+        }
+    }
+
+    @Test
     fun skinSliderSharpGroovesUseResolveBevel3DColorsAndMiteredCornersInWinampAndWin95() {
         val cases = listOf(
             Triple("winamp_classic", LayoutPacks.WINAMP, "winamp_slider"),
@@ -1105,6 +1363,24 @@ class Bevel3DFrameTest {
                 )
             }
         }
+    }
+
+    private fun captureTouchBoundsBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().touchBoundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

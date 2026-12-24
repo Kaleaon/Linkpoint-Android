@@ -16,6 +16,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
@@ -62,7 +63,9 @@ import java.net.NetworkInterface
 import java.security.SecureRandom
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -71,7 +74,12 @@ import java.util.concurrent.atomic.AtomicLong
 sealed interface LocalGridStatus {
     data object Stopped : LocalGridStatus
     data object Starting : LocalGridStatus
-    data class Hosting(val loginUrl: String, val shareable: Boolean, val inviteCode: String?) : LocalGridStatus
+    data class Hosting(
+        val loginUrl: String,
+        val shareable: Boolean,
+        val inviteCode: String?,
+        val tlsFingerprintSha256: String? = null,
+    ) : LocalGridStatus
     data class Failed(val message: String) : LocalGridStatus
 
     /**
@@ -213,14 +221,41 @@ object LocalGridRuntime {
         tierDefaults = tierDefaults,
     )
 
+    fun studioUndoJournalDir(filesDir: File): File = File(filesDir, "local-grid/studio-undo-journal")
+
+    fun studioUndoJournalStore(
+        filesDir: File,
+        tierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+    ): StudioProjectStore = StudioProjectStore.forDeviceTier(
+        projectDir = studioUndoJournalDir(filesDir),
+        tierDefaults = tierDefaults,
+    )
+
     fun studioProjectStorageContributor(
         filesDir: File,
         tierDefaultsProvider: () -> DeviceTierDefaults,
     ): ExternalStorageContributor = ExternalStorageContributor(
         id = AssetCacheManager.CONTRIBUTOR_BUILD_STUDIO_PROJECTS,
         purgePriority = 13,
-        bytesUsedProvider = { studioProjectStore(filesDir, tierDefaultsProvider()).totalBytesOnDisk() },
-        reclaimer = { bytesToFree -> studioProjectStore(filesDir, tierDefaultsProvider()).reclaimBytes(bytesToFree) },
+        bytesUsedProvider = {
+            val tierDefaults = tierDefaultsProvider()
+            studioProjectStore(filesDir, tierDefaults).totalBytesOnDisk() +
+                studioUndoJournalStore(filesDir, tierDefaults).totalBytesOnDisk()
+        },
+        reclaimer = { bytesToFree ->
+            val tierDefaults = tierDefaultsProvider()
+            val primary = studioProjectStore(filesDir, tierDefaults).reclaimBytes(bytesToFree)
+            val remaining = (bytesToFree - primary.bytesFreed).coerceAtLeast(0L)
+            if (remaining > 0L) {
+                val undoReclaimed = studioUndoJournalStore(filesDir, tierDefaults).reclaimBytes(remaining)
+                PurgeResult(
+                    filesRemoved = primary.filesRemoved + undoReclaimed.filesRemoved,
+                    bytesFreed = primary.bytesFreed + undoReclaimed.bytesFreed,
+                )
+            } else {
+                primary
+            }
+        },
         clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
     )
 
@@ -316,6 +351,7 @@ object LocalGridRuntime {
         filesDir: File,
         projectName: String = LocalGridServer.REGION_NAME,
         tierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+        prims: List<LocalScenePrim> = sceneObjects(),
         pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
         assets: Map<UUID, PfsBundledAsset> = emptyMap(),
         textureStore: LocalTextureStore? = null,
@@ -323,7 +359,7 @@ object LocalGridRuntime {
         val store = studioProjectStore(filesDir, tierDefaults)
         val project = buildProjectSnapshot(
             projectName = projectName,
-            prims = sceneObjects(),
+            prims = prims,
             pbrMaterials = pbrMaterials,
             assets = assets,
             textureStore = textureStore,
@@ -339,15 +375,26 @@ object LocalGridRuntime {
     fun recoverProject(
         filesDir: File,
         tierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+        targetServer: LocalGridServer? = activeServer,
     ): StudioProjectRecoveryResult {
-        val result = studioProjectStore(filesDir, tierDefaults).openWithRecovery(
+        val rawResult = studioProjectStore(filesDir, tierDefaults).openWithRecovery(
             limits = tierDefaults.pfsReadLimits,
+        )
+        val replayed = StudioProjectStore.replayJournalEntries(
+            project = rawResult.project,
+            entries = rawResult.replayedJournalEntries,
+            defaultProjectName = LocalGridServer.REGION_NAME,
+        )
+        val result = rawResult.copy(
+            project = replayed.project,
+            replayedJournalEntries = replayed.appliedEntries,
         )
         val recoveredProject = result.project
         if (recoveredProject != null) {
             retainProjectResources(recoveredProject)
-            if (recoveredProject.prims.isNotEmpty()) {
-                activeServer?.replaceSceneObjects(recoveredProject.prims)
+            val recoveredPrims = recoveredProject.prims
+            if (recoveredPrims.isNotEmpty() || replayed.appliedEntries.isNotEmpty()) {
+                targetServer?.replaceSceneObjects(recoveredPrims)
             }
         }
         return result
@@ -367,9 +414,15 @@ open class LocalGridService : Service() {
     private val serviceJob = SupervisorJob()
     private val serviceScope by lazy { CoroutineScope(serviceJob + ioDispatcher) }
     private val serverLock = Any()
+    private val autosaveStateLock = Any()
     private val startupGeneration = AtomicLong(0L)
 
     @Volatile internal var server: LocalGridServer? = null
+
+    private var lastSavedServer: LocalGridServer? = null
+    private var lastSavedSceneRevision: Long = NO_SAVED_REVISION
+
+    @Volatile private var lastTeardownAutosaveFuture: Future<*>? = null
 
     @Volatile private var startupJob: Job? = null
 
@@ -432,14 +485,33 @@ open class LocalGridService : Service() {
                     bindAddress = host,
                     inviteCode = serverSecret,
                 )
+                val restored = restoreSavedProjectNow(grid)
+                val rootDir = resolveStudioFilesDir()
+                val initialSavedRevision = if (
+                    restored != null &&
+                    restored.project != null &&
+                    !restored.recoveredFromBackup &&
+                    restored.replayedJournalEntries.isEmpty() &&
+                    rootDir != null &&
+                    LocalGridRuntime.studioProjectStore(rootDir, resolveDeviceTierDefaults()).projectFile.isFile
+                ) {
+                    grid.sceneRevision
+                } else {
+                    NO_SAVED_REVISION
+                }
                 val loginUrl = grid.endpoint.loginUrl
+                val tlsFingerprintSha256 = grid.endpoint.tlsCertSha256Fingerprint
                 val installed = synchronized(serverLock) {
                     if (!isActive || isDestroyed || startupGeneration.get() != generation) {
                         false
                     } else {
+                        synchronized(autosaveStateLock) {
+                            lastSavedServer = grid
+                            lastSavedSceneRevision = initialSavedRevision
+                        }
                         server = grid
                         LocalGridRuntime.update(
-                            LocalGridStatus.Hosting(loginUrl, shareable, inviteCode),
+                            LocalGridStatus.Hosting(loginUrl, shareable, inviteCode, tlsFingerprintSha256),
                             secret = serverSecret,
                             server = grid,
                         )
@@ -451,12 +523,12 @@ open class LocalGridService : Service() {
                     return@launch
                 }
                 if (isActive && !isDestroyed && startupGeneration.get() == generation) {
-                    val _ = restoreSavedProjectNow()
                     if (shareable) {
                         registerNsdAdvertisement(
                             serviceName = LocalGridServer.REGION_NAME,
                             port = grid.endpoint.httpPort,
                             regionName = LocalGridServer.REGION_NAME,
+                            tlsFingerprintSha256 = tlsFingerprintSha256,
                         )
                     } else {
                         unregisterNsdAdvertisement()
@@ -538,7 +610,7 @@ open class LocalGridService : Service() {
         }
         isDestroyed = true
         cancelIdleWatchdog()
-        val _ = autosaveActiveProjectNow()
+        val _ = enqueueTeardownAutosave()
         cancelStartupAndStopServer()
         serviceJob.cancel()
         stopForegroundNotification()
@@ -575,7 +647,7 @@ open class LocalGridService : Service() {
         startId: Int? = null,
     ) {
         cancelIdleWatchdog()
-        val _ = autosaveActiveProjectNow()
+        val _ = enqueueTeardownAutosave()
         cancelStartupAndStopServer()
         if (clearEnabledPref) {
             setLocalGridEnabledPref(false)
@@ -639,16 +711,19 @@ open class LocalGridService : Service() {
     }
 
     /**
-     * Restores the latest persisted local-region `.pfs` project into the newly installed
-     * [LocalGridServer] before periodic autosaves begin so restarts never overwrite saved scenes.
+     * Restores the latest persisted local-region `.pfs` project into [targetServer] before
+     * publishing [server] or starting periodic autosaves so restarts never overwrite saved scenes.
      */
-    internal open fun restoreSavedProjectNow(): StudioProjectRecoveryResult? {
-        if (server == null) return null
+    internal open fun restoreSavedProjectNow(
+        targetServer: LocalGridServer? = server,
+    ): StudioProjectRecoveryResult? {
+        val grid = targetServer ?: return null
         val rootDir = resolveStudioFilesDir() ?: return null
         return runCatching {
             LocalGridRuntime.recoverProject(
                 filesDir = rootDir,
                 tierDefaults = resolveDeviceTierDefaults(),
+                targetServer = grid,
             )
         }.onFailure { err ->
             val _ = runCatching { Log.w(TAG, "LocalGrid project restore failed: ${err.message}") }
@@ -657,20 +732,94 @@ open class LocalGridService : Service() {
 
     /**
      * Persists the active [LocalGridServer] scene atomically via [LocalGridRuntime.autosaveProject].
-     * No-ops when no server is currently hosted so stopping an unstarted service never overwrites
-     * a prior project with an empty scene.
+     * Skips writing when no server is hosted or when the scene revision matches the last saved
+     * revision and `project.pfs` already exists on disk.
      */
     internal open fun autosaveActiveProjectNow(): PfsExportResult? {
-        if (server == null) return null
+        val active = server ?: return null
         val rootDir = resolveStudioFilesDir() ?: return null
-        return runCatching {
-            LocalGridRuntime.autosaveProject(
-                filesDir = rootDir,
-                tierDefaults = resolveDeviceTierDefaults(),
+        val tierDefaults = resolveDeviceTierDefaults()
+        val revision = active.sceneRevision
+        val alreadySaved = synchronized(autosaveStateLock) {
+            lastSavedServer === active && lastSavedSceneRevision == revision
+        }
+        if (alreadySaved && LocalGridRuntime.studioProjectStore(rootDir, tierDefaults).projectFile.isFile) {
+            return null
+        }
+        val snapshot = AutosaveSnapshot(
+            server = active,
+            revision = revision,
+            prims = active.sceneObjectsSnapshot(),
+        )
+        return persistAutosaveSnapshot(
+            snapshot = snapshot,
+            rootDir = rootDir,
+            tierDefaults = tierDefaults,
+        )
+    }
+
+    private data class AutosaveSnapshot(
+        val server: LocalGridServer,
+        val revision: Long,
+        val prims: List<LocalScenePrim>,
+    )
+
+    private fun enqueueTeardownAutosave(): Future<*>? {
+        val active = server ?: return null
+        val rootDir = resolveStudioFilesDir() ?: return null
+        val tierDefaults = resolveDeviceTierDefaults()
+        val revision = active.sceneRevision
+        val alreadySaved = synchronized(autosaveStateLock) {
+            lastSavedServer === active && lastSavedSceneRevision == revision
+        }
+        val snapshot = AutosaveSnapshot(
+            server = active,
+            revision = revision,
+            prims = active.sceneObjectsSnapshot(),
+        )
+        val future = dispatchTeardownAutosave {
+            if (alreadySaved && LocalGridRuntime.studioProjectStore(rootDir, tierDefaults).projectFile.isFile) {
+                return@dispatchTeardownAutosave
+            }
+            val _ = persistAutosaveSnapshot(
+                snapshot = snapshot,
+                rootDir = rootDir,
+                tierDefaults = tierDefaults,
             )
-        }.onFailure { err ->
-            val _ = runCatching { Log.w(TAG, "LocalGrid autosave failed: ${err.message}") }
-        }.getOrNull()
+        }
+        lastTeardownAutosaveFuture = future
+        return future
+    }
+
+    private fun persistAutosaveSnapshot(
+        snapshot: AutosaveSnapshot,
+        rootDir: File,
+        tierDefaults: DeviceTierDefaults,
+    ): PfsExportResult? = runCatching {
+        val result = LocalGridRuntime.autosaveProject(
+            filesDir = rootDir,
+            tierDefaults = tierDefaults,
+            prims = snapshot.prims,
+        )
+        synchronized(autosaveStateLock) {
+            if (lastSavedServer === snapshot.server || server === snapshot.server) {
+                lastSavedServer = snapshot.server
+                lastSavedSceneRevision = maxOf(lastSavedSceneRevision, snapshot.revision)
+            }
+        }
+        result
+    }.onFailure { err ->
+        val _ = runCatching { Log.w(TAG, "LocalGrid autosave failed: ${err.message}") }
+    }.getOrNull()
+
+    internal open fun dispatchTeardownAutosave(task: () -> Unit): Future<*> = teardownAutosaveExecutor.submit(task)
+
+    internal fun awaitPendingTeardownAutosave(timeoutMs: Long = 5_000L): Boolean {
+        val future = lastTeardownAutosaveFuture ?: return true
+        return runCatching {
+            val _ = future.get(timeoutMs, TimeUnit.MILLISECONDS)
+            true
+        }.getOrDefault(false)
     }
 
     internal open fun resolveStudioFilesDir(): File? = runCatching { filesDir }.getOrNull()
@@ -798,11 +947,13 @@ open class LocalGridService : Service() {
         serviceName: String,
         port: Int,
         regionName: String,
+        tlsFingerprintSha256: String? = null,
     ) {
         nsdAdvertiser.register(
             serviceName = serviceName,
             port = port,
             regionName = regionName,
+            tlsFingerprintSha256 = tlsFingerprintSha256,
         )
     }
 
@@ -862,10 +1013,15 @@ open class LocalGridService : Service() {
         internal const val IDLE_CONNECTED_TIMEOUT_MS = 60L * 60L * 1_000L
         internal const val PERIODIC_AUTOSAVE_INTERVAL_MS = 2L * 60L * 1_000L
         private const val IDLE_WATCHDOG_CHECK_INTERVAL_MS = 60L * 1_000L
+        private const val NO_SAVED_REVISION = -1L
         private const val CHANNEL_ID = "local_grid"
         private const val NOTIFICATION_ID = 2
         private const val LOCAL_SECRET_LENGTH = 16
         private const val LOCAL_SECRET_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+        private val teardownAutosaveExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "linkpoint-local-grid-teardown-io").apply { isDaemon = true }
+        }
 
         @Volatile
         internal var activeInstance: LocalGridService? = null

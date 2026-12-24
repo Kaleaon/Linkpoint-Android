@@ -194,7 +194,15 @@ class SceneStoreEntityTexturesTest {
                     2 to face(FaceAppearance.NULL_ID).copy(materialId = FaceAppearance.NULL_ID),
                 ),
             ),
-            materialIds = listOf(pbrMatId, FaceAppearance.NULL_ID, FaceAppearance.BLANK_ID, localMatId),
+            materialIds = listOf(
+                pbrMatId,
+                FaceAppearance.NULL_ID,
+                FaceAppearance.BLANK_ID,
+                localMatId,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
+                AvatarTextureSlots.BOM_UUID_TO_SLOT.keys.first(),
+            ),
         )
         store.putForTest(pbrObject)
         store.setLocalFaceOverride(

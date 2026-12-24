@@ -12,6 +12,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,6 +62,16 @@ class InventoryThumbnailParsingTest {
         assertNull(parseLlsdThumbnailId(mapOf("asset_id" to Llsd.NIL_UUID.toString())))
         assertNull(parseLlsdThumbnailId(mapOf("asset_id" to "")))
         assertNull(parseLlsdThumbnailId(mapOf("asset_id" to "not-a-uuid")))
+
+        // A BoM sentinel names no thumbnail texture and parses as cleared,
+        // while blank/invisible stay real thumbnail textures.
+        assertNull(parseLlsdThumbnailId(mapOf("asset_id" to AvatarTextureSlots.BOM_HEAD)))
+        assertNull(parseLlsdThumbnailId(mapOf("asset_id" to AvatarTextureSlots.BOM_UPPER.toString())))
+        assertEquals(FaceAppearance.BLANK_ID, parseLlsdThumbnailId(mapOf("asset_id" to FaceAppearance.BLANK_ID)))
+        assertEquals(
+            AvatarTextureSlots.IMG_INVISIBLE,
+            parseLlsdThumbnailId(mapOf("asset_id" to AvatarTextureSlots.IMG_INVISIBLE)),
+        )
     }
 
     @Test

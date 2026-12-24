@@ -1009,6 +1009,11 @@
     <string name="service_live_update_rally_content_short">Raduno · %1$d/%2$d arrivati</string>
     <string name="service_region_restart_content">Riavvio della regione</string>
     <string name="service_status_audio_muted">Audio del mondo silenziato</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="one">%1$d alt online</item>
+        <item quantity="many">%1$d alt online</item>
+        <item quantity="other">%1$d alt online</item>
+    </plurals>
     <string name="service_status_connected">Connesso</string>
     <string name="service_status_connecting_grid">Connessione alla grid…</string>
     <string name="service_status_connecting_region">Connessione a %1$s…</string>
