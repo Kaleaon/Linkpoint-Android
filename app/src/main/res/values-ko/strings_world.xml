@@ -547,6 +547,8 @@
     <string name="outfits_avatar_health_open_button">열기</string>
     <string name="outfits_remove_folder_failed_fallback">%1$s을(를) 제거할 수 없습니다</string>
     <string name="outfits_remove_folder_success_fallback">%1$s 제거됨</string>
+    <string name="phototools_action_stage_avatars">아바타 배치</string>
+    <string name="phototools_action_stage_avatars_count">아바타 배치 (%1$d)</string>
     <string name="phototools_camera_rail_default_name">레일 %1$d(%2$d초)</string>
     <string name="phototools_clear_reference_a">A 해제</string>
     <string name="phototools_clear_reference_a_cd">고정된 기준 A 해제</string>
@@ -1417,7 +1419,9 @@
     <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">프림 \"%1$s\" 레즈가 뷰어 세션에 의해 차단되었습니다.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">업로드나 프림 생성 전에 레즈가 중단되었습니다. 참조된 번들 자산 데이터 %1$d개가 없습니다. 자산을 포함해 플랜을 다시 내보내거나 번들 자산 업로드를 끄세요.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="other">업로드나 프림 생성 전에 레즈가 중단되었습니다. 참조된 번들 자산 데이터 %1$d개가 없습니다. 자산을 포함해 플랜을 다시 내보내거나 번들 자산 업로드를 끄세요.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">\"%1$s\"에 대한 시뮬레이터 ObjectUpdate를 기다리는 중 시간이 초과되었습니다.</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">레즈 실패 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다.</item>
@@ -1519,7 +1523,6 @@
     <string name="world_build_studio_alpha_mode_mask">알파 마스킹</string>
     <string name="world_build_studio_alpha_mode_none">없음</string>
     <string name="world_build_studio_apply_shape_parameters">모양 모수를 적용하십시오</string>
-    <string name="world_build_studio_apply_texture_color">텍스처 및 색상 적용</string>
     <string name="world_build_studio_apply_texture_material">텍스처 및 재질 적용</string>
     <string name="world_build_studio_apply_transform">Transform 적용</string>
     <string name="world_build_studio_base_material_load_failed">기본 머티리얼 애셋을 불러오지 못했습니다.</string>
@@ -1710,7 +1713,14 @@
     <string name="world_build_studio_grid_units_label">단위 (m)</string>
     <string name="world_build_studio_grid_units_range_error">0.01에서 5.0 사이의 값을 입력하세요</string>
     <string name="world_build_studio_hide_uuid">UUID를 숨기기</string>
+    <string name="world_build_studio_hole_size_x">구멍 크기 X</string>
+    <string name="world_build_studio_hole_size_y">구멍 크기 Y</string>
     <string name="world_build_studio_hollow">속 비우기</string>
+    <string name="world_build_studio_hollow_shape">속 비우기 모양</string>
+    <string name="world_build_studio_hollow_shape_circle">원</string>
+    <string name="world_build_studio_hollow_shape_default">기본값</string>
+    <string name="world_build_studio_hollow_shape_square">정사각형</string>
+    <string name="world_build_studio_hollow_shape_triangle">삼각형</string>
     <string name="world_build_studio_inspect">검사</string>
     <string name="world_build_studio_invalid_number_error">잘못된 숫자</string>
     <string name="world_build_studio_invalid_uuid_error">유효한 36-character UUID를 입력하거나 Inventory에서 선택하십시오.</string>
@@ -1925,9 +1935,11 @@
     <string name="world_build_studio_prev_part">이전 파트</string>
     <string name="world_build_studio_price_l">가격 (L$)</string>
     <string name="world_build_studio_prim_number">프림 #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">스컬프</string>
     <string name="world_build_studio_profile_cut_begin">프로필 자르기 시작</string>
     <string name="world_build_studio_profile_cut_end">프로필 자르기 끝</string>
     <string name="world_build_studio_quick_permissions">빠른 권한</string>
+    <string name="world_build_studio_radius_offset">반지름 오프셋</string>
     <string name="world_build_studio_read">읽기</string>
     <string name="world_build_studio_region_pos_section">지역 위치 (m)</string>
     <string name="world_build_studio_region_pos_subtitle">지역 위치 %1$s, %2$s, %3$s</string>
@@ -1935,6 +1947,7 @@
     <string name="world_build_studio_remove_from_object_title">객체에서 제거?</string>
     <string name="world_build_studio_repeat_u">반복 U</string>
     <string name="world_build_studio_repeat_v">반복 V</string>
+    <string name="world_build_studio_revolutions">회전 수</string>
     <string name="world_build_studio_rgb_channels">빨강 %1$d  초록 %2$d  파랑 %3$d</string>
     <string name="world_build_studio_rot_x">회전 X</string>
     <string name="world_build_studio_rot_y">회전 Y</string>
@@ -2004,6 +2017,18 @@
     <plurals name="world_build_studio_scripts_stop_all_status">
         <item quantity="other">%2$s의 스크립트 %1$d개를 중지했습니다</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">스컬프 매개변수 적용</string>
+    <string name="world_build_studio_sculpt_invert">반전</string>
+    <string name="world_build_studio_sculpt_map_label">스컬프 맵 텍스처</string>
+    <string name="world_build_studio_sculpt_map_pick">텍스처 선택</string>
+    <string name="world_build_studio_sculpt_map_picker_title">스컬프 맵 텍스처 선택</string>
+    <string name="world_build_studio_sculpt_mirror">좌우 반전</string>
+    <string name="world_build_studio_sculpt_status_updated">스컬프 매개변수 업데이트를 전송했습니다</string>
+    <string name="world_build_studio_sculpt_stitching">봉합 유형</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">원기둥</string>
+    <string name="world_build_studio_sculpt_stitching_plane">평면</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">구</string>
+    <string name="world_build_studio_sculpt_stitching_torus">원환체</string>
     <string name="world_build_studio_select_movable_only_label">이동 가능한 오브젝트만 선택</string>
     <string name="world_build_studio_select_movable_only_summary">잠겼거나 이동할 수 없는 오브젝트 건너뛰기</string>
     <string name="world_build_studio_select_owned_only_label">내 오브젝트만 선택</string>
@@ -2013,6 +2038,7 @@
         <item quantity="other">%1$d prims 선택 · 루트 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">제품 설명</string>
+    <string name="world_build_studio_shape_mesh_read_only">업로드된 메시 객체의 형상 지오메트리는 읽기 전용이므로 여기에서 수정할 수 없습니다.</string>
     <string name="world_build_studio_shininess">광택</string>
     <string name="world_build_studio_shininess_high">높음</string>
     <string name="world_build_studio_shininess_low">낮음</string>
@@ -2033,6 +2059,7 @@
     <string name="world_build_studio_size_x">크기 X</string>
     <string name="world_build_studio_size_y">크기 Y</string>
     <string name="world_build_studio_size_z">크기 Z</string>
+    <string name="world_build_studio_skew">기울임</string>
     <string name="world_build_studio_specular_color">스페큘러 색상</string>
     <string name="world_build_studio_specular_map">스페큘러 맵</string>
     <string name="world_build_studio_specular_uv">스페큘러 UV</string>
@@ -2188,7 +2215,6 @@
     <string name="world_command_palette_category_routines">루틴</string>
     <string name="world_command_palette_category_settings">설정</string>
     <string name="world_command_palette_category_social">소셜</string>
-    <string name="world_command_palette_chip_cd">명령 팔레트 열기</string>
     <string name="world_command_palette_chip_label">명령</string>
     <string name="world_command_palette_clear_cd">검색 지우기</string>
     <string name="world_command_palette_confirm_title">확인 필요: %1$s</string>
@@ -2197,7 +2223,9 @@
     <string name="world_command_palette_kill_switch_banner">비상 킬 스위치가 활성화되어 있습니다. 에이전트 제어 센터에서 해제할 때까지 모든 명령 실행이 비활성화됩니다.</string>
     <string name="world_command_palette_listening">듣는 중… 명령을 말하세요</string>
     <string name="world_command_palette_listening_muted_voice">듣는 중… 공간 음성이 일시 음소거됨</string>
-    <string name="world_command_palette_matches_announcement">%1$d개 일치. 최상위 결과: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="other">%1$d개 일치. 최상위 결과: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">일치하는 명령 없음</string>
     <string name="world_command_palette_routine_started">루틴 시작됨: %1$s</string>
     <string name="world_command_palette_run">실행</string>
@@ -3272,7 +3300,13 @@
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp 내보내기에서 지원되지 않는 에셋 유형</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">내보내기 중지됨: %1$s 항목이 이 기기의 에셋당 %2$d MB 한도를 초과합니다.</string>
     <string name="world_oxp_backup_export_button">.oxp 내보내기</string>
-    <string name="world_oxp_backup_failed_downloads_detail">다운로드에 실패한 에셋 %1$d개 및 콘텐츠 항목 %2$d개가 누락되었습니다.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="other">에셋 %1$d개 다운로드 실패</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="other">콘텐츠 항목 %1$d개 다운로드 실패</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s, %2$s.</string>
     <string name="world_oxp_backup_failed_summary">내보내기 실패(%1$d/%2$d개 에셋 다운로드됨): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">허용된 스크립트, 노트카드, 사운드, 애니메이션 포함</string>
     <string name="world_oxp_backup_include_contents_title">오브젝트 콘텐츠 포함</string>
@@ -3613,6 +3647,8 @@
     <string name="world_pose_stand_stance_neutral_stand">서기</string>
     <string name="world_pose_stand_stance_t_pose">T 포즈</string>
     <string name="world_pose_stand_title">포즈 스탠드</string>
+    <string name="world_poser_align_face_target">대상 바라보기</string>
+    <string name="world_poser_align_match_height">높이 맞추기</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="other">로컬 포즈 적용된 본 %1$d개</item>
     </plurals>
@@ -3660,8 +3696,11 @@
     <plurals name="world_poser_capture_success">
         <item quantity="other">포즈 캡처에서 관절 %1$d개를 적용했습니다(되돌리려면 실행 취소를 누르세요).</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">저장된 그룹 장면 프리셋에서 \"%1$s\"을(를) 제거할까요?</string>
+    <string name="world_poser_confirm_delete_group_preset_title">그룹 프리셋을 삭제할까요?</string>
     <string name="world_poser_confirm_delete_preset_message">영구적으로 저장 된 사용자 정의 pose preset \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Pose Preset 삭제?</string>
+    <string name="world_poser_delete_group_preset_cd">그룹 프리셋 %1$s 삭제</string>
     <string name="world_poser_delete_preset_cd">프리셋 %1$s 삭제</string>
     <string name="world_poser_enable_local_title">로컬 포저 활성화</string>
     <string name="world_poser_export_anim_action">.anim 내보내기</string>
@@ -3671,6 +3710,7 @@
     <plurals name="world_poser_export_success">
         <item quantity="other">검증된 .anim v1.0 파일을 내보냈습니다(관절 %1$d개).</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">나와 주변 아바타에게 로컬로 역할을 적용합니다</string>
     <string name="world_poser_invalid_pose">유효하지 않은 포즈입니다</string>
     <string name="world_poser_joint_pitch">%1$s 피치</string>
     <string name="world_poser_joint_roll">%1$s 롤</string>
@@ -3682,6 +3722,9 @@
         <item quantity="other">활성 본 %1$d개 · 로컬 미리보기</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">실시간 관절 조절 및 프리셋</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="other">아바타 %1$d명 배치됨</item>
+    </plurals>
     <string name="world_poser_panel_title">아바타 포저 스튜디오</string>
     <string name="world_poser_publish_anim_action">애니메이션 게시</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -3728,13 +3771,30 @@
     <string name="world_poser_publish_success">\"%1$s\"을(를) 애니메이션 인벤토리에 업로드했습니다.</string>
     <string name="world_poser_publish_success_playing">\"%1$s\"을(를) 애니메이션에 업로드하고 인월드 재생을 시작했습니다.</string>
     <string name="world_poser_publish_uploading">애니메이션에 .anim 업로드 중…</string>
+    <string name="world_poser_reset_all_avatars">모두 초기화</string>
+    <string name="world_poser_reset_all_avatars_undo">배치된 모든 아바타 포즈와 오프셋을 초기화했습니다</string>
     <string name="world_poser_reset_all_undo">모든 아바타 뼈를 재설정</string>
     <string name="world_poser_reset_joint_chip">관절 초기화</string>
+    <string name="world_poser_reset_target">대상 초기화</string>
     <string name="world_poser_save">저장</string>
+    <string name="world_poser_save_group_preset_name">그룹 프리셋 이름</string>
     <string name="world_poser_save_pose_name">Pose 이름 저장</string>
     <string name="world_poser_section_body_group_joint">신체 그룹 및 관절</string>
+    <string name="world_poser_section_group_presets">그룹 장면 프리셋</string>
     <string name="world_poser_section_publish_capture">게시, 내보내기 및 캡처</string>
     <string name="world_poser_section_quick_presets">빠른 포즈 프리셋</string>
+    <string name="world_poser_section_spatial_alignment">공간 정렬 (로컬)</string>
+    <string name="world_poser_section_target_avatar">대상 아바타</string>
+    <string name="world_poser_spatial_dec_cd">%1$s 감소</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">%1$s 증가</string>
+    <string name="world_poser_spatial_offset_x">오프셋 X</string>
+    <string name="world_poser_spatial_offset_y">오프셋 Y</string>
+    <string name="world_poser_spatial_offset_yaw">회전 (Yaw)</string>
+    <string name="world_poser_spatial_offset_z">높이 Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s (단순화)</string>
+    <string name="world_poser_target_jellydoll_notice">이 아바타는 현재 단순화(JellyDoll) 상태입니다. 로컬 공간 정렬은 계속 적용되며, 관절 포즈를 보려면 복잡도 제한을 높이거나 항상 렌더링으로 설정하세요.</string>
+    <string name="world_poser_target_self">나 (본인)</string>
     <string name="world_poser_timeline_add_keyframe">키프레임 추가</string>
     <string name="world_poser_timeline_delete_keyframe">삭제</string>
     <string name="world_poser_timeline_duplicate_keyframe">복제</string>

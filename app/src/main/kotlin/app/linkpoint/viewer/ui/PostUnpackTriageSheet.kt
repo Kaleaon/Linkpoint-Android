@@ -482,7 +482,7 @@ private fun NoCopyBadge(
             style = MaterialTheme.typography.labelSmall,
             color = warningColors.content,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = 2.dp),
         )
     }
 }

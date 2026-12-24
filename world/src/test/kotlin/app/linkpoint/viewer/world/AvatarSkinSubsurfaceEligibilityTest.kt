@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.AvatarBodyMesh
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -31,6 +32,7 @@ class AvatarSkinSubsurfaceEligibilityTest {
         assertTrue(
             isNonPbrBomSkinFace(
                 isBom = true,
+                bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = null,
                 legacyMaterial = null,
                 hud = false,
@@ -41,6 +43,7 @@ class AvatarSkinSubsurfaceEligibilityTest {
         assertFalse(
             isNonPbrBomSkinFace(
                 isBom = false,
+                bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = null,
                 legacyMaterial = null,
                 hud = false,
@@ -51,6 +54,7 @@ class AvatarSkinSubsurfaceEligibilityTest {
         assertFalse(
             isNonPbrBomSkinFace(
                 isBom = true,
+                bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = LitMaterial.AVATAR_SKIN_PBR,
                 legacyMaterial = null,
                 hud = false,
@@ -61,6 +65,7 @@ class AvatarSkinSubsurfaceEligibilityTest {
         assertFalse(
             isNonPbrBomSkinFace(
                 isBom = true,
+                bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = null,
                 legacyMaterial = LegacyMaterial(),
                 hud = false,
@@ -71,6 +76,7 @@ class AvatarSkinSubsurfaceEligibilityTest {
         assertFalse(
             isNonPbrBomSkinFace(
                 isBom = true,
+                bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = null,
                 legacyMaterial = null,
                 hud = true,
@@ -81,6 +87,7 @@ class AvatarSkinSubsurfaceEligibilityTest {
         assertFalse(
             isNonPbrBomSkinFace(
                 isBom = true,
+                bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = null,
                 legacyMaterial = null,
                 hud = false,
@@ -91,6 +98,7 @@ class AvatarSkinSubsurfaceEligibilityTest {
         assertFalse(
             isNonPbrBomSkinFace(
                 isBom = true,
+                bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = null,
                 legacyMaterial = null,
                 hud = false,
@@ -98,6 +106,24 @@ class AvatarSkinSubsurfaceEligibilityTest {
                 shininess = 1,
             ),
         )
+    }
+
+    @Test
+    fun `BoM skin eligibility accepts known skin channels and excludes eyes hair skirt and arbitrary auxiliary bakes`() {
+        val knownSkinSlots = setOf(
+            AvatarTextureSlots.HEAD_BAKED,
+            AvatarTextureSlots.UPPER_BAKED,
+            AvatarTextureSlots.LOWER_BAKED,
+            AvatarTextureSlots.LEFTARM_BAKED,
+            AvatarTextureSlots.LEFTLEG_BAKED,
+        )
+        for (channel in AvatarTextureSlots.BOM_CHANNELS) {
+            assertEquals(
+                knownSkinSlots.contains(channel.bakedSlot),
+                isNonPbrBomSkinFace(isBom = true, bomSlot = channel.bakedSlot, pbr = null, legacyMaterial = null),
+            )
+        }
+        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = null, pbr = null, legacyMaterial = null))
     }
 
     @Test
