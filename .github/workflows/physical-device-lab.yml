@@ -404,6 +404,13 @@ jobs:
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
             --step-outcome "${STEP_OUTCOME}"
+          if [ -f build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json ]; then
+            python3 tools/ci/report_benchmarks.py \
+              --validate-baseline build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json \
+              --require-commit \
+              --require-run-provenance \
+              --require-max-spread
+          fi
 
       - name: Upload physical macrobenchmark reports and candidate baseline
         if: ${{ !cancelled() }}

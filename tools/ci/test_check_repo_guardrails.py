@@ -5238,6 +5238,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_gmd_performance_baselines_have_duplicate_keys(self) -> None:
         cases = (
             ("tools/ci/macrobenchmark_baseline.json", '"schemaVersion": 1,'),
+            ("tools/ci/macrobenchmark_baseline_physical.json", '"schemaVersion": 1,'),
             ("tools/ci/pss_soak_baseline.json", '"schemaVersion": 1,'),
             ("tools/ci/thermal_stability_baseline.json", '"schemaVersion": 1,'),
         )
@@ -5283,6 +5284,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         res = self._run_guardrails(fixture)
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("hardThresholdPct", res.stderr + res.stdout)
+
+    def test_fails_when_physical_macrobenchmark_baseline_missing_commit_spread_or_invalid_json(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        physical_path = fixture / "tools/ci/macrobenchmark_baseline_physical.json"
+        original = json.loads(physical_path.read_text(encoding="utf-8"))
+
+        # 1) Missing commit metadata
+        no_commit = json.loads(json.dumps(original))
+        del no_commit["commit"]
+        physical_path.write_text(json.dumps(no_commit, indent=2) + "\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("commit", res.stderr + res.stdout)
+
+        # 2) Missing defaults.maxP95ToMedianRatio
+        no_spread = json.loads(json.dumps(original))
+        del no_spread["defaults"]["maxP95ToMedianRatio"]
+        physical_path.write_text(json.dumps(no_spread, indent=2) + "\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("maxP95ToMedianRatio", res.stderr + res.stdout)
+
+        # 3) Invalid JSON
+        physical_path.write_text("{not valid json\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn(
+            "Baseline validation failed for tools/ci/macrobenchmark_baseline_physical.json",
+            res.stderr + res.stdout,
+        )
 
     def test_fails_when_avatar_prefetch_baseline_has_copied_placeholder_metrics(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
