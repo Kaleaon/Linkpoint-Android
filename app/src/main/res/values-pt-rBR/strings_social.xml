@@ -616,7 +616,11 @@
     <string name="social_accounts_grid_active">%1$s · Ativa</string>
     <string name="social_accounts_remove_resident_cd">Remover %1$s</string>
     <string name="social_accounts_saved_password_cd">Senha salva</string>
-    <string name="social_alt_monitor_limit_reached">Até 2 alts podem ser monitorados ao mesmo tempo.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">Até %1$d alt pode ser monitorado ao mesmo tempo.</item>
+        <item quantity="many">Até %1$d alts podem ser monitorados ao mesmo tempo.</item>
+        <item quantity="other">Até %1$d alts podem ser monitorados ao mesmo tempo.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">Salve a senha desta conta para monitorar em segundo plano.</string>
     <string name="social_alt_monitor_tos_required">Aceite os Termos de Serviço desta grid antes de monitorar.</string>
     <string name="social_alt_switch_biometric_cancelled">Desbloqueio biométrico cancelado. Troca de conta cancelada.</string>

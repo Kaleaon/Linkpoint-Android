@@ -616,7 +616,11 @@
     <string name="social_accounts_grid_active">%1$s · Actif</string>
     <string name="social_accounts_remove_resident_cd">Supprimer %1$s</string>
     <string name="social_accounts_saved_password_cd">Mot de passe enregistré</string>
-    <string name="social_alt_monitor_limit_reached">Vous pouvez suivre jusqu’à 2 alts compagnons à la fois.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">Vous pouvez suivre jusqu’à %1$d alt compagnon à la fois.</item>
+        <item quantity="many">Vous pouvez suivre jusqu’à %1$d alts compagnons à la fois.</item>
+        <item quantity="other">Vous pouvez suivre jusqu’à %1$d alts compagnons à la fois.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">Enregistrez le mot de passe de ce compte pour le suivre en arrière-plan.</string>
     <string name="social_alt_monitor_tos_required">Acceptez les conditions d’utilisation de cette grille avant le suivi.</string>
     <string name="social_alt_switch_biometric_cancelled">Déverrouillage biométrique annulé. Changement de compte annulé.</string>
