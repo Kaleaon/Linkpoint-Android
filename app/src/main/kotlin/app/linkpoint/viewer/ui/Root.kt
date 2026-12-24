@@ -167,6 +167,7 @@ import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
@@ -285,6 +286,7 @@ fun LinkpointApp(
         LocalWindowLayoutClass provides windowLayoutClass,
         LocalKeypadMode provides keypadMode,
         LocalSoftKeyRegistry provides host.softKeyHost,
+        LocalWorldInputController provides host.worldInput,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -3426,7 +3428,7 @@ internal fun HeaderActionIcons(
                     val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
-                        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
+                        containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
                         border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, width = LocalLinkpointLayout.current.borderWidth),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
