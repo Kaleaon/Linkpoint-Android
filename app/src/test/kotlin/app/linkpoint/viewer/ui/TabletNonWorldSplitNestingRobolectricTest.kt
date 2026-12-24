@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -39,11 +40,15 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
+import app.linkpoint.viewer.ui.components.AdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -480,5 +485,81 @@ class TabletNonWorldSplitNestingRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
         composeRule.onNodeWithTag("detail_inspector_inventory").assertDoesNotExist()
+    }
+
+    @Test
+    fun customThemeStudioSection_staysSingleColumnInNarrowBookPaneAndActiveHostSplit() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+        var renderNarrowBookPane by mutableStateOf(true)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 412, top = 0, right = 428, bottom = 800),
+            isSeparating = true,
+        )
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            if (renderNarrowBookPane) {
+                CompositionLocalProvider(
+                    LocalWindowPosture provides bookPosture,
+                    LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 840f, heightDp = 800f, posture = bookPosture),
+                    LocalAdaptiveSheetSpec provides AdaptiveSheetSpec(
+                        presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                        maxWidth = 412.dp,
+                        twoColumn = true,
+                    ),
+                    LocalDecorativeMotionAllowed provides false,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                        Box(Modifier.width(412.dp)) {
+                            CustomThemeStudioTabContent(
+                                draftTheme = CustomTheme(name = "Book Test", colors = emptyMap()),
+                                fallbackColors = emptyMap(),
+                                contrastWarnings = emptyList(),
+                                errorMessage = null,
+                                statusMessage = null,
+                                onDismissError = {},
+                                onRenameTheme = {},
+                                onSelectToken = {},
+                            )
+                        }
+                    }
+                }
+            } else {
+                TabletSplitHostFixture(
+                    host = host,
+                    destination = NavDestination.MORE,
+                    sidePaneVisible = sidePaneVisible,
+                    selectionState = selectionState,
+                ) {
+                    CustomThemeStudioTabContent(
+                        draftTheme = CustomTheme(name = "Host Split Test", colors = emptyMap()),
+                        fallbackColors = emptyMap(),
+                        contrastWarnings = emptyList(),
+                        errorMessage = null,
+                        statusMessage = null,
+                        onDismissError = {},
+                        onRenameTheme = {},
+                        onSelectToken = {},
+                    )
+                }
+            }
+        }
+        advanceFrames()
+
+        // Narrow BOOK half-pane (< 600dp) stays single-column even when adaptiveSpec.twoColumn == true.
+        composeRule.onNodeWithTag("theme_studio_two_column_layout").assertDoesNotExist()
+
+        // Inside an active NonWorldSplitHost primary pane on a 1280x800 tablet, stays single-column.
+        composeRule.runOnUiThread { renderNarrowBookPane = false }
+        advanceFrames()
+        composeRule.onNodeWithTag("theme_studio_two_column_layout").assertDoesNotExist()
+
+        // Collapsing the host side pane restores the two-column Theme Studio layout.
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        advanceFrames()
+        val _ = composeRule.onNodeWithTag("theme_studio_two_column_layout").assertIsDisplayed()
     }
 }

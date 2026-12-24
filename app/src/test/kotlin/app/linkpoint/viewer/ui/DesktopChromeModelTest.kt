@@ -811,15 +811,18 @@ class DesktopChromeModelTest {
             }
         }
 
-        // Destination-backed direct actions suppress audio because handleSelectDestination emits TAB_SWITCH
-        val destinationActions = listOf(
+        // Destination-backed direct actions suppress audio because handleSelectDestination emits TAB_SWITCH,
+        // and OpenCommandPalette suppresses audio because activeTool transition emits DRAWER_OPEN.
+        val suppressedDirectActions = listOf(
             DesktopMenuAction.OpenOutfits,
             DesktopMenuAction.ToggleWorldMap,
             DesktopMenuAction.OpenParcel,
+            DesktopMenuAction.OpenCommandPalette,
         )
-        for (action in destinationActions) {
+        for (action in suppressedDirectActions) {
             assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = false))
             assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true))
+            assertNull(resolveDesktopDropdownItemSound(action))
         }
 
         // All other non-ToggleFloater actions emit BUTTON_TAP in both modes
@@ -864,6 +867,11 @@ class DesktopChromeModelTest {
                 "Expected BUTTON_TAP for $action in desktop floaters mode",
                 UiInteractionSound.BUTTON_TAP,
                 resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true),
+            )
+            assertEquals(
+                "Expected pointer dropdown BUTTON_TAP for $action",
+                UiInteractionSound.BUTTON_TAP,
+                resolveDesktopDropdownItemSound(action),
             )
         }
 
@@ -910,6 +918,131 @@ class DesktopChromeModelTest {
             UiInteractionSound.TOGGLE_ON,
             resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("profile"), floaters, isDesktopFloatersMode = true),
         )
+    }
+
+    @Test
+    fun resolveDesktopMenuItemToggleSoundAppliesModeAwareDeduplication() {
+        val destinationBackedFloaterIds = listOf(
+            "chat",
+            "radar",
+            "map",
+            "parcel",
+            "objects",
+            "friends",
+            "inventory",
+            "outfits",
+            "transactions",
+            "mute_list",
+        )
+        val closedFloaters = defaultDesktopFloaters().map { it.copy(isOpen = false, isMinimized = false) }
+
+        for (floaterId in destinationBackedFloaterIds) {
+            val action = DesktopMenuAction.ToggleFloater(floaterId)
+
+            // Standard desktop mode: open is suppressed (null so TAB_SWITCH fires once), close emits TOGGLE_OFF
+            val standardSound = resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = false)
+            assertNotNull(
+                "Expected open-suppression lambda for $floaterId outside desktop floaters mode",
+                standardSound,
+            )
+            assertNull(
+                "Expected suppressed open cue for $floaterId outside desktop floaters mode",
+                standardSound!!.invoke(true),
+            )
+            assertEquals(
+                "Expected TOGGLE_OFF on close for $floaterId outside desktop floaters mode",
+                UiInteractionSound.TOGGLE_OFF,
+                standardSound.invoke(false),
+            )
+            assertNull(
+                "Expected keyboard open cue parity for $floaterId outside desktop floaters mode",
+                resolveDesktopMenuActionSound(action, closedFloaters, isDesktopFloatersMode = false),
+            )
+
+            // Desktop floaters mode: null delegates to Modifier.audioToggleable defaults (TOGGLE_ON / TOGGLE_OFF)
+            assertNull(
+                "Expected default audioToggleable cues for $floaterId in desktop floaters mode",
+                resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = true),
+            )
+            assertEquals(
+                "Expected keyboard TOGGLE_ON parity for $floaterId in desktop floaters mode",
+                UiInteractionSound.TOGGLE_ON,
+                resolveDesktopMenuActionSound(action, closedFloaters, isDesktopFloatersMode = true),
+            )
+        }
+
+        // Non-destination-backed floaters use default TOGGLE_ON / TOGGLE_OFF cues in both modes
+        val nonDestinationFloaterIds = defaultDesktopFloaters()
+            .map { it.id }
+            .filterNot { it in destinationBackedFloaterIds }
+        assertTrue(nonDestinationFloaterIds.isNotEmpty())
+        for (floaterId in nonDestinationFloaterIds) {
+            val action = DesktopMenuAction.ToggleFloater(floaterId)
+            assertNull(resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = false))
+            assertNull(resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = true))
+        }
+
+        // Non-ToggleFloater and null actions return null in both modes
+        val nonToggleActions = listOf<DesktopMenuAction?>(
+            null,
+            DesktopMenuAction.OpenOutfits,
+            DesktopMenuAction.ToggleWorldMap,
+            DesktopMenuAction.OpenParcel,
+            DesktopMenuAction.TakeSnapshot,
+        )
+        for (action in nonToggleActions) {
+            assertNull(resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = false))
+            assertNull(resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = true))
+        }
+    }
+
+    @Test
+    fun resolveDesktopDockButtonSoundCoversAllDockButtonsAcrossBothModes() {
+        for (buttonId in DesktopDockButtonId.entries) {
+            when (buttonId) {
+                DesktopDockButtonId.INV,
+                DesktopDockButtonId.RADAR,
+                -> {
+                    // Standard desktop mode: open suppressed (null), close emits TOGGLE_OFF
+                    val standardSound = resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = false)
+                    assertNotNull("Expected open-suppression lambda for $buttonId outside floaters mode", standardSound)
+                    assertNull("Expected suppressed open cue for $buttonId outside floaters mode", standardSound!!.invoke(true))
+                    assertEquals(
+                        "Expected TOGGLE_OFF on close for $buttonId outside floaters mode",
+                        UiInteractionSound.TOGGLE_OFF,
+                        standardSound.invoke(false),
+                    )
+
+                    // Desktop floaters mode: null delegates to default TOGGLE_ON / TOGGLE_OFF
+                    assertNull(
+                        "Expected default audioToggleable cues for $buttonId in desktop floaters mode",
+                        resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = true),
+                    )
+                }
+
+                DesktopDockButtonId.MAP -> {
+                    // Direct destination action: suppressed in both modes for open and close
+                    for (floatersMode in listOf(false, true)) {
+                        val mapSound = resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = floatersMode)
+                        assertNotNull("Expected suppression lambda for MAP when floatersMode=$floatersMode", mapSound)
+                        assertNull(mapSound!!.invoke(true))
+                        assertNull(mapSound.invoke(false))
+                    }
+                }
+
+                else -> {
+                    // All other dock buttons use default Modifier.audioToggleable cues in both modes
+                    assertNull(
+                        "Expected default audioToggleable cues for $buttonId outside floaters mode",
+                        resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = false),
+                    )
+                    assertNull(
+                        "Expected default audioToggleable cues for $buttonId in desktop floaters mode",
+                        resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = true),
+                    )
+                }
+            }
+        }
     }
 
     @Test

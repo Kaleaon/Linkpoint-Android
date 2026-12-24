@@ -300,8 +300,8 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "unit": "ms",
                 "direction": "lower_is_better",
                 "sampleCount": 15,
-                "median": 0.03,
-                "p95": 0.04,
+                "median": 0.018,
+                "p95": 0.035,
             }
         }
         baseline = {
@@ -1881,8 +1881,8 @@ class ReportBenchmarksTest(unittest.TestCase):
             ),
             5.0,
         )
-        # Opt-out is still bounded by MAX_UNCAPPED_NOISE_FLOOR_REL_CAP (300% of baseline)
-        # so small-median metrics cannot hide 400% regressions
+        # Opt-out is still bounded by MAX_UNCAPPED_NOISE_FLOOR_REL_CAP (100% of baseline)
+        # so small-median metrics cannot hide 100%+ regressions
         self.assertAlmostEqual(
             report_benchmarks.resolve_noise_floor(
                 2.0,
@@ -1891,7 +1891,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 min_delta_rel_cap=0.15,
                 allow_uncapped=True,
             ),
-            6.0,
+            2.0,
         )
         # min_delta_rel_cap == 0 disables relative capping
         self.assertAlmostEqual(
@@ -2180,39 +2180,17 @@ class ReportBenchmarksTest(unittest.TestCase):
                 min_delta_rel_cap=default_rel_cap,
                 allow_uncapped=allow_uncapped,
             )
-            if allow_uncapped:
-                uncapped_keys.append(key)
-                self.assertEqual(
-                    entry["metric"],
-                    "heapDeltaMb",
-                    f"Only heapDeltaMb entries may opt into allowUncappedNoiseFloor (found {key})",
-                )
-                expected_floor = min(
-                    unit_floors["MiB"],
-                    abs(med) * report_benchmarks.MAX_UNCAPPED_NOISE_FLOOR_REL_CAP,
-                )
-                self.assertAlmostEqual(eff_floor, expected_floor, places=6)
-                self.assertAlmostEqual(eff_floor, 8.0, places=4)
-            else:
-                self.assertNotEqual(
-                    entry["metric"],
-                    "heapDeltaMb",
-                    f"heapDeltaMb entry {key} must opt into allowUncappedNoiseFloor",
-                )
-                self.assertLess(
-                    eff_floor,
-                    soft_abs,
-                    f"Non-zero entry {key} effectiveNoiseFloor ({eff_floor}) blinds softThreshold ({soft_abs})",
-                )
-        self.assertEqual(
-            sorted(uncapped_keys),
-            [
-                "crowded-avatars::heapDeltaMb",
-                "dense-pbr::heapDeltaMb",
-                "sparse-baseline::heapDeltaMb",
-                "teleport-churn::heapDeltaMb",
-            ],
-        )
+            self.assertFalse(
+                allow_uncapped,
+                f"OpenSim workload baseline entry {key} must not opt into allowUncappedNoiseFloor",
+            )
+            self.assertLess(
+                eff_floor,
+                soft_abs,
+                f"Non-zero entry {key} effectiveNoiseFloor ({eff_floor}) blinds softThreshold ({soft_abs})",
+            )
+        self.assertEqual(uncapped_keys, [])
+        self.assertAlmostEqual(unit_floors["MiB"], 2.0, places=4)
         self.assertEqual(non_zero_count, 30)
         self.assertEqual(zero_count, 0)
         self.assertIn(("bomBakeDurationMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
@@ -2299,11 +2277,11 @@ class ReportBenchmarksTest(unittest.TestCase):
             self.assertIn("`PASSED`", summary)
             self.assertNotIn("Insufficient sample count", summary)
 
-        # 3-sample run with minor GC jitter within the 8.0 MiB uncapped noise floor passes cleanly
+        # 3-sample run with minor GC jitter within the bounded MiB noise floor passes cleanly
         with tempfile.TemporaryDirectory() as tmp:
             reports_dir = os.path.join(tmp, "reports-noisy")
             summary_path = os.path.join(tmp, "summary-noisy.md")
-            for idx, heap_val in enumerate((base_heap, base_heap + 2.0, base_heap + 7.5), start=1):
+            for idx, heap_val in enumerate((base_heap, base_heap + 0.4, base_heap + 0.8), start=1):
                 _write_json(
                     os.path.join(reports_dir, f"sample-{idx}.json"),
                     _sparse_payload(heap_val),
@@ -2397,7 +2375,8 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertNotIn("bomBakeDurationMs", dense_metrics)
         self.assertNotIn("teleportAvgDurationMs", dense_metrics)
 
-        # sparse-baseline::heapDeltaMb respects the uncapped 8.0 MiB unit floor (not 0.8975 MiB).
+        # sparse-baseline::heapDeltaMb uses the bounded MiB floor (min(2.0, 3.59 * 0.25) = 0.8975 MiB),
+        # so a 150% heap increase over the 3.59 MiB baseline fails comparison.
         sparse_heap = baseline["benchmarks"]["sparse-baseline::heapDeltaMb"]
         defaults = baseline["defaults"]
         unit_floors = report_benchmarks._merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
@@ -2409,7 +2388,50 @@ class ReportBenchmarksTest(unittest.TestCase):
             min_delta_rel_cap=float(defaults["minDeltaRelCap"]),
             allow_uncapped=bool(sparse_heap.get("allowUncappedNoiseFloor", False)),
         )
-        self.assertAlmostEqual(resolved, 8.0, places=4)
+        self.assertAlmostEqual(
+            resolved,
+            min(2.0, float(sparse_heap["median"]) * float(defaults["minDeltaRelCap"])),
+            places=4,
+        )
+
+        # Verify a 150% heap increase over 3.59 MiB (8.975 MiB) fails under both the bounded
+        # MiB floor and under MAX_UNCAPPED_NOISE_FLOOR_REL_CAP = 1.0 even if opted out.
+        regressed_records = {
+            "sparse-baseline::heapDeltaMb": {
+                "key": "sparse-baseline::heapDeltaMb",
+                "suite": "sparse-baseline",
+                "metric": "heapDeltaMb",
+                "unit": "MiB",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 3.59 * 2.5,
+                "p95": 3.878 * 2.5,
+            }
+        }
+        single_metric_baseline = {
+            "schemaVersion": 1,
+            "commit": baseline["commit"],
+            "defaults": dict(defaults),
+            "benchmarks": {"sparse-baseline::heapDeltaMb": dict(sparse_heap)},
+        }
+        comp = report_benchmarks.compare_against_baseline(regressed_records, single_metric_baseline)
+        self.assertTrue(
+            any(f["key"] == "sparse-baseline::heapDeltaMb" and f["kind"] == "regression" for f in comp["failures"]),
+            f"Expected 150% heap regression to fail comparison, got {comp['failures']}",
+        )
+        opted_out_baseline = {
+            "schemaVersion": 1,
+            "commit": baseline["commit"],
+            "defaults": {**defaults, "minDeltaAbsByUnit": {**unit_floors, "MiB": 8.0}},
+            "benchmarks": {
+                "sparse-baseline::heapDeltaMb": {**sparse_heap, "allowUncappedNoiseFloor": True}
+            },
+        }
+        comp_opted_out = report_benchmarks.compare_against_baseline(regressed_records, opted_out_baseline)
+        self.assertTrue(
+            any(f["key"] == "sparse-baseline::heapDeltaMb" and f["kind"] == "regression" for f in comp_opted_out["failures"]),
+            f"Expected 150% heap regression to fail even with allowUncappedNoiseFloor under MAX_UNCAPPED_NOISE_FLOOR_REL_CAP=1.0, got {comp_opted_out['failures']}",
+        )
 
     def test_step_outcome_failure_with_zero_files_exits_zero_without_annotations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2829,7 +2851,7 @@ jobs:
         self.assertEqual(baseline["defaults"]["hardThresholdPct"], 100.0)
         self.assertEqual(baseline["defaults"]["p95SoftThresholdPct"], 50.0)
         self.assertEqual(baseline["defaults"]["p95HardThresholdPct"], 125.0)
-        self.assertEqual(baseline["defaults"]["minDeltaAbsByUnit"]["MiB"], 8.0)
+        self.assertEqual(baseline["defaults"]["minDeltaAbsByUnit"]["MiB"], 2.0)
         self.assertEqual(baseline["defaults"]["minSamples"], 5)
         self.assertEqual(baseline["defaults"]["maxP95ToMedianRatio"], 4.0)
 
@@ -3969,7 +3991,8 @@ jobs:
         self.assertIn("thermal_stability_baseline_physical_candidate.json", text)
         self.assertIn("refresh_baselines:", text)
         self.assertIn("--no-fail-on-regression", text)
-        self.assertNotIn("--fail-on-new", text)
+        self.assertIn("PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW:", text)
+        self.assertIn("BENCHMARK_ARGS+=(--fail-on-new)", text)
         self.assertIn("--check-refresh-workflow .github/workflows/physical-device-lab.yml", text)
         self.assertIn("tools/ci/report_benchmarks.py", text)
         self.assertIn("tools/ci/report_junit.py", text)
@@ -5207,6 +5230,246 @@ jobs:
                             expected_tier,
                             f"{key} should inherit tier={expected_tier!r} from sibling frameDurationCpuMs",
                         )
+
+    def test_allow_missing_metrics_exempts_missing_only_when_flag_is_set(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 20.0,
+                "hardThresholdPct": 50.0,
+                "p95SoftThresholdPct": 30.0,
+                "p95HardThresholdPct": 60.0,
+                "minDeltaAbs": 0.05,
+                "minSamples": 15,
+            },
+            "benchmarks": {
+                "SuiteThroughput::kept_ops": {
+                    "suite": "SuiteThroughput",
+                    "metric": "kept_ops",
+                    "unit": "ops/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 1000.0,
+                    "p95": 1100.0,
+                    "p05": 900.0,
+                },
+                "SuiteThroughput::removed_ops": {
+                    "suite": "SuiteThroughput",
+                    "metric": "removed_ops",
+                    "unit": "ops/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 500.0,
+                    "p95": 550.0,
+                    "p05": 450.0,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            healthy_dir = os.path.join(tmp, "healthy")
+            regressed_dir = os.path.join(tmp, "regressed")
+            os.makedirs(healthy_dir)
+            os.makedirs(regressed_dir)
+            _write_json(baseline_path, baseline)
+
+            # Report omits removed_ops; kept_ops is healthy.
+            _write_json(
+                os.path.join(healthy_dir, "SuiteThroughput.json"),
+                _suite_envelope("SuiteThroughput", [{
+                    "metric": "kept_ops",
+                    "unit": "ops/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 1000.0,
+                    "p95": 1100.0,
+                    "p05": 900.0,
+                }]),
+            )
+            # Report omits removed_ops AND triggers p05_regression on kept_ops.
+            _write_json(
+                os.path.join(regressed_dir, "SuiteThroughput.json"),
+                _suite_envelope("SuiteThroughput", [{
+                    "metric": "kept_ops",
+                    "unit": "ops/s",
+                    "direction": "higher_is_better",
+                    "sampleCount": 30,
+                    "median": 980.0,
+                    "p95": 1080.0,
+                    "p05": 200.0,
+                }]),
+            )
+
+            # 1) Normal verification without --allow-missing-metrics (even with --no-fail-on-regression) must fail.
+            out_default = io.StringIO()
+            with mock.patch.object(sys, "stdout", out_default):
+                rc_default = report_benchmarks.main([
+                    "--results-dir", healthy_dir,
+                    "--baseline", baseline_path,
+                    "--no-fail-on-regression",
+                    "--summary-file", os.path.join(tmp, "summary_default.md"),
+                ])
+            self.assertEqual(rc_default, 1)
+            self.assertIn("::error title=SuiteThroughput%3A%3Aremoved_ops::", out_default.getvalue())
+
+            # 2) --allow-missing-metrics alone allows missing metrics and downgrades their annotation to ::warning.
+            out_allow_missing = io.StringIO()
+            candidate_path = os.path.join(tmp, "candidate.json")
+            with mock.patch.object(sys, "stdout", out_allow_missing):
+                rc_allow_missing = report_benchmarks.main([
+                    "--results-dir", healthy_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", candidate_path,
+                    "--allow-missing-metrics",
+                    "--summary-file", os.path.join(tmp, "summary_allow_missing.md"),
+                ])
+            self.assertEqual(rc_allow_missing, 0)
+            self.assertNotIn("::error", out_allow_missing.getvalue())
+            self.assertIn("::warning title=SuiteThroughput%3A%3Aremoved_ops::", out_allow_missing.getvalue())
+            self.assertTrue(os.path.isfile(candidate_path))
+
+            # 3) --allow-missing-metrics alone still fails when a p05_regression occurs.
+            out_missing_plus_reg = io.StringIO()
+            with mock.patch.object(sys, "stdout", out_missing_plus_reg):
+                rc_missing_plus_reg = report_benchmarks.main([
+                    "--results-dir", regressed_dir,
+                    "--baseline", baseline_path,
+                    "--allow-missing-metrics",
+                    "--summary-file", os.path.join(tmp, "summary_missing_plus_reg.md"),
+                ])
+            self.assertEqual(rc_missing_plus_reg, 1)
+            self.assertIn("::warning title=SuiteThroughput%3A%3Aremoved_ops::", out_missing_plus_reg.getvalue())
+            self.assertIn("::error title=SuiteThroughput%3A%3Akept_ops::Hard p05 regression", out_missing_plus_reg.getvalue())
+
+            # 4) Refresh mode (--no-fail-on-regression + --allow-missing-metrics) succeeds on missing + p05_regression.
+            out_refresh = io.StringIO()
+            with mock.patch.object(sys, "stdout", out_refresh):
+                rc_refresh = report_benchmarks.main([
+                    "--results-dir", regressed_dir,
+                    "--baseline", baseline_path,
+                    "--no-fail-on-regression",
+                    "--allow-missing-metrics",
+                    "--summary-file", os.path.join(tmp, "summary_refresh.md"),
+                ])
+            self.assertEqual(rc_refresh, 0)
+            self.assertNotIn("::error", out_refresh.getvalue())
+            self.assertIn("::warning title=SuiteThroughput%3A%3Aremoved_ops::", out_refresh.getvalue())
+            self.assertIn("::warning title=SuiteThroughput%3A%3Akept_ops::Hard p05 regression", out_refresh.getvalue())
+
+    def test_validate_benchmark_suite_completeness_detects_missing_literal_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_path = os.path.join(
+                tmp, "core", "src", "benchmarkTest", "kotlin", "DriftBenchmarkTest.kt"
+            )
+            os.makedirs(os.path.dirname(suite_path), exist_ok=True)
+            with open(suite_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    'package app.linkpoint.core\n'
+                    'import app.linkpoint.benchmark.BenchmarkReporter\n'
+                    'private const val SUITE = "DriftBenchmarkTest"\n'
+                    'class DriftBenchmarkTest {\n'
+                    '    fun runBench(size: Int, metricVar: String) {\n'
+                    '        BenchmarkReporter.recordNanos(\n'
+                    '            suite = SUITE,\n'
+                    '            metric = "existing_op",\n'
+                    '            samplesNanos = longArrayOf(1L),\n'
+                    '        )\n'
+                    '        BenchmarkReporter.recordSamples(\n'
+                    '            suite = "DriftBenchmarkTest",\n'
+                    '            metric = "missing_literal_op",\n'
+                    '            unit = "ms",\n'
+                    '            samples = doubleArrayOf(1.0),\n'
+                    '        )\n'
+                    '        BenchmarkReporter.recordValue("DriftBenchmarkTest", "missing_positional_op", "ms", 1.0)\n'
+                    '        BenchmarkReporter.recordNanos(suite = SUITE, metric = "dynamic_${size}", samplesNanos = longArrayOf(1L))\n'
+                    '        BenchmarkReporter.recordNanos(suite = SUITE, metric = metricVar, samplesNanos = longArrayOf(1L))\n'
+                    '        // BenchmarkReporter.recordNanos(suite = SUITE, metric = "commented_out_op", samplesNanos = longArrayOf(1L))\n'
+                    '        /* BenchmarkReporter.recordNanos(suite = SUITE, metric = "block_commented_op", samplesNanos = longArrayOf(1L)) */\n'
+                    '    }\n'
+                    '}\n'
+                )
+
+            baseline_doc = {
+                "schemaVersion": 1,
+                "commit": {"sha": "0123456789abcdef0123456789abcdef01234567"},
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "minDeltaAbs": 0.05,
+                    "maxP95ToMedianRatio": 4.0,
+                },
+                "benchmarks": {
+                    "DriftBenchmarkTest::existing_op": {
+                        "suite": "DriftBenchmarkTest",
+                        "metric": "existing_op",
+                        "unit": "ms",
+                        "direction": "lower_is_better",
+                        "sampleCount": 30,
+                        "median": 1.0,
+                        "p95": 1.2,
+                    },
+                },
+            }
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, baseline_doc)
+
+            # Existing suite-level validation remains unchanged until a real refresh is promoted.
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                self.assertEqual(report_benchmarks.main([
+                    "--validate-baseline", baseline_path,
+                    "--check-suites-root", tmp,
+                ]), 0)
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc_fail = report_benchmarks.main([
+                    "--validate-baseline", baseline_path,
+                    "--check-suites-root", tmp,
+                    "--require-static-benchmark-metrics",
+                ])
+            self.assertEqual(rc_fail, 1)
+            err_text = stderr_buf.getvalue()
+            self.assertIn("DriftBenchmarkTest::missing_literal_op", err_text)
+            self.assertIn("DriftBenchmarkTest::missing_positional_op", err_text)
+            self.assertNotIn("dynamic_", err_text)
+            self.assertNotIn("commented_out_op", err_text)
+            self.assertNotIn("block_commented_op", err_text)
+
+            # Adding both missing literal metrics makes validation succeed.
+            for metric_name in ("missing_literal_op", "missing_positional_op"):
+                baseline_doc["benchmarks"][f"DriftBenchmarkTest::{metric_name}"] = {
+                    "suite": "DriftBenchmarkTest",
+                    "metric": metric_name,
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 1.0,
+                    "p95": 1.2,
+                }
+            _write_json(baseline_path, baseline_doc)
+
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc_ok = report_benchmarks.main([
+                    "--validate-baseline", baseline_path,
+                    "--check-suites-root", tmp,
+                    "--require-static-benchmark-metrics",
+                ])
+            self.assertEqual(rc_ok, 0)
+
+    def test_committed_jvm_benchmark_baseline_passes_existing_suite_level_checks(self) -> None:
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        baseline_path = os.path.join(repo_root, "tools", "ci", "benchmark_baseline.json")
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "benchmark-baseline-refresh.yml")
+        with mock.patch.object(sys, "stdout", io.StringIO()):
+            rc = report_benchmarks.main([
+                "--validate-baseline", baseline_path,
+                "--require-commit",
+                "--require-max-spread",
+                "--check-refresh-workflow", workflow_path,
+                "--check-suites-root", repo_root,
+            ])
+        self.assertEqual(rc, 0)
 
 
 if __name__ == "__main__":
