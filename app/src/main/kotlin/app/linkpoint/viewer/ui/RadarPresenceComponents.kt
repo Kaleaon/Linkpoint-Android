@@ -400,7 +400,9 @@ internal fun RadarShapeLegend(
     val cs = MaterialTheme.colorScheme
     val radarLegendCd = stringResource(R.string.social_radar_legend_cd)
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    val itemSpacing = if (compact) densityTokens.listSpacing else densityTokens.sectionSpacing
+    val itemSpacing = if (compact) densityTokens.compactSpacing else densityTokens.sectionSpacing
+    val iconLabelSpacing = if (compact) densityTokens.microSpacing else densityTokens.listSpacing
+    val rowVerticalSpacing = if (compact) densityTokens.microSpacing else densityTokens.listSpacing
     FlowRow(
         modifier = modifier
             .fillMaxWidth()
@@ -409,10 +411,9 @@ internal fun RadarShapeLegend(
                 contentDescription = radarLegendCd
             },
         horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(rowVerticalSpacing),
     ) {
-        val listSpacing = densityTokens.listSpacing
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(listSpacing)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(iconLabelSpacing)) {
             RadarMarkerIcon(kind = RadarMarkerKind.FRIEND, color = friendColor, outlineColor = blockedColor)
             Text(
                 text = stringResource(R.string.social_people_radar_legend_friend),
@@ -423,7 +424,7 @@ internal fun RadarShapeLegend(
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(listSpacing)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(iconLabelSpacing)) {
             RadarMarkerIcon(kind = RadarMarkerKind.RESIDENT, color = residentColor, outlineColor = blockedColor)
             Text(
                 text = stringResource(R.string.social_people_radar_legend_resident),
@@ -434,7 +435,7 @@ internal fun RadarShapeLegend(
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(listSpacing)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(iconLabelSpacing)) {
             RadarMarkerIcon(kind = RadarMarkerKind.BLOCKED, color = blockedColor, outlineColor = blockedColor)
             Text(
                 text = stringResource(R.string.social_people_radar_legend_blocked),
@@ -445,7 +446,7 @@ internal fun RadarShapeLegend(
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(listSpacing)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(iconLabelSpacing)) {
             Canvas(modifier = Modifier.size(14.dp)) {
                 val c = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(color = selfColor, radius = size.minDimension * 0.42f, center = c, style = Stroke(width = 1.75f))
@@ -472,7 +473,7 @@ internal fun RadarRingLegendRow(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Canvas(modifier = Modifier.size(8.dp)) {
             drawCircle(
