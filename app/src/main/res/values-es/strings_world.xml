@@ -198,6 +198,10 @@
     <string name="automation_trigger_thermal">Térmico</string>
     <string name="automation_undo_button">Deshacer</string>
     <string name="automation_update_step_button">Actualizar paso</string>
+    <string name="block_keypad_bounds_max_error">El valor no puede superar %1$s</string>
+    <string name="block_keypad_bounds_min_error">El valor debe ser al menos %1$s</string>
+    <string name="block_keypad_bounds_range_error">Introduce un valor entre %1$s y %2$s</string>
+    <string name="block_keypad_clear_value_cd">Borrar valor</string>
     <string name="bom_layer_channel_clear_local_preview">Borrar vista previa</string>
     <string name="bom_layer_channel_local_preview_active">Vista previa local activa (L$0, solo cliente)</string>
     <string name="bom_layer_sketch_bom">Bocetar BoM</string>
@@ -3032,6 +3036,9 @@
     <string name="world_map_jump_go">Ir</string>
     <string name="world_map_jump_grid_x">Red X (0–65535)</string>
     <string name="world_map_jump_grid_y">Red Y (0–65535)</string>
+    <string name="world_map_jump_to_coordinates">Ir a las coordenadas &lt;%1$d, %2$d, %3$d&gt;</string>
+    <string name="world_map_jump_to_coordinates_current_region">Región actual · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">Región seleccionada · %1$s</string>
     <string name="world_map_landmark_create_failed">No se pudo crear el hito</string>
     <string name="world_map_landmark_created_inventory">Hito creado en el inventario</string>
     <string name="world_map_landmark_saved_pinned">Hito guardado y fijado en Favoritos</string>

@@ -15,7 +15,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,9 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -130,8 +127,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -149,15 +144,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
-import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.subtleContainerTint
-import app.linkpoint.viewer.ui.LocalKeypadMode
-import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
-import app.linkpoint.viewer.ui.ModalSoftKeyBar
-import app.linkpoint.viewer.ui.RegisterSoftKeys
-import app.linkpoint.viewer.ui.SoftKeyAction
-import app.linkpoint.viewer.ui.rememberImeVisible
 import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -2439,15 +2427,28 @@ fun ThemedOverflowActionMenu(
             onDismissRequest = { expanded = false },
             modifier = if (menuTestTag != null) Modifier.testTag(menuTestTag) else Modifier,
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             for (action in actions) {
                 val fg = when {
-                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    !action.enabled -> if (action.destructive) {
+                        stateTokens.destructiveDisabledContentColor
+                    } else {
+                        stateTokens.dropdownDisabledContentColor
+                    }
+
                     action.destructive -> cs.error
+
                     else -> cs.onSurface
                 }
                 val iconFg = when {
-                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    !action.enabled -> if (action.destructive) {
+                        stateTokens.destructiveDisabledContentColor
+                    } else {
+                        stateTokens.dropdownDisabledContentColor
+                    }
+
                     action.destructive -> cs.error
+
                     else -> cs.onSurfaceVariant
                 }
                 ThemedDropdownMenuItem(
@@ -3134,6 +3135,7 @@ fun ThemedLabeledSlider(
 
         if (onResetToBaseline != null) {
             val resetButtonShape = LocalLinkpointLook.current.buttonShape
+            val stateTokens = rememberThemedControlStateTokens()
             ThemedEntityIconButton(
                 icon = Icons.Filled.RestartAlt,
                 actionLabel = stringResource(R.string.settings_outfits_appearance_reset_slider_action),
@@ -3143,7 +3145,7 @@ fun ThemedLabeledSlider(
                     onResetToBaseline()
                 },
                 enabled = enabled,
-                tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                tint = if (enabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 modifier = Modifier
                     .themedBorder(border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant), shape = resetButtonShape)
                     .background(cs.surfaceContainerHigh, resetButtonShape)
@@ -3176,6 +3178,7 @@ private fun SteppedSkinSlider(
     onUserAdjustStart: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     val handleSliderValueChange: (Float) -> Unit = { next ->
         onUserAdjustStart?.invoke()
         if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
@@ -3228,7 +3231,7 @@ private fun SteppedSkinSlider(
                     Icon(
                         imageVector = LinkpointIcons.Action.Decrease,
                         contentDescription = decCd,
-                        tint = if (canDecrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        tint = if (canDecrease) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -3272,7 +3275,7 @@ private fun SteppedSkinSlider(
                     Icon(
                         imageVector = LinkpointIcons.Action.Add,
                         contentDescription = incCd,
-                        tint = if (canIncrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        tint = if (canIncrease) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                         modifier = Modifier.size(20.dp),
                     )
                 }

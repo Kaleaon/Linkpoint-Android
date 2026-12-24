@@ -97,6 +97,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
@@ -107,6 +108,7 @@ import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossBase
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
@@ -836,12 +838,14 @@ internal fun WorldRadialPieMenuContent(
         val useFrostedGlass = isFrostedSurface && glassEnabled
         val isGlossSurface = look.surfaceTreatment == SurfaceTreatment.GLOSS
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
-        val sliceColors = remember(cs, lp, look, glassEnabled) {
+        val stateTokens = rememberThemedControlStateTokens()
+        val sliceColors = remember(cs, lp, look, glassEnabled, stateTokens) {
             resolveRadialPieSliceColors(
                 colorScheme = cs,
                 extra = lp,
                 look = look,
                 glassEnabled = glassEnabled,
+                stateTokens = stateTokens,
             )
         }
         val activeSliceColor = sliceColors.activeFill
@@ -1280,6 +1284,11 @@ internal fun resolveRadialPieSliceColors(
     extra: LinkpointColors,
     look: ResolvedLook,
     glassEnabled: Boolean,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        trackFill = extra.trackFill,
+    ),
 ): RadialPieSliceColors {
     val surfaceTreatment = look.surfaceTreatment
     if (surfaceTreatment == SurfaceTreatment.GLOSS) {
@@ -1287,7 +1296,7 @@ internal fun resolveRadialPieSliceColors(
         val activeFill = resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled)
         val inactiveFill = resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled)
         val disabledFill = resolveFrutigerAeroGlossBase(
-            colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
+            stateTokens.hudDisabledContainerColor,
             glassEnabled,
         )
         return RadialPieSliceColors(
@@ -1310,8 +1319,8 @@ internal fun resolveRadialPieSliceColors(
                 minRatio = ColorContrast.WCAG_AA_TEXT,
             ),
             disabledFill = disabledFill,
-            disabledStroke = colorScheme.outlineVariant.copy(alpha = if (glassEnabled) 0.28f else 0.45f),
-            disabledText = colorScheme.onSurfaceVariant.copy(alpha = 0.42f),
+            disabledStroke = stateTokens.hudDisabledBorderColor,
+            disabledText = stateTokens.hudDisabledContentColor,
         )
     }
     val isFrostedSurface = surfaceTreatment == SurfaceTreatment.FROSTED
@@ -1327,11 +1336,11 @@ internal fun resolveRadialPieSliceColors(
         inactiveStroke = colorScheme.onSurface.copy(alpha = 0.16f),
         inactiveText = colorScheme.onSurface,
         disabledFill = if (isFrostedSurface && !glassEnabled) {
-            colorScheme.surfaceContainerLowest.copy(alpha = 1f)
+            stateTokens.hudDisabledContainerColor.copy(alpha = 1f)
         } else {
-            colorScheme.surfaceContainerLowest.copy(alpha = 0.55f)
+            stateTokens.hudDisabledContainerColor
         },
-        disabledStroke = colorScheme.outlineVariant.copy(alpha = 0.20f),
-        disabledText = colorScheme.onSurfaceVariant.copy(alpha = 0.42f),
+        disabledStroke = stateTokens.hudDisabledBorderColor,
+        disabledText = stateTokens.hudDisabledContentColor,
     )
 }

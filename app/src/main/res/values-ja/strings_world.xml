@@ -196,6 +196,10 @@
     <string name="automation_trigger_thermal">発熱制御</string>
     <string name="automation_undo_button">元に戻す</string>
     <string name="automation_update_step_button">ステップを更新</string>
+    <string name="block_keypad_bounds_max_error">%1$s以下の値を入力してください</string>
+    <string name="block_keypad_bounds_min_error">%1$s以上の値を入力してください</string>
+    <string name="block_keypad_bounds_range_error">%1$s〜%2$sの値を入力してください</string>
+    <string name="block_keypad_clear_value_cd">値をクリア</string>
     <string name="bom_layer_channel_clear_local_preview">プレビューをクリア</string>
     <string name="bom_layer_channel_local_preview_active">ローカルプレビュー有効 (L$0・クライアントのみ)</string>
     <string name="bom_layer_sketch_bom">BoM をスケッチ</string>
@@ -2814,6 +2818,9 @@
     <string name="world_map_jump_go">移動</string>
     <string name="world_map_jump_grid_x">グリッド X（0–65535）</string>
     <string name="world_map_jump_grid_y">グリッド Y（0–65535）</string>
+    <string name="world_map_jump_to_coordinates">座標 &lt;%1$d, %2$d, %3$d&gt; に移動</string>
+    <string name="world_map_jump_to_coordinates_current_region">現在のリージョン · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">選択中のリージョン · %1$s</string>
     <string name="world_map_landmark_create_failed">ランドマークを作成できませんでした</string>
     <string name="world_map_landmark_created_inventory">インベントリにランドマークを作成しました</string>
     <string name="world_map_landmark_saved_pinned">ランドマークを保存してお気に入りに固定しました</string>

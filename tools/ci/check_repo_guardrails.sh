@@ -51,9 +51,11 @@
 #      tools/ci/check_android_string_escaping.py.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
 #      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt,
-#      and enforces static Kotlin production source invariants and unused-import
-#      checks via tools/ci/check_kotlin_source_invariants.py and
-#      tools/ci/check_unused_kotlin_imports.py.
+#      and enforces static Kotlin production source invariants, unused-import
+#      checks, and compose_stability.conf completeness/hygiene/soundness via
+#      tools/ci/check_kotlin_source_invariants.py,
+#      tools/ci/check_unused_kotlin_imports.py, and
+#      tools/ci/check_compose_stability_conf.py.
 #  14. Enforces the repository no-R8 build policy (Dec 15, 2026 directive): rejects
 #      isMinifyEnabled = true, isShrinkResources = true, proguardFiles, testProguardFile,
 #      minifiedDebug in Gradle scripts (after stripping comments), tracked/working *.pro
@@ -111,6 +113,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escapes.py"
     "tools/ci/check_android_string_escaping.py"
+    "tools/ci/check_compose_stability_conf.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_unused_kotlin_imports.py"
     "tools/ci/check_xml_localization_guardrails.py"
@@ -691,6 +694,7 @@ PY
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
+./tools/ci/check_compose_stability_conf.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
 ./tools/ci/check_xml_localization_guardrails.py --repo-root "$REPO_ROOT"
@@ -3736,7 +3740,7 @@ print(
 )
 ' "$REPO_ROOT"
 
-# Enforce the repository no-R8 build policy across Gradle scripts, *.pro files, and GitHub workflows.
+# Enforce the repository no-R8 build policy across Gradle scripts, build-logic sources, *.pro files, GitHub workflows, and composite actions.
 python3 -c 'import os, re, subprocess, sys
 from pathlib import Path
 
@@ -3873,7 +3877,7 @@ gradle_properties_r8_rule = re.compile(r"^android\.enableR8[^\s=:]*")
 
 errors: list[str] = []
 
-# 1. Scan all Gradle scripts (*.gradle and *.gradle.kts) after stripping comments.
+# 1. Scan all Gradle scripts (*.gradle and *.gradle.kts) and build-logic/buildSrc plugin sources after stripping comments.
 gradle_files: list[Path] = []
 for dirpath, dirnames, filenames in os.walk(repo_root):
     dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
@@ -3881,7 +3885,25 @@ for dirpath, dirnames, filenames in os.walk(repo_root):
         if name.endswith(".gradle") or name.endswith(".gradle.kts"):
             gradle_files.append(Path(dirpath) / name)
 
-for gradle_file in sorted(gradle_files, key=lambda p: p.relative_to(repo_root).as_posix()):
+gradle_file_set = set(gradle_files)
+build_logic_suffixes = (".kt", ".kts", ".java", ".groovy")
+build_logic_files: list[Path] = []
+for build_logic_rel in ("build-logic/src", "buildSrc/src"):
+    build_logic_dir = repo_root / build_logic_rel
+    if not build_logic_dir.is_dir():
+        continue
+    for dirpath, dirnames, filenames in os.walk(build_logic_dir):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+        for name in sorted(filenames):
+            if name.endswith(build_logic_suffixes):
+                candidate = Path(dirpath) / name
+                if candidate not in gradle_file_set:
+                    build_logic_files.append(candidate)
+
+for gradle_file in sorted(
+    gradle_files + build_logic_files,
+    key=lambda p: p.relative_to(repo_root).as_posix(),
+):
     rel = gradle_file.relative_to(repo_root).as_posix()
     raw = gradle_file.read_text(encoding="utf-8")
     stripped = strip_gradle_comments(raw)
@@ -3944,7 +3966,7 @@ for pro_rel in sorted(pro_files):
         f"check_repo_guardrails error: {pro_rel}: ProGuard rule file is not allowed. {policy_note}"
     )
 
-# 4. Reject R8 audit, mapping, retrace, and minifiedDebug references in GitHub workflows.
+# 4. Reject R8 audit, mapping, retrace, and minifiedDebug references in GitHub workflows and composite actions.
 workflows_dir = repo_root / ".github" / "workflows"
 workflow_files: list[Path] = []
 if workflows_dir.is_dir():
@@ -3952,16 +3974,27 @@ if workflows_dir.is_dir():
         (p for p in workflows_dir.iterdir() if p.is_file() and p.suffix in (".yml", ".yaml")),
         key=lambda p: p.relative_to(repo_root).as_posix(),
     )
-    for wf_file in workflow_files:
-        rel = wf_file.relative_to(repo_root).as_posix()
-        for line_no, line in enumerate(wf_file.read_text(encoding="utf-8").splitlines(), start=1):
-            if line.lstrip().startswith("#"):
-                continue
-            for pattern, reason in workflow_rules:
-                if pattern.search(line):
-                    errors.append(
-                        f"check_repo_guardrails error: {rel}:{line_no}: {reason}. {policy_note}"
-                    )
+
+actions_dir = repo_root / ".github" / "actions"
+action_files: list[Path] = []
+if actions_dir.is_dir():
+    for dirpath, dirnames, filenames in os.walk(actions_dir):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+        for name in sorted(filenames):
+            if name.endswith(".yml") or name.endswith(".yaml"):
+                action_files.append(Path(dirpath) / name)
+    action_files.sort(key=lambda p: p.relative_to(repo_root).as_posix())
+
+for wf_file in workflow_files + action_files:
+    rel = wf_file.relative_to(repo_root).as_posix()
+    for line_no, line in enumerate(wf_file.read_text(encoding="utf-8").splitlines(), start=1):
+        if line.lstrip().startswith("#"):
+            continue
+        for pattern, reason in workflow_rules:
+            if pattern.search(line):
+                errors.append(
+                    f"check_repo_guardrails error: {rel}:{line_no}: {reason}. {policy_note}"
+                )
 
 if errors:
     for err in errors:
@@ -3970,7 +4003,9 @@ if errors:
 
 print(
     f"[check_repo_guardrails] OK: no-R8 policy verified ({len(gradle_files)} Gradle script(s), "
-    f"{len(gradle_properties_files)} gradle.properties file(s), 0 *.pro files, {len(workflow_files)} workflow(s))."
+    f"{len(build_logic_files)} build-logic source file(s), "
+    f"{len(gradle_properties_files)} gradle.properties file(s), 0 *.pro files, "
+    f"{len(workflow_files)} workflow(s), {len(action_files)} composite action(s))."
 )
 ' "$REPO_ROOT"
 
