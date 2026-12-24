@@ -2426,6 +2426,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_HOP_ITINERARIES: String = "hop_itineraries"
         const val CONTRIBUTOR_RENT_LEASES: String = "rent_leases"
         const val CONTRIBUTOR_STUDIO_LOCAL_TEXTURES: String = "studio_local_textures"
+        const val CONTRIBUTOR_STUDIO_BUILD_SYNC: String = "studio_build_sync"
         const val CONTRIBUTOR_UPDATE_APKS: String = "update_apks"
         const val CONTRIBUTOR_SHARED_EXPORTS: String = "shared_exports"
         const val CONTRIBUTOR_UI_SOUNDS: String = "ui_sounds"

@@ -639,6 +639,57 @@ class CacheStorageBreakdownComposeRobolectricTest {
     }
 
     @Test
+    fun studioBuildSyncContributorRendersLocalizedLabelAndByteSize() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val syncBytes = 128L * 1024L
+        val contributors = linkedMapOf(
+            AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC to syncBytes,
+        )
+        val testOverview = originalOverview.copy(
+            totalBytesUsed = syncBytes,
+            cachedGridCount = 1,
+            gridEntries = listOf(
+                GridCacheSummary(gridKey = Grid.AGNI.key, bytesUsed = 0L, isActive = true),
+            ),
+            activeGridBytesUsed = 0L,
+            sharedExternalBytesUsed = syncBytes,
+            sharedExternalContributorBytes = contributors,
+            sharedReclaimableExternalBytes = 0L,
+            sharedPreservedExternalBytes = syncBytes,
+            clearAllReclaimableBytes = 0L,
+        )
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LazyColumn {
+                            storageAndCacheSettingsItems(host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(testOverview)
+            }
+            composeRule.waitForIdle()
+
+            val expectedLabel = app.getString(R.string.settings_cache_shared_studio_build_sync_label)
+            val row = composeRule.onNodeWithTag("settings_cache_shared_row_${AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC}")
+            val _ = row.performScrollTo()
+            val _ = row.assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(expectedLabel).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_shared_size_${AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC}")
+                .assertTextContains(AssetCacheManager.formatBytes(syncBytes))
+        } finally {
+            host.cacheOverview.value = originalOverview
+        }
+    }
+
+    @Test
     fun clearAllDialogExcludesSharedWebViewOverheadAndProtectedTranslationPacksWhileKeepingSharedRows() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
