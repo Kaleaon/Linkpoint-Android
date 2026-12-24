@@ -1384,7 +1384,6 @@
     <string name="inventory_nav_back_cd">Назад</string>
     <string name="inventory_nav_forward_cd">Вперед</string>
     <string name="inventory_nav_target_missing">Предыдущая папка больше недоступна.</string>
-    <string name="inventory_new_window_short">Новое окно</string>
     <string name="inventory_open_folder_action">Открыть папку</string>
     <string name="inventory_open_item_action">Открыть предмет</string>
     <string name="inventory_picker_root_my_inventory">Мой инвентарь</string>

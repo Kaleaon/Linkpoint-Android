@@ -1294,7 +1294,6 @@
     <string name="inventory_nav_back_cd">Zurück</string>
     <string name="inventory_nav_forward_cd">Vorwärts</string>
     <string name="inventory_nav_target_missing">Der vorherige Ordner ist nicht mehr verfügbar.</string>
-    <string name="inventory_new_window_short">Neues Fenster</string>
     <string name="inventory_open_folder_action">Ordner öffnen</string>
     <string name="inventory_open_item_action">Objekt öffnen</string>
     <string name="inventory_picker_root_my_inventory">Mein Inventar</string>

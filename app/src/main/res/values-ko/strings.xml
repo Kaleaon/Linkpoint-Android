@@ -1249,7 +1249,6 @@
     <string name="inventory_nav_back_cd">뒤로</string>
     <string name="inventory_nav_forward_cd">앞으로</string>
     <string name="inventory_nav_target_missing">이전 폴더를 더 이상 사용할 수 없습니다.</string>
-    <string name="inventory_new_window_short">새 창</string>
     <string name="inventory_open_folder_action">폴더 열기</string>
     <string name="inventory_open_item_action">항목 열기</string>
     <string name="inventory_picker_root_my_inventory">내 인벤토리</string>

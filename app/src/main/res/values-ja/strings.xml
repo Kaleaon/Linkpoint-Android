@@ -1249,7 +1249,6 @@
     <string name="inventory_nav_back_cd">戻る</string>
     <string name="inventory_nav_forward_cd">進む</string>
     <string name="inventory_nav_target_missing">前のフォルダは利用できなくなりました。</string>
-    <string name="inventory_new_window_short">新規ウィンドウ</string>
     <string name="inventory_open_folder_action">フォルダを開く</string>
     <string name="inventory_open_item_action">アイテムを開く</string>
     <string name="inventory_picker_root_my_inventory">マイインベントリ</string>
