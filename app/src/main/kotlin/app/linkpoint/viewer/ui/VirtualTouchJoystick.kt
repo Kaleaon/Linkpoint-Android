@@ -58,10 +58,12 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -603,12 +605,15 @@ fun VirtualTouchJoystick(
         val look = LocalLinkpointLook.current
         val glassEnabled = LocalGlassEffectsEnabled.current
         val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+        val isAeroGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+            layout.navChrome == NavChrome.FRUTIGER_AERO
+        val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
         val contrastColors = resolveJoystickContrastColors(
             colorScheme = cs,
             extra = lp,
             isPressed = isPressed,
             isRunDetent = isRunDetent,
-            opaqueBaseFill = look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled,
+            opaqueBaseFill = (look.surfaceTreatment == SurfaceTreatment.FROSTED || isAeroGloss) && !glassEnabled,
         )
         if (useFrostedGlass) {
             val frostedDiameter = diameter * 0.92f
@@ -694,11 +699,25 @@ fun VirtualTouchJoystick(
             // over bright/dark 3D scenes; when frosted glass backdrop is active, liquidGlassSurface
             // owns the translucent fill and single outer rim.
             if (!useFrostedGlass) {
-                drawCircle(
-                    color = colors.baseFill,
-                    radius = outerRadius,
-                    center = center,
-                )
+                if (isAeroGloss) {
+                    drawFrutigerAeroOrbGloss(
+                        center = center,
+                        radius = outerRadius,
+                        base = colors.baseFill,
+                        accent = aeroGlossColors.accent,
+                        highlight = aeroGlossColors.highlight,
+                        glassEnabled = glassEnabled,
+                        drawBase = true,
+                        drawRim = true,
+                        drawOuterRim = false,
+                    )
+                } else {
+                    drawCircle(
+                        color = colors.baseFill,
+                        radius = outerRadius,
+                        center = center,
+                    )
+                }
                 drawCircle(
                     color = colors.outerHalo,
                     radius = outerRadius,
@@ -742,25 +761,44 @@ fun VirtualTouchJoystick(
             }
 
             // Thumbstick knob
-            drawCircle(
-                color = when {
-                    isRunDetent -> cs.tertiaryContainer
-                    isPressed -> cs.primaryContainer
-                    else -> cs.surfaceContainerHigh.copy(alpha = 0.94f)
-                },
-                radius = knobRadius,
-                center = knobCenter,
-            )
-            drawCircle(
-                color = when {
-                    isRunDetent -> cs.tertiary
-                    isPressed -> cs.primary
-                    else -> cs.outline
-                },
-                radius = knobRadius,
-                center = knobCenter,
-                style = Stroke(width = strokePx * 1.8f),
-            )
+            val knobBaseColor = when {
+                isRunDetent -> cs.tertiaryContainer
+                isPressed -> cs.primaryContainer
+                isAeroGloss && !glassEnabled -> cs.surfaceContainerHigh.copy(alpha = 1f)
+                else -> cs.surfaceContainerHigh.copy(alpha = 0.94f)
+            }
+            val knobBorderColor = when {
+                isRunDetent -> cs.tertiary
+                isPressed -> cs.primary
+                else -> cs.outline
+            }
+            if (isAeroGloss) {
+                drawFrutigerAeroOrbGloss(
+                    center = knobCenter,
+                    radius = knobRadius,
+                    base = knobBaseColor,
+                    accent = knobBorderColor,
+                    highlight = aeroGlossColors.highlight,
+                    glassEnabled = glassEnabled,
+                    borderColor = knobBorderColor,
+                    borderWidthPx = strokePx * 1.8f,
+                    drawBase = true,
+                    drawRim = true,
+                    drawOuterRim = true,
+                )
+            } else {
+                drawCircle(
+                    color = knobBaseColor,
+                    radius = knobRadius,
+                    center = knobCenter,
+                )
+                drawCircle(
+                    color = knobBorderColor,
+                    radius = knobRadius,
+                    center = knobCenter,
+                    style = Stroke(width = strokePx * 1.8f),
+                )
+            }
             drawCircle(
                 color = when {
                     isRunDetent -> cs.tertiary
