@@ -295,6 +295,12 @@ class ScreenSubViewRegistry(
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_ROLES),
                     code = "02",
                 ),
+                SubViewEntry(
+                    id = "notices",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES),
+                    code = "03",
+                ),
             ),
             SCREEN_NOTICES to listOf(
                 SubViewEntry(

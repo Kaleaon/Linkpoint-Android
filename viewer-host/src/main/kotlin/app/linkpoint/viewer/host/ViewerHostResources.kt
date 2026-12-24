@@ -657,6 +657,7 @@ enum class ViewerHostStringKey(
     SOCIAL_CHAT_TRANSLATION_ERROR_INSUFFICIENT_STORAGE_DOWNLOAD("Insufficient free storage to download language pack"),
     SOCIAL_CHAT_TRANSLATION_ERROR_OFFLINE_PACK_REQUIRED("Offline language pack required"),
     SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED("Translation failed"),
+    SOCIAL_GROUP_TAB_NOTICES("Notices"),
     SOCIAL_GROUP_TAB_ROLES("Roles"),
     SOCIAL_INVENTORY_BULK_NONE_CHANGED("No items were changed."),
     SOCIAL_PEOPLE_BADGE_BLOCKED("Blocked"),
