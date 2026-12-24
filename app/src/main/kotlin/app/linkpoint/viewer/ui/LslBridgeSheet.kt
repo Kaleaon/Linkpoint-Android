@@ -72,6 +72,7 @@ fun LslBridgeControlSheet(
         subtitle = statusText,
         accentColor = accent,
         onClose = onClose,
+        scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("lsl_bridge_control_sheet"),
     ) {
