@@ -201,6 +201,11 @@
     <string name="block_keypad_bounds_min_error">Value must be at least %1$s</string>
     <string name="block_keypad_bounds_range_error">Enter a value between %1$s and %2$s</string>
     <string name="block_keypad_clear_value_cd">Clear value</string>
+    <string name="block_keypad_decimal_cd">Decimal point</string>
+    <string name="block_keypad_hardware_hint">Type digits on keypad • Enter to confirm</string>
+    <string name="block_keypad_hide_onscreen_pad">Hide on-screen keypad</string>
+    <string name="block_keypad_next_axis">Next axis</string>
+    <string name="block_keypad_show_onscreen_pad">Show on-screen keypad</string>
     <string name="bom_layer_channel_clear_local_preview">Clear Preview</string>
     <string name="bom_layer_channel_local_preview_active">Local preview active (L$0, client-only)</string>
     <string name="bom_layer_sketch_bom">Sketch BoM</string>
@@ -1449,6 +1454,10 @@
         <item quantity="one">%1$d prim has texture animation, which cannot be synced via wire editing and will be omitted.</item>
         <item quantity="other">%1$d prims have texture animations, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="one">Deleted %1$d removed prim in-world.</item>
+        <item quantity="other">Deleted %1$d removed prims in-world.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Rezzed and linked %1$d prim.</item>
         <item quantity="other">Rezzed and linked %1$d prims.</item>
@@ -1461,6 +1470,10 @@
         <item quantity="one">Rezzed %1$d prim.</item>
         <item quantity="other">Rezzed %1$d prims.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="one">Untracked %1$d removed prim from the sync manifest.</item>
+        <item quantity="other">Untracked %1$d removed prims from the sync manifest.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Overwrite Remote</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Skip Conflicts</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1468,6 +1481,8 @@
         <item quantity="other">%1$d prims were edited in-world since the last sync. Choose how to proceed.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">Advisory estimate (~%1$d LI) exceeds remaining parcel capacity (%2$d). Verify authoritative GetObjectCost after rezzing.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">Delete removed prims in-world</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Delink and delete removed prims from the region; when off, removed prims are only untracked from the sync manifest.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Unable to open the selected file.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Studio plan file exceeds the %1$d MB limit.</string>
@@ -1542,9 +1557,14 @@
         <item quantity="one">Synced %1$d prim (%2$d updated, %3$d skipped).</item>
         <item quantity="other">Synced %1$d prims (%2$d updated, %3$d skipped).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="one">%1$d prim was removed from this plan since the last sync.</item>
+        <item quantity="other">%1$d prims were removed from this plan since the last sync.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rez Plan</string>
     <string name="world_build_rez_studio_plan_section_plan">Selected Plan</string>
     <string name="world_build_rez_studio_plan_section_preflight">Parcel Preflight</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">Removed Prims</string>
     <string name="world_build_rez_studio_plan_section_textures">Local Textures</string>
     <string name="world_build_rez_studio_plan_subtitle">Stream a local .pfs plan directly to this parcel</string>
     <string name="world_build_rez_studio_plan_title">Rez Studio Plan Here</string>

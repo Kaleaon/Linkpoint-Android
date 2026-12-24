@@ -204,6 +204,11 @@
     <string name="block_keypad_bounds_min_error">Значение должно быть не меньше %1$s</string>
     <string name="block_keypad_bounds_range_error">Введите значение от %1$s до %2$s</string>
     <string name="block_keypad_clear_value_cd">Очистить значение</string>
+    <string name="block_keypad_decimal_cd">Десятичная точка</string>
+    <string name="block_keypad_hardware_hint">Вводите цифры с клавиатуры • Enter для подтверждения</string>
+    <string name="block_keypad_hide_onscreen_pad">Скрыть экранную клавиатуру</string>
+    <string name="block_keypad_next_axis">Следующая ось</string>
+    <string name="block_keypad_show_onscreen_pad">Показать экранную клавиатуру</string>
     <string name="bom_layer_channel_clear_local_preview">Очистить предпросмотр</string>
     <string name="bom_layer_channel_local_preview_active">Локальный предпросмотр активен (L$0, только клиент)</string>
     <string name="bom_layer_sketch_bom">Эскиз BoM</string>
@@ -1564,6 +1569,12 @@
         <item quantity="many">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="one">Удалён %1$d убранный прим в мире.</item>
+        <item quantity="few">Удалены %1$d убранных прима в мире.</item>
+        <item quantity="many">Удалены %1$d убранных примов в мире.</item>
+        <item quantity="other">Удалены %1$d убранных примов в мире.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Создан и связан %1$d прим.</item>
         <item quantity="few">Создано и связано %1$d прима.</item>
@@ -1582,6 +1593,12 @@
         <item quantity="many">Создано %1$d примов.</item>
         <item quantity="other">Создано %1$d примов.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="one">Снято отслеживание %1$d убранного прима из манифеста синхронизации.</item>
+        <item quantity="few">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
+        <item quantity="many">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
+        <item quantity="other">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Перезаписать удалённые</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Пропустить конфликты</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1591,6 +1608,8 @@
         <item quantity="other">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">Справочная оценка (~%1$d LI) превышает свободную ёмкость участка (%2$d). Проверьте GetObjectCost после создания.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">Удалять убранные примы в мире</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Отвязать и удалить убранные примы из региона; если выключено, они только удаляются из манифеста синхронизации.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
@@ -1683,9 +1702,16 @@
         <item quantity="many">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
         <item quantity="other">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="one">%1$d прим был удалён из этого плана с момента последней синхронизации.</item>
+        <item quantity="few">%1$d прима были удалены из этого плана с момента последней синхронизации.</item>
+        <item quantity="many">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
+        <item quantity="other">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
     <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>
     <string name="world_build_rez_studio_plan_section_preflight">Проверка участка</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">Удалённые примы</string>
     <string name="world_build_rez_studio_plan_section_textures">Локальные текстуры</string>
     <string name="world_build_rez_studio_plan_subtitle">Передача локального плана .pfs напрямую на этот участок</string>
     <string name="world_build_rez_studio_plan_title">Создать план студии здесь</string>

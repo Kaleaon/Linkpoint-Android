@@ -203,6 +203,11 @@
     <string name="block_keypad_bounds_min_error">O valor deve ser pelo menos %1$s</string>
     <string name="block_keypad_bounds_range_error">Digite um valor entre %1$s e %2$s</string>
     <string name="block_keypad_clear_value_cd">Limpar valor</string>
+    <string name="block_keypad_decimal_cd">Ponto decimal</string>
+    <string name="block_keypad_hardware_hint">Digite números no teclado • Enter para confirmar</string>
+    <string name="block_keypad_hide_onscreen_pad">Ocultar teclado na tela</string>
+    <string name="block_keypad_next_axis">Próximo eixo</string>
+    <string name="block_keypad_show_onscreen_pad">Mostrar teclado na tela</string>
     <string name="bom_layer_channel_clear_local_preview">Limpar prévia</string>
     <string name="bom_layer_channel_local_preview_active">Prévia local ativa (L$0, apenas cliente)</string>
     <string name="bom_layer_sketch_bom">Rascunhar BoM</string>
@@ -1504,6 +1509,11 @@
         <item quantity="many">%1$d prims têm animações de textura que não podem ser sincronizadas via protocolo e serão omitidas.</item>
         <item quantity="other">%1$d prims têm animações de textura que não podem ser sincronizadas via protocolo e serão omitidas.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="one">%1$d prim removido excluído no mundo.</item>
+        <item quantity="many">%1$d prims removidos excluídos no mundo.</item>
+        <item quantity="other">%1$d prims removidos excluídos no mundo.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d prim materializado e vinculado.</item>
         <item quantity="many">%1$d prims materializados e vinculados.</item>
@@ -1519,6 +1529,11 @@
         <item quantity="many">%1$d prims materializados.</item>
         <item quantity="other">%1$d prims materializados.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="one">%1$d prim removido desvinculado do manifesto de sincronização.</item>
+        <item quantity="many">%1$d prims removidos desvinculados do manifesto de sincronização.</item>
+        <item quantity="other">%1$d prims removidos desvinculados do manifesto de sincronização.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Sobrescrever remoto</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Ignorar conflitos</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1527,6 +1542,8 @@
         <item quantity="other">%1$d prims foram editados no mundo desde a última sincronização. Escolha como prosseguir.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">A estimativa orientativa (~%1$d LI) excede a capacidade restante da parcela (%2$d). Verifique GetObjectCost após rezzar.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">Excluir prims removidos no mundo</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Desvincular e excluir prims removidos da região; quando desativado, eles são apenas removidos do manifesto de sincronização.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Selecione um arquivo PrimForge Studio (.pfs) salvo para verificar as permissões do terreno e taxas de envio.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Não foi possível abrir o arquivo selecionado.</string>
     <string name="world_build_rez_studio_plan_error_too_large">O arquivo do plano do estúdio excede o limite de %1$d MB.</string>
@@ -1610,9 +1627,15 @@
         <item quantity="many">%1$d prims sincronizados (%2$d atualizados, %3$d ignorados).</item>
         <item quantity="other">%1$d prims sincronizados (%2$d atualizados, %3$d ignorados).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="one">%1$d prim foi removido deste plano desde a última sincronização.</item>
+        <item quantity="many">%1$d prims foram removidos deste plano desde a última sincronização.</item>
+        <item quantity="other">%1$d prims foram removidos deste plano desde a última sincronização.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Materializar plano</string>
     <string name="world_build_rez_studio_plan_section_plan">Plano selecionado</string>
     <string name="world_build_rez_studio_plan_section_preflight">Verificação do terreno</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">Prims removidos</string>
     <string name="world_build_rez_studio_plan_section_textures">Texturas locais</string>
     <string name="world_build_rez_studio_plan_subtitle">Transmita um plano .pfs local diretamente para este terreno</string>
     <string name="world_build_rez_studio_plan_title">Materializar plano de estúdio aqui</string>

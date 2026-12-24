@@ -2601,13 +2601,13 @@ class ThemeAndLayoutTest {
         val baseMenu = LookResolver.resolveDesktopMenuBarChrome(base)
         // 8. menuBar.height
         val mutatedMenuHeight = LookResolver.resolveDesktopMenuBarChrome(
-            base.copy(menuBar = base.menuBar.copy(height = 36.dp)),
+            base.copy(menuBar = base.menuBar.copy(height = 56.dp)),
         )
         assertNotEquals(baseMenu.height, mutatedMenuHeight.height)
-        assertEquals(36.dp, mutatedMenuHeight.height)
+        assertEquals(56.dp, mutatedMenuHeight.height)
         assertEquals(
-            "menuBar height must clamp to >= 24.dp minimum pointer target",
-            24.dp,
+            "menuBar height must clamp to >= 48.dp minimum touch target",
+            48.dp,
             LookResolver.resolveDesktopMenuBarChrome(base.copy(menuBar = base.menuBar.copy(height = 16.dp))).height,
         )
 
@@ -2653,13 +2653,13 @@ class ThemeAndLayoutTest {
         val baseTaskbar = LookResolver.resolveDesktopTaskbarChrome(base)
         // 14. taskbar.height
         val mutatedTaskbarHeight = LookResolver.resolveDesktopTaskbarChrome(
-            base.copy(taskbar = base.taskbar.copy(height = 48.dp)),
+            base.copy(taskbar = base.taskbar.copy(height = 56.dp)),
         )
         assertNotEquals(baseTaskbar.height, mutatedTaskbarHeight.height)
-        assertEquals(48.dp, mutatedTaskbarHeight.height)
+        assertEquals(56.dp, mutatedTaskbarHeight.height)
         assertEquals(
-            "taskbar height must clamp to >= 24.dp minimum pointer target",
-            24.dp,
+            "taskbar height must clamp to >= 48.dp minimum touch target",
+            48.dp,
             LookResolver.resolveDesktopTaskbarChrome(base.copy(taskbar = base.taskbar.copy(height = 18.dp))).height,
         )
 
@@ -2769,8 +2769,8 @@ class ThemeAndLayoutTest {
             }
             val menuChrome = LookResolver.resolveDesktopMenuBarChrome(adaptation)
             val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(adaptation)
-            assertTrue("${palette.key} menuBar height >= 24dp", menuChrome.height >= 24.dp)
-            assertTrue("${palette.key} taskbar height >= 24dp", taskbarChrome.height >= 24.dp)
+            assertTrue("${palette.key} menuBar height >= 48dp", menuChrome.height >= 48.dp)
+            assertTrue("${palette.key} taskbar height >= 48dp", taskbarChrome.height >= 48.dp)
 
             for (layout in sampleLayouts) {
                 val scheme = buildLinkpointColorScheme(palette, layout)

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -46,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -502,33 +501,39 @@ internal fun PocketModeCommuterDeckContent(
                         val pttLabel = stringResource(
                             if (pttActive) R.string.pocket_mode_ptt_transmitting else R.string.pocket_mode_hold_to_talk,
                         )
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
+                        val pttStateDesc = stringResource(
+                            if (pttActive) {
+                                R.string.social_voice_ptt_state_transmitting
+                            } else {
+                                R.string.social_voice_ptt_state_idle
+                            },
+                        )
+                        ThemedHoldActionButton(
+                            active = pttActive,
+                            onHoldStart = {
+                                localPttHeld = true
+                                onPttHoldStart()
+                            },
+                            onHoldEnd = {
+                                localPttHeld = false
+                                onPttHoldEnd()
+                            },
+                            onAccessibleActivate = {
+                                if (pttActive) {
+                                    localPttHeld = false
+                                    onPttHoldEnd()
+                                } else {
+                                    localPttHeld = true
+                                    onPttHoldStart()
+                                }
+                            },
+                            contentDescription = pttLabel,
+                            stateDescription = pttStateDesc,
                             shape = buttonShape,
                             containerColor = if (pttActive) cs.primaryContainer else cs.secondaryContainer,
                             contentColor = if (pttActive) cs.onPrimaryContainer else cs.onSecondaryContainer,
-                            useDefaultBorder = false,
                             modifier = Modifier
                                 .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clip(buttonShape)
-                                .pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            localPttHeld = true
-                                            onPttHoldStart()
-                                            try {
-                                                val _ = tryAwaitRelease()
-                                            } finally {
-                                                localPttHeld = false
-                                                onPttHoldEnd()
-                                            }
-                                        },
-                                    )
-                                }
-                                .semantics(mergeDescendants = true) {
-                                    contentDescription = pttLabel
-                                }
                                 .testTag("pocket_mode_voice_ptt_button"),
                         ) {
                             Row(

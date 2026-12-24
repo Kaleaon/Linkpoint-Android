@@ -201,6 +201,11 @@
     <string name="block_keypad_bounds_min_error">数值不能小于 %1$s</string>
     <string name="block_keypad_bounds_range_error">请输入 %1$s 至 %2$s 之间的数值</string>
     <string name="block_keypad_clear_value_cd">清除数值</string>
+    <string name="block_keypad_decimal_cd">小数点</string>
+    <string name="block_keypad_hardware_hint">使用实体数字键输入 • 按回车确认</string>
+    <string name="block_keypad_hide_onscreen_pad">隐藏屏幕键盘</string>
+    <string name="block_keypad_next_axis">下一坐标轴</string>
+    <string name="block_keypad_show_onscreen_pad">显示屏幕键盘</string>
     <string name="bom_layer_channel_clear_local_preview">清除预览</string>
     <string name="bom_layer_channel_local_preview_active">本地预览已启用（L$0，仅客户端）</string>
     <string name="bom_layer_sketch_bom">绘制 BoM</string>
@@ -1384,6 +1389,9 @@
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="other">%1$d 个图元包含无法通过协议同步的纹理动画，将被忽略。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="other">已在世界中删除 %1$d 个已移除的图元。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">已生成并链接 %1$d 个图元。</item>
     </plurals>
@@ -1393,12 +1401,17 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">已生成 %1$d 个图元。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="other">已从同步清单中取消跟踪 %1$d 个已移除的图元。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">覆盖远程更改</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">跳过冲突</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="other">自上次同步以来，有 %1$d 个图元在世界内被修改。请选择处理方式。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">参考估算（~%1$d LI）超出地块剩余容量（%2$d）。释放后请以模拟器 GetObjectCost 为准。</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">在世界中删除已移除的图元</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">取消链接并从区域中删除已移除的图元；关闭时仅从同步清单中取消跟踪。</string>
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
     <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
     <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>
@@ -1464,9 +1477,13 @@
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="other">已同步 %1$d 个图元（更新 %2$d，跳过 %3$d）。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="other">自上次同步以来，已从此计划中移除 %1$d 个图元。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
     <string name="world_build_rez_studio_plan_section_plan">已选方案</string>
     <string name="world_build_rez_studio_plan_section_preflight">地块预检</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">已移除的图元</string>
     <string name="world_build_rez_studio_plan_section_textures">本地纹理</string>
     <string name="world_build_rez_studio_plan_subtitle">将本地 .pfs 方案直接流式生成到此地块</string>
     <string name="world_build_rez_studio_plan_title">在此生成工作室方案</string>
