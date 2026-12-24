@@ -960,7 +960,46 @@ object LayoutPacks {
     val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE.copy(
         desktopAdaptation = M3_EXPRESSIVE_DESKTOP_ADAPTATION,
     )
-    val CYBERPUNK: LayoutPack = CanonicalLayoutPacks.CYBERPUNK
+    private val CYBERPUNK_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 26.dp,
+            headerStyle = DesktopHeaderStyle.STANDARD,
+            cornerStyle = DesktopCornerStyle.SHARP,
+            panelRadius = 6.dp,
+            controlRadius = 4.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.08f,
+            textTransform = DesktopTextTransform.UPPERCASE,
+            dropdownRadius = 6.dp,
+            dropdownShadow = DesktopAdaptation.DEFAULT.menuBar.dropdownShadow,
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 4.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 4.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 6.dp,
+            buttonRadius = 4.dp,
+            shadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 30.dp,
+            titleCapRadius = 4.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = false,
+        ),
+    )
+
+    val CYBERPUNK: LayoutPack = CanonicalLayoutPacks.CYBERPUNK.copy(
+        desktopAdaptation = CYBERPUNK_DESKTOP_ADAPTATION,
+    )
     val WIN95: LayoutPack = CanonicalLayoutPacks.WIN95
     val RETRO_OS: LayoutPack = CanonicalLayoutPacks.WIN95
 
@@ -976,6 +1015,7 @@ object LayoutPacks {
             PRESS.key -> PRESS
             LIQUID_GLASS.key -> LIQUID_GLASS
             M3_EXPRESSIVE.key -> M3_EXPRESSIVE
+            CYBERPUNK.key -> CYBERPUNK
             else -> pack
         }
     }

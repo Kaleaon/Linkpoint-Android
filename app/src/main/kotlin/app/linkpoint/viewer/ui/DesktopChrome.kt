@@ -657,7 +657,7 @@ internal fun DesktopMenuButtonsRow(
                 val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
                     desktopAdaptation = look.desktopAdaptation,
                     isSharpBevel = isSharpBevel,
-                    isChamfer = layout.look.card == CardStyle.CHAMFER,
+                    isChamfer = look.look.card == CardStyle.CHAMFER,
                 )
                 val controlShape = menuBarChrome.controlShape
                 val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(
