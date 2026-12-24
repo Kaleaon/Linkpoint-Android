@@ -1003,6 +1003,7 @@ class LocalizedContextAndStringsTest {
             "ui/components/AccessibleControls.kt",
             "ui/components/AccessibleModalOverlayHost.kt",
             "ui/components/ThemedInlineStatusBanner.kt",
+            "ui/components/HoldActionAccessibility.kt",
             "ui/WorldActionSheet.kt",
             "ui/OutfitsAppearanceScreen.kt",
             "ui/WornAttachmentRowCard.kt",

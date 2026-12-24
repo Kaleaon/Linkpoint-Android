@@ -288,6 +288,39 @@ class ReflowAndOverflowUiTest {
     }
 
     @Test
+    fun unweightedFixedRowBlocksDoNotHoldTwoOrMoreActionOrChipControls() {
+        // Two-control unweighted Row guardrail across app/src/main/kotlin/app/linkpoint/viewer/ui/
+        // (WCAG 2.2 SC 1.4.4 / SC 1.4.10). Any non-scrolling unweighted Row holding 2+
+        // ThemedButton, ThemedChip, or ThemedHudChip controls must use ThemedFlowActionRow
+        // so labels wrap cleanly at 320.dp width and 200% font scale.
+        // Rows with Modifier.weight(...) children or documented horizontalScroll are exempt.
+        val allowlist: Map<String, Int> = linkedMapOf(
+            // 2: Excluded from this migration because McpControlCenter is tracked by a separate loop
+            "McpControlCenterScreen.kt" to 2,
+        )
+
+        val root = uiRootDir()
+        val actualCounts = linkedMapOf<String, Int>()
+        root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(root).invariantSeparatorsPath }
+            .forEach { file ->
+                val relPath = file.relativeTo(root).invariantSeparatorsPath
+                val violations = countUnweightedFixedRowsWithTwoOrMoreControls(uiFile(relPath))
+                if (violations > 0) {
+                    actualCounts[relPath] = violations
+                }
+            }
+
+        assertEquals(
+            "Unweighted non-scrolling Row blocks holding 2+ ThemedButton/ThemedChip/ThemedHudChip " +
+                "controls are disallowed under ui/. Migrate action/chip bars to ThemedFlowActionRow.",
+            allowlist,
+            actualCounts,
+        )
+    }
+
+    @Test
     fun fixedRowBlocksDoNotHoldMixedControlsOrDenseIconStrips() {
         // Zero-allowlist WCAG 2.2 SC 1.4.4 / SC 1.4.10 Reflow guardrail across
         // app/src/main/kotlin/app/linkpoint/viewer/ui/.
@@ -889,6 +922,47 @@ class ReflowAndOverflowUiTest {
         return violations
     }
 
+    private fun countUnweightedFixedRowsWithTwoOrMoreControls(source: String): Int {
+        val masked = maskCommentsAndStrings(source)
+        val n = masked.length
+        var violations = 0
+        var i = 0
+        while (i < n) {
+            if (isWordAt(masked, i, "Row")) {
+                var pos = skipWhitespace(masked, i + 3)
+                var hasHorizontalScroll = false
+                if (pos < n && masked[pos] == '(') {
+                    val argsEnd = skipBalanced(masked, pos, '(', ')')
+                    if (argsEnd < 0) break
+                    if (containsWordInRange(masked, pos + 1, argsEnd - 1, "horizontalScroll")) {
+                        hasHorizontalScroll = true
+                    }
+                    pos = skipWhitespace(masked, argsEnd)
+                }
+                if (pos < n && masked[pos] == '{') {
+                    val bodyEnd = skipBalanced(masked, pos, '{', '}')
+                    if (bodyEnd < 0) break
+                    if (!hasHorizontalScroll && !containsWordInRange(masked, pos + 1, bodyEnd - 1, "weight")) {
+                        val controlCount = countControlsAcrossConditionalIfBranches(
+                            masked = masked,
+                            start = pos + 1,
+                            endExclusive = bodyEnd - 1,
+                            controlNames = ACTION_AND_CHIP_CONTROLS,
+                            flagLoops = false,
+                        )
+                        if (controlCount >= 2) {
+                            violations++
+                        }
+                    }
+                }
+                i += 3
+            } else {
+                i++
+            }
+        }
+        return violations
+    }
+
     private fun countControlsAcrossConditionalIfBranches(
         masked: String,
         start: Int,
@@ -1368,6 +1442,11 @@ class ReflowAndOverflowUiTest {
     }
 
     private companion object {
+        val ACTION_AND_CHIP_CONTROLS = listOf(
+            "ThemedButton",
+            "ThemedChip",
+            "ThemedHudChip",
+        )
         val MIXED_ROW_CONTROLS = listOf(
             "ThemedButton",
             "ThemedChip",
