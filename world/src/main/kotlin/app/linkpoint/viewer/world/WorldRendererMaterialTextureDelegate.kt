@@ -66,6 +66,15 @@ internal class WorldRendererMaterialTextureDelegate(
                         d.appliedSpecularColor[i] = null
                         d.appliedSpecularChannelMask[i] = SpecularChannelMode.MASK_NONE
                         d.appliedSpecularPacked[i] = false
+                        touchIfUnbound(d.appliedClearcoat[i], null)
+                        d.appliedClearcoat[i] = null
+                        touchIfUnbound(d.appliedClearcoatNormal[i], null)
+                        d.appliedClearcoatNormal[i] = null
+                        touchIfUnbound(d.appliedSheen[i], null)
+                        d.appliedSheen[i] = null
+                        touchIfUnbound(d.appliedAnisotropy[i], null)
+                        d.appliedAnisotropy[i] = null
+                        d.appliedExtPbrReady[i] = false
                         d.appliedAllowSecondaryMaps[i] = false
                         d.pbrFp[i] = Int.MIN_VALUE
                         d.appliedShaderPath[i] = "hidden_water_prim"
@@ -142,7 +151,11 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedOcclusion[i] != null ||
                     d.appliedEmissive[i] != null ||
                     d.appliedSpecular[i] != null ||
-                    d.appliedSpecularColor[i] != null
+                    d.appliedSpecularColor[i] != null ||
+                    d.appliedClearcoat[i] != null ||
+                    d.appliedClearcoatNormal[i] != null ||
+                    d.appliedSheen[i] != null ||
+                    d.appliedAnisotropy[i] != null
                 val allowSecondaryMaps = tierPolicy.allowSecondaryMaterialMaps &&
                     budgetSnapshot.allowSecondaryMaterialMaps &&
                     tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound)
@@ -224,6 +237,24 @@ internal class WorldRendererMaterialTextureDelegate(
                     SpecularChannelMode.NONE
                 }
                 val specularNeedsPacked = specularMode == SpecularChannelMode.SPLIT
+                val extPlan = sceneSyncDelegate.resolveExtendedPbrPlan(
+                    pbr = pbr,
+                    mediaId = mediaId,
+                    allowSecondaryMaps = allowSecondaryMaps,
+                ) { rawId ->
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        id = rawId,
+                        hasOwnerAvatar = ownerAvatar != null,
+                        state = ownerAppearance,
+                        avatarObjectTextures = ownerAvatar?.textures,
+                        localBomOverride = ownerBomOverride,
+                    )
+                }
+                val extPbrReadyForFace = extPlan.hasAnyId && when (pbr?.alphaMode) {
+                    AlphaMode.MASK -> materials.isPrimLitExtMaskReady
+                    AlphaMode.BLEND -> materials.isPrimLitExtBlendReady
+                    else -> materials.isPrimLitExtReady
+                }
                 val isBaseMedia = isSyntheticMediaTextureId(effectiveId, mediaId)
                 val isEmissiveMedia = isSyntheticMediaTextureId(emissiveId, mediaId)
                 val legacyBumpiness = resolveEffectiveLegacyBumpiness(
@@ -282,6 +313,11 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedSpecularColor[i] == specularColorId &&
                     d.appliedSpecularChannelMask[i] == specularMode.shaderMask &&
                     d.appliedSpecularPacked[i] == specularNeedsPacked &&
+                    d.appliedClearcoat[i] == extPlan.clearcoatId &&
+                    d.appliedClearcoatNormal[i] == extPlan.clearcoatNormalId &&
+                    d.appliedSheen[i] == extPlan.sheenId &&
+                    d.appliedAnisotropy[i] == extPlan.anisotropyId &&
+                    d.appliedExtPbrReady[i] == extPbrReadyForFace &&
                     d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
                     d.pbrFp[i] == fp &&
                     !d.appliedPreview[i] && !d.appliedPbrPreview[i] &&
@@ -344,6 +380,15 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedSpecularColor[i] = specularColorId
                     d.appliedSpecularChannelMask[i] = SpecularChannelMode.MASK_NONE
                     d.appliedSpecularPacked[i] = false
+                    touchIfUnbound(d.appliedClearcoat[i], extPlan.clearcoatId)
+                    d.appliedClearcoat[i] = extPlan.clearcoatId
+                    touchIfUnbound(d.appliedClearcoatNormal[i], extPlan.clearcoatNormalId)
+                    d.appliedClearcoatNormal[i] = extPlan.clearcoatNormalId
+                    touchIfUnbound(d.appliedSheen[i], extPlan.sheenId)
+                    d.appliedSheen[i] = extPlan.sheenId
+                    touchIfUnbound(d.appliedAnisotropy[i], extPlan.anisotropyId)
+                    d.appliedAnisotropy[i] = extPlan.anisotropyId
+                    d.appliedExtPbrReady[i] = extPbrReadyForFace
                     d.desiredNormal[i] = null
                     d.desiredMr[i] = null
                     d.desiredOcclusion[i] = null
@@ -596,12 +641,20 @@ internal class WorldRendererMaterialTextureDelegate(
                     packedTexture = splitSpecGpu?.let { FilamentSpecularBinding(it.texture, it.requiresShaderSrgbDecode, false) },
                     packedTransform = splitSpecGpu?.outputTransform,
                 )
+                val fetchedExtPbr = sceneSyncDelegate.fetchExtendedPbrTextures(
+                    plan = extPlan,
+                    prioritize = prioritize,
+                    prioTier = prioTier,
+                    distMeters = distMeters,
+                    targetDim = secondaryTargetDim,
+                )
                 val baseIsPreview = tex?.isPreviewMip == true
                 val pbrIsPreview = (normalTex?.isPreviewMip == true) ||
                     (mrTex?.isPreviewMip == true) ||
                     (occlusionTex?.isPreviewMip == true) ||
                     (emissiveTex?.isPreviewMip == true) ||
-                    (fetchedSpecSel.texture?.isPreviewMip == true)
+                    (fetchedSpecSel.texture?.isPreviewMip == true) ||
+                    fetchedExtPbr.hasPreviewMip
                 val blendTierChanged = WorldRenderOptimization.shouldRebindForBlendTierChange(
                     appliedLitBlendAllowed = d.appliedLitBlendAllowed[i],
                     allowLitBlend = allowLitBlend,
@@ -643,6 +696,11 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedSpecularColor[i] == specularColorId &&
                     d.appliedSpecularChannelMask[i] == fetchedSpecSel.channelMask &&
                     d.appliedSpecularPacked[i] == fetchedSpecSel.usingPackedRgba &&
+                    d.appliedClearcoat[i] == extPlan.clearcoatId &&
+                    d.appliedClearcoatNormal[i] == extPlan.clearcoatNormalId &&
+                    d.appliedSheen[i] == extPlan.sheenId &&
+                    d.appliedAnisotropy[i] == extPlan.anisotropyId &&
+                    d.appliedExtPbrReady[i] == extPbrReadyForFace &&
                     d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
                     d.pbrFp[i] == fp &&
                     d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview &&
@@ -713,6 +771,15 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedSpecularColor[i] = specularColorId
                     d.appliedSpecularChannelMask[i] = SpecularChannelMode.MASK_NONE
                     d.appliedSpecularPacked[i] = false
+                    touchIfUnbound(d.appliedClearcoat[i], extPlan.clearcoatId)
+                    d.appliedClearcoat[i] = extPlan.clearcoatId
+                    touchIfUnbound(d.appliedClearcoatNormal[i], extPlan.clearcoatNormalId)
+                    d.appliedClearcoatNormal[i] = extPlan.clearcoatNormalId
+                    touchIfUnbound(d.appliedSheen[i], extPlan.sheenId)
+                    d.appliedSheen[i] = extPlan.sheenId
+                    touchIfUnbound(d.appliedAnisotropy[i], extPlan.anisotropyId)
+                    d.appliedAnisotropy[i] = extPlan.anisotropyId
+                    d.appliedExtPbrReady[i] = extPbrReadyForFace
                     d.desiredNormal[i] = null
                     d.desiredMr[i] = null
                     d.desiredOcclusion[i] = null
@@ -769,6 +836,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     packedTexture = liveSplitSpecGpu?.let { FilamentSpecularBinding(it.texture, it.requiresShaderSrgbDecode, false) },
                     packedTransform = liveSplitSpecGpu?.outputTransform,
                 )
+                val liveExtPbr = sceneSyncDelegate.peekResidentExtendedPbrTextures(extPlan)
                 if (effectiveId != null && liveTex == null) {
                     d.desiredBase[i] = pendingDesiredTextureId(effectiveId, isBaseMedia, isPending = true)
                     d.desiredNormal[i] = if (normalId != null && liveNormalTex == null) {
@@ -833,6 +901,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         specularRequiresSrgbOverride = liveSpecSel.texture?.requiresShaderSrgbDecode,
                         specularKhrOverride = if (liveSpecSel.texture != null) liveSpecSel.transform else null,
                         specularChannelMask = liveSpecSel.channelMask,
+                        extendedPbrTextures = liveExtPbr,
                         fallbackLuminanceBumpTex = liveLuminanceBumpTex,
                         priorityTier = prioTier,
                         distanceSq = distMeters * distMeters,
@@ -901,12 +970,30 @@ internal class WorldRendererMaterialTextureDelegate(
                     specularId != null && liveSpecAlphaTex == null -> specularId
                     else -> null
                 }
+                if (extPlan.clearcoatId == null || liveExtPbr.clearcoatTex != null) {
+                    touchIfUnbound(d.appliedClearcoat[i], extPlan.clearcoatId)
+                    d.appliedClearcoat[i] = extPlan.clearcoatId
+                }
+                if (extPlan.clearcoatNormalId == null || liveExtPbr.clearcoatNormalTex != null) {
+                    touchIfUnbound(d.appliedClearcoatNormal[i], extPlan.clearcoatNormalId)
+                    d.appliedClearcoatNormal[i] = extPlan.clearcoatNormalId
+                }
+                if (extPlan.sheenId == null || liveExtPbr.sheenTex != null) {
+                    touchIfUnbound(d.appliedSheen[i], extPlan.sheenId)
+                    d.appliedSheen[i] = extPlan.sheenId
+                }
+                if (extPlan.anisotropyId == null || liveExtPbr.anisotropyTex != null) {
+                    touchIfUnbound(d.appliedAnisotropy[i], extPlan.anisotropyId)
+                    d.appliedAnisotropy[i] = extPlan.anisotropyId
+                }
+                d.appliedExtPbrReady[i] = extPbrReadyForFace
                 d.appliedPreview[i] = liveTex?.isPreviewMip == true
                 d.appliedPbrPreview[i] = (liveNormalTex?.isPreviewMip == true) ||
                     (liveMrTex?.isPreviewMip == true) ||
                     (liveOcclusionTex?.isPreviewMip == true) ||
                     (liveEmissiveTex?.isPreviewMip == true) ||
-                    (liveSpecSel.texture?.isPreviewMip == true)
+                    (liveSpecSel.texture?.isPreviewMip == true) ||
+                    liveExtPbr.hasPreviewMip
                 d.pbrFp[i] = fp
                 d.appliedShaderPath[i] = shaderLabel
                 if (!hud && shaderLabel == "prim_mirror") {
@@ -1572,6 +1659,10 @@ internal class WorldRendererMaterialTextureDelegate(
             for (id in d.appliedEmissive) if (id != null) gpuTextures.touch(id)
             for (id in d.appliedSpecular) if (id != null) gpuTextures.touch(id)
             for (id in d.appliedSpecularColor) if (id != null) gpuTextures.touch(id)
+            for (id in d.appliedClearcoat) if (id != null) gpuTextures.touch(id)
+            for (id in d.appliedClearcoatNormal) if (id != null) gpuTextures.touch(id)
+            for (id in d.appliedSheen) if (id != null) gpuTextures.touch(id)
+            for (id in d.appliedAnisotropy) if (id != null) gpuTextures.touch(id)
         }
     }
 

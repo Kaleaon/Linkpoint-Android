@@ -609,6 +609,10 @@ internal class WorldRendererDiagnosticsDelegate(
                 for (id in d.appliedEmissive) if (id != null) active += id
                 for (id in d.appliedSpecular) if (id != null) active += id
                 for (id in d.appliedSpecularColor) if (id != null) active += id
+                for (id in d.appliedClearcoat) if (id != null) active += id
+                for (id in d.appliedClearcoatNormal) if (id != null) active += id
+                for (id in d.appliedSheen) if (id != null) active += id
+                for (id in d.appliedAnisotropy) if (id != null) active += id
             }
             staticInstancePool.collectActiveTextures(active)
             hudRenderer.collectActiveTextures(active)

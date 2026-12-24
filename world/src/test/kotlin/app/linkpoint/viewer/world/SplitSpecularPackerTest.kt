@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.MemoryBudgetProfile
@@ -14,6 +15,8 @@ import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
+import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.isDisallowedSplitSpecularTextureId
 import app.linkpoint.viewer.world.shared.packSplitSpecularRgba
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
 import kotlinx.coroutines.CompletableDeferred
@@ -977,5 +980,75 @@ class SplitSpecularPackerTest {
             ),
             events,
         )
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun splitSpecularRefusesNullBomAndInvisibleSourceIdsInEitherSlot() = runTest {
+        val ordinary = UUID.randomUUID()
+        val sentinels = listOf(
+            UUID(0L, 0L),
+            AvatarTextureSlots.BOM_HEAD,
+            AvatarTextureSlots.IMG_INVISIBLE,
+        )
+        for (sentinel in sentinels) {
+            assertTrue(isDisallowedSplitSpecularTextureId(sentinel))
+        }
+        assertFalse(isDisallowedSplitSpecularTextureId(ordinary))
+
+        val packed = checkNotNull(
+            packSplitSpecularRgba(
+                colorData = solidRgba(4, 4, 180, 90, 45, 255),
+                alphaData = solidRgba(4, 4, 0, 0, 0, 200),
+                maxDimension = 8,
+            ),
+        )
+        var fetchCount = 0
+        val packCache = SplitSpecularPackCache(workerScope = this, ownsScope = false)
+        var uploadCount = 0
+        val filamentCache = FilamentSplitSpecularCacheBase<Int>(
+            uploadTexture = { result ->
+                uploadCount++
+                FilamentSplitSpecularCacheBase.Entry(1, false, result.outputTransform, result.estimatedBytes)
+            },
+            destroyTextureFn = { _, _ -> },
+        )
+        val glesCache = GlesSplitSpecularCache(
+            uploadTexture = { result, isSrgb ->
+                uploadCount++
+                GlesSplitSpecularCache.Entry(
+                    7,
+                    result.data.isTopDown,
+                    isSrgb,
+                    result.outputTransform,
+                    result.estimatedBytes,
+                )
+            },
+        )
+        for (sentinel in sentinels) {
+            val keys = listOf(
+                SplitSpecularKey(sentinel, TextureTransform(), ordinary, TextureTransform(), 8),
+                SplitSpecularKey(ordinary, TextureTransform(), sentinel, TextureTransform(), 8),
+            )
+            for (key in keys) {
+                assertTrue(key.hasDisallowedTextureId())
+                assertNull(
+                    packCache.getOrEnqueue(key, fetchUncompressed = { _, _ ->
+                        fetchCount++
+                        null
+                    }),
+                )
+                assertTrue(packCache.put(key, packed).isEmpty())
+                assertNull(packCache.get(key))
+                assertNull(filamentCache.getOrUpload(key, packed))
+                assertNull(glesCache.getOrUpload(key, packed, useSrgbInternalFormat = true))
+            }
+        }
+        advanceUntilIdle()
+        assertEquals(0, fetchCount)
+        assertEquals(0, uploadCount)
+        assertEquals(0, packCache.size)
+        assertEquals(0, filamentCache.size)
+        assertEquals(0, glesCache.size)
     }
 }

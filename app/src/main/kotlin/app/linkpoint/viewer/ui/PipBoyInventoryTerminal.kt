@@ -1779,6 +1779,7 @@ internal class InventoryUiState(
     var confirmPermanentDelete by mutableStateOf<InventoryTarget?>(null)
     var confirmEmptyTrash by mutableStateOf(false)
     var confirmEmptyLostAndFound by mutableStateOf(false)
+    var pendingNoCopyRestoreItems by mutableStateOf<List<InventoryItem>?>(null)
 
     // Primary tap modals: Landmark teleport confirmation & Notecard UTF-8 reader
     var confirmLandmarkTeleport by mutableStateOf<InventoryItem?>(null)

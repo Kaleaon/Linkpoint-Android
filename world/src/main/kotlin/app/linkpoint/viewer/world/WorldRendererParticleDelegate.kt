@@ -272,6 +272,26 @@ internal class WorldRendererParticleDelegate(
                         d.appliedPbrPreview[i] = false
                         drawnCleared = true
                     }
+                    if (d.appliedClearcoat[i] == textureId) {
+                        d.appliedClearcoat[i] = null
+                        d.appliedPbrPreview[i] = false
+                        drawnCleared = true
+                    }
+                    if (d.appliedClearcoatNormal[i] == textureId) {
+                        d.appliedClearcoatNormal[i] = null
+                        d.appliedPbrPreview[i] = false
+                        drawnCleared = true
+                    }
+                    if (d.appliedSheen[i] == textureId) {
+                        d.appliedSheen[i] = null
+                        d.appliedPbrPreview[i] = false
+                        drawnCleared = true
+                    }
+                    if (d.appliedAnisotropy[i] == textureId) {
+                        d.appliedAnisotropy[i] = null
+                        d.appliedPbrPreview[i] = false
+                        drawnCleared = true
+                    }
                 }
                 if (drawnCleared) {
                     d.staticSingletonSynced = false

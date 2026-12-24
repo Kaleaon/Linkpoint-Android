@@ -57,6 +57,9 @@ class LitShaderContractTest {
         "prim_lit",
         "prim_lit_mask",
         "prim_lit_blend",
+        "prim_lit_ext",
+        "prim_lit_ext_mask",
+        "prim_lit_ext_blend",
         "prim_lit_refract",
         "prim",
         "prim_mask",
@@ -591,6 +594,15 @@ class LitShaderContractTest {
     }
 
     @Test
+    fun extendedPbrShadersStayWithinFeatureLevelOneSamplerBudget() {
+        for (name in listOf("prim_lit_ext", "prim_lit_ext_mask", "prim_lit_ext_blend")) {
+            val header = extractMaterialHeaderBlock(mat("$name.mat"))
+            val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(header).count()
+            assertEquals("$name.mat must retain exactly nine user samplers", 9, samplerCount)
+        }
+    }
+
+    @Test
     fun allShadowCastingMaterialSourcesKeepVsmVariantUnfiltered() {
         val shadowCastingMaterials = listOf(
             "prim",
@@ -603,6 +615,9 @@ class LitShaderContractTest {
             "prim_lit_mask_low",
             "prim_lit_blend",
             "prim_lit_blend_2pass",
+            "prim_lit_ext",
+            "prim_lit_ext_mask",
+            "prim_lit_ext_blend",
             "prim_lit_refract",
             "prim_mirror",
             "terrain",
@@ -637,6 +652,9 @@ class LitShaderContractTest {
             "prim_lit_mask_low",
             "prim_lit_blend",
             "prim_lit_blend_2pass",
+            "prim_lit_ext",
+            "prim_lit_ext_mask",
+            "prim_lit_ext_blend",
             "prim_lit_refract",
         )
         val staticShadowCasters = setOf(

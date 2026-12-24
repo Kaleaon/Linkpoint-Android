@@ -135,7 +135,7 @@ class WorldRenderer(
     private val particleDelegate: WorldRendererParticleDelegate
         get() = _particleDelegate ?: WorldRendererParticleDelegate(this).also { _particleDelegate = it }
     private var _sceneSyncDelegate: WorldRendererSceneSyncDelegate? = WorldRendererSceneSyncDelegate(this)
-    private val sceneSyncDelegate: WorldRendererSceneSyncDelegate
+    internal val sceneSyncDelegate: WorldRendererSceneSyncDelegate
         get() = _sceneSyncDelegate ?: WorldRendererSceneSyncDelegate(this).also { _sceneSyncDelegate = it }
 
     @Volatile
@@ -482,6 +482,11 @@ class WorldRenderer(
         val appliedSpecularColor = arrayOfNulls<UUID>(faces.size)
         val appliedSpecularChannelMask = FloatArray(faces.size)
         val appliedSpecularPacked = BooleanArray(faces.size)
+        val appliedClearcoat = arrayOfNulls<UUID>(faces.size)
+        val appliedClearcoatNormal = arrayOfNulls<UUID>(faces.size)
+        val appliedSheen = arrayOfNulls<UUID>(faces.size)
+        val appliedAnisotropy = arrayOfNulls<UUID>(faces.size)
+        val appliedExtPbrReady = BooleanArray(faces.size)
 
         /** Pending replacement texture UUIDs per face requested while the previous texture stays bound. */
         val desiredBase = arrayOfNulls<UUID>(faces.size)
@@ -2742,12 +2747,13 @@ class WorldRenderer(
         specularRequiresSrgbOverride: Boolean? = null,
         specularKhrOverride: TextureTransform? = null,
         specularChannelMask: Float? = null,
+        extendedPbrTextures: ResolvedExtendedPbrTextures? = null,
         fallbackLuminanceBumpTex: GpuTexture? = null,
         priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
         distanceSq: Float = 0f,
         allowSecondaryMaps: Boolean = true,
         resolvedBase: ResolvedAvatarTexture? = null,
-    ): Pair<MaterialInstance, String> = sceneSyncDelegate.instanceForWithLabel(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom, legacyMaterial, occlusionTex, specularTex, specularTextureOverride, specularRequiresSrgbOverride, specularKhrOverride, specularChannelMask, fallbackLuminanceBumpTex, priorityTier, distanceSq, allowSecondaryMaps, resolvedBase)
+    ): Pair<MaterialInstance, String> = sceneSyncDelegate.instanceForWithLabel(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom, legacyMaterial, occlusionTex, specularTex, specularTextureOverride, specularRequiresSrgbOverride, specularKhrOverride, specularChannelMask, extendedPbrTextures, fallbackLuminanceBumpTex, priorityTier, distanceSq, allowSecondaryMaps, resolvedBase)
     internal fun resolveLegacyMaterial(app: FaceAppearance?): LegacyMaterial? = sceneSyncDelegate.resolveLegacyMaterial(app)
 
     /**
