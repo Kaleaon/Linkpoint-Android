@@ -5246,6 +5246,7 @@ class LookTokenAndControlContractTest {
                     assertEquals("$tag shadow must be DesktopShadowSpec.NONE", DesktopShadowSpec.NONE, chrome.shadow)
                     assertEquals("$tag headerStyle must be FLAT", DesktopHeaderStyle.FLAT, chrome.headerStyle)
                     assertEquals("$tag cornerStyle must be SHARP", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                    assertEquals("$tag actionButtonShape must be RectangleShape", RectangleShape, chrome.actionButtonShape)
                     val border = chrome.border
                     assertNotNull("$tag must retain WCAG AA contrast border", border)
                     assertTrue("$tag border width must be >= 1.dp", border!!.width >= 1.dp)
@@ -5270,6 +5271,16 @@ class LookTokenAndControlContractTest {
             assertEquals("METRO/${palette.key} cameraHud buttonShape must be RectangleShape", RectangleShape, hudChrome.buttonShape)
             assertEquals("METRO/${palette.key} cameraHud shadow must be NONE", DesktopShadowSpec.NONE, hudChrome.shadow)
             assertEquals("METRO/${palette.key} cameraHud shadowElevation must be 0.dp", 0.dp, hudChrome.shadowElevation)
+
+            val menuBar = LookResolver.resolveDesktopMenuBarChrome(desktopAdaptation = look.desktopAdaptation)
+            assertEquals("METRO/${palette.key} menuBar textTransform must be LOWERCASE", DesktopTextTransform.LOWERCASE, menuBar.textTransform)
+            assertEquals("METRO/${palette.key} menuBar controlShape must be RectangleShape", RectangleShape, menuBar.controlShape)
+            assertEquals("METRO/${palette.key} menuBar dropdownShape must be RectangleShape", RectangleShape, menuBar.dropdownShape)
+            assertEquals("METRO/${palette.key} menuBar dropdownShadowElevation must be 0.dp", 0.dp, menuBar.dropdownShadowElevation)
+
+            val taskbar = LookResolver.resolveDesktopTaskbarChrome(desktopAdaptation = look.desktopAdaptation)
+            assertEquals("METRO/${palette.key} taskbar buttonShape must be RectangleShape", RectangleShape, taskbar.buttonShape)
+            assertEquals("METRO/${palette.key} taskbar quickChatShape must be RectangleShape", RectangleShape, taskbar.quickChatShape)
         }
     }
 

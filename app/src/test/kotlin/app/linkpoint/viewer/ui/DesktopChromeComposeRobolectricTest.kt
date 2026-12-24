@@ -2517,6 +2517,32 @@ class DesktopChromeComposeRobolectricTest {
             resolveDesktopTaskbarFocusIndicatorShape(brutalistLook),
         )
 
+        // Metro (CardStyle.FLAT + CornerProfile.SHARP) keeps controlBorderWidth and RectangleShape focus indicator
+        val metroCs = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+        val metroExtra = buildLinkpointExtraColors(palette, LayoutPacks.METRO, metroCs)
+        val metroLook = LookResolver.resolve(
+            LayoutPacks.METRO,
+            metroCs,
+            metroExtra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertEquals(
+            "Metro active taskbar border must stay look.controlBorderWidth",
+            metroLook.controlBorderWidth,
+            resolveDesktopTaskbarControlBorderWidth(metroLook, isActive = true),
+        )
+        assertEquals(
+            "Metro inactive taskbar border must stay look.controlBorderWidth",
+            metroLook.controlBorderWidth,
+            resolveDesktopTaskbarControlBorderWidth(metroLook, isActive = false),
+        )
+        assertEquals(
+            "Metro focused pill indicator must use RectangleShape",
+            RectangleShape,
+            resolveDesktopTaskbarFocusIndicatorShape(metroLook),
+        )
+
         // Non-Brutalist packs retain their own resolved tokens without leaking Brutalist overrides
         val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
         val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, polishedCs)
