@@ -672,6 +672,7 @@ internal fun resolveThemedFilledButtonBorder(
         } else {
             stateTokens.buttonOutlinedDisabledBorderColor
         },
+        enforceContrast = enabled,
     )
 }
 
@@ -689,6 +690,7 @@ internal fun resolveThemedOutlinedButtonBorder(
         } else {
             stateTokens.buttonOutlinedDisabledBorderColor
         },
+        enforceContrast = enabled,
     )
 }
 

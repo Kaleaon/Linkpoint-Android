@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -241,7 +240,7 @@ internal fun GroupsRolesSubView(
                         role = ThemedSurfaceRole.CARD,
                         shape = MaterialTheme.shapes.small,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth().testTag("group_role_row_${role.roleId}"),
                     ) {
                         Column(

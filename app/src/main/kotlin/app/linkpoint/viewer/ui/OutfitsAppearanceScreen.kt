@@ -40,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -1486,7 +1485,7 @@ private fun OutfitsWornSubView(
                     role = ThemedSurfaceRole.TILE,
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -1984,7 +1983,7 @@ private fun CurrentlyWornWearableRow(
         role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
     ) {
         AdaptiveContentActionRow(
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),

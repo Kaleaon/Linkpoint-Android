@@ -450,7 +450,7 @@ fun BomLayerManagerTab(
             ThemedSurface(
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainerLow,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),

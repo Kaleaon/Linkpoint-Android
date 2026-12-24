@@ -266,7 +266,7 @@ private fun PressAndHoldCompareChip(
         active -> cs.onPrimaryContainer
         else -> cs.onSurface
     }
-    val borderColor = if (active && enabled) cs.primary else cs.outlineVariant.copy(alpha = 0.7f)
+    val borderColor = if (active && enabled) cs.primary else cs.outlineVariant
 
     ThemedSurface(
         modifier = modifier

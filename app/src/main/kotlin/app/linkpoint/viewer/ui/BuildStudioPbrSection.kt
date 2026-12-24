@@ -368,7 +368,7 @@ internal fun BuildStudioPbrSection(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_base_card"),
     ) {
         Column(
@@ -395,7 +395,7 @@ internal fun BuildStudioPbrSection(
                     borderColor = if (isActiveBadge) {
                         cs.primaryContainer.copy(alpha = 0.5f)
                     } else {
-                        cs.outlineVariant.copy(alpha = 0.5f)
+                        cs.outlineVariant
                     },
                     modifier = Modifier.testTag("build_pbr_face_state"),
                 ) {
@@ -614,7 +614,7 @@ internal fun BuildStudioPbrSection(
             role = ThemedSurfaceRole.TILE,
             containerColor = cs.surfaceContainerLow,
             shape = MaterialTheme.shapes.medium,
-            borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+            borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth().testTag("build_pbr_disabled_prompt"),
         ) {
             Text(
@@ -869,7 +869,7 @@ private fun PbrTextureSlotRow(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(

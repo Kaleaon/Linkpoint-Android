@@ -351,7 +351,7 @@ internal fun ColladaToGltfPipelineCard(
                     role = ThemedSurfaceRole.CARD,
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLowest,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.7f),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("upload_mesh_lod_breakdown"),

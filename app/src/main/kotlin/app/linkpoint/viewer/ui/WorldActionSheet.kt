@@ -182,7 +182,7 @@ internal fun WorldActionAccordionSection(
     val expandedStateDesc = stringResource(R.string.world_action_accordion_expanded)
     val collapsedStateDesc = stringResource(R.string.world_action_accordion_collapsed)
     val headerBg = if (isDanger) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
-    val headerBorder = if (isDanger) cs.error.copy(alpha = 0.45f) else cs.outlineVariant.copy(alpha = 0.55f)
+    val headerBorder = if (isDanger) cs.error.copy(alpha = 0.45f) else cs.outlineVariant
     val accentTint = if (isDanger) cs.error else cs.primary
     val titleColor = if (isDanger) cs.error else cs.onSurface
 

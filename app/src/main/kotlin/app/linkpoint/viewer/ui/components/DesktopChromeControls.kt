@@ -976,7 +976,7 @@ internal fun DesktopTaskbarWindowPill(
     )
     val pillBorderColor = when {
         isFocused -> cs.primary
-        isMinimized -> cs.outlineVariant.copy(alpha = 0.6f)
+        isMinimized -> cs.outlineVariant
         else -> cs.outlineVariant
     }
     val pillBorderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = isFocused)

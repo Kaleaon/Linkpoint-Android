@@ -410,7 +410,7 @@ internal fun AppearanceSyncStatusBanner(
             ThemedSurface(
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainer,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = modifier.fillMaxWidth().testTag("bom_rebake_progress_banner"),
             ) {
                 Row(
@@ -589,7 +589,7 @@ fun BomWearablesStatusCard(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(

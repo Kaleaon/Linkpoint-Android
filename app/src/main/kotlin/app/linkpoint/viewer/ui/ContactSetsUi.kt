@@ -1367,7 +1367,7 @@ internal fun AvatarMarkColorPickerStrip(
                             .clip(swatchShape)
                             .background(swatchColor)
                             .themedBorder(
-                                color = if (isSelected) cs.onSurface else cs.outlineVariant.copy(alpha = 0.45f),
+                                color = if (isSelected) cs.onSurface else cs.outlineVariant,
                                 width = if (isSelected) 2.dp else 1.dp,
                                 shape = swatchShape,
                             ),

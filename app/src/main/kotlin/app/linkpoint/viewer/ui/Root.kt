@@ -3135,7 +3135,7 @@ internal fun HeaderActionIcons(
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
                         containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
-                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.5f), width = LocalLinkpointLayout.current.borderWidth),
+                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, width = LocalLinkpointLayout.current.borderWidth),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -3680,7 +3680,7 @@ private fun PolishedGlassShell(
         PaddingValues(bottom = bottomOverlayInsetDp)
     }
     val dockFallbackBorder = chromeBorder ?: LocalLinkpointLook.current.borderStroke(
-        cs.outlineVariant.copy(alpha = 0.7f),
+        cs.outlineVariant,
         width = chromeRuleWidth,
     )
     val dockBorder = resolveChromeSurfaceBorder(

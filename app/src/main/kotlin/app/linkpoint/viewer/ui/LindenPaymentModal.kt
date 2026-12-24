@@ -1608,7 +1608,7 @@ private fun PaymentTargetSummaryCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1787,7 +1787,7 @@ internal fun BalanceAndPaymentsDialogContent(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -2223,7 +2223,7 @@ internal fun PaymentNoticeRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

@@ -265,7 +265,7 @@ internal fun CacheOperationStatusBanner(
                     .testTag("settings_cache_operation_banner"),
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                borderColor = cs.outlineVariant,
             ) {
                 Row(
                     modifier = Modifier

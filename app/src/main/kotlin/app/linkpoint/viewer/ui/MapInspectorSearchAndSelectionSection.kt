@@ -102,7 +102,7 @@ internal fun MapInspectorSearchAndSelectionSection(
                 role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainer,
-                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("map_search_results_list"),

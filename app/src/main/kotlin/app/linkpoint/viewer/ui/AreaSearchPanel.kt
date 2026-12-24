@@ -2900,7 +2900,7 @@ private fun AreaSearchResultRow(
             color = when {
                 isSelected -> cs.secondary
                 isBeaconActive -> cs.primary
-                else -> cs.outlineVariant.copy(alpha = 0.5f)
+                else -> cs.outlineVariant
             },
         ),
     ) {

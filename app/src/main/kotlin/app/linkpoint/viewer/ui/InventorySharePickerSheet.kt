@@ -1288,7 +1288,7 @@ internal fun InventoryPickerBrowserContent(
             ThemedSurface(
                 containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.small,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -1315,7 +1315,7 @@ internal fun InventoryPickerBrowserContent(
                     ThemedSurface(
                         containerColor = cs.surfaceContainerLow,
                         shape = MaterialTheme.shapes.small,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f)),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1402,7 +1402,10 @@ internal fun InventoryPickerBrowserContent(
                     ThemedSurface(
                         containerColor = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow,
                         shape = MaterialTheme.shapes.small,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = if (itemEval.isEligible) 0.45f else 0.25f)),
+                        border = LocalLinkpointLook.current.borderStroke(
+                            color = if (itemEval.isEligible) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.25f),
+                            enforceContrast = itemEval.isEligible,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)

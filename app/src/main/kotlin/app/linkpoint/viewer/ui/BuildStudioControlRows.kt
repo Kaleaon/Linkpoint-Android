@@ -538,7 +538,7 @@ internal fun TextureModeToggle(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerLow,
         shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("build_texture_mode_toggle"),
     ) {
         Row(

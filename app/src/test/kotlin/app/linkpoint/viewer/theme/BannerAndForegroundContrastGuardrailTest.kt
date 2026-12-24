@@ -1,13 +1,18 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ActiveForegroundAlphaScanner
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
+import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveProfileHeroBannerColors
 import org.junit.Assert.assertEquals
@@ -622,6 +627,173 @@ class BannerAndForegroundContrastGuardrailTest {
         } finally {
             val _ = tempRoot.deleteRecursively()
         }
+    }
+
+    @Test
+    fun resolveInteractiveBorderColorClampsTranslucentBordersAcrossAll128Modes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in auditedModes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val lp = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, lp)
+                val surfaces = listOf(look.cardContrastSurface, look.panelSurface)
+                val tag = "${palette.key}+$modeName"
+
+                assertEquals(
+                    "$tag: Color.Transparent must remain unchanged",
+                    Color.Transparent,
+                    ColorContrast.resolveInteractiveBorderColor(Color.Transparent, surfaces),
+                )
+                assertEquals(
+                    "$tag: opaque outlineVariant must remain unchanged",
+                    cs.outlineVariant,
+                    ColorContrast.resolveInteractiveBorderColor(cs.outlineVariant, surfaces),
+                )
+
+                for (alpha in listOf(0.20f, 0.35f, 0.55f)) {
+                    val requested = cs.outlineVariant.copy(alpha = alpha)
+                    val resolved = ColorContrast.resolveInteractiveBorderColor(requested, surfaces)
+                    for (surface in surfaces) {
+                        val ratio = ColorContrast.compositedContrastRatio(resolved, surface)
+                        if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                            failures += "$tag alpha=$alpha: composited ratio ${"%.2f".format(ratio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "ColorContrast.resolveInteractiveBorderColor failed 3.0:1 across 128 modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun themeBorderHelpersAndHudBorderAlphasMeetWcagNonTextContrastAcrossAll128Modes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+        val layoutsToCheck = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "liquid_glass" to LayoutPacks.LIQUID_GLASS,
+            "void" to LayoutPacks.LCARS,
+        )
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in layoutsToCheck) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val lp = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, lp)
+                val tag = "${palette.key}+$modeName"
+                val lowAlphaBorder = cs.outlineVariant.copy(alpha = 0.35f)
+                val targetSurfaces = listOf(
+                    "cardContrastSurface" to look.cardContrastSurface,
+                    "panelSurface" to look.panelSurface,
+                )
+
+                // 1. ResolvedLook.borderStroke clamps translucent borders, preserves Color.Transparent and disabled opt-out
+                val strokeColor = (look.borderStroke(lowAlphaBorder).brush as SolidColor).value
+                for ((surfaceName, surface) in targetSurfaces) {
+                    val ratio = ColorContrast.compositedContrastRatio(strokeColor, surface)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag borderStroke vs $surfaceName: ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+                assertEquals(
+                    "$tag: borderStroke(Color.Transparent) must preserve Color.Transparent",
+                    Color.Transparent,
+                    (look.borderStroke(Color.Transparent).brush as SolidColor).value,
+                )
+                assertEquals(
+                    "$tag: borderStroke(enforceContrast = false) must preserve disabled dimming",
+                    lowAlphaBorder,
+                    (look.borderStroke(lowAlphaBorder, enforceContrast = false).brush as SolidColor).value,
+                )
+
+                // 2. resolveThemedBorderSpec clamps translucent borders
+                val spec = resolveThemedBorderSpec(look = look, color = lowAlphaBorder)
+                for ((surfaceName, surface) in targetSurfaces) {
+                    val ratio = ColorContrast.compositedContrastRatio(spec.color, surface)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag resolveThemedBorderSpec vs $surfaceName: ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                // 3. resolveThemedSurfaceStyle clamps both borderColor and BorderStroke
+                val styleFromColor = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    borderColor = lowAlphaBorder,
+                    allowRuleBorderRouting = false,
+                )
+                val surfaceColorBorder = (styleFromColor.border!!.brush as SolidColor).value
+                for ((surfaceName, surface) in targetSurfaces) {
+                    val ratio = ColorContrast.compositedContrastRatio(surfaceColorBorder, surface)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag resolveThemedSurfaceStyle(borderColor) vs $surfaceName: ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                val styleFromStroke = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    border = BorderStroke(1.dp, lowAlphaBorder),
+                    allowRuleBorderRouting = false,
+                )
+                val surfaceStrokeBorder = (styleFromStroke.border!!.brush as SolidColor).value
+                for ((surfaceName, surface) in targetSurfaces) {
+                    val ratio = ColorContrast.compositedContrastRatio(surfaceStrokeBorder, surface)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag resolveThemedSurfaceStyle(border) vs $surfaceName: ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                // 4. Disabled dimming in resolveThemedClickableSurfaceColors remains intact
+                val disabledColors = resolveThemedClickableSurfaceColors(
+                    enabled = false,
+                    color = look.cardSurface,
+                    contentColor = look.cardContentColor,
+                    border = styleFromColor.border,
+                )
+                val disabledAlpha = (disabledColors.border!!.brush as SolidColor).value.alpha
+                assertEquals(
+                    "$tag: disabled clickable surface border must apply DISABLED_ALPHA",
+                    surfaceColorBorder.alpha * ThemedControlStateTokens.DISABLED_ALPHA,
+                    disabledAlpha,
+                    0.005f,
+                )
+
+                // 5. HUD banner and overlay border alphas meet >= 3.0:1 across all modes
+                val hudSurfaces = listOf(
+                    "cardContrastSurface" to look.cardContrastSurface,
+                    "panelSurface" to look.panelSurface,
+                    "surfaceContainer" to cs.surfaceContainer,
+                    "background" to cs.background,
+                )
+                val hudBannerBorder = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha)
+                val hudOverlayBorder = cs.outlineVariant.copy(alpha = look.hudOverlayBorderAlpha)
+                for ((surfaceName, surface) in hudSurfaces) {
+                    val bannerRatio = ColorContrast.compositedContrastRatio(hudBannerBorder, surface)
+                    if (bannerRatio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag hudBannerBorderAlpha=${look.hudBannerBorderAlpha} vs $surfaceName: ${"%.2f".format(bannerRatio)}:1 < 3.0:1"
+                    }
+                    val overlayRatio = ColorContrast.compositedContrastRatio(hudOverlayBorder, surface)
+                    if (overlayRatio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag hudOverlayBorderAlpha=${look.hudOverlayBorderAlpha} vs $surfaceName: ${"%.2f".format(overlayRatio)}:1 < 3.0:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Theme border helpers or HUD border alphas failed 3.0:1 across canonical modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 
     private fun checkContrast(

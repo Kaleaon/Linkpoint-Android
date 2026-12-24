@@ -469,7 +469,7 @@ fun VisualGameControllerPanel(
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.large)
                         .background(cs.surfaceContainerLow)
-                        .themedBorder(color = cs.outlineVariant.copy(alpha = 0.65f), shape = MaterialTheme.shapes.large),
+                        .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.large),
                 ) {
                     ControllerSilhouetteBackdrop(
                         modifier = Modifier
@@ -1109,7 +1109,7 @@ private fun AnalogStickCard(
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = if (stickActive) cs.primary else cs.outlineVariant.copy(alpha = 0.6f)),
+        border = LocalLinkpointLook.current.borderStroke(color = if (stickActive) cs.primary else cs.outlineVariant),
     ) {
         Row(
             modifier = Modifier

@@ -370,7 +370,7 @@ internal fun DeveloperSettingsScreen(
                     )
                     ThemedSurface(
                         containerColor = cs.surfaceContainerLow,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f)),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -554,7 +554,7 @@ internal fun DeveloperSettingsScreen(
             item(key = "dev_settings_perf_hint_footer") {
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLowest,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f), width = 0.75.dp),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = 0.75.dp),
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
