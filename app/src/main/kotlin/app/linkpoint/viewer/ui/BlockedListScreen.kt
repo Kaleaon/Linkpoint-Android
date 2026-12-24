@@ -374,7 +374,8 @@ internal fun BlockedListScreen(host: ViewerHost) {
         BlockFilter.ALL, BlockFilter.RESIDENTS -> R.string.shell_more_block_cta_resident
     }
 
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
 
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
@@ -388,7 +389,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                 .testTag("blocked_list_lazy_column"),
             contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
                 .withShellOverlayBottom(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             item(key = "blocked_summary_card") {
                 BlockedSummaryCard(

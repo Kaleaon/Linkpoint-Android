@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -2308,7 +2309,7 @@ private fun ColumnScope.LoginStartLocationSection(
         StartSelectionKind.FAVORITE, StartSelectionKind.CUSTOM -> cs.primary
         else -> cs.onSurfaceVariant
     }
-    ExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = onStartMenuChange) {
+    ThemedExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = onStartMenuChange) {
         ThemedTextField(
             value = startLabel,
             onValueChange = {},

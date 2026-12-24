@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,6 +42,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuBoxScope
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -2406,7 +2408,7 @@ fun ThemedVerticalDivider(
 
 /**
  * Themed primary tab row driven by [LocalLinkpointLook] for default container color,
- * WCAG-verified content color, divider color, and indicator shape (`navIndicatorShape`).
+ * WCAG-verified content color, divider color, and indicator shape (from [resolveThemedTabRowStyle]).
  * Screen files use this instead of raw Material 3 `PrimaryTabRow` so tab chrome stays
  * behind the themed-control boundary (`LookTokenAndControlContractTest`).
  */
@@ -2418,7 +2420,7 @@ fun ThemedTabRow(
     containerColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).containerColor,
     contentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).contentColor,
     dividerColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).dividerColor,
-    indicatorShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
+    indicatorShape: Shape = resolveThemedTabRowStyle(LocalLinkpointLook.current).indicatorShape,
     scrollable: Boolean = false,
     tabs: @Composable () -> Unit,
 ) {
@@ -2427,6 +2429,7 @@ fun ThemedTabRow(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isRetroBevel = look.usesRetroBevelChrome()
     val isPivot = look.look.seg == SegStyle.PIVOT
+    val isTextSeg = look.look.seg == SegStyle.TEXT
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
     val isAquaPorcelain = !isRetroBevel && look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
@@ -2507,13 +2510,13 @@ fun ThemedTabRow(
             edgePadding = 0.dp,
             indicator = {
                 if (!isAquaPorcelain && !isGlossSurface) {
-                    if (isPivot) {
+                    if (isPivot || isTextSeg) {
                         TabRowDefaults.PrimaryIndicator(
                             modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
                             width = Dp.Unspecified,
                             height = 2.dp,
                             color = contentColor,
-                            shape = RectangleShape,
+                            shape = if (isPivot) RectangleShape else indicatorShape,
                         )
                     } else {
                         TabRowDefaults.PrimaryIndicator(
@@ -2536,13 +2539,13 @@ fun ThemedTabRow(
             contentColor = contentColor,
             indicator = {
                 if (!isAquaPorcelain && !isGlossSurface) {
-                    if (isPivot) {
+                    if (isPivot || isTextSeg) {
                         TabRowDefaults.PrimaryIndicator(
                             modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
                             width = Dp.Unspecified,
                             height = 2.dp,
                             color = contentColor,
-                            shape = RectangleShape,
+                            shape = if (isPivot) RectangleShape else indicatorShape,
                         )
                     } else {
                         TabRowDefaults.PrimaryIndicator(
@@ -4741,6 +4744,38 @@ fun ThemedPopup(
 }
 
 /**
+ * Audio-aware wrapper around Material 3 [ExposedDropdownMenuBox].
+ *
+ * Emits [UiInteractionSound.DRAWER_OPEN] when expanding the menu so exposed dropdown triggers
+ * emit consistent interface audio alongside [ThemedExposedDropdownMenu] and
+ * [ThemedDropdownMenuItem].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThemedExposedDropdownMenuBox(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    playInteractionSound: Boolean = true,
+    content: @Composable ExposedDropdownMenuBoxScope.() -> Unit,
+) {
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentExpanded by rememberUpdatedState(expanded)
+    val currentOnExpandedChange by rememberUpdatedState(onExpandedChange)
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { nextExpanded ->
+            if (playInteractionSound && nextExpanded && !currentExpanded) {
+                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+            }
+            currentOnExpandedChange(nextExpanded)
+        },
+        modifier = modifier,
+        content = content,
+    )
+}
+
+/**
  * Look-driven wrapper around Material 3 [ExposedDropdownMenuBoxScope.ExposedDropdownMenu].
  *
  * Applies the same [LocalLinkpointLook] panel shape, surface, border, [SurfaceTreatment], and
@@ -5103,7 +5138,7 @@ internal data class ThemedLinearProgressStyle(
     val suppressStopIndicator: Boolean,
 )
 
-internal fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): ThemedLinearProgressStyle = if (progressTrackShape == RectangleShape) {
+internal fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): ThemedLinearProgressStyle = if (progressTrackShape == RectangleShape || progressTrackShape is CutCornerShape) {
     ThemedLinearProgressStyle(
         strokeCap = StrokeCap.Butt,
         gapSize = 0.dp,
@@ -5124,7 +5159,8 @@ internal fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): Themed
  * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
  * sunken 3D bevel track with segmented rectangular blocks. Otherwise delegates to Material 3
  * [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape] and semantic color tokens,
- * using [StrokeCap.Butt], `0.dp` gap, and no circular stop indicator on sharp [RectangleShape] tracks.
+ * using [StrokeCap.Butt], `0.dp` gap, and no circular stop indicator on sharp [RectangleShape] and
+ * chamfered [CutCornerShape] tracks.
  */
 @Composable
 fun ThemedLinearProgressIndicator(
@@ -5173,7 +5209,8 @@ fun ThemedLinearProgressIndicator(
  * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
  * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). Otherwise
  * delegates to Material 3 [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape]
- * and semantic color tokens, using [StrokeCap.Butt] and `0.dp` gap on sharp [RectangleShape] tracks.
+ * and semantic color tokens, using [StrokeCap.Butt] and `0.dp` gap on sharp [RectangleShape] and
+ * chamfered [CutCornerShape] tracks.
  */
 @Composable
 fun ThemedLinearProgressIndicator(

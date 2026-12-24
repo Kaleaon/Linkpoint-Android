@@ -2026,6 +2026,46 @@ object LookResolver {
         }
     }
 
+    /**
+     * Trailing-edge rail geometry (`topEnd`/`bottomEnd` at [LayoutPack.cornerLarge], leading
+     * edge flat) for start rails in canonical shells.
+     */
+    fun railTrailingEdgeShapeFor(layout: LayoutPack): Shape = RoundedCornerShape(
+        topEnd = layout.cornerLarge,
+        bottomEnd = layout.cornerLarge,
+    )
+
+    /**
+     * Bottom-edge top-bar geometry at [LayoutPack.cornerLarge]; when [useStartRail] the bar
+     * abuts the rail so only `bottomEnd` is rounded, otherwise both bottom corners are.
+     */
+    fun topBarBottomShapeFor(layout: LayoutPack, useStartRail: Boolean): Shape = if (useStartRail) {
+        RoundedCornerShape(bottomEnd = layout.cornerLarge)
+    } else {
+        RoundedCornerShape(
+            bottomStart = layout.cornerLarge,
+            bottomEnd = layout.cornerLarge,
+        )
+    }
+
+    /**
+     * Desktop taskbar focus-indicator geometry: [CardStyle.CHAMFER] cut corners, sharp
+     * BOX/FLAT/RULE/BEVEL rectangles, sharp QUIET micro-radius (2.dp), otherwise circular.
+     */
+    fun desktopTaskbarFocusIndicatorShapeFor(look: ResolvedLook): Shape = when {
+        look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
+
+        isSharpBevel(look) ||
+            (
+                look.cornerProfile == CornerProfile.SHARP &&
+                    (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT || look.look.card == CardStyle.RULE)
+                ) -> RectangleShape
+
+        look.cornerProfile == CornerProfile.SHARP && look.look.card == CardStyle.QUIET -> RoundedCornerShape(2.dp)
+
+        else -> CircleShape
+    }
+
     /** Resolves leading-edge sheet corner geometry (`topStart`/`bottomStart` shaped, trailing flat) for trailing side sheets. */
     fun sheetLeadingEdgeShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
