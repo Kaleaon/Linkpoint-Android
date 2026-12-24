@@ -498,13 +498,6 @@ internal fun WorldToolsMenuSheetContent(
                     modifier = Modifier.testTag("world_tools_command_palette_chip"),
                 ),
                 WorldToolChipSpec(
-                    label = stringResource(R.string.world_hud_complexity_xray_chip),
-                    icon = LinkpointIcons.System.PerformanceFps,
-                    selected = complexityXRayEnabled,
-                    onClick = onToggleComplexityXRay,
-                    modifier = Modifier.testTag("world_tools_complexity_xray_chip"),
-                ),
-                WorldToolChipSpec(
                     label = stringResource(
                         if (lslBridgeActive) {
                             R.string.world_tools_lsl_bridge_active
@@ -588,6 +581,15 @@ internal fun WorldToolsMenuSheetContent(
                         selected = activeTool == ActiveWorldTool.AVATAR_HEALTH,
                         onClick = { onSelectTool(ActiveWorldTool.AVATAR_HEALTH) },
                         modifier = Modifier.testTag("world_avatar_health_chip"),
+                    ),
+                )
+                add(
+                    WorldToolChipSpec(
+                        label = stringResource(R.string.world_hud_complexity_xray_chip),
+                        icon = LinkpointIcons.System.PerformanceFps,
+                        selected = complexityXRayEnabled,
+                        onClick = onToggleComplexityXRay,
+                        modifier = Modifier.testTag("world_tools_complexity_xray_chip"),
                     ),
                 )
                 // Declutter slice 8 (#2444): developer diagnostics stay behind developerMode;
