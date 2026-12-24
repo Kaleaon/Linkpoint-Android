@@ -100,6 +100,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -331,13 +332,13 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Inline Nearby Chat form dimensions (260dp..340dp wide, 26dp high)
+        // Inline Nearby Chat form dimensions (260dp..340dp wide, >= 48dp high)
         val chatFormBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
         assertTrue(
             "Chat form width must be in 260..340dp, got ${chatFormBounds.width}",
             chatFormBounds.width in 260.dp..340.dp,
         )
-        assertEquals(26f, chatFormBounds.height.value, 1f)
+        assertEquals(48f, chatFormBounds.height.value, 1f)
 
         composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Hello Ahern")
         val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
@@ -357,6 +358,7 @@ class DesktopChromeComposeRobolectricTest {
         val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         DesktopDockButtonId.DEFAULT_DOCK_IDS.forEach { id ->
             val _ = composeRule.onNodeWithTag("desktop_dock_btn_${id.id}")
+                .performScrollTo()
                 .assertContentDescriptionEquals(appContext.getString(id.contentDescriptionRes))
                 .performClick()
         }
@@ -665,8 +667,8 @@ class DesktopChromeComposeRobolectricTest {
             assertEquals(Role.Button, semantics.getOrNull(SemanticsProperties.Role))
             assertEquals("Collapsed", semantics.getOrNull(SemanticsProperties.StateDescription))
             val bounds = node.getUnclippedBoundsInRoot()
-            assertTrue("${menu.testTagKey} header width must be >= 24.dp, got ${bounds.width}", bounds.width >= 24.dp)
-            assertTrue("${menu.testTagKey} header height must be >= 24.dp, got ${bounds.height}", bounds.height >= 24.dp)
+            assertTrue("${menu.testTagKey} header width must be >= 48.dp, got ${bounds.width}", bounds.width >= 48.dp)
+            assertTrue("${menu.testTagKey} header height must be >= 48.dp, got ${bounds.height}", bounds.height >= 48.dp)
         }
 
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
@@ -690,8 +692,8 @@ class DesktopChromeComposeRobolectricTest {
             val node = composeRule.onNodeWithTag(tag)
             val bounds = node.getUnclippedBoundsInRoot()
             assertEquals(Role.Button, node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
-            assertTrue("$tag width must be >= 24.dp, got ${bounds.width}", bounds.width >= 24.dp)
-            assertTrue("$tag height must be >= 24.dp, got ${bounds.height}", bounds.height >= 24.dp)
+            assertTrue("$tag width must be >= 48.dp, got ${bounds.width}", bounds.width >= 48.dp)
+            assertTrue("$tag height must be >= 48.dp, got ${bounds.height}", bounds.height >= 48.dp)
         }
     }
 
@@ -850,12 +852,12 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(listOf("Hello Ahern"), sentMessages)
 
-        // 2. Floater pills expose Role.Button, selection state, localized stateDescription, and >= 24.dp targets.
+        // 2. Floater pills expose Role.Button, selection state, localized stateDescription, and >= 48.dp targets.
         val activePill = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active")
         assertEquals(Role.Button, activePill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
         assertEquals(true, activePill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
         assertEquals("Active window", activePill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
-        assertTrue(activePill.getUnclippedBoundsInRoot().height >= 24.dp)
+        assertTrue(activePill.getUnclippedBoundsInRoot().height >= 48.dp)
 
         val openPill = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused")
         assertEquals(Role.Button, openPill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
@@ -876,8 +878,8 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(Role.Button, camHudNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
         assertEquals(ToggleableState.Off, camHudNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState))
         composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
-        assertTrue(camHudNode.getUnclippedBoundsInRoot().width >= 24.dp)
-        assertTrue(camHudNode.getUnclippedBoundsInRoot().height >= 24.dp)
+        assertTrue(camHudNode.getUnclippedBoundsInRoot().width >= 48.dp)
+        assertTrue(camHudNode.getUnclippedBoundsInRoot().height >= 48.dp)
 
         val _ = camHudNode.performClick()
         composeRule.waitForIdle()
@@ -906,8 +908,8 @@ class DesktopChromeComposeRobolectricTest {
                 composeRule.onNodeWithTag("desktop_dock_active_${dockId.id}", useUnmergedTree = true).assertDoesNotExist()
             }
             val bounds = btnNode.getUnclippedBoundsInRoot()
-            assertTrue("Dock button ${dockId.id} width must be >= 24.dp", bounds.width >= 24.dp)
-            assertTrue("Dock button ${dockId.id} height must be >= 24.dp", bounds.height >= 24.dp)
+            assertTrue("Dock button ${dockId.id} width must be >= 48.dp", bounds.width >= 48.dp)
+            assertTrue("Dock button ${dockId.id} height must be >= 48.dp", bounds.height >= 48.dp)
         }
     }
 
@@ -935,12 +937,12 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Desktop mode: DesktopMenuButtonsRow headers are >= 24.dp tall and expose expanded/collapsed semantics.
+        // Desktop mode: DesktopMenuButtonsRow headers are >= 48.dp tall and expose expanded/collapsed semantics.
         val desktopWorldHeader = composeRule.onNodeWithTag("desktop_menu_header_world")
         assertEquals(Role.Button, desktopWorldHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
         assertEquals("Collapsed", desktopWorldHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
         val desktopHeaderBounds = desktopWorldHeader.getUnclippedBoundsInRoot()
-        assertTrue("Win95 desktop menu header height must be >= 24.dp, got ${desktopHeaderBounds.height}", desktopHeaderBounds.height >= 24.dp)
+        assertTrue("Win95 desktop menu header height must be >= 48.dp, got ${desktopHeaderBounds.height}", desktopHeaderBounds.height >= 48.dp)
         val _ = desktopWorldHeader.performClick()
         composeRule.waitForIdle()
         assertEquals("Expanded", desktopWorldHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
@@ -1027,7 +1029,10 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
-        assertEquals(40f, taskbarBounds.height.value, 1f)
+        assertTrue(
+            "Winamp desktop taskbar height must be >= 48.dp, got ${taskbarBounds.height}",
+            taskbarBounds.height >= DESKTOP_CHROME_TASKBAR_HEIGHT - 1.dp,
+        )
         composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_dock").assertDoesNotExist()
@@ -1049,11 +1054,11 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(1, balanceClicks)
         assertEquals(1, themeClicks)
 
-        // Compact desktop LED strip keeps total Winamp top bar within 90dp at 1x font scale.
+        // Compact desktop LED strip keeps total Winamp top bar within 112dp at 1x font scale with 48dp menu bar.
         val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Winamp desktop top bar with titlebar must be <= 90.dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height <= 90.dp,
+            "Winamp desktop top bar with titlebar must be <= 112.dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height <= 112.dp,
         )
 
         // ThemedDropdownMenu opens from View header with dynamic floater checkmarks.
@@ -1149,8 +1154,8 @@ class DesktopChromeComposeRobolectricTest {
 
         val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Compact-height Winamp desktop top bar without titlebar must be <= 68.dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height <= 68.dp,
+            "Compact-height Winamp desktop top bar without titlebar must be <= 90.dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height <= 90.dp,
         )
     }
 
@@ -1748,11 +1753,11 @@ class DesktopChromeComposeRobolectricTest {
                     pillsBounds.width >= 100.dp,
                 )
                 assertTrue(
-                    "Taskbar height must be >= 40dp at $width / ${scale}x (was ${taskbarBounds.height})",
+                    "Taskbar height must be >= 48dp at $width / ${scale}x (was ${taskbarBounds.height})",
                     taskbarBounds.height >= DESKTOP_CHROME_TASKBAR_HEIGHT - 1.dp,
                 )
                 assertTrue(
-                    "Chat form height must be >= 26dp at $width / ${scale}x (was ${chatBounds.height})",
+                    "Chat form height must be >= 48dp at $width / ${scale}x (was ${chatBounds.height})",
                     chatBounds.height >= DESKTOP_CHAT_INPUT_HEIGHT - 1.dp,
                 )
                 assertTrue(
@@ -1764,12 +1769,15 @@ class DesktopChromeComposeRobolectricTest {
                     dockBtnBounds.height <= taskbarBounds.height + 1.dp,
                 )
                 if (scale == 1.0f) {
-                    assertEquals(40f, taskbarBounds.height.value, 1f)
-                    assertEquals(26f, chatBounds.height.value, 1f)
+                    assertTrue(
+                        "Taskbar height at 1.0x must stay compact (48..54dp), got ${taskbarBounds.height}",
+                        taskbarBounds.height in 47.dp..54.dp,
+                    )
+                    assertEquals(48f, chatBounds.height.value, 1f)
                 } else if (scale >= 2.0f) {
                     assertTrue(
-                        "Chat form must expand above 26dp at 2.0x font scale (was ${chatBounds.height})",
-                        chatBounds.height > DESKTOP_CHAT_INPUT_HEIGHT,
+                        "Chat form must remain >= 48dp without clipping at 2.0x font scale (was ${chatBounds.height})",
+                        chatBounds.height >= DESKTOP_CHAT_INPUT_HEIGHT - 1.dp,
                     )
                 }
             }
@@ -1821,18 +1829,21 @@ class DesktopChromeComposeRobolectricTest {
                     NavChrome.WIN95_CLASSIC -> "desktop_menu_buttons_row"
                     else -> "desktop_menu_bar"
                 }
-                val minFloor = if (chrome == NavChrome.WIN95_CLASSIC) 28.dp else DESKTOP_MENU_BAR_HEIGHT
+                val minFloor = DESKTOP_MENU_BAR_HEIGHT
                 val barBounds = composeRule.onNodeWithTag(barTag).getUnclippedBoundsInRoot()
                 assertTrue(
                     "$chrome menu bar height must be >= $minFloor at ${scale}x (was ${barBounds.height})",
                     barBounds.height >= minFloor - 1.dp,
                 )
                 if (scale == 1.0f) {
-                    assertEquals(minFloor.value, barBounds.height.value, 1f)
+                    assertTrue(
+                        "$chrome menu bar height at 1.0x must stay compact (48..54dp), got ${barBounds.height}",
+                        barBounds.height in 47.dp..54.dp,
+                    )
                 } else if (scale >= 2.0f) {
                     assertTrue(
-                        "$chrome menu bar must expand above $minFloor at 2.0x font scale (was ${barBounds.height})",
-                        barBounds.height > minFloor,
+                        "$chrome menu bar must remain >= $minFloor at 2.0x font scale (was ${barBounds.height})",
+                        barBounds.height >= minFloor - 1.dp,
                     )
                 }
                 DesktopMenuId.entries.forEach { menu ->
@@ -2153,7 +2164,7 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // 1.0x font scale preserves compact 32dp menu bar, 40dp taskbar, and 26dp taskbar controls.
+        // 1.0x font scale enforces >= 48dp touch targets across menu bar, taskbar, and taskbar controls.
         val menu1x = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         val taskbar1x = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
         val chatForm1x = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
@@ -2161,14 +2172,14 @@ class DesktopChromeComposeRobolectricTest {
         val camHud1x = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
         val dock1x = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
 
-        assertEquals(32f, menu1x.height.value, 1f)
-        assertEquals(40f, taskbar1x.height.value, 1f)
-        assertEquals(26f, chatForm1x.height.value, 1f)
-        assertEquals(26f, pill1x.height.value, 1f)
-        assertEquals(26f, camHud1x.height.value, 1f)
-        assertEquals(26f, dock1x.height.value, 1f)
+        assertEquals(48f, menu1x.height.value, 1f)
+        assertTrue("Taskbar height at 1.0x must be 48..54dp, got ${taskbar1x.height}", taskbar1x.height in 47.dp..54.dp)
+        assertEquals(48f, chatForm1x.height.value, 1f)
+        assertEquals(48f, pill1x.height.value, 1f)
+        assertEquals(48f, camHud1x.height.value, 1f)
+        assertEquals(48f, dock1x.height.value, 1f)
 
-        // 1.5x font scale expands bars and controls cleanly without clipping or filling the viewport.
+        // 1.5x font scale keeps bars and controls >= 48dp without clipping or filling the viewport.
         composeRule.runOnIdle { fontScale = 1.5f }
         composeRule.waitForIdle()
 
@@ -2180,18 +2191,18 @@ class DesktopChromeComposeRobolectricTest {
         val dock15x = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
         val headerFile15x = composeRule.onNodeWithTag("desktop_menu_header_file").getUnclippedBoundsInRoot()
 
-        assertTrue("Menu bar should expand at 1.5x font scale, got ${menu15x.height}", menu15x.height > 32.dp)
+        assertTrue("Menu bar must remain >= 48dp at 1.5x font scale, got ${menu15x.height}", menu15x.height >= 48.dp - 1.dp)
         assertTrue("Menu bar must not expand to viewport height, got ${menu15x.height}", menu15x.height < 160.dp)
-        assertTrue("Taskbar should expand at 1.5x font scale, got ${taskbar15x.height}", taskbar15x.height > 40.dp)
+        assertTrue("Taskbar must remain >= 48dp at 1.5x font scale, got ${taskbar15x.height}", taskbar15x.height >= 48.dp - 1.dp)
         assertTrue("Taskbar must not expand to viewport height, got ${taskbar15x.height}", taskbar15x.height < 160.dp)
-        assertTrue("Chat form should expand at 1.5x, got ${chatForm15x.height}", chatForm15x.height > 26.dp)
-        assertTrue("Floater pill should expand at 1.5x, got ${pill15x.height}", pill15x.height > 26.dp)
-        assertTrue("CAM HUD toggle should expand at 1.5x, got ${camHud15x.height}", camHud15x.height > 26.dp)
-        assertTrue("Dock button should expand at 1.5x, got ${dock15x.height}", dock15x.height > 26.dp)
+        assertTrue("Chat form must remain >= 48dp at 1.5x, got ${chatForm15x.height}", chatForm15x.height >= 48.dp - 1.dp)
+        assertTrue("Floater pill must remain >= 48dp at 1.5x, got ${pill15x.height}", pill15x.height >= 48.dp - 1.dp)
+        assertTrue("CAM HUD toggle must remain >= 48dp at 1.5x, got ${camHud15x.height}", camHud15x.height >= 48.dp - 1.dp)
+        assertTrue("Dock button must remain >= 48dp at 1.5x, got ${dock15x.height}", dock15x.height >= 48.dp - 1.dp)
         assertTrue("Menu header must fit inside menu bar at 1.5x", headerFile15x.bottom <= menu15x.bottom + 1.dp)
         assertTrue("Dock button must fit inside taskbar at 1.5x", dock15x.bottom <= taskbar15x.bottom + 1.dp)
 
-        // 2.0x font scale expands further monotonically without clipping.
+        // 2.0x font scale stays non-decreasing and fits cleanly without clipping.
         composeRule.runOnIdle { fontScale = 2.0f }
         composeRule.waitForIdle()
 
@@ -2203,14 +2214,14 @@ class DesktopChromeComposeRobolectricTest {
         val dock20x = composeRule.onNodeWithTag("desktop_dock_btn_fly").getUnclippedBoundsInRoot()
         val headerFile20x = composeRule.onNodeWithTag("desktop_menu_header_file").getUnclippedBoundsInRoot()
 
-        assertTrue("Menu bar should grow at 2.0x over 1.5x (${menu20x.height} vs ${menu15x.height})", menu20x.height > menu15x.height)
+        assertTrue("Menu bar must remain >= 1.5x height at 2.0x (${menu20x.height} vs ${menu15x.height})", menu20x.height >= menu15x.height - 1.dp)
         assertTrue("Menu bar must not expand to viewport height at 2.0x, got ${menu20x.height}", menu20x.height < 160.dp)
-        assertTrue("Taskbar should grow at 2.0x over 1.5x (${taskbar20x.height} vs ${taskbar15x.height})", taskbar20x.height > taskbar15x.height)
+        assertTrue("Taskbar must remain >= 1.5x height at 2.0x (${taskbar20x.height} vs ${taskbar15x.height})", taskbar20x.height >= taskbar15x.height - 1.dp)
         assertTrue("Taskbar must not expand to viewport height at 2.0x, got ${taskbar20x.height}", taskbar20x.height < 160.dp)
-        assertTrue("Chat form should grow at 2.0x over 1.5x", chatForm20x.height > chatForm15x.height)
-        assertTrue("Floater pill should grow at 2.0x over 1.5x", pill20x.height > pill15x.height)
-        assertTrue("CAM HUD toggle should grow at 2.0x over 1.5x", camHud20x.height > camHud15x.height)
-        assertTrue("Dock button should grow at 2.0x over 1.5x", dock20x.height > dock15x.height)
+        assertTrue("Chat form must remain >= 1.5x height at 2.0x", chatForm20x.height >= chatForm15x.height - 1.dp)
+        assertTrue("Floater pill must remain >= 1.5x height at 2.0x", pill20x.height >= pill15x.height - 1.dp)
+        assertTrue("CAM HUD toggle must remain >= 1.5x height at 2.0x", camHud20x.height >= camHud15x.height - 1.dp)
+        assertTrue("Dock button must remain >= 1.5x height at 2.0x", dock20x.height >= dock15x.height - 1.dp)
         assertTrue("Menu header must fit inside menu bar at 2.0x", headerFile20x.bottom <= menu20x.bottom + 1.dp)
         assertTrue("Dock button must fit inside taskbar at 2.0x", dock20x.bottom <= taskbar20x.bottom + 1.dp)
     }
@@ -2245,15 +2256,18 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val menuBar1x = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").getUnclippedBoundsInRoot()
-        assertEquals(32f, menuBar1x.height.value, 1f)
+        assertTrue(
+            "Winamp desktop menu bar height at 1.0x must be 48..54dp, got ${menuBar1x.height}",
+            menuBar1x.height in 47.dp..54.dp,
+        )
 
         composeRule.runOnIdle { fontScale = 2.0f }
         composeRule.waitForIdle()
 
         val menuBar20x = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Winamp desktop menu bar should expand above 32.dp at 2.0x font scale, got ${menuBar20x.height}",
-            menuBar20x.height > 32.dp,
+            "Winamp desktop menu bar must remain >= 48.dp at 2.0x font scale, got ${menuBar20x.height}",
+            menuBar20x.height >= 48.dp - 1.dp,
         )
         assertTrue(
             "Winamp desktop menu bar must not expand to viewport height, got ${menuBar20x.height}",
@@ -2426,20 +2440,18 @@ class DesktopChromeComposeRobolectricTest {
                     val startOrbBounds = composeRule.onNodeWithTag("aero_start_orb_button").getUnclippedBoundsInRoot()
 
                     assertEquals(
-                        "FRUTIGER_AERO menu bar must measure 28dp at ${width}x$height (glass=$glass)",
-                        28f,
+                        "FRUTIGER_AERO menu bar must measure 48dp at ${width}x$height (glass=$glass)",
+                        48f,
                         menuBounds.height.value,
-                        0.5f,
+                        1f,
+                    )
+                    assertTrue(
+                        "FRUTIGER_AERO taskbar must measure 48..54dp at ${width}x$height (glass=$glass), got ${taskbarBounds.height}",
+                        taskbarBounds.height in 47.dp..54.dp,
                     )
                     assertEquals(
-                        "FRUTIGER_AERO taskbar must measure 40dp at ${width}x$height (glass=$glass)",
-                        40f,
-                        taskbarBounds.height.value,
-                        0.5f,
-                    )
-                    assertEquals(
-                        "FRUTIGER_AERO desktop viewport height must equal total - 68dp at ${width}x$height (glass=$glass)",
-                        height.value - 68f,
+                        "FRUTIGER_AERO desktop viewport height must equal total - (menu + taskbar) at ${width}x$height (glass=$glass)",
+                        height.value - (menuBounds.height.value + taskbarBounds.height.value),
                         viewportBounds.height.value,
                         1f,
                     )
@@ -2722,6 +2734,128 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun brutalistDesktopChrome_enforcesSharpZeroRadiusZeroTrackingZeroShadowAcrossAllPaletteCornerStyles() {
+        val palettesByStyle = listOf(
+            DesktopCornerStyle.SHARP,
+            DesktopCornerStyle.ROUNDED,
+            DesktopCornerStyle.PILL,
+            DesktopCornerStyle.QUIET,
+        ).map { style ->
+            style to Palettes.ALL.first { it.desktopAdaptation?.windowChrome?.cornerStyle == style }
+        }
+
+        val floaters = listOf(
+            DesktopFloaterEntry(id = "inventory", titleRes = R.string.tab_inventory, isOpen = true, isFocused = true),
+            DesktopFloaterEntry(id = "chat", titleRes = R.string.tab_chat, isOpen = true, isMinimized = true),
+        )
+        val dockButtons = defaultDesktopDockButtons().map { btn ->
+            if (btn.id == DesktopDockButtonId.FLY) btn.copy(active = true) else btn
+        }
+        var activePalette by mutableStateOf(palettesByStyle.first().second)
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BRUTALIST,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                camHudActive = true,
+                                floaters = floaters,
+                                dockButtons = dockButtons,
+                                onToggleCamHud = {},
+                                onFloaterPillClick = {},
+                            ),
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            DesktopCameraHud(
+                                camMode = CameraMode.ORBIT,
+                                onAction = {},
+                                onClose = {},
+                                modifier = Modifier.align(Alignment.BottomEnd),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((style, palette) in palettesByStyle) {
+            composeRule.runOnIdle { activePalette = palette }
+            composeRule.waitForIdle()
+
+            val tag = "Brutalist/${palette.key} ($style)"
+            val look = requireNotNull(capturedLook)
+            val da = look.desktopAdaptation
+
+            assertEquals("$tag cornerStyle", DesktopCornerStyle.SHARP, da.windowChrome.cornerStyle)
+            assertEquals("$tag headerStyle", DesktopHeaderStyle.FLAT, da.windowChrome.headerStyle)
+            assertEquals("$tag panelRadius", 0.dp, da.windowChrome.panelRadius)
+            assertEquals("$tag controlRadius", 0.dp, da.windowChrome.controlRadius)
+            assertEquals("$tag borderWidth", 1.dp, da.windowChrome.borderWidth)
+            assertFalse("$tag window shadow disabled", da.windowChrome.shadow.enabled)
+            assertEquals("$tag menuBar letterSpacingEm", 0.0f, da.menuBar.letterSpacingEm, 0.0001f)
+            assertEquals("$tag menuBar textTransform", DesktopTextTransform.UPPERCASE, da.menuBar.textTransform)
+            assertEquals("$tag menuBar dropdownRadius", 0.dp, da.menuBar.dropdownRadius)
+            assertFalse("$tag menuBar dropdownShadow disabled", da.menuBar.dropdownShadow.enabled)
+            assertEquals("$tag taskbar buttonRadius", 0.dp, da.taskbar.buttonRadius)
+            assertEquals("$tag taskbar quickChatBorderRadius", 0.dp, da.taskbar.quickChatBorderRadius)
+            assertEquals("$tag cameraHud panelRadius", 0.dp, da.cameraHud.panelRadius)
+            assertEquals("$tag cameraHud buttonRadius", 0.dp, da.cameraHud.buttonRadius)
+            assertFalse("$tag cameraHud shadow disabled", da.cameraHud.shadow.enabled)
+            assertEquals("$tag sweep titleCapRadius", 0.dp, da.sweep.titleCapRadius)
+            assertFalse("$tag sweep showElbowBar", da.sweep.showElbowBar)
+
+            val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(da)
+            assertEquals("$tag menuBar controlShape", RectangleShape, menuBarChrome.controlShape)
+            assertEquals("$tag menuBar dropdownShape", RectangleShape, menuBarChrome.dropdownShape)
+            assertEquals("$tag menuBar dropdownShadowElevation", 0.dp, menuBarChrome.dropdownShadowElevation)
+            assertEquals("$tag dropdown item shape", RectangleShape, resolveDesktopDropdownMenuItemShape(look))
+
+            val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(da)
+            assertEquals("$tag taskbar buttonShape", RectangleShape, taskbarChrome.buttonShape)
+            assertEquals("$tag taskbar quickChatShape", RectangleShape, taskbarChrome.quickChatShape)
+
+            val cameraHudChrome = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = da,
+                flatOverlayChrome = look.flatOverlayChrome,
+            )
+            assertEquals("$tag cameraHud panelShape", RectangleShape, cameraHudChrome.panelShape)
+            assertEquals("$tag cameraHud buttonShape", RectangleShape, cameraHudChrome.buttonShape)
+            assertEquals("$tag cameraHud shadowElevation", 0.dp, cameraHudChrome.shadowElevation)
+            assertEquals(
+                "$tag cameraHud button CornerBasedShape",
+                RoundedCornerShape(0.dp),
+                resolveDesktopCameraHudButtonShape(LayoutPacks.BRUTALIST, da.cameraHud),
+            )
+
+            // All four rendered desktop chrome surfaces remain visible with >= 24dp touch targets
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            listOf(
+                "desktop_floater_pill_inventory_active",
+                "desktop_floater_pill_chat_minimized",
+                "desktop_taskbar_cam_hud_toggle",
+                "desktop_dock_btn_fly",
+            ).forEach { controlTag ->
+                val bounds = composeRule.onNodeWithTag(controlTag).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue("$tag $controlTag width ${bounds.width} >= 24.dp", bounds.width >= 24.dp)
+                assertTrue("$tag $controlTag height ${bounds.height} >= 24.dp", bounds.height >= 24.dp)
+            }
+        }
+    }
+
+    @Test
     fun desktopWorkspaceShell_bindsTaskbarCamHudToViewerHostWithSingleToggle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -2891,8 +3025,11 @@ class DesktopChromeComposeRobolectricTest {
 
         val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
-        assertEquals(32f, menuBounds.height.value, 1f)
-        assertEquals(40f, taskbarBounds.height.value, 1f)
+        assertEquals(48f, menuBounds.height.value, 1f)
+        assertTrue(
+            "Skeuomorph taskbar height must be 48..54dp, got ${taskbarBounds.height}",
+            taskbarBounds.height in 47.dp..54.dp,
+        )
 
         // Skeuomorph must NOT render the sharp Win95 Start button
         composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()

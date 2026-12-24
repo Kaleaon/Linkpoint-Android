@@ -12,6 +12,8 @@ import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureAsset
@@ -59,15 +61,27 @@ internal class ViewerSessionGestureHandler(
         val name: String,
     )
 
+    // The null UUID and the blank/invisible/BoM texture sentinels can never
+    // name a gesture asset: a gesture slot carrying one (corrupt or
+    // hand-edited data) has no asset to fetch or activate, so never serve a
+    // poisoned disk entry, download ?gesture_id= for it, or send
+    // ActivateGestures naming it. Same sentinel set the other fetchers
+    // refuse.
+    private fun isSentinelGestureId(assetId: UUID): Boolean =
+        assetId == Messages.NULL_UUID ||
+            assetId == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(assetId) ||
+            AvatarTextureSlots.isBomSentinel(assetId)
+
     suspend fun fetchPendingGestureAssets() {
         val pending = session._activeGestures.value
-            .filter { !it.loaded && it.assetId != Messages.NULL_UUID }
+            .filter { !it.loaded && !isSentinelGestureId(it.assetId) }
             .map { PendingGestureFetch(it.itemId, it.assetId, it.name) }
         loadGestureAssetsBatch(pending)
     }
 
     suspend fun fetchGestureAsset(assetId: UUID): GestureAsset? {
-        if (assetId == Messages.NULL_UUID) return null
+        if (isSentinelGestureId(assetId)) return null
         val cacheKey = "gesture_$assetId"
         return try {
             val bytes = withContext(Dispatchers.IO) { session.assetDiskCache?.get(cacheKey) } ?: run {
@@ -403,7 +417,7 @@ internal class ViewerSessionGestureHandler(
         if (requests.isEmpty()) return
         val claimed = ArrayList<PendingGestureFetch>(requests.size)
         for (req in requests) {
-            if (req.assetId == Messages.NULL_UUID) continue
+            if (isSentinelGestureId(req.assetId)) continue
             if (session.gestureFetchInFlight.add(req.itemId)) {
                 val _ = claimed.add(req)
             }
@@ -458,7 +472,7 @@ internal class ViewerSessionGestureHandler(
             throw IllegalArgumentException(msg)
         }
         if (resolved.isLink) return
-        val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID } ?: return
+        val assetId = resolved.assetId?.takeUnless { isSentinelGestureId(it) } ?: return
         session.circuit!!.send(Messages.activateGestures(session.agentId, session.sessionId, listOf(resolved.id to assetId)))
         val claimedFetch = session.gestureFetchInFlight.add(resolved.id)
         session._activeGestures.update { list ->
@@ -496,7 +510,7 @@ internal class ViewerSessionGestureHandler(
             val resolved = inv.resolveItem(item)
             if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) continue
             if (resolved.isLink) continue
-            val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID } ?: continue
+            val assetId = resolved.assetId?.takeUnless { isSentinelGestureId(it) } ?: continue
             if (!seenIds.add(resolved.id)) continue
             val _ = validEntries.add(
                 PendingGestureActivation(
@@ -703,7 +717,7 @@ internal class ViewerSessionGestureHandler(
             throw IllegalArgumentException(msg)
         }
         if (resolved.isLink) return
-        val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID } ?: return
+        val assetId = resolved.assetId?.takeUnless { isSentinelGestureId(it) } ?: return
         val existing = session._activeGestures.value.firstOrNull { it.itemId == resolved.id && it.loaded }
         if (existing != null) {
             val _ = session.scope.launch { executeGestureSteps(existing) }

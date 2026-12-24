@@ -22,10 +22,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -3459,6 +3461,149 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 .getUnclippedBoundsInRoot()
             assertEquals(48f, previewBounds.width.value, 0.5f)
             assertEquals(32f, previewBounds.height.value, 0.5f)
+        }
+    }
+
+    @Test
+    fun compactDockLayoutWireframePreview_scalesByDisplayDensityAndMirrorsForRtl() {
+        val tileSizesDp = listOf(48f to 32f, 64f to 48f, 72f to 48f)
+        for ((widthDp, heightDp) in tileSizesDp) {
+            val baseLtr = computeCompactDockWireframeRects(
+                widthPx = widthDp,
+                heightPx = heightDp,
+                density = 1f,
+                isRtl = false,
+            )
+            for (density in listOf(1f, 3f, 4f)) {
+                val widthPx = widthDp * density
+                val heightPx = heightDp * density
+                val ltr = computeCompactDockWireframeRects(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    isRtl = false,
+                )
+                val rtl = computeCompactDockWireframeRects(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    isRtl = true,
+                )
+
+                assertEquals(baseLtr.railTopLeft.x * density, ltr.railTopLeft.x, 0.01f)
+                assertEquals(baseLtr.railTopLeft.y * density, ltr.railTopLeft.y, 0.01f)
+                assertEquals(baseLtr.railSize.width * density, ltr.railSize.width, 0.01f)
+                assertEquals(baseLtr.railSize.height * density, ltr.railSize.height, 0.01f)
+                assertEquals(baseLtr.dividerX * density, ltr.dividerX, 0.01f)
+                assertEquals(baseLtr.topBarTopLeft.x * density, ltr.topBarTopLeft.x, 0.01f)
+                assertEquals(baseLtr.topBarTopLeft.y * density, ltr.topBarTopLeft.y, 0.01f)
+                assertEquals(baseLtr.topBarSize.width * density, ltr.topBarSize.width, 0.01f)
+                assertEquals(baseLtr.topBarSize.height * density, ltr.topBarSize.height, 0.01f)
+                assertEquals(baseLtr.contentTopLeft.x * density, ltr.contentTopLeft.x, 0.01f)
+                assertEquals(baseLtr.contentTopLeft.y * density, ltr.contentTopLeft.y, 0.01f)
+                assertEquals(baseLtr.contentSize.width * density, ltr.contentSize.width, 0.01f)
+                assertEquals(baseLtr.contentSize.height * density, ltr.contentSize.height, 0.01f)
+
+                assertEquals(ltr.railSize.width, rtl.railSize.width, 0.01f)
+                assertEquals(ltr.railSize.height, rtl.railSize.height, 0.01f)
+                assertEquals(ltr.topBarSize.width, rtl.topBarSize.width, 0.01f)
+                assertEquals(ltr.topBarSize.height, rtl.topBarSize.height, 0.01f)
+                assertEquals(ltr.contentSize.width, rtl.contentSize.width, 0.01f)
+                assertEquals(ltr.contentSize.height, rtl.contentSize.height, 0.01f)
+                assertEquals(ltr.railTopLeft.y, rtl.railTopLeft.y, 0.01f)
+                assertEquals(ltr.topBarTopLeft.y, rtl.topBarTopLeft.y, 0.01f)
+                assertEquals(ltr.contentTopLeft.y, rtl.contentTopLeft.y, 0.01f)
+
+                // RTL must horizontally mirror rail, divider, top bar, and content around canvas midpoint.
+                assertEquals(widthPx - ltr.railTopLeft.x, rtl.railTopLeft.x + rtl.railSize.width, 0.01f)
+                assertEquals(widthPx - ltr.dividerX, rtl.dividerX, 0.01f)
+                assertEquals(widthPx - ltr.topBarTopLeft.x, rtl.topBarTopLeft.x + rtl.topBarSize.width, 0.01f)
+                assertEquals(widthPx - ltr.contentTopLeft.x, rtl.contentTopLeft.x + rtl.contentSize.width, 0.01f)
+                assertTrue(
+                    "RTL content/topBar right edge must sit strictly left of divider, which sits left of right rail at ${density}x",
+                    rtl.contentTopLeft.x + rtl.contentSize.width < rtl.dividerX &&
+                        rtl.dividerX < rtl.railTopLeft.x,
+                )
+            }
+        }
+
+        // Outer corner radius scales by density for COMPACT_DOCK and clamps non-positive densities.
+        assertEquals(CornerRadius(3f, 3f), wireframeOuterCornerRadius(NavChrome.COMPACT_DOCK))
+        assertEquals(CornerRadius(9f, 9f), wireframeOuterCornerRadius(NavChrome.COMPACT_DOCK, density = 3f))
+        assertEquals(CornerRadius(12f, 12f), wireframeOuterCornerRadius(NavChrome.COMPACT_DOCK, density = 4f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.COMPACT_DOCK, density = 0f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.COMPACT_DOCK, density = -2f))
+
+        // Degenerate zero, negative, or narrow canvases and non-positive densities must remain bounded and non-negative.
+        val edgeCases = listOf(
+            Triple(0f, 0f, 3f),
+            Triple(-10f, -5f, 4f),
+            Triple(4f, 4f, 3f),
+            Triple(10f, 10f, 3f),
+            Triple(48f, 32f, 0f),
+            Triple(48f, 32f, -2f),
+        )
+        for ((w, h, d) in edgeCases) {
+            val safeW = w.coerceAtLeast(0f)
+            val safeH = h.coerceAtLeast(0f)
+            for (isRtl in listOf(false, true)) {
+                val edge = computeCompactDockWireframeRects(
+                    widthPx = w,
+                    heightPx = h,
+                    density = d,
+                    isRtl = isRtl,
+                )
+                assertTrue("Rail width must be >= 0", edge.railSize.width >= 0f)
+                assertTrue("Rail height must be >= 0", edge.railSize.height >= 0f)
+                assertTrue("Top bar width must be >= 0", edge.topBarSize.width >= 0f)
+                assertTrue("Top bar height must be >= 0", edge.topBarSize.height >= 0f)
+                assertTrue("Content width must be >= 0", edge.contentSize.width >= 0f)
+                assertTrue("Content height must be >= 0", edge.contentSize.height >= 0f)
+                assertTrue(
+                    "Divider x (${edge.dividerX}) must stay within [0, $safeW]",
+                    edge.dividerX in 0f..safeW,
+                )
+                assertTrue(
+                    "Divider vertical endpoints must stay within [0, $safeH]",
+                    edge.railTopLeft.y >= 0f && edge.railTopLeft.y + edge.railSize.height <= safeH,
+                )
+            }
+        }
+
+        // Compose rendering under RTL and high display densities (3x and 4x).
+        var selected by mutableStateOf(true)
+        var previewDensity by mutableStateOf(3f)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalDensity provides Density(density = previewDensity, fontScale = 1f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("compact")) {
+                    LayoutWireframePreview(
+                        chrome = NavChrome.COMPACT_DOCK,
+                        selected = selected,
+                        modifier = Modifier
+                            .size(width = 72.dp, height = 48.dp)
+                            .testTag("compact_dock_wireframe_preview_rtl_hdpi"),
+                    )
+                }
+            }
+        }
+
+        for (d in listOf(3f, 4f)) {
+            for (isSelected in listOf(true, false)) {
+                composeRule.runOnUiThread {
+                    previewDensity = d
+                    selected = isSelected
+                }
+                composeRule.waitForIdle()
+                val previewBounds = composeRule
+                    .onNodeWithTag("compact_dock_wireframe_preview_rtl_hdpi")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertEquals(72f, previewBounds.width.value, 0.5f)
+                assertEquals(48f, previewBounds.height.value, 0.5f)
+            }
         }
     }
 
