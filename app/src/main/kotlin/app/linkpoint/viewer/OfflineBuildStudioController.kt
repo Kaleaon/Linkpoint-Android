@@ -204,10 +204,22 @@ internal class OfflineBuildStudioController(
             if (!dirty.getAndSet(false)) return@withLock null
             withContext(ioDispatcher) {
                 try {
-                    val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME)
+                    // Capture the scene and the corresponding journal watermark together on
+                    // the scene's owning dispatcher. Later edits must survive this save.
+                    val (prims, watermark) = withContext(mainDispatcher) {
+                        synchronized(journalStateLock) {
+                            state.buildLocalScenePrims() to journalSequence.get()
+                        }
+                    }
+                    val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME, prims)
                     val store = projectStore()
                     drainPendingJournalEntriesLocked(store)
-                    val exported = store.saveAtomic(project, clearJournal = true)
+                    val exported = store.saveAtomic(
+                        project,
+                        clearJournal = true,
+                        clearJournalThroughSequence = watermark,
+                    )
+                    drainPendingJournalEntriesLocked(store)
                     val status = runCatching { store.inspectRecovery() }
                         .getOrDefault(_persistenceState.value.recoveryStatus)
                     _persistenceState.update { current ->
@@ -455,8 +467,10 @@ internal class OfflineBuildStudioController(
 
     private fun drainPendingJournalEntriesLocked(store: StudioProjectStore) {
         while (true) {
-            val entry = pendingJournalEntries.poll() ?: break
-            val _ = runCatching { store.appendJournalEntry(entry) }
+            val entry = pendingJournalEntries.peek() ?: break
+            // Keep a failed append queued rather than silently discarding the edit.
+            store.appendJournalEntry(entry)
+            val _ = pendingJournalEntries.poll()
         }
     }
 
@@ -512,8 +526,10 @@ internal class OfflineBuildStudioController(
         }
     }
 
-    private fun buildProjectSnapshot(projectName: String): PrimforgeProject {
-        val prims = state.buildLocalScenePrims()
+    private fun buildProjectSnapshot(
+        projectName: String,
+        prims: List<LocalScenePrim> = state.buildLocalScenePrims(),
+    ): PrimforgeProject {
         val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
             prims = prims,
             textureStore = studioLocalAssetStore,

@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.CoroutineDispatcher
 import app.linkpoint.viewer.ui.OfflinePrimShapePreset
 import app.linkpoint.viewer.ui.OfflineSceneBuildBackend
 import app.linkpoint.viewer.ui.OfflineSceneEditKind
@@ -37,6 +38,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OfflineBuildStudioControllerTest {
@@ -110,6 +112,48 @@ class OfflineBuildStudioControllerTest {
         assertEquals(140f, prim.position.x, 1e-4f)
         assertEquals(0.4f, prim.textures!!.default.glow, 1e-4f)
         assertTrue(prim.textures!!.default.fullbright)
+    }
+
+    @Test
+    fun editAfterSnapshotRemainsJournaledUntilNextAutosave() = runTest {
+        val io = StandardTestDispatcher(testScheduler)
+        var afterMainCapture: (() -> Unit)? = null
+        val main = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                io.dispatch(context, Runnable {
+                    block.run()
+                    val edit = afterMainCapture
+                    afterMainCapture = null
+                    edit?.invoke()
+                })
+            }
+        }
+        val controller = OfflineBuildStudioController(
+            filesDir = tempFilesDir,
+            studioLocalAssetStore = newAssetStore(),
+            tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+            scope = backgroundScope,
+            ioDispatcher = io,
+            mainDispatcher = main,
+            autosaveDebounceMs = 60_000L,
+        )
+        controller.ensureLoaded()
+        val first = controller.state.createPrim()
+        var secondId: Long? = null
+        afterMainCapture = {
+            secondId = controller.state.createPrim(position = Vec3(130f, 130f, 26f)).localId
+        }
+        assertNotNull(controller.flushPendingAutosaveNow())
+        val store = controller.projectStore()
+        assertNotNull(secondId)
+        assertEquals(listOf(first.localId), store.openWithRecovery().project!!.prims.map { it.localId })
+        assertEquals(listOf(secondId), store.readJournal().entries.map { it.localId })
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+
+        // A fresh controller must recover the late edit even before the next debounce.
+        val recovered = newController(debounceMs = 60_000L)
+        recovered.ensureLoaded()
+        assertEquals(setOf(first.localId, secondId), recovered.state.primsSnapshot().map { it.localId }.toSet())
     }
 
     @Test
