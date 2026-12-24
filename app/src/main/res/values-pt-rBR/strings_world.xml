@@ -203,6 +203,11 @@
     <string name="block_keypad_bounds_min_error">O valor deve ser pelo menos %1$s</string>
     <string name="block_keypad_bounds_range_error">Digite um valor entre %1$s e %2$s</string>
     <string name="block_keypad_clear_value_cd">Limpar valor</string>
+    <string name="block_keypad_decimal_cd">Ponto decimal</string>
+    <string name="block_keypad_hardware_hint">Digite números no teclado • Enter para confirmar</string>
+    <string name="block_keypad_hide_onscreen_pad">Ocultar teclado na tela</string>
+    <string name="block_keypad_next_axis">Próximo eixo</string>
+    <string name="block_keypad_show_onscreen_pad">Mostrar teclado na tela</string>
     <string name="bom_layer_channel_clear_local_preview">Limpar prévia</string>
     <string name="bom_layer_channel_local_preview_active">Prévia local ativa (L$0, apenas cliente)</string>
     <string name="bom_layer_sketch_bom">Rascunhar BoM</string>
@@ -2815,6 +2820,24 @@
         <item quantity="other">%1$d scripts redefinidos</item>
     </plurals>
     <string name="world_inspector_uuid_label">UUID do objeto</string>
+    <string name="world_inventory_restore_no_copy_blocked">Restaurar o item sem cópia \"%1$s\" para a última posição é bloqueado no Second Life para evitar perda permanente. Use Materializar no mundo.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Restaurar objetos sem cópia para a última posição no Second Life pode causar perda permanente se a região recusar o posicionamento. %1$d item selecionado é sem cópia (%2$s).</item>
+        <item quantity="many">Restaurar objetos sem cópia para a última posição no Second Life pode causar perda permanente se a região recusar o posicionamento. %1$d itens selecionados são sem cópia (%2$s).</item>
+        <item quantity="other">Restaurar objetos sem cópia para a última posição no Second Life pode causar perda permanente se a região recusar o posicionamento. %1$d itens selecionados são sem cópia (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Restaurar objetos sem cópia para a última posição no Second Life pode causar perda permanente se a região recusar o posicionamento. %1$s é sem cópia.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Item sem cópia protegido no Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">Restaurar %1$d item copiável</item>
+        <item quantity="many">Restaurar %1$d itens copiáveis</item>
+        <item quantity="other">Restaurar %1$d itens copiáveis</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Materializar no mundo</string>
+    <string name="world_inventory_restore_to_last_position">Restaurar na última posição</string>
+    <string name="world_inventory_restore_to_last_position_desc">Retornar objeto às coordenadas e rotação anteriores na região</string>
+    <string name="world_inventory_restore_to_world">Restaurar no mundo</string>
+    <string name="world_inventory_restored_to_last_position">%1$s restaurado na última posição</string>
     <string name="world_inventory_rez_in_world">Materializar no mundo</string>
     <string name="world_inventory_rez_in_world_desc">Coloque o objeto na frente do seu avatar.</string>
     <string name="world_joystick_mode_strafe">Deslizar</string>

@@ -28066,6 +28066,196 @@ class ViewerSession(
     }
 
     /**
+     * Mirrors Firestorm's `AllowNoCopyRezRestoreToWorld` safety guard. Disabled by default so
+     * Second Life grids never risk permanent no-copy item loss when `RezRestoreToWorld` is rejected
+     * by a region; OpenSim and local grids allow no-copy restore unconditionally.
+     */
+    @Volatile
+    var allowNoCopyRezRestoreToWorld: Boolean = false
+
+    /**
+     * Returns true when restoring [resolved] via `RezRestoreToWorld` must be blocked due to the
+     * Second Life no-copy item-loss safety guard.
+     */
+    fun isNoCopyRestoreToWorldBlocked(
+        resolved: InventoryItem,
+        allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld,
+    ): Boolean {
+        if (resolved.canOwnerCopy || allowNoCopyOverride) return false
+        val platform = _gridCapabilityProfile.value.platform
+        return platform != GridPlatform.OPENSIM && platform != GridPlatform.LOCAL
+    }
+
+    private fun sendRezRestoreToWorldPacket(resolved: InventoryItem) {
+        circuit!!.send(
+            Messages.rezRestoreToWorld(
+                agentId = agentId,
+                sessionId = sessionId,
+                itemId = resolved.id,
+                folderId = resolved.parentId,
+                assetId = resolved.assetId ?: UUID(0, 0),
+                invType = resolved.invType,
+                assetType = resolved.assetType,
+                name = resolved.name,
+                description = resolved.description,
+                itemGroupId = resolved.groupId,
+                creatorId = resolved.creatorId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                lastOwnerId = resolved.lastOwnerId,
+                baseMask = resolved.baseMask,
+                ownerMask = resolved.ownerMask,
+                groupMask = resolved.groupMask,
+                everyoneMask = resolved.everyoneMask,
+                nextOwnerMask = resolved.nextOwnerMask,
+                groupOwned = resolved.groupOwned,
+                flags = resolved.flags,
+                saleType = resolved.saleType,
+                salePrice = resolved.salePrice,
+                creationDate = resolved.creationDate,
+            ),
+        )
+        if (!resolved.canOwnerCopy) {
+            scheduleNoCopyRezReconcile(resolved)
+        }
+        system("Restoring ${resolved.name} to last position…")
+    }
+
+    /**
+     * Restore a single inventory object/mesh to its last recorded in-world position and rotation
+     * using `RezRestoreToWorld` (Low 425 Unencoded).
+     *
+     * Reuses [resolveAndValidateRezItem] for RLVa `@rez=n`, Trash, asset-type, link, and in-flight
+     * no-copy checks, and enforces the Second Life no-copy safety guard unless [allowNoCopyOverride]
+     * is explicitly enabled or the connected grid is OpenSim/local.
+     */
+    fun restoreInventoryItemToWorldResult(
+        item: InventoryItem,
+        allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld,
+    ): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return OutfitActionResult.NotConnected
+        }
+        val resolved = when (val validation = resolveAndValidateRezItem(item)) {
+            is RezItemValidation.Valid -> validation.resolved
+
+            is RezItemValidation.Invalid -> {
+                if (validation.emitNoticeInResult) {
+                    val _ = _notices.tryEmit(ViewerNotice.Error(validation.errorMessage, typedReason = validation.typedReason))
+                }
+                return validation.result
+            }
+        }
+        if (isNoCopyRestoreToWorldBlocked(resolved, allowNoCopyOverride = allowNoCopyOverride)) {
+            val msg = "Restoring no-copy item \"${resolved.name}\" to its last position is blocked on Second Life to prevent permanent item loss. Use Rez in World instead."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    msg,
+                    typedReason = SessionNoticeReason.RestoreToWorldNoCopyBlocked(resolved.name),
+                ),
+            )
+            return OutfitActionResult.Failed(msg)
+        }
+        sendRezRestoreToWorldPacket(resolved)
+        return OutfitActionResult.Success(
+            itemCount = 1,
+            detail = "Restored ${resolved.name} to last position",
+        )
+    }
+
+    /**
+     * Batch-restore multiple inventory objects/meshes to their last recorded in-world positions
+     * using paced `RezRestoreToWorld` UDP packets ([UDP_BULK_THROTTLE_MS] between sends).
+     *
+     * Reports progress via [onProgress] and returns a [BulkInventoryResult] summarizing restored
+     * and skipped/failed items.
+     */
+    suspend fun restoreInventoryItemsToWorldResult(
+        items: List<InventoryItem>,
+        allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+            return BulkInventoryResult(
+                succeeded = 0,
+                failed = items.size,
+                failedIds = items.mapTo(LinkedHashSet()) { it.id },
+                errors = listOf("Not connected to Second Life"),
+                outfitFailures = listOf(OutfitActionResult.NotConnected),
+            )
+        }
+        val uniqueItems = items.distinctBy { it.id }
+        val total = uniqueItems.size
+        if (total == 0) {
+            return BulkInventoryResult(succeeded = 0, failed = 0)
+        }
+        var succeeded = 0
+        var failed = 0
+        val errors = ArrayList<String>()
+        val outfitFailures = ArrayList<OutfitActionResult>()
+        val failedIds = LinkedHashSet<UUID>()
+        var sentPackets = 0
+
+        uniqueItems.forEachIndexed { index, item ->
+            if (sentPackets > 0) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+            when (val res = restoreInventoryItemToWorldResult(item, allowNoCopyOverride = allowNoCopyOverride)) {
+                is OutfitActionResult.Success -> {
+                    succeeded++
+                    sentPackets++
+                }
+
+                is OutfitActionResult.Failed -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    val _ = errors.add(res.reason)
+                    val _ = outfitFailures.add(res)
+                }
+
+                is OutfitActionResult.BlockedByRlva -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    res.reason?.let { val _ = errors.add(it) }
+                    val _ = outfitFailures.add(res)
+                }
+
+                is OutfitActionResult.UnsupportedItem -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    res.detail?.let { val _ = errors.add(it) }
+                    val _ = outfitFailures.add(res)
+                }
+
+                OutfitActionResult.NotConnected -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    val _ = errors.add("Not connected to Second Life")
+                    val _ = outfitFailures.add(res)
+                }
+
+                is OutfitActionResult.MandatoryBodyPart,
+                is OutfitActionResult.NotWorn,
+                -> {
+                    failed++
+                    val _ = failedIds.add(item.id)
+                    val _ = outfitFailures.add(res)
+                }
+            }
+            onProgress(index + 1, total)
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+            outfitFailures = outfitFailures,
+        )
+    }
+
+    /**
      * Batch wear/attach all wearable (`assetType` 5, 13) and attachment (`assetType` 6, 49) items inside
      * [folderId] (e.g. a Received Items shopping folder). Wearables are sent via `AgentWearablesUpdate`
      * and `AgentIsNowWearing` + COF link sync; objects/meshes use `RezSingleAttachmentFromInv`.
@@ -39407,7 +39597,10 @@ class ViewerSession(
 
     /** Navigate one step backward in the session's [teleportHistory]. */
     fun teleportBack(): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         val st = _teleportHistory.value
         val target = st.backStack.lastOrNull() ?: return false
         if (!checkManualTeleportAllowedWhileSeated()) return false
@@ -39432,7 +39625,10 @@ class ViewerSession(
 
     /** Navigate one step forward in the session's [teleportHistory]. */
     fun teleportForward(): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         val st = _teleportHistory.value
         val target = st.forwardStack.lastOrNull() ?: return false
         if (!checkManualTeleportAllowedWhileSeated()) return false
@@ -39457,7 +39653,10 @@ class ViewerSession(
 
     /** Teleport to a saved recent [TeleportHistoryEntry], using region handle when known. */
     fun teleportToHistoryEntry(entry: TeleportHistoryEntry): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
@@ -39541,7 +39740,10 @@ class ViewerSession(
     }
 
     fun teleportHome() {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return
+        }
         if (!checkManualTeleportAllowedWhileSeated()) return
         if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted))

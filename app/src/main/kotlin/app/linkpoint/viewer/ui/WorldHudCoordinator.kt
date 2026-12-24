@@ -4,6 +4,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.core.scene.CameraRig
@@ -259,8 +260,126 @@ internal fun canPlaceBottomClustersInlineWithChatBar(
 }
 
 /**
+ * Resolved hinge-safe top and bottom overlay pane metrics for World HUD slots, computed once from
+ * [WindowPostureState] via [resolveHingeSafeOverlayPane] and [computeHingeSplitGeometry].
+ *
+ * When [isConstrained] is `false` (`FLAT` posture or unusable hinge geometry), both panes match
+ * the full viewport verbatim so flat layout calculations are unchanged.
+ */
+internal data class WorldHudFoldableSafePaneMetrics(
+    val topSafePanePx: ModalSafePanePx,
+    val bottomSafePanePx: ModalSafePanePx,
+    val topPaneWidthDp: Dp,
+    val topPaneHeightDp: Dp,
+    val bottomPaneWidthDp: Dp,
+    val bottomPaneHeightDp: Dp,
+    val bottomPaneTopDp: Dp,
+) {
+    val isConstrained: Boolean
+        get() = topSafePanePx.isConstrained || bottomSafePanePx.isConstrained
+
+    val postureKind: DevicePostureKind
+        get() = when {
+            bottomSafePanePx.isConstrained -> bottomSafePanePx.postureKind
+            topSafePanePx.isConstrained -> topSafePanePx.postureKind
+            else -> DevicePostureKind.FLAT
+        }
+
+    val isBookConstrained: Boolean
+        get() = isConstrained && postureKind == DevicePostureKind.BOOK
+
+    val isTabletopConstrained: Boolean
+        get() = isConstrained && postureKind == DevicePostureKind.TABLETOP
+
+    companion object {
+        fun unconstrained(
+            viewportWidthDp: Dp = 0.dp,
+            viewportHeightDp: Dp = 0.dp,
+        ): WorldHudFoldableSafePaneMetrics {
+            val safeW = viewportWidthDp.coerceAtLeast(0.dp)
+            val safeH = viewportHeightDp.coerceAtLeast(0.dp)
+            val fullPane = ModalSafePanePx(
+                leftPx = 0f,
+                topPx = 0f,
+                widthPx = safeW.value,
+                heightPx = safeH.value,
+                isConstrained = false,
+                postureKind = DevicePostureKind.FLAT,
+            )
+            return WorldHudFoldableSafePaneMetrics(
+                topSafePanePx = fullPane,
+                bottomSafePanePx = fullPane,
+                topPaneWidthDp = safeW,
+                topPaneHeightDp = safeH,
+                bottomPaneWidthDp = safeW,
+                bottomPaneHeightDp = safeH,
+                bottomPaneTopDp = 0.dp,
+            )
+        }
+    }
+}
+
+/**
+ * Pure, JVM-testable resolver computing top and bottom hinge-safe pane metrics for World HUD
+ * overlay hosts by delegating to [resolveHingeSafeOverlayPane] (and [computeHingeSplitGeometry]).
+ */
+internal fun resolveWorldHudFoldableSafePaneMetrics(
+    posture: WindowPostureState,
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    density: Float = 1f,
+    containerOriginXPx: Float = 0f,
+    containerOriginYPx: Float = 0f,
+    minPaneSizeDp: Dp = DEFAULT_MIN_PANE_SIZE_DP.dp,
+): WorldHudFoldableSafePaneMetrics {
+    val safeWidthDp = viewportWidthDp.coerceAtLeast(0.dp)
+    val safeHeightDp = viewportHeightDp.coerceAtLeast(0.dp)
+    val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val containerWidthPx = safeWidthDp.value * safeDensity
+    val containerHeightPx = safeHeightDp.value * safeDensity
+    val minHingeGapPx = resolveMinHingeGapDp(posture) * safeDensity
+    val minPaneSizePx = minPaneSizeDp.coerceAtLeast(0.dp).value * safeDensity
+
+    val topPane = resolveHingeSafeOverlayPane(
+        posture = posture,
+        containerWidthPx = containerWidthPx,
+        containerHeightPx = containerHeightPx,
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+        layoutDirection = layoutDirection,
+        density = safeDensity,
+        minHingeGapPx = minHingeGapPx,
+        minPaneSizePx = minPaneSizePx,
+        containerOriginX = containerOriginXPx,
+        containerOriginY = containerOriginYPx,
+    )
+    val bottomPane = resolveHingeSafeOverlayPane(
+        posture = posture,
+        containerWidthPx = containerWidthPx,
+        containerHeightPx = containerHeightPx,
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+        layoutDirection = layoutDirection,
+        density = safeDensity,
+        minHingeGapPx = minHingeGapPx,
+        minPaneSizePx = minPaneSizePx,
+        containerOriginX = containerOriginXPx,
+        containerOriginY = containerOriginYPx,
+    )
+    return WorldHudFoldableSafePaneMetrics(
+        topSafePanePx = topPane,
+        bottomSafePanePx = bottomPane,
+        topPaneWidthDp = (topPane.widthPx / safeDensity).dp,
+        topPaneHeightDp = (topPane.heightPx / safeDensity).dp,
+        bottomPaneWidthDp = (bottomPane.widthPx / safeDensity).dp,
+        bottomPaneHeightDp = (bottomPane.heightPx / safeDensity).dp,
+        bottomPaneTopDp = (bottomPane.topPx / safeDensity).dp,
+    )
+}
+
+/**
  * Computes the maximum width of the Bottom Chat Bar given viewport width, optional viewport height,
- * [scale], and active horizontal edge insets, ensuring it stays within viewport bounds, caps at
+ * [scale], active horizontal edge insets, and optional foldable [safePaneWidthDp], ensuring it
+ * stays within viewport and hinge-safe pane bounds, caps at
  * [HUD_SHORT_VIEWPORT_CHAT_BAR_MAX_WIDTH] (`360.dp`) on short landscape viewports (`< 480.dp` tall),
  * and reserves space for [DesktopCameraHudTaskbarToggle] plus [HUD_SLOT_HORIZONTAL_GUTTER] on
  * desktop HUD viewports (`>= 840.dp x 480.dp`).
@@ -271,10 +390,16 @@ internal fun computeChatBarMaxWidthDp(
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     extraHorizontalInsetDp: Dp = 0.dp,
     hasDesktopTaskbar: Boolean = false,
+    safePaneWidthDp: Dp = Dp.Unspecified,
 ): Dp {
+    val effectiveWidthDp = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
+        minOf(viewportWidthDp, safePaneWidthDp)
+    } else {
+        viewportWidthDp
+    }
     val isDesktopViewport = viewportHeightDp != Dp.Unspecified &&
         isDesktopHudViewport(
-            viewportWidthDp = viewportWidthDp,
+            viewportWidthDp = effectiveWidthDp,
             viewportHeightDp = viewportHeightDp,
         )
     val horizontalReservePerSide = if (isDesktopViewport && !hasDesktopTaskbar) {
@@ -282,7 +407,7 @@ internal fun computeChatBarMaxWidthDp(
     } else {
         8.dp + extraHorizontalInsetDp
     }
-    val available = (viewportWidthDp - horizontalReservePerSide * 2).coerceAtLeast(0.dp)
+    val available = (effectiveWidthDp - horizontalReservePerSide * 2).coerceAtLeast(0.dp)
     val maxCap = if (
         viewportHeightDp != Dp.Unspecified &&
         viewportHeightDp > 0.dp &&
@@ -446,22 +571,28 @@ internal fun computeTopBannerSlotLayout(
     minimapEndPadding: Dp = 10.dp,
     gutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
     trailingOcclusionWidthDp: Dp = 0.dp,
+    safePaneWidthDp: Dp = Dp.Unspecified,
 ): TopBannerSlotLayout {
-    val defaultMax = (viewportWidthDp - edgeMargin * 2).coerceIn(0.dp, 460.dp)
-    val minimapOcclusion = if (minimapVisible && viewportWidthDp >= HUD_COMPACT_PHONE_MAX_WIDTH) {
+    val effectiveWidthDp = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
+        minOf(viewportWidthDp, safePaneWidthDp)
+    } else {
+        viewportWidthDp
+    }
+    val defaultMax = (effectiveWidthDp - edgeMargin * 2).coerceIn(0.dp, 460.dp)
+    val minimapOcclusion = if (minimapVisible && effectiveWidthDp >= HUD_COMPACT_PHONE_MAX_WIDTH) {
         minimapEndPadding + minimapWidthDp + gutter
     } else {
         0.dp
     }
     val effectiveTrailingOcclusion = maxOf(minimapOcclusion, trailingOcclusionWidthDp)
-    if (effectiveTrailingOcclusion <= 0.dp || viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH) {
+    if (effectiveTrailingOcclusion <= 0.dp || effectiveWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH) {
         return TopBannerSlotLayout(
             maxWidthDp = defaultMax,
             endPaddingDp = edgeMargin,
         )
     }
     val endPaddingDp = maxOf(edgeMargin, effectiveTrailingOcclusion)
-    val clearSpanWidth = (viewportWidthDp - edgeMargin - endPaddingDp).coerceAtLeast(0.dp)
+    val clearSpanWidth = (effectiveWidthDp - edgeMargin - endPaddingDp).coerceAtLeast(0.dp)
     if (clearSpanWidth < HUD_TOP_BANNER_MIN_CLEAR_SPAN) {
         return TopBannerSlotLayout(
             maxWidthDp = defaultMax,
@@ -1142,6 +1273,7 @@ internal fun computeMinimapAndBannerClearance(
         isOneHandedActive = effectiveOneHandedMode.isActive,
         imeVisible = imeVisible,
     ),
+    topSafePaneWidthDp: Dp = Dp.Unspecified,
 ): WorldMinimapAndBannerClearance {
     val minimapTopClearance = computeMinimapTopClearance(
         hudTopClearance = hudTopClearance,
@@ -1231,6 +1363,7 @@ internal fun computeMinimapAndBannerClearance(
         minimapVisible = !zenMode && minimapVisible && !anyBottomSheetExpanded,
         minimapWidthDp = minimapBudget.widthDp,
         trailingOcclusionWidthDp = trailingDrawerClearance,
+        safePaneWidthDp = topSafePaneWidthDp,
     )
     return WorldMinimapAndBannerClearance(
         minimapTopClearance = minimapTopClearance,
@@ -3464,21 +3597,36 @@ internal fun computeDockedToolHostLayout(
     bottomSheetMaxWidth: Dp = HUD_DOCKED_BOTTOM_SHEET_MAX_WIDTH,
     edgeMargin: Dp = HUD_DOCKED_SIDE_DRAWER_MARGIN,
     gutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
+    foldableSafePanes: WorldHudFoldableSafePaneMetrics = WorldHudFoldableSafePaneMetrics.unconstrained(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+    ),
 ): DockedToolHostLayout {
     val isShortViewport = viewportHeightDp > 0.dp && viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT
     if (viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH) {
-        val availableWidth = (viewportWidthDp - edgeMargin * 2).coerceAtLeast(0.dp)
+        val constrainedWidthDp = if (foldableSafePanes.isBookConstrained) {
+            minOf(viewportWidthDp, foldableSafePanes.bottomPaneWidthDp)
+        } else {
+            viewportWidthDp
+        }
+        val constrainedHeightDp = if (foldableSafePanes.isTabletopConstrained) {
+            minOf(viewportHeightDp, foldableSafePanes.bottomPaneHeightDp)
+        } else {
+            viewportHeightDp
+        }
+        val availableWidth = (constrainedWidthDp - edgeMargin * 2).coerceAtLeast(0.dp)
         val width = if (expandedFullWidth) {
             availableWidth
         } else {
             minOf(bottomSheetMaxWidth, availableWidth)
         }
-        val expandedMaxHeight = if (expandedFullWidth && viewportHeightDp > 0.dp) {
-            (viewportHeightDp - hudTopClearance - edgeMargin - extraBottomPadding)
+        val expandedMaxHeight = if (expandedFullWidth && constrainedHeightDp > 0.dp) {
+            val topAllowance = if (foldableSafePanes.isTabletopConstrained) edgeMargin else hudTopClearance
+            (constrainedHeightDp - topAllowance - edgeMargin - extraBottomPadding)
                 .coerceAtLeast(DockedViewportDetentMath.MIN_EXPANDED_HEIGHT_DP.dp)
-                .coerceAtMost((viewportHeightDp - edgeMargin).coerceAtLeast(DockedViewportDetentMath.MIN_COMPACT_HEIGHT_DP.dp))
+                .coerceAtMost((constrainedHeightDp - edgeMargin).coerceAtLeast(DockedViewportDetentMath.MIN_COMPACT_HEIGHT_DP.dp))
         } else {
-            DockedViewportDetentMath.heightForDetent(DockedViewportDetent.EXPANDED, viewportHeightDp)
+            DockedViewportDetentMath.heightForDetent(DockedViewportDetent.EXPANDED, constrainedHeightDp)
         }
         return DockedToolHostLayout(
             placement = DockedToolHostPlacement.BOTTOM_SHEET,
@@ -3493,28 +3641,49 @@ internal fun computeDockedToolHostLayout(
     // Trailing side drawer sits under Slot 2 (Top-End), which is a single 48dp control row
     // (HUD_MIN_TOP_BAR_HEIGHT = 58.dp + 8.dp gutter), so a tall Top-Start stats stack never crushes
     // the drawer on short landscape viewports (< 480.dp).
+    // In TABLETOP posture the drawer is hosted inside the lower hinge-safe pane below the hinge,
+    // so only the inner edge margin is needed at the top of that pane.
     val topEndClearance = computeHudTopClearance(0.dp) + extraTopPadding
-    val topClearance = if (isShortViewport) {
-        topEndClearance
-    } else {
-        maxOf(topEndClearance, minOf(hudTopClearance, topEndClearance))
+    val topClearance = when {
+        foldableSafePanes.isTabletopConstrained -> edgeMargin
+        isShortViewport -> topEndClearance
+        else -> maxOf(topEndClearance, minOf(hudTopClearance, topEndClearance))
     }
     val bottomMargin = edgeMargin + extraBottomPadding
     val horizontalEdge = edgeMargin + extraHorizontalPadding
-    val width = if (expandedFullWidth) {
+    val width = if (foldableSafePanes.isBookConstrained) {
+        val paneAvailableWidth = (foldableSafePanes.bottomPaneWidthDp - horizontalEdge * 2).coerceAtLeast(0.dp)
+        if (expandedFullWidth) {
+            paneAvailableWidth
+        } else {
+            drawerWidth.coerceAtMost(paneAvailableWidth)
+        }
+    } else if (expandedFullWidth) {
         (viewportWidthDp - horizontalEdge * 2).coerceAtLeast(drawerWidth)
     } else {
         drawerWidth.coerceAtMost((viewportWidthDp - horizontalEdge * 2).coerceAtLeast(0.dp))
     }
-    val maxHeight = if (viewportHeightDp > 0.dp) {
-        val rawAvailable = viewportHeightDp - topClearance - bottomMargin
+    val effectiveHeightDp = if (foldableSafePanes.isTabletopConstrained) {
+        foldableSafePanes.bottomPaneHeightDp.coerceAtLeast(0.dp)
+    } else {
+        viewportHeightDp
+    }
+    val maxHeight = if (foldableSafePanes.isTabletopConstrained) {
+        (effectiveHeightDp - topClearance - bottomMargin).coerceAtLeast(0.dp)
+    } else if (effectiveHeightDp > 0.dp) {
+        val rawAvailable = effectiveHeightDp - topClearance - bottomMargin
         rawAvailable.coerceAtLeast(
-            minOf(DockedViewportDetentMath.MIN_COMPACT_HEIGHT_DP.dp, (viewportHeightDp - edgeMargin).coerceAtLeast(120.dp)),
+            minOf(DockedViewportDetentMath.MIN_COMPACT_HEIGHT_DP.dp, (effectiveHeightDp - edgeMargin).coerceAtLeast(120.dp)),
         )
     } else {
         560.dp
     }
-    val trailingReserved = width + horizontalEdge + gutter
+    val rawTrailingReserved = width + horizontalEdge + gutter
+    val trailingReserved = if (foldableSafePanes.isBookConstrained) {
+        minOf(rawTrailingReserved, foldableSafePanes.bottomPaneWidthDp.coerceAtLeast(0.dp))
+    } else {
+        rawTrailingReserved
+    }
     return DockedToolHostLayout(
         placement = DockedToolHostPlacement.TRAILING_SIDE_DRAWER,
         widthDp = width,
