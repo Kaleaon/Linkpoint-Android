@@ -15308,7 +15308,7 @@ class ViewerHost(
     }
 
     @androidx.annotation.VisibleForTesting
-    internal var gridLiveInfoFetcherOverride: (suspend (Grid) -> GridLiveInfo)? = null
+    var gridLiveInfoFetcherOverride: (suspend (Grid) -> GridLiveInfo)? = null
 
     suspend fun fetchGridLiveInfo(grid: Grid): GridLiveInfo {
         gridLiveInfoFetcherOverride?.let { return it(grid) }
