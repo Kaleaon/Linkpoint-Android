@@ -808,169 +808,198 @@ internal fun ClassicInventoryStickyToolbar(
                 .fillMaxWidth()
                 .testTag("inventory_sticky_toolbar"),
         ) {
-            val isCompactToolbar = maxWidth < 680.dp
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val showBackOrClear = hasActiveSearch ||
-                    ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())
-                if (showBackOrClear) {
-                    ThemedIconButton(
-                        onClick = {
-                            if (hasActiveSearch) {
-                                clearSearchAndFilters()
-                            } else if (isLibraryTab) {
-                                clearActiveSelection()
-                                onLibraryPathChange(libraryPath.dropLast(1))
-                            } else {
-                                clearActiveSelection()
-                                onPathChange(path.dropLast(1))
-                            }
-                        },
-                        enabled = !mutationBusy,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_toolbar_back"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.Back,
-                            contentDescription = if (hasActiveSearch) {
-                                stringResource(R.string.inventory_share_clear_search_cd)
-                            } else {
-                                stringResource(R.string.world_world_up)
-                            },
-                        )
-                    }
-                }
-                ThemedSurface(
+            val isCompactToolbar = maxWidth < 460.dp
+            val stackToolbarActions = !isCompactToolbar && maxWidth < 680.dp
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .then(
-                            if (look.retroControlBevel.enabled) {
-                                Modifier.retroInputWell(
-                                    look = look,
-                                    testTag = "inventory_search_input_well",
-                                )
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    shape = look.inputShape,
-                    containerColor = cs.surfaceContainerLow,
-                    borderColor = if (filterQuery.isNotEmpty()) cs.primary else cs.outlineVariant,
-                    useDefaultBorder = !look.retroControlBevel.enabled,
-                    applySurfaceTreatment = false,
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .padding(start = 10.dp, end = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Search,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(look.densityTokens.listSpacing))
-                        BasicTextField(
-                            value = filterQuery,
-                            onValueChange = {
-                                clearActiveSelection()
-                                onFilterQueryChange(it)
-                            },
-                            enabled = !mutationBusy,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
-                            cursorBrush = SolidColor(cs.primary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .linkpointFieldLabel(placeholderText)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("inventory_search_input"),
-                            decorationBox = { innerTextField ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp),
-                                    contentAlignment = Alignment.CenterStart,
-                                ) {
-                                    if (filterQuery.isEmpty()) {
-                                        Text(
-                                            text = placeholderText,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.clearAndSetSemantics {},
-                                        )
-                                    }
-                                    innerTextField()
+                    val showBackOrClear = hasActiveSearch ||
+                        ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())
+                    if (showBackOrClear) {
+                        ThemedIconButton(
+                            onClick = {
+                                if (hasActiveSearch) {
+                                    clearSearchAndFilters()
+                                } else if (isLibraryTab) {
+                                    clearActiveSelection()
+                                    onLibraryPathChange(libraryPath.dropLast(1))
+                                } else {
+                                    clearActiveSelection()
+                                    onPathChange(path.dropLast(1))
                                 }
                             },
-                        )
-                        if (filterQuery.isNotEmpty()) {
-                            ThemedIconButton(
-                                onClick = { clearSearchAndFilters() },
+                            enabled = !mutationBusy,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("inventory_toolbar_back"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.Back,
+                                contentDescription = if (hasActiveSearch) {
+                                    stringResource(R.string.inventory_share_clear_search_cd)
+                                } else {
+                                    stringResource(R.string.world_world_up)
+                                },
+                            )
+                        }
+                    }
+                    ThemedSurface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .then(
+                                if (look.retroControlBevel.enabled) {
+                                    Modifier.retroInputWell(
+                                        look = look,
+                                        testTag = "inventory_search_input_well",
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        shape = look.inputShape,
+                        containerColor = cs.surfaceContainerLow,
+                        borderColor = if (filterQuery.isNotEmpty()) cs.primary else cs.outlineVariant,
+                        useDefaultBorder = !look.retroControlBevel.enabled,
+                        applySurfaceTreatment = false,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .padding(start = 10.dp, end = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Search,
+                                contentDescription = null,
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(look.densityTokens.listSpacing))
+                            BasicTextField(
+                                value = filterQuery,
+                                onValueChange = {
+                                    clearActiveSelection()
+                                    onFilterQueryChange(it)
+                                },
                                 enabled = !mutationBusy,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
+                                cursorBrush = SolidColor(cs.primary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("inventory_search_clear"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .linkpointFieldLabel(placeholderText)
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("inventory_search_input"),
+                                decorationBox = { innerTextField ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp),
+                                        contentAlignment = Alignment.CenterStart,
+                                    ) {
+                                        if (filterQuery.isEmpty()) {
+                                            Text(
+                                                text = placeholderText,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.clearAndSetSemantics {},
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                },
+                            )
+                            if (filterQuery.isNotEmpty()) {
+                                ThemedIconButton(
+                                    onClick = { clearSearchAndFilters() },
+                                    enabled = !mutationBusy,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("inventory_search_clear"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Close,
+                                        contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
+                    if (isCompactToolbar) {
+                        CompactStickyToolbarActions(
+                            uiState = uiState,
+                            isLibraryTab = isLibraryTab,
+                            isConnected = isConnected,
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onNavigateBack = onNavigateBack,
+                            onNavigateForward = onNavigateForward,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = onUndo,
+                            onRedo = onRedo,
+                            tabContext = tabContext,
+                            folders = folders,
+                            items = items,
+                            triggerManualRefresh = triggerManualRefresh,
+                        )
+                    } else if (!stackToolbarActions) {
+                        InventoryHeaderToolbarActions(
+                            uiState = uiState,
+                            isLibraryTab = isLibraryTab,
+                            isConnected = isConnected,
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onNavigateBack = onNavigateBack,
+                            onNavigateForward = onNavigateForward,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = onUndo,
+                            onRedo = onRedo,
+                            tabContext = tabContext,
+                            folders = folders,
+                            items = items,
+                            triggerManualRefresh = triggerManualRefresh,
+                        )
+                    }
                 }
-                if (isCompactToolbar) {
-                    CompactStickyToolbarActions(
-                        uiState = uiState,
-                        isLibraryTab = isLibraryTab,
-                        isConnected = isConnected,
-                        canGoBack = canGoBack,
-                        canGoForward = canGoForward,
-                        onNavigateBack = onNavigateBack,
-                        onNavigateForward = onNavigateForward,
-                        canUndo = canUndo,
-                        canRedo = canRedo,
-                        onUndo = onUndo,
-                        onRedo = onRedo,
-                        tabContext = tabContext,
-                        folders = folders,
-                        items = items,
-                        triggerManualRefresh = triggerManualRefresh,
-                    )
-                } else {
-                    InventoryHeaderToolbarActions(
-                        uiState = uiState,
-                        isLibraryTab = isLibraryTab,
-                        isConnected = isConnected,
-                        canGoBack = canGoBack,
-                        canGoForward = canGoForward,
-                        onNavigateBack = onNavigateBack,
-                        onNavigateForward = onNavigateForward,
-                        canUndo = canUndo,
-                        canRedo = canRedo,
-                        onUndo = onUndo,
-                        onRedo = onRedo,
-                        tabContext = tabContext,
-                        folders = folders,
-                        items = items,
-                        triggerManualRefresh = triggerManualRefresh,
-                    )
+                if (stackToolbarActions) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        InventoryHeaderToolbarActions(
+                            uiState = uiState,
+                            isLibraryTab = isLibraryTab,
+                            isConnected = isConnected,
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onNavigateBack = onNavigateBack,
+                            onNavigateForward = onNavigateForward,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = onUndo,
+                            onRedo = onRedo,
+                            tabContext = tabContext,
+                            folders = folders,
+                            items = items,
+                            triggerManualRefresh = triggerManualRefresh,
+                        )
+                    }
                 }
             }
         }

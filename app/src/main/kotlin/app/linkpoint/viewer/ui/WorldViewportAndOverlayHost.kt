@@ -269,8 +269,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraHorizontalInsetDp = extraHudPadH,
                     hasDesktopTaskbar = hasDesktopTaskbar,
                 )
-                val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH ||
-                    chatBarMaxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
+                val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
                 val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
                     requestedMode = hudOverlayLayout.oneHandedMode,

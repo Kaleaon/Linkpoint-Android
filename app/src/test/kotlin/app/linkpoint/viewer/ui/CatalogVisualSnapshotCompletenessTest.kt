@@ -180,6 +180,26 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun m3ExpressiveSuiteHasCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedFiles = M3ExpressiveVisualSnapshotSpec.REQUIRED_SNAPSHOTS.map { fileName ->
+            "m3_expressive=$fileName" to fileName
+        }
+        assertTrue(
+            "Expected non-empty M3 Expressive snapshot specification",
+            expectedFiles.isNotEmpty(),
+        )
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid M3 Expressive Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*M3ExpressiveVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
     fun all23CanonicalScreensHaveCommittedPhoneCatalogGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
