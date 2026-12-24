@@ -8,11 +8,10 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.*
@@ -40,6 +39,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.SkeletonTree
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -194,6 +194,46 @@ internal fun ColumnScope.InventoryContentListSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 32.dp),
+                        )
+                    }
+                }
+            }
+        } else if (folders.isEmpty() && items.isEmpty() && loading) {
+            val loadingDescription = stringResource(R.string.loading_folder_contents)
+            if (leadingHeaderItems.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    SkeletonTree(
+                        contentDescription = loadingDescription,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues().withShellOverlayBottom(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("inventory_content_list"),
+                ) {
+                    leadingHeaderItems.forEach { headerItem ->
+                        item(key = headerItem.key) {
+                            headerItem.content()
+                        }
+                    }
+                    item(key = "inventory_loading_skeleton") {
+                        SkeletonTree(
+                            contentDescription = loadingDescription,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
                         )
                     }
                 }
@@ -620,7 +660,7 @@ internal fun InventoryBulkActionBar(
                             .testTag("inventory_bulk_move"),
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.DriveFileMove,
+                            LinkpointIcons.Inventory.FolderImport,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
