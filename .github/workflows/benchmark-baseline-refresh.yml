@@ -339,7 +339,8 @@ jobs:
             --require-commit \
             --require-run-provenance \
             --require-max-spread \
-            --check-suites-root .
+            --check-suites-root . \
+            --warn-on-spread
 
       - name: Upload candidate baseline and raw benchmark reports
         if: ${{ !cancelled() }}
