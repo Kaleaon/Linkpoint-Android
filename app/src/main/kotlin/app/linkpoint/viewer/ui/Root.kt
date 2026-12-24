@@ -1167,8 +1167,7 @@ internal fun Main(
                             val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowClass)
                             SideEffect {
                                 splitCockpitAvailable = canSplit && !pocketModeEnabled
-                                desktopFloatersModeActive =
-                                    splitMode == SplitCockpitMode.DESKTOP_FLOATERS && !pocketModeEnabled
+                                desktopFloatersModeActive = !pocketModeEnabled && splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                             }
                             val useDesktopFloaters = currentDestination == NavDestination.WORLD &&
                                 !pocketModeEnabled &&

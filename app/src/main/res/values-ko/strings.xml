@@ -27,8 +27,9 @@
     <string name="auto_media_commute_briefing_reading_im">읽지 않은 IM 요약 읽는 중</string>
     <string name="auto_media_commute_briefing_reading_local">읽지 않은 로컬 채팅 요약 읽는 중</string>
     <string name="auto_media_commute_briefing_reading_redacted">개인정보 보호 실드 활성 · 요약 가림</string>
-    <string name="auto_media_commute_briefing_ready_many">읽지 않은 요약 %1$d개 준비됨</string>
-    <string name="auto_media_commute_briefing_ready_one">읽지 않은 요약 1개 준비됨</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="other">읽지 않은 요약 %1$d개 준비됨</item>
+    </plurals>
     <string name="auto_media_current_parcel">현재 구획</string>
     <string name="auto_media_custom_stream">사용자 지정 스트림</string>
     <string name="auto_media_custom_stream_empty">사용자 지정 스트림이 설정되지 않음</string>

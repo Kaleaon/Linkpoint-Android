@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.env.Sky
 import app.linkpoint.core.scene.AdaptiveExposure
 import app.linkpoint.core.scene.BounceLight
+import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.exposureLuminanceProxy
 import app.linkpoint.viewer.world.AntiAliasingMode
@@ -10,6 +13,7 @@ import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlin.math.abs
 
 internal data class GlesSunShadowPrograms(
     val depth: GlesProgram? = null,
@@ -132,7 +136,7 @@ internal fun resolveGlesSunShadowPrograms(
  * Pure-Kotlin helper synchronizing the shared [BounceLight] and [AdaptiveExposure] controllers
  * onto OpenGL ES [Lighting.ambient] and returning the quantized EV offset for [GlesPostBloomPass].
  * Mirrors Filament's `WorldRenderer.syncEnvironment()` so both backends respond identically to
- * `bounceLightLevel` and `adaptiveExposureEnabled`.
+ * `bounceLightLevel`, `adaptiveExposureEnabled`, and EEP v2 camera exposure bounds/offsets.
  */
 internal fun syncGlesInteriorLighting(
     lighting: Lighting,
@@ -141,6 +145,8 @@ internal fun syncGlesInteriorLighting(
     bounceLightLevel: Int,
     adaptiveExposureEnabled: Boolean,
     dtSeconds: Float,
+    sky: Sky? = null,
+    look: CinematicLookSettings = CinematicLookSettings.DEFAULT,
 ): Float {
     val tintedAmbient = bounceLight.update(
         level = bounceLightLevel,
@@ -150,21 +156,29 @@ internal fun syncGlesInteriorLighting(
         dtSeconds = dtSeconds,
     )
     lighting.ambient = tintedAmbient
+    val bounds = FilamentRenderPolicy.resolveEepCameraExposureBounds(sky, look)
     return if (adaptiveExposureEnabled) {
         adaptiveExposure.update(
-            exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
-            dtSeconds,
+            luminanceProxy = exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
+            dtSeconds = dtSeconds,
+            minEv = bounds.minEv,
+            maxEv = bounds.maxEv,
+            evOffset = bounds.offsetEv,
         )
     } else {
         adaptiveExposure.reset()
-        0f
+        if (bounds.active) {
+            bounds.offsetEv.coerceIn(bounds.minEv, bounds.maxEv)
+        } else {
+            0f
+        }
     }
 }
 
 /**
  * Pure-Kotlin helper gating `POST_BLOOM` shader lookup behind ES 3.0 availability, FBO health,
- * and active optional post-processing (bloom, cinematic grade, SSAO, SSR, or adaptive exposure)
- * so ES 2.0 and constrained devices never compile it.
+ * and active optional post-processing (bloom, cinematic grade, EEP v2 tone mapper, SSAO, SSR,
+ * or adaptive/static EEP v2 exposure) so ES 2.0 and constrained devices never compile it.
  */
 internal fun resolveGlesOffscreenPostProgram(
     lib: GlesShaderLibrary,
@@ -177,9 +191,14 @@ internal fun resolveGlesOffscreenPostProgram(
     ssrEnabled: Boolean = false,
     adaptiveExposureActive: Boolean = false,
     depthTexUnsupported: Boolean = false,
+    toneMapperActive: Boolean = false,
+    adaptiveExposureEv: Float = 0f,
 ): GlesProgram? {
     val depthPostActive = (ssaoActive || ssrEnabled) && !depthTexUnsupported
-    val anyPostActive = bloomEnabled || gradeActive || adaptiveExposureActive || depthPostActive
+    val exposureActive =
+        adaptiveExposureActive || (adaptiveExposureEv.isFinite() && abs(adaptiveExposureEv) > 1e-4f)
+    val anyPostActive =
+        bloomEnabled || gradeActive || toneMapperActive || exposureActive || depthPostActive
     if (!isEs3 || fboBroken || !anyPostActive || !allowOptionalPost) {
         return null
     }
