@@ -151,6 +151,94 @@ internal class GlesGpuTimerRing(
     }
 
     /**
+     * Drains all newly completed in-flight timer queries into [outDurationsNanos] in FIFO order
+     * without blocking or heap allocations, returning the number of positive samples written (up
+     * to `outDurationsNanos.size`).
+     *
+     * Checks `GL_GPU_DISJOINT_EXT` both before and after polling pending queries; if disjoint is
+     * signaled at either point, discards all pending samples, clears cached/fresh state without
+     * writing to [outDurationsNanos], and returns `0`. Also updates [lastCompletedGpuNanos] and
+     * enforces [maxSampleAgeNanos] / [maxStalePolls] staleness eviction on [lastMeasuredGpuNanos].
+     */
+    fun drainCompleted(
+        outDurationsNanos: LongArray,
+        nowNanos: Long = 0L,
+    ): Int {
+        lastCompletedGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        if (!enabled) {
+            clearMeasuredState()
+            return 0
+        }
+
+        if (backend.checkAndClearDisjoint()) {
+            discardPendingQueries(deleteFromGl = true)
+            clearMeasuredState()
+            return 0
+        }
+
+        val hadPending = pendingCount > 0
+        var newestDurationNs = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        var drainedCount = 0
+        var completedNonPositive = false
+        while (pendingCount > 0) {
+            val queryId = pendingQueryIds[head]
+            val elapsedNs = backend.pollQueryResultNanos(queryId)
+            if (elapsedNs < 0L) {
+                break
+            }
+            pendingQueryIds[head] = 0
+            head = (head + 1) % slotCount
+            pendingCount--
+            recycleOrDeleteQuery(queryId)
+            if (elapsedNs > 0L) {
+                newestDurationNs = elapsedNs
+                if (drainedCount < slotCount) {
+                    drainedSamplesNs[drainedCount++] = elapsedNs
+                }
+            } else {
+                completedNonPositive = true
+            }
+        }
+
+        if (hadPending && backend.checkAndClearDisjoint()) {
+            discardPendingQueries(deleteFromGl = true)
+            clearMeasuredState()
+            return 0
+        }
+
+        if (newestDurationNs > 0L) {
+            val written = minOf(drainedCount, outDurationsNanos.size)
+            for (i in 0 until written) {
+                outDurationsNanos[i] = drainedSamplesNs[i]
+            }
+            lastCompletedGpuNanos = newestDurationNs
+            lastMeasuredGpuNanos = newestDurationNs
+            lastMeasuredAtNanos = nowNanos
+            pollsSinceLastCompletion = 0
+            return written
+        }
+
+        if (completedNonPositive) {
+            clearMeasuredState()
+            return 0
+        }
+
+        if (lastMeasuredGpuNanos > 0L) {
+            pollsSinceLastCompletion++
+            val expiredByAge = maxSampleAgeNanos > 0L &&
+                nowNanos > 0L &&
+                lastMeasuredAtNanos > 0L &&
+                nowNanos > lastMeasuredAtNanos &&
+                (nowNanos - lastMeasuredAtNanos) > maxSampleAgeNanos
+            val expiredByPolls = maxStalePolls > 0 && pollsSinceLastCompletion > maxStalePolls
+            if (expiredByAge || expiredByPolls) {
+                clearMeasuredState()
+            }
+        }
+        return 0
+    }
+
+    /**
      * Polls completed in-flight timer queries without blocking.
      *
      * Checks `GL_GPU_DISJOINT_EXT` both before and after reading query results; if disjoint is

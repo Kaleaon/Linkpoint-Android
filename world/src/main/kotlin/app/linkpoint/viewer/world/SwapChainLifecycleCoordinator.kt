@@ -517,10 +517,12 @@ internal class FilamentGpuCompletionTracker(
     private val pendingSubmittedNanos = LongArray(slotCount)
     private var head: Int = 0
     private var pendingCount: Int = 0
+    private val completedDurationsNanos = LongArray(slotCount)
+    private val completedAtTimestampsNanos = LongArray(slotCount)
+    private var completedHead: Int = 0
+    private var completedCount: Int = 0
     private var lastCompletedAtNanos: Long = 0L
     private var lastCompletedGpuDurationNanosField: Long = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-    private var freshCompletedAtNanos: Long = 0L
-    private var freshCompletedGpuDurationNanos: Long = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
 
     val lastCompletedGpuDurationNanos: Long
         get() = synchronized(lock) { lastCompletedGpuDurationNanosField }
@@ -601,10 +603,61 @@ internal class FilamentGpuCompletionTracker(
             }
             lastCompletedGpuDurationNanosField = durationNs
             lastCompletedAtNanos = completedAtNanos
-            freshCompletedGpuDurationNanos = durationNs
-            freshCompletedAtNanos = completedAtNanos
+            if (completedCount >= slotCount) {
+                completedDurationsNanos[completedHead] = 0L
+                completedAtTimestampsNanos[completedHead] = 0L
+                completedHead = (completedHead + 1) % slotCount
+                completedCount--
+            }
+            val completedTail = (completedHead + completedCount) % slotCount
+            completedDurationsNanos[completedTail] = durationNs
+            completedAtTimestampsNanos[completedTail] = completedAtNanos
+            completedCount++
             return durationNs
         }
+    }
+
+    /**
+     * Drains all unconsumed fresh callback-measured GPU execution durations into
+     * [outDurationsNanos] in FIFO completion order without heap allocations, returning the number
+     * of valid samples written (up to `outDurationsNanos.size`).
+     *
+     * Stale completions older than [maxSampleAgeNanos] are discarded; if every drained completion
+     * was stale, [lastCompletedGpuDurationNanos] is also cleared.
+     */
+    fun drainCompletedGpuExecutionsNanos(
+        nowNanos: Long,
+        outDurationsNanos: LongArray,
+    ): Int = synchronized(lock) {
+        if (completedCount <= 0) return 0
+        val maxOut = outDurationsNanos.size
+        var written = 0
+        var sawStale = false
+        while (completedCount > 0) {
+            val durationNs = completedDurationsNanos[completedHead]
+            val completedAt = completedAtTimestampsNanos[completedHead]
+            completedDurationsNanos[completedHead] = 0L
+            completedAtTimestampsNanos[completedHead] = 0L
+            completedHead = (completedHead + 1) % slotCount
+            completedCount--
+            if (durationNs <= 0L || completedAt <= 0L) {
+                continue
+            }
+            if (maxSampleAgeNanos > 0L && nowNanos > completedAt && (nowNanos - completedAt) > maxSampleAgeNanos) {
+                sawStale = true
+                continue
+            }
+            if (written < maxOut) {
+                outDurationsNanos[written] = durationNs
+                written++
+            }
+        }
+        completedHead = 0
+        if (written == 0 && sawStale) {
+            lastCompletedGpuDurationNanosField = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            lastCompletedAtNanos = 0L
+        }
+        written
     }
 
     /**
@@ -621,8 +674,12 @@ internal class FilamentGpuCompletionTracker(
         if (maxSampleAgeNanos > 0L && nowNanos > lastCompletedAtNanos && (nowNanos - lastCompletedAtNanos) > maxSampleAgeNanos) {
             lastCompletedGpuDurationNanosField = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             lastCompletedAtNanos = 0L
-            freshCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-            freshCompletedAtNanos = 0L
+            for (i in 0 until slotCount) {
+                completedDurationsNanos[i] = 0L
+                completedAtTimestampsNanos[i] = 0L
+            }
+            completedHead = 0
+            completedCount = 0
             return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
         measured
@@ -636,21 +693,33 @@ internal class FilamentGpuCompletionTracker(
      * Performs zero heap allocations.
      */
     fun consumeFreshGpuExecutionNanos(nowNanos: Long): Long = synchronized(lock) {
-        val fresh = freshCompletedGpuDurationNanos
-        val completedAt = freshCompletedAtNanos
-        freshCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        freshCompletedAtNanos = 0L
-        if (fresh <= 0L || completedAt <= 0L) {
+        if (completedCount <= 0) {
             return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
-        if (maxSampleAgeNanos > 0L && nowNanos > completedAt && (nowNanos - completedAt) > maxSampleAgeNanos) {
-            if (lastCompletedAtNanos == completedAt) {
-                lastCompletedGpuDurationNanosField = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-                lastCompletedAtNanos = 0L
+        var newestFresh = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        var sawStale = false
+        while (completedCount > 0) {
+            val durationNs = completedDurationsNanos[completedHead]
+            val completedAt = completedAtTimestampsNanos[completedHead]
+            completedDurationsNanos[completedHead] = 0L
+            completedAtTimestampsNanos[completedHead] = 0L
+            completedHead = (completedHead + 1) % slotCount
+            completedCount--
+            if (durationNs <= 0L || completedAt <= 0L) {
+                continue
             }
-            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            if (maxSampleAgeNanos > 0L && nowNanos > completedAt && (nowNanos - completedAt) > maxSampleAgeNanos) {
+                sawStale = true
+                continue
+            }
+            newestFresh = durationNs
         }
-        fresh
+        completedHead = 0
+        if (newestFresh <= 0L && sawStale) {
+            lastCompletedGpuDurationNanosField = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            lastCompletedAtNanos = 0L
+        }
+        newestFresh
     }
 
     /**
@@ -663,13 +732,15 @@ internal class FilamentGpuCompletionTracker(
         synchronized(lock) {
             for (i in 0 until slotCount) {
                 pendingSubmittedNanos[i] = 0L
+                completedDurationsNanos[i] = 0L
+                completedAtTimestampsNanos[i] = 0L
             }
             head = 0
             pendingCount = 0
+            completedHead = 0
+            completedCount = 0
             lastCompletedAtNanos = 0L
             lastCompletedGpuDurationNanosField = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-            freshCompletedAtNanos = 0L
-            freshCompletedGpuDurationNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
     }
 

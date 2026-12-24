@@ -513,13 +513,17 @@ internal fun ShapeSlider(
     range: ClosedFloatingPointRange<Float>,
     defaultValue: Float = 0f,
     host: ViewerHost? = null,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onValueChange: (Float) -> Unit,
 ) {
     ThemedLabeledSlider(
         label = label,
         value = value.coerceIn(range.start, range.endInclusive),
         onValueChange = onValueChange,
+        modifier = modifier,
         valueRange = range,
+        enabled = enabled,
         valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
         precisionStep = 0.01f,
         defaultValue = defaultValue.coerceIn(range.start, range.endInclusive),
@@ -538,7 +542,7 @@ internal fun TextureModeToggle(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerLow,
         shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("build_texture_mode_toggle"),
     ) {
         Row(

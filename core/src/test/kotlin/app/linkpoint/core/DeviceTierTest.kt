@@ -937,6 +937,49 @@ class DeviceTierTest {
         )
         assertTrue(constrained.offlineOutboxStagedBuildsMaxBytes < standard.offlineOutboxStagedBuildsMaxBytes)
         assertTrue(constrained.offlineOutboxStagedBuildsMaxBytes > constrained.offlineOutboxMaxBytes)
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            constrained.offlineOutboxBuildsMaxBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.STANDARD_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            standard.offlineOutboxBuildsMaxBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.HIGH_END_OFFLINE_OUTBOX_BUILDS_MAX_BYTES,
+            highEnd.offlineOutboxBuildsMaxBytes,
+        )
+        assertTrue(constrained.offlineOutboxBuildsMaxBytes < standard.offlineOutboxBuildsMaxBytes)
+        assertTrue(standard.offlineOutboxBuildsMaxBytes < highEnd.offlineOutboxBuildsMaxBytes)
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            constrained.offlineOutboxBuildsMinFreeDiskBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            standard.offlineOutboxBuildsMinFreeDiskBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_BUILDS_MIN_FREE_DISK_BYTES,
+            highEnd.offlineOutboxBuildsMinFreeDiskBytes,
+        )
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
+            constrained.studioBuildSyncManifestMaxBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
+            standard.studioBuildSyncManifestMaxBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.HIGH_END_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
+            highEnd.studioBuildSyncManifestMaxBytes,
+        )
+        assertTrue(constrained.studioBuildSyncManifestMaxBytes < standard.studioBuildSyncManifestMaxBytes)
+        assertTrue(standard.studioBuildSyncManifestMaxBytes < highEnd.studioBuildSyncManifestMaxBytes)
     }
 
     @Test

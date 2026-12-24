@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.LcarsChromeTokens
@@ -46,9 +47,12 @@ import kotlin.math.ceil
 /**
  * Pure geometry builder for an authentic LCARS concave quarter-arc elbow [Path].
  *
- * When [flipVertical] is `false` (default), traces a top-left outer arc sweeping right into the
- * top horizontal bar with a concave inner quarter-arc cut where the bar meets the vertical spine.
- * When [flipVertical] is `true`, mirrors vertically to trace a bottom-left concave elbow.
+ * When [flipVertical] is `false` (default) and [mirrorHorizontal] is `false` (default), traces a
+ * top-left outer arc sweeping right into the top horizontal bar with a concave inner quarter-arc
+ * cut where the bar meets the vertical spine.
+ * When [flipVertical] is `true`, mirrors vertically to trace a bottom concave elbow.
+ * When [mirrorHorizontal] is `true`, mirrors horizontally to anchor the vertical spine on the
+ * physical right edge and sweep leftward into the horizontal bar (for RTL layouts).
  */
 fun buildLcarsElbowPath(
     widthPx: Float,
@@ -58,6 +62,7 @@ fun buildLcarsElbowPath(
     outerRadiusPx: Float,
     innerRadiusPx: Float,
     flipVertical: Boolean = false,
+    mirrorHorizontal: Boolean = false,
 ): Path {
     val path = Path()
     if (widthPx <= 0f || heightPx <= 0f) return path
@@ -67,55 +72,109 @@ fun buildLcarsElbowPath(
     val outerR = outerRadiusPx.coerceIn(0f, minOf(widthPx, heightPx * 0.7f))
     val innerR = innerRadiusPx.coerceIn(0f, minOf(widthPx - spineW, heightPx - barH).coerceAtLeast(0f))
 
-    if (!flipVertical) {
-        path.moveTo(0f, heightPx)
-        path.lineTo(0f, outerR)
-        if (outerR > 0f) {
-            path.arcTo(
-                rect = Rect(0f, 0f, outerR * 2f, outerR * 2f),
-                startAngleDegrees = 180f,
-                sweepAngleDegrees = 90f,
-                forceMoveTo = false,
-            )
+    if (!mirrorHorizontal) {
+        if (!flipVertical) {
+            path.moveTo(0f, heightPx)
+            path.lineTo(0f, outerR)
+            if (outerR > 0f) {
+                path.arcTo(
+                    rect = Rect(0f, 0f, outerR * 2f, outerR * 2f),
+                    startAngleDegrees = 180f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                )
+            }
+            path.lineTo(widthPx, 0f)
+            path.lineTo(widthPx, barH)
+            path.lineTo(spineW + innerR, barH)
+            if (innerR > 0f) {
+                path.arcTo(
+                    rect = Rect(spineW, barH, spineW + innerR * 2f, barH + innerR * 2f),
+                    startAngleDegrees = 270f,
+                    sweepAngleDegrees = -90f,
+                    forceMoveTo = false,
+                )
+            }
+            path.lineTo(spineW, heightPx)
+            path.close()
+        } else {
+            val barTop = heightPx - barH
+            path.moveTo(0f, 0f)
+            path.lineTo(spineW, 0f)
+            path.lineTo(spineW, barTop - innerR)
+            if (innerR > 0f) {
+                path.arcTo(
+                    rect = Rect(spineW, barTop - innerR * 2f, spineW + innerR * 2f, barTop),
+                    startAngleDegrees = 180f,
+                    sweepAngleDegrees = -90f,
+                    forceMoveTo = false,
+                )
+            }
+            path.lineTo(widthPx, barTop)
+            path.lineTo(widthPx, heightPx)
+            path.lineTo(outerR, heightPx)
+            if (outerR > 0f) {
+                path.arcTo(
+                    rect = Rect(0f, heightPx - outerR * 2f, outerR * 2f, heightPx),
+                    startAngleDegrees = 90f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                )
+            }
+            path.close()
         }
-        path.lineTo(widthPx, 0f)
-        path.lineTo(widthPx, barH)
-        path.lineTo(spineW + innerR, barH)
-        if (innerR > 0f) {
-            path.arcTo(
-                rect = Rect(spineW, barH, spineW + innerR * 2f, barH + innerR * 2f),
-                startAngleDegrees = 270f,
-                sweepAngleDegrees = -90f,
-                forceMoveTo = false,
-            )
-        }
-        path.lineTo(spineW, heightPx)
-        path.close()
     } else {
-        val barTop = heightPx - barH
-        path.moveTo(0f, 0f)
-        path.lineTo(spineW, 0f)
-        path.lineTo(spineW, barTop - innerR)
-        if (innerR > 0f) {
-            path.arcTo(
-                rect = Rect(spineW, barTop - innerR * 2f, spineW + innerR * 2f, barTop),
-                startAngleDegrees = 180f,
-                sweepAngleDegrees = -90f,
-                forceMoveTo = false,
-            )
+        val spineLeft = widthPx - spineW
+        if (!flipVertical) {
+            path.moveTo(widthPx, heightPx)
+            path.lineTo(widthPx, outerR)
+            if (outerR > 0f) {
+                path.arcTo(
+                    rect = Rect(widthPx - outerR * 2f, 0f, widthPx, outerR * 2f),
+                    startAngleDegrees = 0f,
+                    sweepAngleDegrees = -90f,
+                    forceMoveTo = false,
+                )
+            }
+            path.lineTo(0f, 0f)
+            path.lineTo(0f, barH)
+            path.lineTo(spineLeft - innerR, barH)
+            if (innerR > 0f) {
+                path.arcTo(
+                    rect = Rect(spineLeft - innerR * 2f, barH, spineLeft, barH + innerR * 2f),
+                    startAngleDegrees = 270f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                )
+            }
+            path.lineTo(spineLeft, heightPx)
+            path.close()
+        } else {
+            val barTop = heightPx - barH
+            path.moveTo(widthPx, 0f)
+            path.lineTo(spineLeft, 0f)
+            path.lineTo(spineLeft, barTop - innerR)
+            if (innerR > 0f) {
+                path.arcTo(
+                    rect = Rect(spineLeft - innerR * 2f, barTop - innerR * 2f, spineLeft, barTop),
+                    startAngleDegrees = 0f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                )
+            }
+            path.lineTo(0f, barTop)
+            path.lineTo(0f, heightPx)
+            path.lineTo(widthPx - outerR, heightPx)
+            if (outerR > 0f) {
+                path.arcTo(
+                    rect = Rect(widthPx - outerR * 2f, heightPx - outerR * 2f, widthPx, heightPx),
+                    startAngleDegrees = 90f,
+                    sweepAngleDegrees = -90f,
+                    forceMoveTo = false,
+                )
+            }
+            path.close()
         }
-        path.lineTo(widthPx, barTop)
-        path.lineTo(widthPx, heightPx)
-        path.lineTo(outerR, heightPx)
-        if (outerR > 0f) {
-            path.arcTo(
-                rect = Rect(0f, heightPx - outerR * 2f, outerR * 2f, heightPx),
-                startAngleDegrees = 90f,
-                sweepAngleDegrees = 90f,
-                forceMoveTo = false,
-            )
-        }
-        path.close()
     }
     return path
 }
@@ -367,6 +426,7 @@ fun LcarsElbowHeader(
                         barHeightPx = barHeight.toPx(),
                         outerRadiusPx = outerRadius.toPx(),
                         innerRadiusPx = effectiveInnerRadius.toPx(),
+                        mirrorHorizontal = layoutDirection == LayoutDirection.Rtl,
                     )
                     drawPath(elbowPath, color = elbowColor)
                 }
@@ -478,22 +538,27 @@ fun LcarsPanelSpine(
 
         val spineWidthPx = tokens.wideSpineWidth.toPx().coerceIn(0f, size.width)
         val outerRadiusPx = tokens.compactElbowOuterRadius.toPx()
+        val isRtl = layoutDirection == LayoutDirection.Rtl
+        val spineLeft = if (isRtl) size.width - spineWidthPx else 0f
 
         when (resolveLcarsPanelSpineMode(size.height.toDp(), tokens)) {
             LcarsPanelSpineMode.COMPACT_CAP -> {
                 if (spineWidthPx <= 0f) return@Canvas
-                val leftRadius = outerRadiusPx.coerceIn(0f, minOf(spineWidthPx, availableBandHeight * 0.5f))
+                val outerCornerRadius = outerRadiusPx.coerceIn(0f, minOf(spineWidthPx, availableBandHeight * 0.5f))
+                val outerCorner = CornerRadius(outerCornerRadius, outerCornerRadius)
+                val leftCorner = if (isRtl) CornerRadius.Zero else outerCorner
+                val rightCorner = if (isRtl) outerCorner else CornerRadius.Zero
                 val capPath = Path().apply {
                     addRoundRect(
                         RoundRect(
-                            left = 0f,
+                            left = spineLeft,
                             top = padY,
-                            right = spineWidthPx,
+                            right = spineLeft + spineWidthPx,
                             bottom = padY + availableBandHeight,
-                            topLeftCornerRadius = CornerRadius(leftRadius, leftRadius),
-                            topRightCornerRadius = CornerRadius.Zero,
-                            bottomRightCornerRadius = CornerRadius.Zero,
-                            bottomLeftCornerRadius = CornerRadius(leftRadius, leftRadius),
+                            topLeftCornerRadius = leftCorner,
+                            topRightCornerRadius = rightCorner,
+                            bottomRightCornerRadius = rightCorner,
+                            bottomLeftCornerRadius = leftCorner,
                         ),
                     )
                 }
@@ -521,6 +586,7 @@ fun LcarsPanelSpine(
                         outerRadiusPx = outerRadiusPx,
                         innerRadiusPx = innerRadiusPx,
                         flipVertical = false,
+                        mirrorHorizontal = isRtl,
                     )
                     drawPath(topPath, color = accentColor)
                 }
@@ -529,7 +595,7 @@ fun LcarsPanelSpine(
                 if (spineWidthPx > 0f && middleHeight > 0f) {
                     drawRect(
                         color = secondaryColor,
-                        topLeft = Offset(0f, middleTop),
+                        topLeft = Offset(spineLeft, middleTop),
                         size = Size(spineWidthPx, middleHeight),
                     )
                 }
@@ -544,6 +610,7 @@ fun LcarsPanelSpine(
                         outerRadiusPx = outerRadiusPx,
                         innerRadiusPx = innerRadiusPx,
                         flipVertical = true,
+                        mirrorHorizontal = isRtl,
                     )
                     drawPath(bottomPath, color = tertiaryColor)
                 }
