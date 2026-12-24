@@ -1,1 +1,5 @@
 world|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_visual_overflow|text='Ahern · 128,128'
+world|foldable_tabletop_600dp|collapsed_node|tag='chat_transcript_list'
+world|foldable_tabletop_600dp|min_touch_target|tag='world_move_back'
+world|landscape_phone_640dp|min_touch_target|tag='world_move_back'
+world|landscape_phone_640x360dp|min_touch_target|tag='world_move_back'

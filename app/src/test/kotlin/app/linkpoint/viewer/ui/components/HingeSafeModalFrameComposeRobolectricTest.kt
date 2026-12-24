@@ -1100,4 +1100,248 @@ class HingeSafeModalFrameComposeRobolectricTest {
         )
         val _ = composeRule.onNodeWithTag("sheet_ime_text_input").assertTextContains("Initial draft")
     }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun systemDialogSheetHostStaysClearOfVerticalHingeInBookPostureOnIme() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val alert = NotificationRecord(
+            id = "hinge-book-ime-alert-1",
+            kind = NotificationKind.SIMULATOR_ALERT,
+            category = NotificationCategory.ALERTS,
+            title = "Book Posture Region Notice",
+            body = "Simulator notice verifying vertical hinge clearance in BOOK posture when the soft keyboard opens.",
+            timestampMs = 1_700_000_000_000L,
+            status = NotificationStatus.UNREAD,
+        )
+        app.host.session.restoreClearedNotifications(listOf(alert))
+
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var hostView: View? = null
+
+        try {
+            composeRule.setContent {
+                density = LocalDensity.current
+                hostView = LocalView.current
+                CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(64.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            ) {
+                                SystemDialogSheetHost(
+                                    host = app.host,
+                                    modifier = Modifier.fillMaxSize(),
+                                    isZen = false,
+                                    renderPaymentModal = {},
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(80.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val closedBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            assertDisjointFromHinge(
+                "SystemDialogSheetHost BOOK (IME closed)",
+                closedBounds,
+                density,
+                bookHinge,
+                DevicePostureKind.BOOK,
+            )
+
+            val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+            val imeHeightPx = with(density) { 300.dp.roundToPx() }
+            composeRule.runOnUiThread {
+                val imeInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+            }
+            composeRule.waitForIdle()
+
+            val imeBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            assertDisjointFromHinge(
+                "SystemDialogSheetHost BOOK (IME open)",
+                imeBounds,
+                density,
+                bookHinge,
+                DevicePostureKind.BOOK,
+            )
+            val imeHeightDp = imeBounds.bottom - imeBounds.top
+            assertTrue(
+                "SystemDialogSheetHost in BOOK posture must retain usable height with IME open (got $imeHeightDp)",
+                imeHeightDp >= 120.dp,
+            )
+        } finally {
+            app.host.session.dismissNotification(alert.id)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedDialogStaysClearOfVerticalHingeInBookPostureOnImeAndPreservesTextAndFocus() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var dialogView: View? = null
+        val focusRequester = FocusRequester()
+        var textFieldFocused by mutableStateOf(false)
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedDialog(
+                        title = "Book Script Prompt",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        modifier = Modifier.testTag("test_ime_book_dialog"),
+                    ) {
+                        dialogView = LocalView.current
+                        var draft by rememberSaveable { mutableStateOf("") }
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { textFieldFocused = it.isFocused }
+                                .testTag("dialog_book_ime_text_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("test_ime_book_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedDialog BOOK (IME closed)", initialBounds, density, bookHinge, DevicePostureKind.BOOK)
+
+        composeRule.runOnUiThread { focusRequester.requestFocus() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_book_ime_text_input").performTextInput("llWhisper(0, \"book\")")
+        composeRule.waitForIdle()
+        assertTrue("Text field should be focused before keyboard open", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_book_ime_text_input").assertTextContains("llWhisper(0, \"book\")")
+
+        val view = checkNotNull(dialogView) { "Expected dialog ComposeView to be attached" }
+        val imeHeightPx = with(density) { 280.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val imeBounds = composeRule.onNodeWithTag("test_ime_book_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedDialog BOOK (IME open)", imeBounds, density, bookHinge, DevicePostureKind.BOOK)
+        val imeHeightDp = imeBounds.bottom - imeBounds.top
+        assertTrue(
+            "ThemedDialog in BOOK posture must retain usable height with IME open (got $imeHeightDp)",
+            imeHeightDp >= 180.dp,
+        )
+        assertTrue("Text field must retain focus after BOOK IME open", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_book_ime_text_input").assertTextContains("llWhisper(0, \"book\")")
+
+        composeRule.runOnUiThread {
+            val closedInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, closedInsets)
+        }
+        composeRule.waitForIdle()
+
+        val returnedBounds = composeRule.onNodeWithTag("test_ime_book_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedDialog BOOK (IME closed again)", returnedBounds, density, bookHinge, DevicePostureKind.BOOK)
+        assertTrue("Text field must retain focus after closing keyboard", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_book_ime_text_input").assertTextContains("llWhisper(0, \"book\")")
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedBottomSheetStaysClearOfVerticalHingeInBookPostureOnImeAndKeepsUsableHeight() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var sheetDialogView: View? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedBottomSheet(
+                        title = "Book Input Sheet",
+                        onDismissRequest = {},
+                        archetype = AdaptiveSheetArchetype.DEFAULT,
+                        playTransitionSound = false,
+                    ) {
+                        sheetDialogView = LocalView.current
+                        var value by rememberSaveable { mutableStateOf("Book draft") }
+                        BasicTextField(
+                            value = value,
+                            onValueChange = { value = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(140.dp)
+                                .testTag("sheet_book_ime_text_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedBottomSheet BOOK (IME closed)", initialBounds, density, bookHinge, DevicePostureKind.BOOK)
+
+        val view = checkNotNull(sheetDialogView) { "Expected bottom sheet dialog ComposeView to be attached" }
+        val imeHeightPx = with(density) { 300.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val imeBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedBottomSheet BOOK (IME open)", imeBounds, density, bookHinge, DevicePostureKind.BOOK)
+        val imeHeightDp = imeBounds.bottom - imeBounds.top
+        assertTrue(
+            "ThemedBottomSheet in BOOK posture must retain usable height with IME open (got $imeHeightDp)",
+            imeHeightDp >= 180.dp,
+        )
+        val _ = composeRule.onNodeWithTag("sheet_book_ime_text_input").assertTextContains("Book draft")
+    }
 }
