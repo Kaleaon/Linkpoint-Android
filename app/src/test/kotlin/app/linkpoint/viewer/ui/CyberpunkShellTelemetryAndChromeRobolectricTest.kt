@@ -1396,7 +1396,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1280dp-h1024dp-land")
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun cyberpunkRailTabs_exposeFullTalkBackLabelsForAbbreviatedTabsAndPreserveBadgeSemantics() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var viewportWidthDp by mutableStateOf(800)
@@ -1433,7 +1433,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
         val configurations = listOf(
             Triple(800, 360, true),
-            Triple(1280, 1024, false),
+            Triple(1280, 800, false),
         )
         for ((widthDp, heightDp, compactHeight) in configurations) {
             composeRule.runOnUiThread {
