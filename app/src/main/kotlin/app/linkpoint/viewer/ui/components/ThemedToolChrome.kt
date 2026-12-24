@@ -2472,13 +2472,25 @@ fun ThemedHudSurface(
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
     ) {
-        if (showTopStrip && style.topStripHeight > 0.dp) {
-            Column {
-                Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(accentColor))
+        FrostedBackdropScope(
+            active = resolveChromeSurfaceDecorationKind(
+                pack = pack,
+                hasContainerColorOverride = containerColorOverride != null,
+                glassEnabled = glassEnabled,
+            ) == ChromeSurfaceDecorationKind.FROSTED,
+            containerTint = containerColorOverride ?: cs.surfaceContainerHigh,
+            rawContentColor = contentColor,
+            glassAlpha = 0.82f,
+            refractionStrength = 0.95f,
+        ) {
+            if (showTopStrip && style.topStripHeight > 0.dp) {
+                Column {
+                    Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(accentColor))
+                    content()
+                }
+            } else {
                 content()
             }
-        } else {
-            content()
         }
     }
 }
@@ -2844,12 +2856,23 @@ fun ThemedToolPanel(
             applySurfaceTreatment = false,
             allowSurfaceTreatment = false,
         ) {
-            PanelSpineContainer(
-                spine = style.spine,
-                accentColor = accentColor,
-                fillHeight = fillHeight,
-                content = panelColumn,
-            )
+            FrostedBackdropScope(
+                active = resolveChromeSurfaceDecorationKind(
+                    pack = pack,
+                    glassEnabled = glassEnabled,
+                ) == ChromeSurfaceDecorationKind.FROSTED,
+                containerTint = cs.surfaceContainerHigh,
+                rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
+                glassAlpha = 0.82f,
+                refractionStrength = 0.95f,
+            ) {
+                PanelSpineContainer(
+                    spine = style.spine,
+                    accentColor = accentColor,
+                    fillHeight = fillHeight,
+                    content = panelColumn,
+                )
+            }
         }
     }
 }

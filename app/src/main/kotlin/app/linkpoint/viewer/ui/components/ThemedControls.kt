@@ -3137,7 +3137,7 @@ internal fun resolveThemedCardContentPadding(
 }
 
 @Composable
-private fun FrostedSurfaceContentTheme(
+internal fun FrostedSurfaceContentTheme(
     frostedSpec: FrostedSurfaceTreatmentSpec?,
     colorScheme: ColorScheme,
     content: @Composable () -> Unit,
@@ -3162,6 +3162,64 @@ private fun FrostedSurfaceContentTheme(
         }
     } else {
         content()
+    }
+}
+
+/**
+ * Shared frosted backdrop host scope for chrome containers (navigation bars, dialogs, HUD
+ * overlays, standalone tool panels, dropdown menus, and login cards) that paint a frosted glass
+ * shader outside [ThemedSurface]/[ThemedCard].
+ *
+ * When [active] is `true`, [LocalGlassEffectsEnabled] is enabled, and the active look uses
+ * [SurfaceTreatment.FROSTED], resolves a [FrostedSurfaceTreatmentSpec] via
+ * [resolveFrostedSurfaceTreatment] and provides [LocalFrostedBackdropHost], calibrated
+ * [LocalContentColor], and calibrated [MaterialTheme.colorScheme] / [LocalLinkpointColorScheme]
+ * tokens so nested cards render inset containers instead of double-stacking frosted glass and all
+ * 64 canonical palettes satisfy WCAG 2.2 AA (>= 4.5:1) foreground contrast.
+ *
+ * Acts as a pure pass-through when [active] is `false`, glass effects are disabled, or the active
+ * layout pack does not use frosted backdrops.
+ */
+@Composable
+internal fun FrostedBackdropScope(
+    active: Boolean,
+    containerTint: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    rawContentColor: Color = LocalContentColor.current,
+    glassAlpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+    refractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+    content: @Composable () -> Unit,
+) {
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val look = LocalLinkpointLook.current
+    if (!active || !glassEnabled || look.surfaceTreatment != SurfaceTreatment.FROSTED) {
+        content()
+        return
+    }
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val resolvedTint = if (containerTint == Color.Unspecified || containerTint == Color.Transparent) {
+        cs.surfaceContainerHigh
+    } else {
+        containerTint
+    }
+    val frostedSpec = resolveFrostedSurfaceTreatment(
+        resolvedContainer = resolvedTint,
+        isLight = lp.isLight,
+        colorScheme = cs,
+        rawContentColor = rawContentColor,
+        overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+        overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+        overlayBlendMode = look.paletteOverlayBlendMode,
+        alpha = glassAlpha,
+        refractionStrength = refractionStrength,
+    )
+    FrostedSurfaceContentTheme(frostedSpec = frostedSpec, colorScheme = cs) {
+        CompositionLocalProvider(
+            LocalFrostedBackdropHost provides true,
+            LocalContentColor provides frostedSpec.contentColor,
+        ) {
+            content()
+        }
     }
 }
 
@@ -4582,7 +4640,15 @@ fun ThemedDropdownMenu(
             dpadCaptureCoordinator = dpadCaptureCoordinator,
             onDismiss = handleDismissRequest,
         ) {
-            columnScope.content()
+            FrostedBackdropScope(
+                active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
+                containerTint = containerColor,
+                rawContentColor = cs.onSurface,
+                glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            ) {
+                columnScope.content()
+            }
         }
     }
 }
