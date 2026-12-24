@@ -589,6 +589,111 @@ class LitShaderContractTest {
     }
 
     @Test
+    fun allShadowCastingMaterialSourcesKeepVsmVariantUnfiltered() {
+        val shadowCastingMaterials = listOf(
+            "prim",
+            "prim_mask",
+            "prim_blend",
+            "prim_blend_2pass",
+            "prim_lit",
+            "prim_lit_low",
+            "prim_lit_mask",
+            "prim_lit_mask_low",
+            "prim_lit_blend",
+            "prim_lit_blend_2pass",
+            "prim_mirror",
+            "terrain",
+            "terrain_low",
+        )
+        for (name in shadowCastingMaterials) {
+            val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertFalse(
+                "$name.mat must not include 'vsm' in variantFilter (Filament 1.82.0 requests Variant::DEPTH|VSM 0x28 (MNT | DEP) for shadow casters under PCSS; issue #3979)",
+                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+            )
+            val filterMask = MobileMaterialCompiler.mapVariantFilterMask(parsed.variantFilter)
+            assertEquals(
+                "$name.mat MobileMaterialCompiler variantFilter mask must not set UserVariantFilterBit.VSM",
+                0,
+                filterMask and Material.UserVariantFilterBit.VSM,
+            )
+        }
+    }
+
+    @Test
+    fun allShadowCastingCompiledFilamatBundlesIncludeDepthMomentsVariants() {
+        val assetDir = assetsMaterialsDir()
+        val skinnedShadowCasters = setOf(
+            "prim",
+            "prim_mask",
+            "prim_blend",
+            "prim_blend_2pass",
+            "prim_lit",
+            "prim_lit_low",
+            "prim_lit_mask",
+            "prim_lit_mask_low",
+            "prim_lit_blend",
+            "prim_lit_blend_2pass",
+        )
+        val staticShadowCasters = setOf(
+            "prim_mirror",
+            "terrain",
+            "terrain_low",
+        )
+        for (name in (skinnedShadowCasters + staticShadowCasters).sorted()) {
+            val filamat = File(assetDir, "$name.filamat")
+            assertTrue("Expected compiled $name.filamat under $assetDir", filamat.isFile)
+            val chunks = parseFilamatChunks(filamat.readBytes())
+
+            val vflt = chunks["MAT_VFLT"]
+            assertNotNull("$name.filamat missing MAT_VFLT chunk", vflt)
+            assertEquals("$name.filamat MAT_VFLT chunk must be 4 bytes", 4, vflt!!.size)
+            val variantFilterMask = ByteBuffer.wrap(vflt).order(ByteOrder.LITTLE_ENDIAN).int
+            assertEquals(
+                "$name.filamat MAT_VFLT must not filter UserVariantFilterBit.VSM (issue #3979)",
+                0,
+                variantFilterMask and Material.UserVariantFilterBit.VSM,
+            )
+
+            val spir = chunks["MAT_SPIR"]
+            assertNotNull("$name.filamat missing MAT_SPIR chunk", spir)
+            val spirBuf = ByteBuffer.wrap(spir!!).order(ByteOrder.LITTLE_ENDIAN)
+            val shaderCount = spirBuf.long.toInt()
+            assertTrue("$name.filamat MAT_SPIR must declare at least one shader", shaderCount > 0)
+            var hasVsDepthMnt = false
+            var hasFsDepthMnt = false
+            var hasVsSkinnedDepthMnt = false
+            for (i in 0 until shaderCount) {
+                val shaderModel = spirBuf.get().toInt() and 0xFF
+                val variant = spirBuf.get().toInt() and 0xFF
+                val stage = spirBuf.get().toInt() and 0xFF
+                val dictIndex = spirBuf.int
+                assertTrue("$name.filamat invalid MAT_SPIR shaderModel=$shaderModel dictIndex=$dictIndex", shaderModel > 0 && dictIndex >= 0)
+                // Filament Variant::DEPTH | Variant::VSM = 0x28 (MNT | DEP),
+                // Variant::SKINNING_OR_MORPHING | Variant::DEPTH | Variant::VSM = 0x2c (SKN | MNT | DEP).
+                // ShaderStage::VERTEX = 0, ShaderStage::FRAGMENT = 1.
+                if (variant == 0x28 && stage == 0) hasVsDepthMnt = true
+                if (variant == 0x28 && stage == 1) hasFsDepthMnt = true
+                if (variant == 0x2c && stage == 0) hasVsSkinnedDepthMnt = true
+            }
+            assertTrue(
+                "$name.filamat MAT_SPIR must contain vertex shader variant 0x28 (MNT | DEP) to avoid prepareProgramSlow PostconditionPanic (issue #3979)",
+                hasVsDepthMnt,
+            )
+            assertTrue(
+                "$name.filamat MAT_SPIR must contain fragment shader variant 0x28 (MNT | DEP) to avoid prepareProgramSlow PostconditionPanic (issue #3979)",
+                hasFsDepthMnt,
+            )
+            if (name in skinnedShadowCasters) {
+                assertTrue(
+                    "$name.filamat MAT_SPIR must contain vertex shader variant 0x2c (SKN | MNT | DEP) for skinned shadow casters (issue #3979)",
+                    hasVsSkinnedDepthMnt,
+                )
+            }
+        }
+    }
+
+    @Test
     fun unlitMeshMaterialsKeepDepthMomentVariantsForVsmShadows() {
         val casterNames = listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette")
         for (name in casterNames) {

@@ -1408,6 +1408,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         ActiveWorldTool.VOICE_MIXER -> stringResource(R.string.social_voice_title)
                         ActiveWorldTool.RLVA_AUDIT -> "RLVa Status & Audit"
                         ActiveWorldTool.LOVENSE_CONTROL -> stringResource(R.string.settings_lovense_sheet_title)
+                        ActiveWorldTool.LSL_BRIDGE -> stringResource(R.string.lsl_bridge_sheet_title)
                         ActiveWorldTool.AVATAR_HEALTH -> stringResource(R.string.world_avatar_health_title)
                         ActiveWorldTool.GRIEF_GUARD_TRAY -> stringResource(R.string.world_grief_guard_tray_title)
                         ActiveWorldTool.GESTURES -> stringResource(R.string.world_gestures_title)
@@ -1453,6 +1454,9 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     rlvaRestrictionsCount = rlvaRestrictions.size,
                                     lovenseEnabled = lovenseConfig.enabled,
                                     lovensePanicStopped = lovenseStatus.panicStopped,
+                                    lslBridgeActive = host.lslBridgeStatus.collectAsStateWithLifecycle().value.let {
+                                        it.flightAssistBoostActive || it.moveLockActive
+                                    },
                                     mcpActiveOrKilled = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged,
                                     griefPanicShieldActive = griefPanicShield.active,
                                     griefGuardIncidentCount = griefGuardState.activeIncidentCount,
@@ -1574,6 +1578,13 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     )
 
                                     ActiveWorldTool.LOVENSE_CONTROL -> LovenseControlSheet(
+                                        host = host,
+                                        onClose = { activeTool = ActiveWorldTool.NONE },
+                                        embeddedInSheet = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+
+                                    ActiveWorldTool.LSL_BRIDGE -> LslBridgeControlSheet(
                                         host = host,
                                         onClose = { activeTool = ActiveWorldTool.NONE },
                                         embeddedInSheet = true,
