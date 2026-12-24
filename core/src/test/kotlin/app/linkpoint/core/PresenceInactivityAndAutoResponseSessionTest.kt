@@ -130,11 +130,28 @@ class PresenceInactivityAndAutoResponseSessionTest {
                 assertEquals(PresenceStatus.ONLINE, session.presenceConfig.value.status)
                 assertFalse(session.autoAwayActive.value)
 
-                // Advance past 60s inactivity threshold
-                monoMs.addAndGet(61_000L)
-                assertTrue(session.checkPresenceInactivityNow())
-                assertEquals(PresenceStatus.AWAY, session.presenceConfig.value.status)
-                assertTrue(session.autoAwayActive.value)
+                // The background monitor and the explicit check both evaluate the same tracker.
+                // Await the actual transition notice (published after animation/update sends),
+                // regardless of which evaluator won the race.
+                suspend fun advancePastInactivity() {
+                    assertEquals(PresenceStatus.ONLINE, session.presenceConfig.value.status)
+                    assertFalse(session.autoAwayActive.value)
+                    val notice = PresenceNoticeFormatter.Default.formatStatusTransition(
+                        PresenceStatus.AWAY,
+                        PresenceTransitionReason.AUTO_AWAY_INACTIVITY,
+                    )
+                    val previousNotices = session.chat.value.count { it.text == notice }
+                    monoMs.addAndGet(61_000L)
+                    val _ = session.checkPresenceInactivityNow()
+                    val _ = session.chat.awaitState(what = "completed inactivity away transition") {
+                        it.count { entry -> entry.text == notice } > previousNotices
+                    }
+                    assertEquals(previousNotices + 1, session.chat.value.count { it.text == notice })
+                    assertEquals(PresenceStatus.AWAY, session.presenceConfig.value.status)
+                    assertTrue(session.autoAwayActive.value)
+                }
+
+                advancePastInactivity()
 
                 // Verify AgentControl.AWAY and ANIM_AGENT_AWAY were sent
                 val _ = sim.awaitState(what = "AgentControl.AWAY update") {
@@ -158,16 +175,12 @@ class PresenceInactivityAndAutoResponseSessionTest {
                 assertFalse(session.autoAwayActive.value)
 
                 // Trigger automatic Away again, then verify sendChat restores Online
-                monoMs.addAndGet(61_000L)
-                assertTrue(session.checkPresenceInactivityNow())
-                assertEquals(PresenceStatus.AWAY, session.presenceConfig.value.status)
+                advancePastInactivity()
                 session.sendChat("Back now!")
                 assertEquals(PresenceStatus.ONLINE, session.presenceConfig.value.status)
 
                 // Trigger automatic Away again, then verify setMovement restores Online
-                monoMs.addAndGet(61_000L)
-                assertTrue(session.checkPresenceInactivityNow())
-                assertEquals(PresenceStatus.AWAY, session.presenceConfig.value.status)
+                advancePastInactivity()
                 session.setMovement(forward = 1, strafe = 0)
                 assertEquals(PresenceStatus.ONLINE, session.presenceConfig.value.status)
 
