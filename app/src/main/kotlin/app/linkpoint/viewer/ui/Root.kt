@@ -5518,7 +5518,7 @@ private fun RuleAndRailShell(
                             val railTabStyle = if (isCompressed) {
                                 baseLabelStyle.copy(
                                     letterSpacing = 0.2.sp,
-                                    lineHeight = if (allowCompressedTwoLines) 13.sp else baseLabelStyle.lineHeight,
+                                    lineHeight = if (allowCompressedTwoLines) baseLabelStyle.fontSize * 1.18f else baseLabelStyle.lineHeight,
                                 )
                             } else {
                                 baseLabelStyle
