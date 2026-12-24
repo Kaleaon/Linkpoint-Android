@@ -27,6 +27,7 @@ fun effectiveVramBudgetMb(
     maxHeapBytes: Long,
     totalMemBytes: Long = 0L,
     isLowRamDevice: Boolean = false,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): Int = RenderMemoryBudget.effectiveVramBudgetMb(
     requestedMb = requestedMb,
     memoryProfile = DeviceMemoryProfile(
@@ -34,6 +35,7 @@ fun effectiveVramBudgetMb(
         isLowRamDevice = isLowRamDevice,
         maxJavaHeapBytes = maxHeapBytes,
     ),
+    deviceTier = deviceTier,
 )
 
 /**
@@ -41,9 +43,14 @@ fun effectiveVramBudgetMb(
  * and [DeviceMemoryProfile.isLowRamDevice] when available so `android:largeHeap="true"` cannot
  * inflate low-RAM devices past safe LMK ceilings.
  */
-fun effectiveVramBudgetMb(requestedMb: Int, memoryProfile: DeviceMemoryProfile?): Int = RenderMemoryBudget.effectiveVramBudgetMb(
+fun effectiveVramBudgetMb(
+    requestedMb: Int,
+    memoryProfile: DeviceMemoryProfile?,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Int = RenderMemoryBudget.effectiveVramBudgetMb(
     requestedMb = requestedMb,
     memoryProfile = memoryProfile,
+    deviceTier = deviceTier,
 )
 
 /**
