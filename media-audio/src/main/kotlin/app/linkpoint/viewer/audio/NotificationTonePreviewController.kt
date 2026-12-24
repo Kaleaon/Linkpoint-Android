@@ -16,8 +16,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -62,6 +65,7 @@ class NotificationTonePreviewController internal constructor(
     private var activeFocusOwner: Any? = null
     private var activePlaybackToken: Long? = null
     private var completionJob: Job? = null
+    private var deferredPreviewJob: Job? = null
     private var focusAcquired: Boolean = false
 
     private val _isPreviewing = MutableStateFlow(false)
@@ -83,8 +87,90 @@ class NotificationTonePreviewController internal constructor(
         if (Prefs.isSilentNotificationTone(uriString)) return false
         if (!isAppInForeground()) return false
         if (isVoiceOrRingingActive()) return false
-        if (!policyGate.allowsTonePreview()) return false
+        if (!policyGate.allowsTonePreview()) {
+            if (
+                !policyGate.policyState.value.isCacheWarm &&
+                !audioFocusCoordinator.isVoiceFocusActive &&
+                !audioFocusCoordinator.isRingtoneFocusActive
+            ) {
+                return deferPreviewWhilePolicyCold(uriString, ringtoneType)
+            }
+            return false
+        }
+        return startPreviewNow(uriString, ringtoneType)
+    }
 
+    private fun deferPreviewWhilePolicyCold(
+        uriString: String?,
+        ringtoneType: Int,
+    ): Boolean {
+        val startFocusRev = audioFocusCoordinator.voiceOrRingtoneFocusRevision.value
+        val gen = synchronized(lock) {
+            ++previewGeneration
+        }
+        val job = scope.launch {
+            val shouldReplay = withTimeoutOrNull(DEFAULT_COLD_START_REPLAY_WINDOW_MS) {
+                combine(
+                    policyGate.policyState,
+                    audioFocusCoordinator.voiceOrRingtoneFocusRevision,
+                ) { policy, focusRev ->
+                    policy.isCacheWarm to focusRev
+                }.first { (warm, focusRev) ->
+                    focusRev != startFocusRev || warm
+                }.let { (warm, focusRev) ->
+                    warm && focusRev == startFocusRev
+                }
+            } ?: false
+            if (!shouldReplay) {
+                synchronized(lock) {
+                    if (previewGeneration == gen) {
+                        deferredPreviewJob = null
+                    }
+                }
+                return@launch
+            }
+            val stillCurrent = synchronized(lock) {
+                if (previewGeneration == gen) {
+                    deferredPreviewJob = null
+                    true
+                } else {
+                    false
+                }
+            }
+            if (!stillCurrent) return@launch
+            if (Prefs.isSilentNotificationTone(uriString)) return@launch
+            if (!isAppInForeground()) return@launch
+            if (isVoiceOrRingingActive()) return@launch
+            if (audioFocusCoordinator.isVoiceFocusActive || audioFocusCoordinator.isRingtoneFocusActive) return@launch
+            if (!policyGate.allowsTonePreview()) return@launch
+            val _ = startPreviewNow(uriString, ringtoneType)
+        }
+        val cancelImmediately = synchronized(lock) {
+            if (previewGeneration != gen) {
+                true
+            } else {
+                deferredPreviewJob = job
+                false
+            }
+        }
+        if (cancelImmediately) {
+            job.cancel()
+            return false
+        }
+        val _ = job.invokeOnCompletion {
+            synchronized(lock) {
+                if (deferredPreviewJob === job) {
+                    deferredPreviewJob = null
+                }
+            }
+        }
+        return true
+    }
+
+    private fun startPreviewNow(
+        uriString: String?,
+        ringtoneType: Int,
+    ): Boolean {
         val attemptFocusOwner = Any()
         val gen = synchronized(lock) {
             val nextGen = ++previewGeneration
@@ -230,6 +316,10 @@ class NotificationTonePreviewController internal constructor(
      * audio policy transitions to a blocked state (Silent, Vibrate, DND, or non-normal call mode).
      */
     fun onSystemAudioPolicyChanged() {
+        if (!policyGate.policyState.value.isCacheWarm) {
+            stopInternal(cancelDeferred = false)
+            return
+        }
         if (!policyGate.allowsTonePreview()) {
             stop()
         }
@@ -237,7 +327,12 @@ class NotificationTonePreviewController internal constructor(
 
     /** Stops any active preview playback and releases tone preview focus immediately. Idempotent. */
     fun stop() {
+        stopInternal(cancelDeferred = true)
+    }
+
+    private fun stopInternal(cancelDeferred: Boolean) {
         val jobToCancel: Job?
+        val deferredToCancel: Job?
         val tokenToStop: Long?
         val ownerToAbandon: Any?
         synchronized(lock) {
@@ -249,9 +344,19 @@ class NotificationTonePreviewController internal constructor(
             activeFocusOwner = null
             activePlaybackToken = null
             focusAcquired = false
-            previewGeneration++
+            if (cancelDeferred) {
+                deferredToCancel = deferredPreviewJob
+                deferredPreviewJob = null
+                previewGeneration++
+            } else {
+                deferredToCancel = null
+                if (active) {
+                    previewGeneration++
+                }
+            }
             _isPreviewing.value = false
         }
+        deferredToCancel?.cancel()
         jobToCancel?.cancel()
         if (tokenToStop != null) {
             val _ = runCatching { bridge.stop(tokenToStop) }
@@ -342,6 +447,7 @@ class NotificationTonePreviewController internal constructor(
     companion object {
         internal const val DEFAULT_COMPLETION_POLL_INTERVAL_MS: Long = 200L
         internal const val DEFAULT_MAX_PREVIEW_DURATION_MS: Long = 10_000L
+        internal const val DEFAULT_COLD_START_REPLAY_WINDOW_MS: Long = 350L
     }
 }
 

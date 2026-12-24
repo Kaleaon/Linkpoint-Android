@@ -2,6 +2,7 @@ package app.linkpoint.viewer.audio
 
 import android.app.NotificationManager
 import android.media.AudioManager
+import android.os.Build
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -12,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.Executor
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NotificationTonePreviewControllerTest {
@@ -646,6 +648,172 @@ class NotificationTonePreviewControllerTest {
             controller.onSystemAudioPolicyChanged()
             assertEquals(1, playerBridge.stopCalls)
             assertEquals(1, focusBridge.tonePreviewAbandonCount)
+        }
+    }
+
+    @Test
+    fun defersPreviewWhilePolicyCacheIsColdAndStartsWhenWarmedWithinWindow() = runTest {
+        val pendingRefreshTasks = ArrayList<Runnable>()
+        val manualExecutor = Executor { runnable ->
+            val _ = pendingRefreshTasks.add(runnable)
+        }
+        val policyBridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+            audioModeProvider = { AudioManager.MODE_NORMAL },
+            ringerModeProvider = { AudioManager.RINGER_MODE_NORMAL },
+            interruptionFilterProvider = { NotificationManager.INTERRUPTION_FILTER_ALL },
+            soundEffectsEnabledProvider = { false },
+            clockMs = { testScheduler.currentTime },
+            ttlMs = 2_000L,
+            refreshExecutor = manualExecutor,
+            sdkInt = Build.VERSION_CODES.S,
+        )
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val playerBridge = FakeTonePreviewBridge()
+        val controller = NotificationTonePreviewController(
+            scope = this,
+            policyGate = policyGate,
+            audioFocusCoordinator = coordinator,
+            isAppInForeground = { true },
+            isVoiceOrRingingActive = { false },
+            bridge = playerBridge,
+            pollIntervalMs = 100L,
+            maxPreviewDurationMs = 1_000L,
+        )
+
+        assertFalse(policyGate.policyState.value.isCacheWarm)
+        assertTrue(controller.preview("content://tone/cold-first"))
+        // Replacement keeps only the latest deferred preview.
+        assertTrue(controller.preview("content://tone/cold-second"))
+        runCurrent()
+
+        // While cache is still cold, nothing plays and no audio focus is requested.
+        assertEquals(0, playerBridge.playCalls)
+        assertEquals(0, focusBridge.tonePreviewRequestCount)
+        assertFalse(controller.isPreviewing.value)
+        assertEquals(1, pendingRefreshTasks.size)
+
+        // Warmup completes within the bounded replay window -> latest deferred preview plays.
+        advanceTimeBy(100L)
+        pendingRefreshTasks.removeAt(0).run()
+        runCurrent()
+
+        assertTrue(policyGate.policyState.value.isCacheWarm)
+        assertEquals(1, playerBridge.playCalls)
+        assertEquals("content://tone/cold-second", playerBridge.lastPlayedUri)
+        assertTrue(controller.isPreviewing.value)
+        assertEquals(1, focusBridge.tonePreviewRequestCount)
+
+        controller.stop()
+    }
+
+    @Test
+    fun deferredPreviewCancelsOnBlockedOsPolicyTimeoutBackgroundStopOrVoiceRingtone() = runTest {
+        fun newColdSetup(
+            ringerMode: () -> Int = { AudioManager.RINGER_MODE_NORMAL },
+            interruptionFilter: () -> Int = { NotificationManager.INTERRUPTION_FILTER_ALL },
+            audioMode: () -> Int = { AudioManager.MODE_NORMAL },
+            inForeground: () -> Boolean = { true },
+            voiceOrRinging: () -> Boolean = { false },
+        ): Triple<ArrayList<Runnable>, FakeTonePreviewBridge, Pair<AppAudioFocusCoordinator, NotificationTonePreviewController>> {
+            val pendingRefreshTasks = ArrayList<Runnable>()
+            val policyBridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+                audioModeProvider = audioMode,
+                ringerModeProvider = ringerMode,
+                interruptionFilterProvider = interruptionFilter,
+                soundEffectsEnabledProvider = { true },
+                clockMs = { testScheduler.currentTime },
+                ttlMs = 2_000L,
+                refreshExecutor = Executor { runnable ->
+                    val _ = pendingRefreshTasks.add(runnable)
+                },
+                sdkInt = Build.VERSION_CODES.S,
+            )
+            val focusCoordinator = AppAudioFocusCoordinator(FakeFocusBridge())
+            val playerBridge = FakeTonePreviewBridge()
+            val controller = NotificationTonePreviewController(
+                scope = this,
+                policyGate = SystemAudioPolicyGate(policyBridge),
+                audioFocusCoordinator = focusCoordinator,
+                isAppInForeground = inForeground,
+                isVoiceOrRingingActive = voiceOrRinging,
+                bridge = playerBridge,
+            )
+            return Triple(pendingRefreshTasks, playerBridge, focusCoordinator to controller)
+        }
+
+        // 1. OS snapshot warms to Silent, Vibrate, DND, or Call mode -> suppressed.
+        for ((ringer, filter, mode) in listOf(
+            Triple(AudioManager.RINGER_MODE_SILENT, NotificationManager.INTERRUPTION_FILTER_ALL, AudioManager.MODE_NORMAL),
+            Triple(AudioManager.RINGER_MODE_VIBRATE, NotificationManager.INTERRUPTION_FILTER_ALL, AudioManager.MODE_NORMAL),
+            Triple(AudioManager.RINGER_MODE_NORMAL, NotificationManager.INTERRUPTION_FILTER_PRIORITY, AudioManager.MODE_NORMAL),
+            Triple(AudioManager.RINGER_MODE_NORMAL, NotificationManager.INTERRUPTION_FILTER_ALL, AudioManager.MODE_IN_CALL),
+        )) {
+            val (tasks, player, pair) = newColdSetup(
+                ringerMode = { ringer },
+                interruptionFilter = { filter },
+                audioMode = { mode },
+            )
+            val controller = pair.second
+            assertTrue(controller.preview("content://tone/blocked"))
+            runCurrent()
+            tasks.removeAt(0).run()
+            runCurrent()
+            assertEquals(0, player.playCalls)
+            assertFalse(controller.isPreviewing.value)
+        }
+
+        // 2. Replay window expires before warmup -> suppressed even when warmup arrives later.
+        run {
+            val (tasks, player, pair) = newColdSetup()
+            val controller = pair.second
+            assertTrue(controller.preview("content://tone/expired"))
+            advanceTimeBy(NotificationTonePreviewController.DEFAULT_COLD_START_REPLAY_WINDOW_MS + 10L)
+            runCurrent()
+            tasks.removeAt(0).run()
+            runCurrent()
+            assertEquals(0, player.playCalls)
+        }
+
+        // 3. App backgrounds before warmup -> suppressed.
+        run {
+            var inForeground = true
+            val (tasks, player, pair) = newColdSetup(inForeground = { inForeground })
+            val controller = pair.second
+            assertTrue(controller.preview("content://tone/bg"))
+            runCurrent()
+            inForeground = false
+            tasks.removeAt(0).run()
+            runCurrent()
+            assertEquals(0, player.playCalls)
+        }
+
+        // 4. Explicit stop() before warmup -> suppressed.
+        run {
+            val (tasks, player, pair) = newColdSetup()
+            val controller = pair.second
+            assertTrue(controller.preview("content://tone/stopped"))
+            runCurrent()
+            controller.stop()
+            tasks.removeAt(0).run()
+            runCurrent()
+            assertEquals(0, player.playCalls)
+        }
+
+        // 5. Ringtone focus activates (and even abandons) before warmup -> canceled immediately.
+        run {
+            val (tasks, player, pair) = newColdSetup()
+            val (focusCoordinator, controller) = pair
+            assertTrue(controller.preview("content://tone/ringtone"))
+            runCurrent()
+            val ringtoneOwner = Any()
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, focusCoordinator.requestRingtoneFocus(ringtoneOwner) {})
+            runCurrent()
+            focusCoordinator.abandonRingtoneFocus(ringtoneOwner)
+            tasks.removeAt(0).run()
+            runCurrent()
+            assertEquals(0, player.playCalls)
         }
     }
 }

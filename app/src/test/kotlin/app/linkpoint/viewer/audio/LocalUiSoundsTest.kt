@@ -2,6 +2,7 @@ package app.linkpoint.viewer.audio
 
 import android.app.NotificationManager
 import android.media.AudioManager
+import android.os.Build
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.AlertEventClassifier
 import app.linkpoint.viewer.BackgroundNotificationChannel
@@ -35,6 +36,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -1816,9 +1818,9 @@ class LocalUiSoundsTest {
         pool.completeLoad(pendingSampleId)
         assertEquals(1, pool.playCalls.size)
 
-        // Background transition invalidates cached policy state.
+        // Background transition abandons UI chime focus without invalidating shared OS policy cache.
         sounds.onAppBackgrounded()
-        assertEquals(1, bridge.invalidateCachedStateCount)
+        assertEquals(0, bridge.invalidateCachedStateCount)
 
         sounds.release()
     }
@@ -2578,6 +2580,209 @@ class LocalUiSoundsTest {
             sounds.release()
         } finally {
             val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `defers latest cold-start UI chime or interaction cue and replays when cache warms within window`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val pendingRefreshTasks = ArrayList<Runnable>()
+        val policyBridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+            audioModeProvider = { AudioManager.MODE_NORMAL },
+            ringerModeProvider = { AudioManager.RINGER_MODE_NORMAL },
+            interruptionFilterProvider = { NotificationManager.INTERRUPTION_FILTER_ALL },
+            soundEffectsEnabledProvider = { true },
+            clockMs = { testScope.testScheduler.currentTime },
+            ttlMs = 2_000L,
+            refreshExecutor = Executor { runnable ->
+                val _ = pendingRefreshTasks.add(runnable)
+            },
+            sdkInt = Build.VERSION_CODES.S,
+        )
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val focusBridge = FakeSystemAudioBridge()
+        val focusCoordinator = AppAudioFocusCoordinator(focusBridge)
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = policyGate,
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val playedEffects = mutableListOf<UiSoundEffect>()
+        val playedInteractions = mutableListOf<Int>()
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = MutableStateFlow(
+                AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.8f, uiInteractionSoundsOn = true),
+            ),
+            cacheDir = dir,
+            policyCoordinator = policyCoordinator,
+            clockMs = { testScope.testScheduler.currentTime },
+            ioDispatcher = dispatcher,
+            eventSink = { effect, _ -> playedEffects += effect },
+            interactionSink = { pcm, _ -> playedInteractions += pcm.size },
+        )
+
+        // While policy cache is cold, buffer at most one latest cue (interaction replaces earlier chime).
+        assertFalse(policyGate.policyState.value.isCacheWarm)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+        testScope.runCurrent()
+
+        assertTrue(playedEffects.isEmpty())
+        assertTrue(playedInteractions.isEmpty())
+        assertEquals(1, pendingRefreshTasks.size)
+
+        // Warmup completes within the bounded window -> only the latest interaction replays.
+        testScope.advanceTimeBy(100L)
+        pendingRefreshTasks.removeAt(0).run()
+        testScope.runCurrent()
+
+        assertTrue(playedEffects.isEmpty())
+        assertEquals(1, playedInteractions.size)
+
+        // Invalidate cache (not observing -> stays cold), trigger a chime, then warm up -> chime replays.
+        policyGate.invalidateCachedState()
+        assertFalse(policyGate.policyState.value.isCacheWarm)
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT, userInitiated = true))
+        testScope.runCurrent()
+        assertTrue(playedEffects.isEmpty())
+        assertEquals(1, pendingRefreshTasks.size)
+
+        pendingRefreshTasks.removeAt(0).run()
+        testScope.runCurrent()
+        assertEquals(listOf(UiSoundEffect.TELEPORT), playedEffects)
+
+        sounds.release()
+    }
+
+    @Test
+    fun `cancels deferred cold-start cue on timeout background stop voice focus or blocked OS policy`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+
+        fun createColdSounds(
+            ringerMode: () -> Int = { AudioManager.RINGER_MODE_NORMAL },
+            interruptionFilter: () -> Int = { NotificationManager.INTERRUPTION_FILTER_ALL },
+            audioMode: () -> Int = { AudioManager.MODE_NORMAL },
+            soundEffects: () -> Boolean = { true },
+            inForeground: () -> Boolean = { true },
+        ): Triple<ArrayList<Runnable>, MutableList<UiSoundEffect>, Triple<AppAudioFocusCoordinator, LocalUiSounds, MutableList<Int>>> {
+            val tasks = ArrayList<Runnable>()
+            val policyBridge = SystemAudioPolicyGate.AndroidPolicyBridge(
+                audioModeProvider = audioMode,
+                ringerModeProvider = ringerMode,
+                interruptionFilterProvider = interruptionFilter,
+                soundEffectsEnabledProvider = soundEffects,
+                clockMs = { testScope.testScheduler.currentTime },
+                ttlMs = 2_000L,
+                refreshExecutor = Executor { runnable ->
+                    val _ = tasks.add(runnable)
+                },
+                sdkInt = Build.VERSION_CODES.S,
+            )
+            val focusCoordinator = AppAudioFocusCoordinator(FakeSystemAudioBridge())
+            val policyCoordinator = UiAudioPolicyCoordinator(
+                policyGate = SystemAudioPolicyGate(policyBridge),
+                audioFocusCoordinator = focusCoordinator,
+                isAppInForeground = inForeground,
+                isVoiceActive = { false },
+            )
+            val playedEffects = mutableListOf<UiSoundEffect>()
+            val playedInteractions = mutableListOf<Int>()
+            val sounds = LocalUiSounds(
+                scope = testScope,
+                settings = MutableStateFlow(
+                    AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.8f, uiInteractionSoundsOn = true),
+                ),
+                cacheDir = dir,
+                policyCoordinator = policyCoordinator,
+                clockMs = { testScope.testScheduler.currentTime },
+                ioDispatcher = dispatcher,
+                eventSink = { effect, _ -> playedEffects += effect },
+                interactionSink = { pcm, _ -> playedInteractions += pcm.size },
+            )
+            return Triple(tasks, playedEffects, Triple(focusCoordinator, sounds, playedInteractions))
+        }
+
+        // 1. OS warms up to Silent, Vibrate, DND, or Call mode -> suppressed.
+        for ((ringer, filter, mode) in listOf(
+            Triple(AudioManager.RINGER_MODE_SILENT, NotificationManager.INTERRUPTION_FILTER_ALL, AudioManager.MODE_NORMAL),
+            Triple(AudioManager.RINGER_MODE_VIBRATE, NotificationManager.INTERRUPTION_FILTER_ALL, AudioManager.MODE_NORMAL),
+            Triple(AudioManager.RINGER_MODE_NORMAL, NotificationManager.INTERRUPTION_FILTER_PRIORITY, AudioManager.MODE_NORMAL),
+            Triple(AudioManager.RINGER_MODE_NORMAL, NotificationManager.INTERRUPTION_FILTER_ALL, AudioManager.MODE_IN_CALL),
+        )) {
+            val (tasks, effects, triple) = createColdSounds(
+                ringerMode = { ringer },
+                interruptionFilter = { filter },
+                audioMode = { mode },
+            )
+            val sounds = triple.second
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+            testScope.runCurrent()
+            tasks.removeAt(0).run()
+            testScope.runCurrent()
+            assertTrue(effects.isEmpty())
+            sounds.release()
+        }
+
+        // 2. Passive interaction deferred while cold is suppressed when OS warms with soundEffectsEnabled = false.
+        run {
+            val (tasks, _, triple) = createColdSounds(soundEffects = { false })
+            val sounds = triple.second
+            val interactions = triple.third
+            sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY, userInitiated = false)
+            testScope.runCurrent()
+            tasks.removeAt(0).run()
+            testScope.runCurrent()
+            assertTrue(interactions.isEmpty())
+            sounds.release()
+        }
+
+        // 3. Replay window expires before warmup -> suppressed.
+        run {
+            val (tasks, effects, triple) = createColdSounds()
+            val sounds = triple.second
+            assertTrue(sounds.play(UiSoundEffect.ALERT))
+            testScope.advanceTimeBy(LocalUiSounds.DEFAULT_COLD_START_REPLAY_WINDOW_MS + 10L)
+            testScope.runCurrent()
+            tasks.removeAt(0).run()
+            testScope.runCurrent()
+            assertTrue(effects.isEmpty())
+            sounds.release()
+        }
+
+        // 4. App backgrounds before warmup -> canceled immediately.
+        run {
+            var inForeground = true
+            val (tasks, effects, triple) = createColdSounds(inForeground = { inForeground })
+            val sounds = triple.second
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+            testScope.runCurrent()
+            inForeground = false
+            sounds.onAppBackgrounded()
+            tasks.removeAt(0).run()
+            testScope.runCurrent()
+            assertTrue(effects.isEmpty())
+            sounds.release()
+        }
+
+        // 5. Voice focus activates (and even abandons) before warmup -> canceled immediately.
+        run {
+            val (tasks, effects, triple) = createColdSounds()
+            val focusCoordinator = triple.first
+            val sounds = triple.second
+            assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+            testScope.runCurrent()
+            val voiceOwner = Any()
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, focusCoordinator.requestVoiceFocus(voiceOwner) {})
+            testScope.runCurrent()
+            focusCoordinator.abandonVoiceFocus(voiceOwner)
+            tasks.removeAt(0).run()
+            testScope.runCurrent()
+            assertTrue(effects.isEmpty())
+            sounds.release()
         }
     }
 }
