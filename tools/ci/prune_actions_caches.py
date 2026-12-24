@@ -36,11 +36,9 @@ Prunes superseded caches so active repository cache usage stays well below the
    - PR-branch ``gradle-config-cache-v3-Linux-<scope>-<hash>-<sha>-<attempt>``
      caches on ``refs/pull/*/merge``: group by ``(ref, <scope>)``, retain only
      the newest entry per PR ref and scope, and delete older entries.
-   - Legacy ``gradle-config-cache-v2-Linux-app-build-`` entries on
-     ``refs/heads/main``: delete unconditionally.
-   - All other ``gradle-config-cache-v2-Linux-<scope>-<hash>`` scopes on
-     ``refs/heads/main``: group by ``<scope>``, retain only the newest entry per
-     scope, and delete older hashes.
+   - Legacy ``gradle-config-cache-v2-Linux-*`` entries on
+     ``refs/heads/main``: delete unconditionally (all workflows now use
+     self-repairing ``v3`` caches with co-packaged ``dependencies-accessors``).
 """
 
 from __future__ import annotations
@@ -80,7 +78,6 @@ OPENSIM_DIST_PREFIX = "opensim-dist-"
 CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-"
 CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-"
 APP_BUILD_CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-app-build-"
-APP_BUILD_CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-app-build-"
 DEFAULT_SAVE_WINDOW_MINUTES = 60
 DEFAULT_IN_FLIGHT_BUFFER_MINUTES = 60
 
@@ -183,16 +180,6 @@ def _match_setup_gradle_subcache_prefix(key: str) -> str | None:
 
 def _is_setup_gradle_subcache_key(key: str) -> bool:
     return _match_setup_gradle_subcache_prefix(key) is not None
-
-
-def _extract_v2_config_cache_scope(key: str) -> str | None:
-    if not key.startswith(CONFIG_CACHE_V2_PREFIX):
-        return None
-    suffix = key[len(CONFIG_CACHE_V2_PREFIX) :]
-    scope, sep, config_hash = suffix.rpartition("-")
-    if not sep or not scope or not config_hash:
-        return None
-    return scope
 
 
 def _extract_v3_config_cache_scope(key: str) -> str | None:
@@ -328,31 +315,20 @@ def select_caches_to_delete(
     # 5. Configuration caches:
     #    - main v3 scopes: group by scope, keep newest entry per scope, prune older entries.
     #    - PR merge ref v3 scopes: group by (ref, scope), keep newest entry, prune older entries.
-    #    - main legacy app-build v2: delete unconditionally.
-    #    - all other main v2 scopes: group by scope, keep newest entry per scope, prune older hashes.
+    #    - all main legacy v2 entries: delete unconditionally.
     v3_configs_by_scope: dict[str, list[CacheEntry]] = {}
-    v2_configs_by_scope: dict[str, list[CacheEntry]] = {}
     for entry in main_entries:
-        if entry.key.startswith(APP_BUILD_CONFIG_CACHE_V2_PREFIX):
-            mark(entry, "legacy-app-build-config-cache-v2")
+        if entry.key.startswith(CONFIG_CACHE_V2_PREFIX):
+            mark(entry, "legacy-gradle-config-cache-v2")
         else:
             scope_v3 = _extract_v3_config_cache_scope(entry.key)
             if scope_v3 is not None:
                 v3_configs_by_scope.setdefault(scope_v3, []).append(entry)
-                continue
-            scope_v2 = _extract_v2_config_cache_scope(entry.key)
-            if scope_v2 is not None:
-                v2_configs_by_scope.setdefault(scope_v2, []).append(entry)
 
     for scope, scoped_entries in v3_configs_by_scope.items():
         ordered_v3 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
         for entry in ordered_v3[:-1]:
             mark(entry, f"superseded-gradle-config-cache-v3:{scope}")
-
-    for scope, scoped_entries in v2_configs_by_scope.items():
-        ordered_v2 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
-        for entry in ordered_v2[:-1]:
-            mark(entry, f"superseded-gradle-config-cache-v2:{scope}")
 
     pr_v3_configs_by_ref_scope: dict[tuple[str, str], list[CacheEntry]] = {}
     for entry in entries:
