@@ -1090,6 +1090,52 @@ internal class ViewerSessionProfileLandMapHandler(
         }
     }
 
+    /**
+     * Returns true when the current agent is authorized to freeze, unfreeze, eject, or
+     * eject-and-ban residents on [parcel] (parcel owner, estate owner, estate manager,
+     * or owning-group member with `GP_LAND_ADMIN`).
+     */
+    fun canModerateParcelAvatars(
+        parcel: ParcelInfo? = session._parcel.value,
+        region: RegionInfo? = session._region.value,
+    ): Boolean = with(session) {
+        app.linkpoint.core.model.canModerateParcelAvatars(
+            parcel = parcel,
+            selfId = selfId,
+            groups = _groups.value,
+            estateOwnerId = _estateCovenant.value?.estateOwnerId,
+            isEstateManager = canManageEstate(region),
+        )
+    }
+
+    /**
+     * Sends a reliable `FreezeUser` (Low 168) UDP packet to freeze (`unfreeze = false`, `Flags = 0`)
+     * or unfreeze (`unfreeze = true`, `Flags = 1`) [targetId] on the current parcel.
+     * Returns `false` if [targetId] is self/nil or the current agent lacks parcel moderation rights.
+     */
+    fun freezeParcelUser(targetId: UUID, unfreeze: Boolean = false): Boolean = with(session) {
+        if (targetId == selfId || (targetId.mostSignificantBits == 0L && targetId.leastSignificantBits == 0L)) return false
+        if (!canModerateParcelAvatars()) return false
+        requireConnected()
+        circuit!!.send(Messages.freezeUser(agentId, sessionId, targetId, unfreeze = unfreeze))
+        system(if (unfreeze) "Sent parcel unfreeze for $targetId" else "Sent parcel freeze for $targetId")
+        true
+    }
+
+    /**
+     * Sends a reliable `EjectUser` (Low 167) UDP packet to eject (`banFromParcel = false`, `Flags = 0`)
+     * or eject and ban (`banFromParcel = true`, `Flags = 1`) [targetId] from the current parcel.
+     * Returns `false` if [targetId] is self/nil or the current agent lacks parcel moderation rights.
+     */
+    fun ejectParcelUser(targetId: UUID, banFromParcel: Boolean = false): Boolean = with(session) {
+        if (targetId == selfId || (targetId.mostSignificantBits == 0L && targetId.leastSignificantBits == 0L)) return false
+        if (!canModerateParcelAvatars()) return false
+        requireConnected()
+        circuit!!.send(Messages.ejectUser(agentId, sessionId, targetId, banFromParcel = banFromParcel))
+        system(if (banFromParcel) "Sent parcel eject and ban for $targetId" else "Sent parcel eject for $targetId")
+        true
+    }
+
     /** Request live `RegionInfo` (Low 142) metadata from the current simulator. */
     fun requestRegionInfo() {
         with(session) {

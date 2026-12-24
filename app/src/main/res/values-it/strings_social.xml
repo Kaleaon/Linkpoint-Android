@@ -291,6 +291,8 @@
         <item quantity="other">%1$d elementi indossati o cartelle contenenti elementi indossati verranno ignorati.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Spostare le demo nel cestino?</string>
+    <string name="inventory_filter_always_sort_folders_by_name">Ordina sempre le cartelle per nome</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">Mantieni le cartelle in ordine alfabetico anche quando ordini per più recenti</string>
     <string name="inventory_filter_date_days">Giorni</string>
     <string name="inventory_filter_date_hours">Ore</string>
     <string name="inventory_filter_date_newer_than">Più recente di</string>
@@ -298,12 +300,15 @@
     <string name="inventory_filter_more_types_helper">Selezionare un tipo aggiuntivo azzera il filtro di categoria.</string>
     <string name="inventory_filter_section_category">Categoria (selezione singola)</string>
     <string name="inventory_filter_section_date">Data</string>
+    <string name="inventory_filter_section_folder_sorting">Ordinamento cartelle</string>
     <string name="inventory_filter_section_more_types">Altri tipi (selezione multipla)</string>
     <string name="inventory_filter_section_permissions">Permessi (selezione multipla)</string>
     <string name="inventory_filter_section_scope">Ambito</string>
     <string name="inventory_filter_since_logoff">Dalla disconnessione</string>
     <string name="inventory_filter_since_logoff_fallback_summary">Nessuna disconnessione precedente; uso l\'ora di accesso corrente.</string>
     <string name="inventory_filter_since_logoff_summary">Dalla fine della sessione precedente</string>
+    <string name="inventory_filter_system_folders_to_top">Cartelle di sistema in alto</string>
+    <string name="inventory_filter_system_folders_to_top_summary">Mantieni le cartelle predefinite di Second Life sopra le cartelle personalizzate</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filtri, %1$d attivo</item>
         <item quantity="many">Filtri, %1$d attivi</item>
@@ -478,6 +483,13 @@
     <string name="outfits_worn_attachment_touched">%1$s toccato.</string>
     <string name="outfits_worn_layer">%1$s · Livello %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Parte del corpo richiesta</string>
+    <string name="parcel_action_eject_and_ban">Espelli e banna</string>
+    <string name="parcel_action_eject_only">Solo espelli</string>
+    <string name="parcel_action_unfreeze">Scongela</string>
+    <string name="parcel_eject_confirm_message">Rimuovi questo residente dalla tua particella, oppure espellilo e aggiungilo alla lista ban della particella.</string>
+    <string name="parcel_eject_confirm_title">Espellere %1$s?</string>
+    <string name="parcel_freeze_confirm_message">Congela questo residente sul posto nella tua particella, oppure scongelalo per ripristinare il movimento.</string>
+    <string name="parcel_freeze_confirm_title">Congelare %1$s?</string>
     <string name="radar_action_derender">Nascondi</string>
     <string name="radar_action_estate_ban">Escludi dalla tenuta</string>
     <string name="radar_action_freeze">Blocca</string>
@@ -698,6 +710,11 @@
     <string name="social_chat_history_recalling">Richiamo del messaggio inviato</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s sta scrivendo…</string>
+    <plurals name="social_chat_landmark_avatars">
+        <item quantity="one">%1$d avatar</item>
+        <item quantity="many">%1$d avatar</item>
+        <item quantity="other">%1$d avatar</item>
+    </plurals>
     <string name="social_chat_landmark_save">Salva</string>
     <string name="social_chat_landmark_saved">Salvato</string>
     <string name="social_chat_landmark_view_map">Vedi sulla mappa</string>

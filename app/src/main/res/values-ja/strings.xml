@@ -13,6 +13,43 @@
     <string name="appearance_grid_hover_title">グリッドホバーオフセット</string>
     <string name="appearance_wearable_shape_hover_label">ウェアラブルシェイプホバー</string>
     <string name="appearance_wearable_shape_hover_summary">グリッドホバーオフセット有効時も個別に保持されます</string>
+    <string name="ar_inspector_action_bounds">境界</string>
+    <string name="ar_inspector_action_bounds_cd">メートル法バウンディングボックス表示を切り替え</string>
+    <string name="ar_inspector_action_live_light">ライブ光源一致</string>
+    <string name="ar_inspector_action_live_light_cd">環境HDRライブ光源一致を切り替え</string>
+    <string name="ar_inspector_action_reanchor">再固定</string>
+    <string name="ar_inspector_action_reanchor_cd">サーフェスアンカーをリセットして対象を再配置</string>
+    <string name="ar_inspector_action_reset_view">表示をリセット</string>
+    <string name="ar_inspector_action_reset_view_cd">3Dオービットカメラ表示をリセット</string>
+    <string name="ar_inspector_close_cd">空間インスペクターを閉じる</string>
+    <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
+    <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · ランドインパクト %4$d</string>
+    <string name="ar_inspector_fallback_badge_camera_denied">3Dスタジオ表示 · カメラ権限が拒否されました</string>
+    <string name="ar_inspector_fallback_badge_needs_install">3Dスタジオ表示 · ARCoreの更新が必要です</string>
+    <string name="ar_inspector_fallback_badge_session_error">3Dスタジオ表示 · ARCoreセッションを利用できません</string>
+    <string name="ar_inspector_fallback_badge_unsupported">3Dスタジオ表示 · ARCore非対応</string>
+    <string name="ar_inspector_launch_build_studio">ARで検査</string>
+    <string name="ar_inspector_launch_build_studio_cd">ビルドのリンクセットを卓上または実寸スケールでAR検査</string>
+    <string name="ar_inspector_launch_mesh_upload">ARでプレビュー</string>
+    <string name="ar_inspector_launch_mesh_upload_cd">アップロードするメッシュを全LODレベルでARプレビュー</string>
+    <string name="ar_inspector_launch_object_inspector">ARで表示</string>
+    <string name="ar_inspector_launch_object_inspector_cd">インワールドのオブジェクトリンクセットをARで表示</string>
+    <string name="ar_inspector_lod_high">高</string>
+    <string name="ar_inspector_lod_label">LOD</string>
+    <string name="ar_inspector_lod_low">低</string>
+    <string name="ar_inspector_lod_lowest">最低</string>
+    <string name="ar_inspector_lod_medium">中</string>
+    <string name="ar_inspector_lod_option_cd">詳細レベル %1$s</string>
+    <string name="ar_inspector_metric_callout_format">%1$s m</string>
+    <string name="ar_inspector_scale_tabletop_cd">卓上自動フィットスケール %1$s</string>
+    <string name="ar_inspector_scale_tabletop_format">卓上 (%1$s)</string>
+    <string name="ar_inspector_scale_true">1:1 実寸スケール</string>
+    <string name="ar_inspector_scale_true_cd">1対1の正確なメートル実寸スケール</string>
+    <string name="ar_inspector_status_anchored">固定済み · ドラッグで回転、ピンチで拡大縮小</string>
+    <string name="ar_inspector_status_ready">平面を検出 · 机や床をタップして固定</string>
+    <string name="ar_inspector_status_scanning">平面を検出するため端末をゆっくり動かしてください…</string>
+    <string name="ar_inspector_status_tracking_lost">トラッキング一時停止 · 明るい平面に向けてください</string>
+    <string name="ar_inspector_viewport_cd">%1$sのAR空間インスペクタービューポート</string>
     <string name="async_state_empty_default">表示する項目はまだありません。</string>
     <string name="async_state_error_default">問題が発生しました。もう一度お試しください。</string>
     <string name="async_state_timeout_default">リクエストがタイムアウトしました。もう一度お試しください。</string>
@@ -1264,6 +1301,15 @@
     <string name="inventory_quick_recents_collapse_cd">最近のアイテムを折りたたむ</string>
     <string name="inventory_quick_recents_expand_cd">最近のアイテムを展開</string>
     <string name="inventory_redo_applied">%1$sをやり直しました</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="other">%1$sを%2$d件やり直しました（%3$d件失敗）。</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="other">%1$sを%2$d件やり直しました（%3$d件失敗、%4$d件見つかりません）。</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="other">%1$sを%2$d件やり直しました（%3$d件見つかりません）。</item>
+    </plurals>
     <string name="inventory_redo_target_missing">やり直せません：アイテムまたはフォルダが存在しません。</string>
     <string name="inventory_search_placeholder">すべての在庫を検索する…</string>
     <string name="inventory_secondary_pane_label">もう一方のペイン</string>
@@ -1351,6 +1397,15 @@
     <string name="inventory_undo_action_rename">名前の変更</string>
     <string name="inventory_undo_action_trash">ゴミ箱への移動</string>
     <string name="inventory_undo_applied">%1$sを元に戻しました</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="other">%1$sを%2$d件元に戻しました（%3$d件失敗）。</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="other">%1$sを%2$d件元に戻しました（%3$d件失敗、%4$d件見つかりません）。</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="other">%1$sを%2$d件元に戻しました（%3$d件見つかりません）。</item>
+    </plurals>
     <string name="inventory_undo_moved">%1$sを移動しました</string>
     <string name="inventory_undo_renamed">%1$sに名前を変更しました</string>
     <string name="inventory_undo_target_missing">元に戻せません：アイテムまたはフォルダが存在しません。</string>
@@ -1483,6 +1538,39 @@
     </plurals>
     <string name="login_reconnect_generic">再接続</string>
     <string name="login_reconnect_region">%1$s への再接続</string>
+    <string name="lsl_bridge_channel_label">ブリッジチャンネル: %1$s</string>
+    <string name="lsl_bridge_copy_script">LSLブリッジスクリプトをコピー</string>
+    <string name="lsl_bridge_copy_script_copied">LSLブリッジスクリプトをクリップボードにコピーしました</string>
+    <string name="lsl_bridge_enable_summary_off">無効 — Firestorm/Linkpointブリッジ装着物は自動接続されません</string>
+    <string name="lsl_bridge_enable_summary_on">ログイン時に装着中のFirestormまたはLinkpoint LSLブリッジに自動接続します</string>
+    <string name="lsl_bridge_enable_title">LSLクライアントブリッジを有効化</string>
+    <string name="lsl_bridge_flight_assist_active_summary">高度200m以上でブースト有効（最大4096m）</string>
+    <string name="lsl_bridge_flight_assist_rlva_blocked">RLVaにより飛行が制限されています（@fly=n）</string>
+    <string name="lsl_bridge_flight_assist_summary">シミュレーター上限の200mを超えて最大4096mまで飛行を維持します</string>
+    <string name="lsl_bridge_flight_assist_title">飛行アシスト（最大4096m）</string>
+    <string name="lsl_bridge_hide_setup_guide">セットアップガイドを隠す</string>
+    <string name="lsl_bridge_movelock_active_summary">物理的な押し出しからアバターを固定中</string>
+    <string name="lsl_bridge_movelock_autorelease_summary">移動中は一時解除し、停止時に自動で再ロックします</string>
+    <string name="lsl_bridge_movelock_autorelease_title">移動時に自動解除</string>
+    <string name="lsl_bridge_movelock_paused_summary">移動中のため一時解除中</string>
+    <string name="lsl_bridge_movelock_summary">物理的な嫌がらせの押し出しからアバターを固定します</string>
+    <string name="lsl_bridge_movelock_title">移動ロック</string>
+    <string name="lsl_bridge_no_bridge_hint">LSLブリッジ装着物から応答がありません。既存のFirestorm LSLブリッジを装着するか、下のセットアップガイドに従ってください。</string>
+    <string name="lsl_bridge_no_script_parcel_warning">この区画ではスクリプトが無効です。飛行アシストと移動ロックは一時停止中ですが、通常の飛行は利用できます。</string>
+    <string name="lsl_bridge_object_version_label">装着物: %1$s (v%2$s)</string>
+    <string name="lsl_bridge_reconnect_button">ブリッジに再接続</string>
+    <string name="lsl_bridge_section_title">LSLクライアントブリッジ（Firestorm互換）</string>
+    <string name="lsl_bridge_setup_guide_body">1. すでにFirestorm LSLブリッジを装着している場合、Linkpointはログイン時に自動接続します。\n2. そうでない場合は、小さなプリムをRezして新規スクリプトを作成し、下のLinkpoint LSLブリッジスクリプトを貼り付け、プリム名を「#Linkpoint LSL Bridge v1.0」にして任意のHUDまたは装着部位に装着してください。\n3. 「ブリッジに再接続」をタップしてハンドシェイクを確認します。</string>
+    <string name="lsl_bridge_setup_guide_title">セットアップガイドとプロビジョニングスクリプト</string>
+    <string name="lsl_bridge_sheet_title">LSLクライアントブリッジ</string>
+    <string name="lsl_bridge_show_setup_guide">セットアップガイドとLSLスクリプト</string>
+    <string name="lsl_bridge_status_connected">接続済み</string>
+    <string name="lsl_bridge_status_connecting">接続中…</string>
+    <string name="lsl_bridge_status_disconnected">切断</string>
+    <string name="lsl_bridge_status_unavailable">利用不可</string>
+    <string name="lsl_bridge_status_unavailable_no_bridge">利用不可 — ブリッジ未検出</string>
+    <string name="lsl_bridge_status_unavailable_no_script">利用不可 — スクリプト禁止区画</string>
+    <string name="lsl_bridge_status_unavailable_timeout">利用不可 — ハンドシェイクがタイムアウト</string>
     <string name="media_action_pause">一時停止</string>
     <string name="media_action_play">再生</string>
     <string name="media_action_stop">停止</string>
@@ -2569,5 +2657,7 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">受信チャット・IM・ダイアログを読み上げる</string>
     <string name="world_release_keys_cd">スクリプトをキャプチャしたコントロールを解放する</string>
     <string name="world_release_keys_chip">リリースキー</string>
+    <string name="world_tools_lsl_bridge">LSLブリッジ</string>
+    <string name="world_tools_lsl_bridge_active">ブリッジ有効</string>
     <string name="world_traveller_fallback_name">旅人</string>
 </resources>

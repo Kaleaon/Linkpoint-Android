@@ -259,6 +259,8 @@ internal class WorldRendererMaterialTextureDelegate(
                         (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_MIRROR) !=
                             Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
                         )
+                val refractTierChanged = !hud && (pbr?.transmissionFactor ?: 0f) > 0f &&
+                    (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT) != isLitRefractionAllowed()
                 val currentCoreLitGeneration = materials.coreLitMaterialGeneration
                 val coreLitMaterialChanged = WorldRenderOptimization.shouldRebindForCoreLitMaterialGenerationChange(
                     appliedCoreLitGeneration = d.appliedCoreLitGeneration[i],
@@ -267,6 +269,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 )
                 if (!gateStateChanged &&
                     !mirrorTierChanged &&
+                    !refractTierChanged &&
                     !coreLitMaterialChanged &&
                     d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
                     d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&

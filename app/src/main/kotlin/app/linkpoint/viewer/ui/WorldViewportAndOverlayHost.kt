@@ -255,6 +255,14 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
                 val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp
+                val chatBarMaxWidth = computeChatBarMaxWidthDp(
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                    scale = hudOverlayLayout.chatBarScale,
+                    extraHorizontalInsetDp = extraHudPadH,
+                    hasDesktopTaskbar = hasDesktopTaskbar,
+                )
+                val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val joystickDiameter = computeJoystickDiameter(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -275,14 +283,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val topEssentialsSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.topEssentialsScale)
                 val actionChipMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.actionClusterScale)
                 val actionSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.actionClusterScale)
-                val chatBarMaxWidth = computeChatBarMaxWidthDp(
-                    viewportWidthDp = maxWidth,
-                    viewportHeightDp = maxHeight,
-                    scale = hudOverlayLayout.chatBarScale,
-                    extraHorizontalInsetDp = extraHudPadH,
-                    hasDesktopTaskbar = hasDesktopTaskbar,
-                )
-                val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
                 val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
                     requestedMode = hudOverlayLayout.oneHandedMode,
@@ -337,6 +337,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     pick != null ||
                     sharedMediaTarget != null ||
                     visualLensTarget != null ||
+                    inspectAvatarAttachmentsTarget != null ||
                     quickBuyTarget != null ||
                     chatMiniFeedExpanded
 

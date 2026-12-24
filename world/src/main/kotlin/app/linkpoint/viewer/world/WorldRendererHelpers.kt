@@ -35,6 +35,25 @@ internal fun buildSpotShadowOptions(
     return shadowOptions
 }
 
+internal fun buildPointShadowOptions(
+    mapSize: Int,
+    falloffMeters: Float,
+    contactShadows: Boolean,
+): LightManager.ShadowOptions {
+    val shadowOptions = LightManager.ShadowOptions()
+    shadowOptions.mapSize = if (mapSize >= POINT_SHADOW_MAP_SIZE_MAX) {
+        POINT_SHADOW_MAP_SIZE_MAX
+    } else {
+        POINT_SHADOW_MAP_SIZE_MIN
+    }
+    shadowOptions.constantBias = 0.001f
+    shadowOptions.normalBias = 1.0f
+    shadowOptions.shadowBulbRadius = POINT_SHADOW_BULB_RADIUS_METERS
+    shadowOptions.shadowFar = if (falloffMeters.isFinite()) falloffMeters.coerceAtLeast(1f) else 1f
+    shadowOptions.screenSpaceContactShadows = contactShadows
+    return shadowOptions
+}
+
 internal fun effectiveWorldLodFactor(lodFactor: Float, lodScaleMultiplier: Float): Float = (lodFactor * lodScaleMultiplier).coerceAtLeast(0.25f)
 
 internal fun avatarReskinMaxDistanceSq(
@@ -578,6 +597,7 @@ internal fun resolveBaseColorSpaceForFace(
         WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
         WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
         WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+        WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
         WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
         WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
         WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,

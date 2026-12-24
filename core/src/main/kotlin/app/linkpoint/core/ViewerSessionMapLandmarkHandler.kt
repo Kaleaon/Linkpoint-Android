@@ -2574,7 +2574,10 @@ internal class ViewerSessionMapLandmarkHandler(
     /** Navigate one step backward in the session's [teleportHistory]. */
     fun teleportBack(): Boolean {
         with(session) {
-            requireConnected()
+            if (_state.value != ConnectionState.CONNECTED) {
+                failTeleportSession("Not connected to Second Life")
+                return false
+            }
             val st = _teleportHistory.value
             val target = st.backStack.lastOrNull() ?: return false
             if (!checkManualTeleportAllowedWhileSeated()) return false
@@ -2601,7 +2604,10 @@ internal class ViewerSessionMapLandmarkHandler(
     /** Navigate one step forward in the session's [teleportHistory]. */
     fun teleportForward(): Boolean {
         with(session) {
-            requireConnected()
+            if (_state.value != ConnectionState.CONNECTED) {
+                failTeleportSession("Not connected to Second Life")
+                return false
+            }
             val st = _teleportHistory.value
             val target = st.forwardStack.lastOrNull() ?: return false
             if (!checkManualTeleportAllowedWhileSeated()) return false
@@ -2628,7 +2634,10 @@ internal class ViewerSessionMapLandmarkHandler(
     /** Teleport to a saved recent [TeleportHistoryEntry], using region handle when known. */
     fun teleportToHistoryEntry(entry: TeleportHistoryEntry): Boolean {
         with(session) {
-            requireConnected()
+            if (_state.value != ConnectionState.CONNECTED) {
+                failTeleportSession("Not connected to Second Life")
+                return false
+            }
             if (!checkManualTeleportAllowedWhileSeated()) return false
             if (!rlva.canTeleportLocation()) {
                 _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
@@ -2716,7 +2725,10 @@ internal class ViewerSessionMapLandmarkHandler(
 
     fun teleportHome() {
         with(session) {
-            requireConnected()
+            if (_state.value != ConnectionState.CONNECTED) {
+                failTeleportSession("Not connected to Second Life")
+                return
+            }
             if (!checkManualTeleportAllowedWhileSeated()) return
             if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
                 _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted))

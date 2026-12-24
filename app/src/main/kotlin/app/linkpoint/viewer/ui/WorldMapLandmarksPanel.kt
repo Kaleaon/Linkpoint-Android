@@ -156,7 +156,7 @@ internal fun WorldMapLandmarksPanel(
             .testTag("world_map_landmarks_panel"),
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.7f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(10.dp),

@@ -2830,6 +2830,16 @@ class ViewerSession(
     fun canManageEstate(region: RegionInfo? = _region.value): Boolean = region?.isEstateManager == true ||
         (region?.simOwner != null && region.simOwner == selfId)
 
+    /**
+     * Returns true when the current agent is authorized to freeze, unfreeze, eject, or
+     * eject-and-ban residents on [parcel] (parcel owner, estate owner, estate manager,
+     * or owning-group member with `GP_LAND_ADMIN`).
+     */
+    fun canModerateParcelAvatars(
+        parcel: ParcelInfo? = _parcel.value,
+        region: RegionInfo? = _region.value,
+    ): Boolean = profileLandMapHandler.canModerateParcelAvatars(parcel, region)
+
     fun canSetParcelSale(parcel: ParcelInfo? = _parcel.value): Boolean = mapLandmarkHandler.canSetParcelSale(parcel)
     fun canReleaseParcel(parcel: ParcelInfo? = _parcel.value): Boolean = mapLandmarkHandler.canReleaseParcel(parcel)
     fun canDivideOrJoinParcel(parcel: ParcelInfo? = _parcel.value): Boolean = mapLandmarkHandler.canDivideOrJoinParcel(parcel)
@@ -4799,6 +4809,8 @@ class ViewerSession(
     ): Boolean = profileLandMapHandler.returnLandStatTask(taskId, taskLocalId, parcelLocalId)
     internal fun clearLandStatState() = profileLandMapHandler.clearLandStatState()
     fun sendEstateOwnerMessage(method: String, params: List<String> = emptyList()) = profileLandMapHandler.sendEstateOwnerMessage(method, params)
+    fun freezeParcelUser(targetId: UUID, unfreeze: Boolean = false): Boolean = profileLandMapHandler.freezeParcelUser(targetId, unfreeze)
+    fun ejectParcelUser(targetId: UUID, banFromParcel: Boolean = false): Boolean = profileLandMapHandler.ejectParcelUser(targetId, banFromParcel)
     fun requestRegionInfo() = profileLandMapHandler.requestRegionInfo()
     fun requestEstateInfo() = profileLandMapHandler.requestEstateInfo()
 

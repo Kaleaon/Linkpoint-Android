@@ -596,6 +596,7 @@ class WorldRenderer(
     internal val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     internal val pssSampler = ThrottledPssSampler(frameTelemetry)
     internal val gpuCompletionTracker = FilamentGpuCompletionTracker()
+    internal val drainedGpuDurationsScratch = LongArray(FilamentGpuCompletionTracker.DEFAULT_MAX_SLOTS)
     internal var frameSyncPhaseNs: Long = 0L
     internal var frameAvatarSkinPhaseNs: Long = 0L
     internal var frameUiPhaseNs: Long = 0L
@@ -2716,6 +2717,7 @@ class WorldRenderer(
     internal fun faceApp(o: SimObject, f: GpuFace): FaceAppearance? = sceneSyncDelegate.faceApp(o, f)
     internal fun avatarFallbackAppearance(faceIndex: Int): FaceAppearance = sceneSyncDelegate.avatarFallbackAppearance(faceIndex)
     internal fun isLitBlendAllowed(): Boolean = sceneSyncDelegate.isLitBlendAllowed()
+    internal fun isLitRefractionAllowed(): Boolean = sceneSyncDelegate.isLitRefractionAllowed()
     internal fun isTwoPassBlendAllowed(litBlendAllowed: Boolean = isLitBlendAllowed()): Boolean = sceneSyncDelegate.isTwoPassBlendAllowed(litBlendAllowed)
     internal fun isBlendShaderPath(path: String): Boolean = WorldRenderOptimization.isBlendShaderPath(path)
 

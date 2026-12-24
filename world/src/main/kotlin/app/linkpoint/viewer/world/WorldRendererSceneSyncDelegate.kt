@@ -2179,6 +2179,16 @@ internal class WorldRendererSceneSyncDelegate(
         )
     }
 
+    fun isLitRefractionAllowed(): Boolean = with(host) {
+        WorldRenderOptimization.isLitRefractionAllowed(
+            postProcessingSupported = postProcessingSupported,
+            batterySaverActive = effectiveBatterySaver,
+            budgetTier = currentBudget.tier,
+            tierPolicy = RenderTierPolicy.forTier(deviceTier),
+            primLitRefractReady = materials.primLitRefract != null,
+        )
+    }
+
     fun isTwoPassBlendAllowed(litBlendAllowed: Boolean = host.isLitBlendAllowed()): Boolean = with(host) {
         WorldRenderOptimization.isTwoPassBlendAllowed(
             batterySaverActive = effectiveBatterySaver,
@@ -2492,6 +2502,7 @@ internal class WorldRendererSceneSyncDelegate(
                 legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
             )
             val allowLitBlend = isLitBlendAllowed()
+            val allowLitRefraction = isLitRefractionAllowed()
             val shader = WorldRenderOptimization.selectFilamentFaceShader(
                 resolvedAlpha = resolvedAlpha,
                 fullbright = app.fullbright,
@@ -2500,6 +2511,8 @@ internal class WorldRendererSceneSyncDelegate(
                 allowLitBlend = allowLitBlend,
                 allowLit = litMaterialSupported,
                 isUnlit = resolved?.unlit == true,
+                transmissionFactor = resolved?.transmissionFactor ?: 0f,
+                allowLitRefraction = allowLitRefraction,
             )
             // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
             // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
@@ -2670,6 +2683,26 @@ internal class WorldRendererSceneSyncDelegate(
                         allowTwoPassBlend = allowTwoPassBlend,
                     )
                 }
+
+                WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
+                    materials.faceLitRefract(
+                        app, tex?.texture, effectivePbr, khr,
+                        effectiveNormalTexture, normalKhr,
+                        mrTex?.texture, mrKhr,
+                        emissiveTex?.texture, emissiveKhr,
+                        emissiveMask = emissiveMask,
+                        legacyNormalUv = legacyNormalUv,
+                        normalMapIsRg8 = normalMapIsRg8,
+                        baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                        emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                        isolationKey = isolationKey,
+                        occlusionTexture = occlusionTex?.texture,
+                        occlusionKhr = occlusionKhr,
+                        specularTexture = effectiveSpecularTexture,
+                        specularKhr = specularKhr,
+                        specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                        specularChannelMask = effectiveSpecularChannelMask,
+                    ) to RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
 
                 WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
                     materials.face(

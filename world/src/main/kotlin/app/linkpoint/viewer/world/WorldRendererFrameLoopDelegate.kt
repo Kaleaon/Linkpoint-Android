@@ -406,8 +406,16 @@ internal class WorldRendererFrameLoopDelegate(
                     }
                 }
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
-                val externalMeasuredGpuNanos = if (useNativeCompletionCallback) {
-                    gpuCompletionTracker.consumeLatestGpuExecutionNanos(System.nanoTime())
+                val externalDrainedGpuCount = if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
+                        nowNanos = System.nanoTime(),
+                        outDurationsNanos = drainedGpuDurationsScratch,
+                    )
+                } else {
+                    0
+                }
+                val externalMeasuredGpuNanos = if (externalDrainedGpuCount > 0) {
+                    drainedGpuDurationsScratch[externalDrainedGpuCount - 1]
                 } else {
                     SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
                 }
@@ -433,9 +441,13 @@ internal class WorldRendererFrameLoopDelegate(
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
                     gpuExecutionNanos = externalMeasuredGpuNanos,
-                    swapWaitNanos = 0L,
+                    swapWaitNanos = frameSwapPhaseNs,
                 )
-                recordRenderedFrameTelemetry(frameResult)
+                recordRenderedFrameTelemetry(
+                    frameResult = frameResult,
+                    drainedGpuDurationsNanos = drainedGpuDurationsScratch,
+                    drainedGpuDurationCount = externalDrainedGpuCount,
+                )
                 performanceHintController.reportActualWorkDuration(
                     totalDurationNanos = frameResult.adpfTotalDurationNanos,
                     cpuDurationNanos = frameResult.adpfCpuDurationNanos,
@@ -1930,8 +1942,16 @@ internal class WorldRendererFrameLoopDelegate(
                     }
                 }
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
-                val measuredGpuDurationNanos = if (useNativeCompletionCallback) {
-                    gpuCompletionTracker.consumeLatestGpuExecutionNanos(System.nanoTime())
+                val drainedGpuCount = if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
+                        nowNanos = System.nanoTime(),
+                        outDurationsNanos = drainedGpuDurationsScratch,
+                    )
+                } else {
+                    0
+                }
+                val measuredGpuDurationNanos = if (drainedGpuCount > 0) {
+                    drainedGpuDurationsScratch[drainedGpuCount - 1]
                 } else {
                     SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
                 }
@@ -1970,9 +1990,13 @@ internal class WorldRendererFrameLoopDelegate(
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
                     gpuExecutionNanos = measuredGpuDurationNanos,
-                    swapWaitNanos = 0L,
+                    swapWaitNanos = frameSwapPhaseNs,
                 )
-                recordRenderedFrameTelemetry(frameResult)
+                recordRenderedFrameTelemetry(
+                    frameResult = frameResult,
+                    drainedGpuDurationsNanos = drainedGpuDurationsScratch,
+                    drainedGpuDurationCount = drainedGpuCount,
+                )
                 performanceHintController.reportActualWorkDuration(
                     totalDurationNanos = frameResult.adpfTotalDurationNanos,
                     cpuDurationNanos = frameResult.adpfCpuDurationNanos,
@@ -2048,6 +2072,8 @@ internal class WorldRendererFrameLoopDelegate(
 
     private fun recordRenderedFrameTelemetry(
         frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
+        drainedGpuDurationsNanos: LongArray? = null,
+        drainedGpuDurationCount: Int = 0,
     ) {
         with(host) {
             val geometryBytes = totalTrackedGeometryBytes()
@@ -2065,6 +2091,8 @@ internal class WorldRendererFrameLoopDelegate(
                 geometryBytes = geometryBytes,
                 shadowBufferBytes = estimateShadowAndPassBufferBytes(),
                 gpuWaitNanos = frameResult.measuredGpuDurationNanos,
+                drainedGpuDurationsNanos = drainedGpuDurationsNanos,
+                drainedGpuDurationCount = drainedGpuDurationCount,
             )
         }
     }
