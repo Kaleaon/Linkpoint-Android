@@ -307,7 +307,7 @@ data class DesktopAdaptation(
                 elbowWidth = 30.dp,
                 titleCapRadius = 10.dp,
                 accentBand = DesktopAccentBand.PRIMARY,
-                showElbowBar = true,
+                showElbowBar = false,
             ),
         )
     }

@@ -661,8 +661,8 @@ private fun ArInspectorTopPill(
     title: String,
     subtitle: String,
     onDismiss: () -> Unit,
-    isCompactHeight: Boolean = false,
     modifier: Modifier = Modifier,
+    isCompactHeight: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current

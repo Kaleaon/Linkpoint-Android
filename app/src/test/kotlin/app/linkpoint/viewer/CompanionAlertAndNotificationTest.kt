@@ -33,7 +33,11 @@ class CompanionAlertAndNotificationTest {
 
         override fun ensureChannelsRegistered() = Unit
 
-        override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+        override fun postConversation(
+            snapshot: UnreadConversationSnapshot,
+            onlyAlertOnce: Boolean,
+            silent: Boolean,
+        ) {
             postedConversations[snapshot.notificationId] = snapshot
             val _ = postEvents.add(snapshot to onlyAlertOnce)
         }

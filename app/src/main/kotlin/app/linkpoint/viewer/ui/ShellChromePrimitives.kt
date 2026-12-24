@@ -164,6 +164,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
@@ -533,7 +534,7 @@ internal fun AdaptiveCompactNavBar(
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
-    val frostedFadeMaskModifier = adaptiveNavBarFrostedFadeMaskModifier(
+    val frostedFadeMaskModifier = Modifier.adaptiveNavBarFrostedFadeMaskModifier(
         useFrostedMask = useFrostedMask,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
@@ -657,7 +658,7 @@ internal fun <T> AdaptiveCompactNavBar(
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
-    val frostedFadeMaskModifier = adaptiveNavBarFrostedFadeMaskModifier(
+    val frostedFadeMaskModifier = Modifier.adaptiveNavBarFrostedFadeMaskModifier(
         useFrostedMask = useFrostedMask,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
@@ -739,16 +740,16 @@ internal fun <T> AdaptiveCompactNavBar(
     }
 }
 
-private fun adaptiveNavBarFrostedFadeMaskModifier(
+private fun Modifier.adaptiveNavBarFrostedFadeMaskModifier(
     useFrostedMask: Boolean,
     showStart: Boolean,
     showEnd: Boolean,
     maskColor: Color,
     fadeWidth: Dp,
 ): Modifier {
-    if (!useFrostedMask || (!showStart && !showEnd)) return Modifier
+    if (!useFrostedMask || (!showStart && !showEnd)) return this
     val maskOpaqueColor = maskColor.copy(alpha = 1f)
-    return Modifier
+    return this
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -2076,8 +2077,17 @@ private fun DecoratedChromeSurface(
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
         modifier = decoratedModifier,
-        content = content,
-    )
+    ) {
+        FrostedBackdropScope(
+            active = surfaceStyle.usesShaderBackdrop &&
+                LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED,
+            containerTint = cs.surfaceContainerHigh,
+            rawContentColor = contentColor,
+            glassAlpha = glassAlpha,
+            refractionStrength = 0.95f,
+            content = content,
+        )
+    }
 }
 
 /**
@@ -3031,24 +3041,28 @@ internal fun ShellCompactRailHeaderSection(
             icon = LinkpointIcons.System.Wallet,
             onClick = state.onOpenBalance,
             testTag = "topbar_balance_pill",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = notificationsLabel,
             icon = LinkpointIcons.Comms.Notifications,
             onClick = state.host::openNotificationDrawer,
             testTag = "topbar_notifications_menu_item",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_theme_and_layout),
             icon = LinkpointIcons.System.ThemeStudio,
             onClick = state.onOpenAppearance,
             testTag = "topbar_appearance_button",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_my_profile),
             icon = LinkpointIcons.Avatar.AccountCircle,
             onClick = state.onOpenMyProfile,
             testTag = "topbar_my_profile_button",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_log_out),
@@ -3056,6 +3070,7 @@ internal fun ShellCompactRailHeaderSection(
             onClick = { showLogoutConfirm = true },
             destructive = true,
             testTag = "topbar_logout_button",
+            playInteractionSound = false,
         ),
     )
 
@@ -3493,6 +3508,7 @@ internal fun metroOverflowMenuActions(
                     icon = dest.icon,
                     onClick = { state.onSelectDestination(dest) },
                     testTag = "metro_appbar_dest_${dest.testTagKey}",
+                    playInteractionSound = false,
                 ),
             )
         }
@@ -3503,6 +3519,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.Wallet,
                     onClick = state.onOpenBalance,
                     testTag = "metro_appbar_action_balance",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3511,6 +3528,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.Avatar.AccountCircle,
                     onClick = state.onOpenMyProfile,
                     testTag = "metro_appbar_action_profile",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3519,6 +3537,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.ThemeStudio,
                     onClick = state.onOpenAppearance,
                     testTag = "metro_appbar_action_appearance",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3528,6 +3547,7 @@ internal fun metroOverflowMenuActions(
                     onClick = state.onLogout,
                     destructive = true,
                     testTag = "metro_appbar_action_logout",
+                    playInteractionSound = false,
                 ),
             )
         }

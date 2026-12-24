@@ -531,10 +531,10 @@ internal fun ShapeSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
     defaultValue: Float = 0f,
     host: ViewerHost? = null,
     enabled: Boolean = true,
-    modifier: Modifier = Modifier,
     onValueChange: (Float) -> Unit,
 ) {
     ThemedLabeledSlider(

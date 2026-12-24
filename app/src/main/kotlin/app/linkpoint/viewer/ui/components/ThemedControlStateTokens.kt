@@ -965,7 +965,7 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         isFrostedShader && callerBorder == null -> null
         routeCallerBorderToFrostedRim -> null
         nestedInFrostedHost && callerBorder != null -> callerBorder
-        nestedInFrostedHost && useDefaultBorder -> BorderStroke(1.dp, defaultFrostedRimBorderColor.copy(alpha = 0.42f))
+        nestedInFrostedHost && useDefaultBorder -> LookResolver.borderStroke(color = defaultFrostedRimBorderColor.copy(alpha = 0.42f), width = 1.dp)
         nestedInFrostedHost -> null
         useShaderBackdrop -> callerBorder
         else -> resolvedBorder
@@ -1103,6 +1103,36 @@ internal fun resolveThemedCardAccentBarColor(
     return look.cardAccentBarColor
 }
 
+private fun resolveContainerAwareCallerBorder(
+    look: ResolvedLook,
+    border: BorderStroke?,
+    borderColor: Color?,
+    resolvedContainerColor: Color,
+    hasExplicitContainerColor: Boolean,
+): BorderStroke? = when {
+    border != null -> {
+        val solidColor = (border.brush as? SolidColor)?.value
+        if (hasExplicitContainerColor && solidColor != null) {
+            val clampedColor = look.resolveInteractiveBorderColor(
+                color = solidColor,
+                containerColor = resolvedContainerColor,
+                clampOpaque = true,
+            )
+            if (clampedColor == solidColor) border else BorderStroke(border.width, clampedColor)
+        } else {
+            border
+        }
+    }
+
+    borderColor != null -> look.borderStroke(
+        color = borderColor,
+        containerColor = resolvedContainerColor,
+        clampOpaque = hasExplicitContainerColor,
+    )
+
+    else -> null
+}
+
 internal fun resolveThemedCardSurfacePolicy(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -1138,7 +1168,13 @@ internal fun resolveThemedCardSurfacePolicy(
     val callerBorder = if (suppressCallerBorder) {
         null
     } else {
-        border ?: borderColor?.let { look.borderStroke(it) }
+        resolveContainerAwareCallerBorder(
+            look = look,
+            border = border,
+            borderColor = borderColor,
+            resolvedContainerColor = resolvedContainerColor,
+            hasExplicitContainerColor = containerColor != null,
+        )
     }
     return resolveThemedSurfaceBackdropPolicy(
         surfaceTreatment = look.surfaceTreatment,
@@ -1201,7 +1237,13 @@ internal fun resolveThemedSurfacePolicy(
     val effectiveBorder = if (suppressCallerBorder) {
         null
     } else {
-        border ?: borderColor?.let { look.borderStroke(it) }
+        resolveContainerAwareCallerBorder(
+            look = look,
+            border = border,
+            borderColor = borderColor,
+            resolvedContainerColor = resolvedContainerColor,
+            hasExplicitContainerColor = containerColor != null,
+        )
     }
     val style = resolveThemedSurfaceStyle(
         look = look,

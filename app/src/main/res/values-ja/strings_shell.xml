@@ -498,19 +498,14 @@
     <string name="offline_build_shape_prism">プリズム</string>
     <string name="offline_build_shape_sphere">球体</string>
     <string name="offline_build_shape_torus">トーラス</string>
-    <string name="offline_build_studio_alpha">アルファ</string>
-    <string name="offline_build_studio_blank_texture">無地</string>
-    <string name="offline_build_studio_clear_texture">クリア</string>
     <string name="offline_build_studio_create_prim">プリム作成</string>
     <string name="offline_build_studio_delete">削除</string>
     <string name="offline_build_studio_empty_scene">ローカルシーンにプリムがありません。プリム作成をタップして開始してください。</string>
-    <string name="offline_build_studio_position_section">位置 (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="other">%1$d プリム · %2$d 選択中</item>
     </plurals>
     <string name="offline_build_studio_select_all">すべて選択</string>
     <string name="offline_build_studio_subtitle">ローカルプリム作業領域 · アカウントやネットワーク不要</string>
-    <string name="offline_build_studio_texture_label">テクスチャ: %1$s</string>
     <string name="offline_build_studio_title">オフラインビルドスタジオ</string>
     <string name="offline_build_studio_viewport_cd">オフラインビルドスタジオ 3D ビューポート</string>
     <string name="offline_build_studio_viewport_fallback_body">このデバイスでは 3D プレビューが一時停止中または利用できません。オブジェクト、テクスチャ、整列の数値コントロールはすべて利用できます。</string>
@@ -562,6 +557,8 @@
     <string name="offline_grid_iar_limit_folders">フォルダ数の上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_items">アイテム数の上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">展開後の合計サイズが上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">ローカルアセットストアの容量上限に達しました（%1$s）。既存のアセットは保持されます</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">ローカルアセット数の上限に達しました（%1$s）。既存のアセットは保持されます</string>
     <string name="offline_grid_iar_malformed_path">アーカイブに安全でない、または不正なパスが含まれています。</string>
     <string name="offline_grid_iar_open_failed">選択した .iar アーカイブを開けませんでした。</string>
     <string name="offline_grid_iar_select_folders">インポートするフォルダを選択</string>
