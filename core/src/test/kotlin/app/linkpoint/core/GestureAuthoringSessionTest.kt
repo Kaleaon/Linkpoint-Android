@@ -19,6 +19,7 @@ import app.linkpoint.core.tools.GestureAuthoringIoException
 import app.linkpoint.core.tools.GestureAuthoringValidationException
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -94,6 +95,9 @@ class GestureAuthoringSessionTest {
         val uploadedItemIds = mutableListOf<UUID>()
         val uploadedPayloads = mutableListOf<ByteArray>()
         val nextAssetRef = AtomicReference(uploadedAssetId)
+        val blockedAssetId = UUID.randomUUID()
+        val blockedFetchStarted = CompletableDeferred<Unit>()
+        val releaseBlockedFetch = CompletableDeferred<Unit>()
 
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
@@ -168,6 +172,12 @@ class GestureAuthoringSessionTest {
                         200,
                         Llsd.toXml(mapOf("uploader" to "https://sim.test/upload-gesture")).toByteArray(),
                     )
+                }
+
+                "https://sim.test/asset?gesture_id=$blockedAssetId" -> {
+                    blockedFetchStarted.complete(Unit)
+                    releaseBlockedFetch.await()
+                    HttpResponse(200, GestureEngine.serializeAsset(GestureAsset(trigger = "/stale")))
                 }
 
                 "https://sim.test/upload-gesture" -> {
@@ -292,6 +302,25 @@ class GestureAuthoringSessionTest {
             assertTrue(hydrated!!.loaded)
             assertEquals(GestureEngine.KEY_F5, hydrated.key)
             assertEquals(GestureEngine.MASK_SHIFT, hydrated.mask)
+
+            // Keep an older asset request in flight while replacing the same active item.
+            // The new asset must hydrate without waiting for the old request to finish.
+            session.deactivateGesture(createdItemId)
+            session.activateGesture(savedItem.copy(assetId = blockedAssetId))
+            try {
+                withTimeout(3_000L) { blockedFetchStarted.await() }
+                session.deactivateGesture(createdItemId)
+                session.activateGesture(savedItem.copy(assetId = updatedAssetId))
+                val _ = session.activeGestures.awaitState(
+                    timeoutMs = 3_000L,
+                    what = "edited gesture while older asset fetch is blocked",
+                ) { list -> list.any { it.itemId == createdItemId && it.assetId == updatedAssetId && it.loaded } }
+                val current = session.activeGestures.value.single { it.itemId == createdItemId }
+                assertEquals("/hey", current.trigger)
+                assertEquals(edited.steps, current.steps)
+            } finally {
+                releaseBlockedFetch.complete(Unit)
+            }
 
             // Verify matchChatTrigger matches the new trigger right away
             val match = GestureEngine.matchChatTrigger("/hey friend", session.activeGestures.value)
