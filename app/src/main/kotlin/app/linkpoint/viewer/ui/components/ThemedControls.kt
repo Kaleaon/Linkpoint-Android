@@ -704,25 +704,25 @@ internal fun resolveFrostedControlSurface(
     highlight: Color,
     isLight: Boolean,
 ): FrostedControlSurfaceSpec {
-    val tint = ColorContrast.resolveLiquidGlassTint(
-        baseTint = baseContainer,
-        alpha = alpha,
-        highlight = highlight,
-        isLight = isLight,
-        refractionStrength = refractionStrength,
-    )
-    val effectiveTint = if (look.paletteOverlayEnabled) {
+    val overlaidBase = if (look.paletteOverlayEnabled) {
         applyLiquidGlassOverlayTint(
-            tint = tint,
+            tint = baseContainer,
             overlayColor = look.paletteOverlayColor,
             overlayOpacity = look.paletteOverlayOpacity,
             overlayBlendMode = look.paletteOverlayBlendMode,
         )
     } else {
-        tint
+        baseContainer
     }
+    val resolvedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = overlaidBase,
+        alpha = alpha,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+    )
     val envelope = listOf(baseContainer.copy(alpha = 1f)) + ColorContrast.liquidGlassCompositeEnvelope(
-        tint = effectiveTint,
+        tint = resolvedTint,
         highlight = highlight,
         isLight = isLight,
         refractionStrength = refractionStrength,
@@ -733,8 +733,8 @@ internal fun resolveFrostedControlSurface(
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
     return FrostedControlSurfaceSpec(
-        tint = tint,
-        effectiveTint = effectiveTint,
+        tint = resolvedTint,
+        effectiveTint = resolvedTint,
         compositeEnvelope = envelope,
         rimBorderColor = rimBorderColor,
     )
@@ -1284,7 +1284,7 @@ fun ThemedChip(
         Modifier
             .clip(resolvedShape)
             .liquidGlassSurface(
-                tint = frostedChipSurface.tint,
+                tint = frostedChipSurface.effectiveTint,
                 accent = cs.primary,
                 highlight = lp.specularHighlight,
                 cornerRadius = frostedCornerRadius,
@@ -1294,9 +1294,9 @@ fun ThemedChip(
                 borderColor = chipRimColor,
                 bottomCornerRadius = frostedBottomCornerRadius,
                 rimWidth = look.controlBorderWidth,
-                overlayColor = look.paletteOverlayColor,
-                overlayOpacity = look.paletteOverlayOpacity,
-                overlayBlendMode = look.paletteOverlayBlendMode,
+                overlayColor = Color.Unspecified,
+                overlayOpacity = 0f,
+                overlayBlendMode = null,
                 cornerRadii = chipCornerRadii,
             )
     } else {
@@ -3348,7 +3348,7 @@ fun ThemedFilledTonalIconButton(
         Modifier
             .clip(shape)
             .liquidGlassSurface(
-                tint = frostedButtonSurface.tint,
+                tint = frostedButtonSurface.effectiveTint,
                 accent = cs.primary,
                 highlight = lp.specularHighlight,
                 cornerRadius = frostedCornerRadius,
@@ -3356,9 +3356,9 @@ fun ThemedFilledTonalIconButton(
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 glassEnabled = true,
                 borderColor = frostedButtonSurface.rimBorderColor,
-                overlayColor = look.paletteOverlayColor,
-                overlayOpacity = look.paletteOverlayOpacity,
-                overlayBlendMode = look.paletteOverlayBlendMode,
+                overlayColor = Color.Unspecified,
+                overlayOpacity = 0f,
+                overlayBlendMode = null,
             )
     } else {
         Modifier

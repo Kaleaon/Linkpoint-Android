@@ -148,6 +148,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -3645,6 +3646,9 @@ private fun PolishedGlassShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val chromeFg = if (isFrosted) state.look.liquidGlassForeground else cs.onSurface
+    val chromeSecondaryFg = if (isFrosted) state.look.liquidGlassSecondaryForeground else cs.onSurfaceVariant
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -3709,7 +3713,7 @@ private fun PolishedGlassShell(
                     val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                    val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                    val pillFg = if (active) cs.onPrimaryContainer else chromeSecondaryFg
                     val itemModifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
@@ -3806,7 +3810,8 @@ private fun PolishedGlassShell(
                             titleText = subscreenHeader?.title ?: state.title,
                             subtitleText = if (subscreenHeader != null) "" else state.subtitle,
                             titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.onSurface,
+                            titleColor = chromeFg,
+                            subtitleColor = chromeSecondaryFg,
                             leadingContent = if (subscreenHeader != null) {
                                 {
                                     ThemedIconButton(
@@ -3850,9 +3855,9 @@ private fun PolishedGlassShell(
                             colors =
                             TopAppBarDefaults.topAppBarColors(
                                 containerColor = Color.Transparent,
-                                titleContentColor = cs.onSurface,
-                                navigationIconContentColor = cs.onSurface,
-                                actionIconContentColor = cs.onSurface,
+                                titleContentColor = chromeFg,
+                                navigationIconContentColor = chromeFg,
+                                actionIconContentColor = chromeFg,
                             ),
                             navigationIcon = {
                                 if (subscreenHeader != null) {
@@ -3879,7 +3884,7 @@ private fun PolishedGlassShell(
                                         Text(
                                             state.subtitle,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = chromeSecondaryFg,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -3982,7 +3987,7 @@ private fun PolishedGlassShell(
                                     val active = state.selectedDestination.compactSelection() == dest
                                     val badgeCount = state.badgeCount(dest)
                                     val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                                    val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                                    val pillFg = if (active) cs.onPrimaryContainer else chromeSecondaryFg
                                     Column(
                                         modifier =
                                         itemModifier

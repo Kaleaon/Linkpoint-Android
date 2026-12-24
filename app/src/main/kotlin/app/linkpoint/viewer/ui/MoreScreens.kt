@@ -954,8 +954,8 @@ private fun MoreHubTile(
             isFrosted -> {
                 Modifier.themedLiquidGlass(
                     cornerRadius = layout.cornerMedium,
-                    alpha = 0.76f,
-                    refractionStrength = 0.85f,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 )
             }
 
@@ -1084,6 +1084,7 @@ private fun MoreHubTile(
                         text = tile.title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        color = if (isFrosted) look.liquidGlassForeground else Color.Unspecified,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -1096,7 +1097,7 @@ private fun MoreHubTile(
                     Text(
                         text = tile.subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = if (isFrosted) look.liquidGlassSecondaryForeground else cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1590,6 +1591,7 @@ internal fun MoreProfileCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val navChrome = layout.navChrome
+    val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val profileShape = look.cardShape
     val dotColor =
         when (presenceStatus) {
@@ -1789,7 +1791,11 @@ internal fun MoreProfileCard(
                             text = residentTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onSurface,
+                            color = when {
+                                navChrome == NavChrome.PIP_BOY -> cs.primary
+                                isFrosted -> look.liquidGlassForeground
+                                else -> cs.onSurface
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1803,13 +1809,13 @@ internal fun MoreProfileCard(
                         Text(
                             text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = if (isFrosted) look.liquidGlassSecondaryForeground else cs.onSurfaceVariant,
                         )
                     }
                     Text(
                         text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = if (isFrosted) look.liquidGlassSecondaryForeground else cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1823,6 +1829,8 @@ internal fun MoreProfileCard(
                         navChrome == NavChrome.CYBERPUNK
                     ) {
                         cs.primary
+                    } else if (isFrosted) {
+                        look.liquidGlassSecondaryForeground
                     } else {
                         cs.onSurfaceVariant
                     },
