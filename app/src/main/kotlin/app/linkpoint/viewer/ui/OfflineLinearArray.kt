@@ -9,10 +9,9 @@ import java.util.UUID
 // Bound the size of a single synchronous edit and its undo snapshot on mobile.
 private const val MAX_NEW_PARTS = 512
 
-private fun Vec3.insideRegion(): Boolean =
-    x in 0f..PrimAlignSolver.DEFAULT_REGION_SIZE_X &&
-        y in 0f..PrimAlignSolver.DEFAULT_REGION_SIZE_Y &&
-        z in 0f..PrimAlignSolver.DEFAULT_MAX_REGION_Z
+private fun Vec3.insideRegion(): Boolean = x in 0f..PrimAlignSolver.DEFAULT_REGION_SIZE_X &&
+    y in 0f..PrimAlignSolver.DEFAULT_REGION_SIZE_Y &&
+    z in 0f..PrimAlignSolver.DEFAULT_MAX_REGION_Z
 
 /** Reject the entire array instead of clamping individual copies and collapsing the spacing. */
 private fun OfflineBuildStudioState.arraySources(copies: Int, step: Vec3): List<SimObject>? {
@@ -24,15 +23,16 @@ private fun OfflineBuildStudioState.arraySources(copies: Int, step: Vec3): List<
     for (root in roots) {
         if (root.parentId != 0L || !root.position.insideRegion() ||
             !(root.position + step * copies.toFloat()).insideRegion()
-        ) return null
+        ) {
+            return null
+        }
         val _ = parts.addAll(scene.linksetMembers(root))
         if (parts.size > limit) return null
     }
     return parts.takeIf { it.isNotEmpty() }
 }
 
-internal fun OfflineBuildStudioState.arrayPartCount(copies: Int, step: Vec3): Int =
-    (arraySources(copies, step)?.size ?: 0) * copies
+internal fun OfflineBuildStudioState.arrayPartCount(copies: Int, step: Vec3): Int = (arraySources(copies, step)?.size ?: 0) * copies
 
 /** Step is in world metres. Child transforms stay local to their newly allocated parents. */
 internal fun OfflineBuildStudioState.createLinearArray(copies: Int, step: Vec3): Boolean {
