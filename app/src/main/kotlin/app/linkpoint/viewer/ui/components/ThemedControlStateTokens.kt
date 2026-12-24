@@ -971,7 +971,7 @@ internal fun shouldSuppressSurfaceRoleBorder(
 
 internal fun resolveThemedCardAccentBarColor(
     look: ResolvedLook,
-    accentBarColor: Color?,
+    accentBarColor: Color? = null,
     useDefaultBorder: Boolean = true,
     border: BorderStroke? = null,
     borderColor: Color? = null,
