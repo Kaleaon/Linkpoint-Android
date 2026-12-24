@@ -47,7 +47,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ShadowPolicy
-import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -204,15 +203,15 @@ internal fun DesktopCameraHud(
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
-    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isChamfer = look.look.card == CardStyle.CHAMFER
     val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
         desktopAdaptation = look.desktopAdaptation,
-        isBevel = isBevel,
+        isSharpBevel = isSharpBevel,
         flatOverlayChrome = look.flatOverlayChrome,
         isChamfer = isChamfer,
     )
-    val buttonShape: Shape = if (isBevel) {
+    val buttonShape: Shape = if (isSharpBevel) {
         hudChrome.buttonShape
     } else {
         resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
@@ -245,7 +244,7 @@ internal fun DesktopCameraHud(
             },
         )
         .then(
-            if (isBevel || look.flatOverlayChrome) {
+            if (isSharpBevel || look.flatOverlayChrome) {
                 Modifier
             } else {
                 Modifier.desktopShadow(spec = hudChrome.shadow, shape = hudChrome.panelShape)
@@ -257,7 +256,7 @@ internal fun DesktopCameraHud(
     ThemedHudSurface(
         modifier = panelModifier,
         shapeOverride = hudChrome.panelShape,
-        shadowElevationOverride = if (isBevel) null else hudChrome.shadowElevation,
+        shadowElevationOverride = if (isSharpBevel) null else hudChrome.shadowElevation,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -480,12 +479,12 @@ internal fun DesktopCameraHudTaskbarToggle(
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
-    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isChamfer = look.look.card == CardStyle.CHAMFER
-    val buttonShape = if (isBevel) {
+    val buttonShape = if (isSharpBevel) {
         LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = look.desktopAdaptation,
-            isBevel = true,
+            isSharpBevel = true,
             isChamfer = isChamfer,
         ).buttonShape
     } else {
