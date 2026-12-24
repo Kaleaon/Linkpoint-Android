@@ -1584,6 +1584,35 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertEqual(rc, 0, err.getvalue())
             self.assertIn("[report_junit] OK: validated", out.getvalue())
 
+    def test_missing_junit_xml_on_failure_emits_error_annotation_with_log_tail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_results = os.path.join(tmp, "empty-results")
+            os.makedirs(empty_results, exist_ok=True)
+            log_path = os.path.join(tmp, "thermal-stability-gradle.log")
+            with open(log_path, "w", encoding="utf-8") as f:
+                f.write("Starting Gradle daemon...\nFAILURE: Build failed with an exception.\nEmulator crashed with exit code 1\n")
+            summary_path = os.path.join(tmp, "summary.md")
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_junit.main([
+                    "--title", "Thermal Stability Baseline Refresh Instrumentation Tests",
+                    "--results-dir", empty_results,
+                    "--step-outcome", "failure",
+                    "--log-file", log_path,
+                    "--log-title", "Thermal Stability Gradle Console Log (tail)",
+                    "--log-on-failure-only",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+            stdout_text = stdout_buf.getvalue()
+            self.assertIn("::error title=Thermal Stability Baseline Refresh Instrumentation Tests::", stdout_text)
+            self.assertIn("No JUnit XML reports found after step outcome 'failure'", stdout_text)
+            self.assertIn("Emulator crashed with exit code 1", stdout_text)
+            with open(summary_path, encoding="utf-8") as f:
+                summary_text = f.read()
+            self.assertIn("### Thermal Stability Gradle Console Log (tail)", summary_text)
+            self.assertIn("Emulator crashed with exit code 1", summary_text)
+
 
 if __name__ == "__main__":
     unittest.main()

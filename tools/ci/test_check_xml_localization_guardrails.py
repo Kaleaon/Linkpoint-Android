@@ -259,6 +259,22 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("[allowlist_unknown_section]", result.stderr)
 
+    def test_exempts_placeholder_and_punctuation_only_templates_from_passthrough(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            for locale_dir in [res_dir / "values", *(res_dir / loc for loc in guard.TIER1_LOCALES)]:
+                xml_file = locale_dir / "strings.xml"
+                template = "%1$s。%2$s" if locale_dir.name in ("values-ja", "values-zh-rCN") else "%1$s. %2$s"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="pair_template">{template}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
