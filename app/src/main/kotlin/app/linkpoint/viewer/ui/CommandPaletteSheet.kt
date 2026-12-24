@@ -130,6 +130,7 @@ internal data class CommandPaletteFeedback(
 internal fun WorldCommandPaletteSheet(
     host: ViewerHost,
     startVoiceOnOpen: Boolean = false,
+    playTransitionSound: Boolean = true,
     onDismiss: () -> Unit,
     onDispatchShortcutAction: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -184,6 +185,7 @@ internal fun WorldCommandPaletteSheet(
         },
         paneTitleText = stringResource(R.string.world_command_palette_title),
         sheetState = sheetState,
+        playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
     ) {
@@ -1651,7 +1653,18 @@ internal fun dispatchCommandPaletteShortcut(
 
         "open_appearance" -> onOpenMoreDestination("THEME_STUDIO")
 
-        "teleport_home" -> host.session.teleportHome()
+        "teleport_home" -> {
+            val disconnectedMsg = host.cacheOperationMessage(R.string.shell_reconnecting_action_unavailable)
+            val _ = runConnectedSessionAction(
+                session = host.session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { message ->
+                    host.session.postErrorNotice(message)
+                },
+            ) {
+                host.session.teleportHome()
+            }
+        }
 
         "toggle_world_map" -> onOpenWorldMap()
 
