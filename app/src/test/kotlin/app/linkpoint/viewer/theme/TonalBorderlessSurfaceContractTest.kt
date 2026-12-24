@@ -10,6 +10,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.chromeElevationFor
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
+import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveSegmentedSubViewBarBorder
@@ -459,21 +461,98 @@ class TonalBorderlessSurfaceContractTest {
             val cameraHudBorder = resolveDesktopCameraHudBorder(pack.cameraHud, pack, cs.outlineVariant)
             val activeTaskbarWidth = resolveDesktopTaskbarControlBorderWidth(resolved, isActive = true)
             val inactiveTaskbarWidth = resolveDesktopTaskbarControlBorderWidth(resolved, isActive = false)
+            val expandedMenuTriggerBorder = resolveDesktopMenuBarTriggerBorder(
+                look = resolved,
+                expanded = true,
+                expandedColor = cs.primary,
+                idleColor = cs.outlineVariant,
+            )
+            val collapsedMenuTriggerBorder = resolveDesktopMenuBarTriggerBorder(
+                look = resolved,
+                expanded = false,
+                expandedColor = cs.primary,
+                idleColor = cs.outlineVariant,
+            )
+            val inlineChatInputBorder = resolveDesktopInlineChatInputBorder(
+                look = resolved,
+                outlineColor = cs.outlineVariant,
+            )
             val activeFloater = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
+
+            assertNull(
+                "${pack.key} menu trigger with custom frameModifier must omit flat border",
+                resolveDesktopMenuBarTriggerBorder(
+                    look = resolved,
+                    expanded = true,
+                    expandedColor = cs.primary,
+                    idleColor = cs.outlineVariant,
+                    hasCustomFrameModifier = true,
+                ),
+            )
+            assertNull(
+                "${pack.key} idle-transparent menu trigger must omit flat border",
+                resolveDesktopMenuBarTriggerBorder(
+                    look = resolved,
+                    expanded = false,
+                    expandedColor = cs.primary,
+                    idleColor = cs.outlineVariant,
+                    isIdleTransparent = true,
+                ),
+            )
+            assertNull(
+                "${pack.key} inline chat input with custom frameModifier must omit flat border",
+                resolveDesktopInlineChatInputBorder(
+                    look = resolved,
+                    outlineColor = cs.outlineVariant,
+                    hasCustomFrameModifier = true,
+                ),
+            )
 
             if (pack.look.card == CardStyle.TONAL) {
                 assertNull("${pack.key} desktop bar border must be null", barBorder)
                 assertNull("${pack.key} desktop camera HUD border must be null", cameraHudBorder)
                 assertEquals("${pack.key} active taskbar control border width must be 0.dp", 0.dp, activeTaskbarWidth)
                 assertEquals("${pack.key} inactive taskbar control border width must be 0.dp", 0.dp, inactiveTaskbarWidth)
+                assertNull("${pack.key} expanded desktop menu trigger border must be null", expandedMenuTriggerBorder)
+                assertNull("${pack.key} collapsed desktop menu trigger border must be null", collapsedMenuTriggerBorder)
+                assertNull("${pack.key} inline chat input border must be null", inlineChatInputBorder)
+                assertEquals(
+                    "${pack.key} inline chat input container must resolve to surfaceContainerHighest",
+                    cs.surfaceContainerHighest,
+                    resolved.inputContainer,
+                )
                 assertNull("${pack.key} floater outer border must be null", activeFloater.border)
                 assertEquals("${pack.key} floater actionButtonBorderWidth must be 0.dp", 0.dp, activeFloater.actionButtonBorderWidth)
                 assertEquals("${pack.key} floater windowSurface must be surfaceContainerHigh", cs.surfaceContainerHigh, activeFloater.windowSurface)
+
+                val borderedTonalLook = resolved.copy(panelBorder = resolved.borderStroke(cs.outlineVariant))
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit panelBorder must preserve expanded menu trigger border",
+                    resolveDesktopMenuBarTriggerBorder(
+                        look = borderedTonalLook,
+                        expanded = true,
+                        expandedColor = cs.primary,
+                        idleColor = cs.outlineVariant,
+                    ),
+                )
+                assertNotNull(
+                    "${pack.key} tonal pack with explicit panelBorder must preserve inline chat input border",
+                    resolveDesktopInlineChatInputBorder(
+                        look = borderedTonalLook,
+                        outlineColor = cs.outlineVariant,
+                    ),
+                )
             } else {
                 if (LookResolver.isSharpBevel(pack)) {
                     assertNull("${pack.key} sharp bevel desktop bar border must be null", barBorder)
+                    assertNull("${pack.key} sharp bevel expanded menu trigger border must be null", expandedMenuTriggerBorder)
+                    assertNull("${pack.key} sharp bevel collapsed menu trigger border must be null", collapsedMenuTriggerBorder)
+                    assertNull("${pack.key} sharp bevel inline chat input border must be null", inlineChatInputBorder)
                 } else {
                     assertNotNull("${pack.key} non-tonal desktop bar border must be preserved", barBorder)
+                    assertNotNull("${pack.key} non-tonal expanded menu trigger border must be preserved", expandedMenuTriggerBorder)
+                    assertNotNull("${pack.key} non-tonal collapsed menu trigger border must be preserved", collapsedMenuTriggerBorder)
+                    assertNotNull("${pack.key} non-tonal inline chat input border must be preserved", inlineChatInputBorder)
                 }
                 if (pack.cameraHud.shadow == ShadowPolicy.BEVEL) {
                     assertNull("${pack.key} bevel camera HUD border must be null", cameraHudBorder)

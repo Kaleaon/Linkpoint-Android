@@ -5,13 +5,16 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -46,8 +49,12 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
@@ -55,6 +62,7 @@ import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -461,6 +469,176 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(1, shadeClicks)
         assertEquals(1, minimiseClicks)
         assertEquals(1, closeClicks)
+    }
+
+    @Test
+    fun orbitalHudPreservesFrostedCapsuleChromeAndDesktopControlsOnLcarsTngAndDecoPalettes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var paletteKey by mutableStateOf("lcars_tng")
+        var glassEnabled by mutableStateOf(true)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedLook: ResolvedLook? = null
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(paletteKey),
+                    layout = LayoutPacks.ORBITAL,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val layout = LocalLinkpointLayout.current
+                    capturedLook = look
+                    capturedChrome = look.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = isShaded,
+                    )
+                    val chromeState = ShellChromeState(
+                        title = "Orbital Test",
+                        subtitle = "128, 128, 25",
+                        balance = "L$ 2,500",
+                        isWide = true,
+                        isCompactHeight = false,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = layout,
+                        look = look,
+                        desktopChrome = DesktopChromeState(
+                            enabled = true,
+                            clockText = "14:25",
+                            floaters = defaultDesktopFloaters(),
+                        ),
+                        splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                    )
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        DesktopMenuBar(state = chromeState)
+                        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                            FloaterWindowFrame(
+                                panelId = "orbital_hijack_guard",
+                                title = "Orbital Chat",
+                                rect = LpRect(40, 40, 380, 300),
+                                viewport = LpViewport(1280, 800),
+                                stackIndex = 1,
+                                isFocused = isFocused,
+                                shaded = isShaded,
+                                canMinimise = true,
+                                canClose = true,
+                                onFocus = {},
+                                onRectChange = {},
+                                onToggleShade = {},
+                                onMinimise = {},
+                                onClose = {},
+                            ) {
+                                Text(
+                                    text = "Orbital Body",
+                                    modifier = Modifier.testTag("orbital_hijack_body_text"),
+                                )
+                            }
+                            DesktopCameraHud(
+                                camMode = CameraMode.ORBIT,
+                                onAction = {},
+                                onClose = {},
+                            )
+                        }
+                        DesktopTaskbar(state = chromeState)
+                    }
+                }
+            }
+        }
+
+        for (targetPalette in listOf("lcars_tng", "deco")) {
+            composeRule.runOnIdle {
+                paletteKey = targetPalette
+                glassEnabled = true
+                isFocused = true
+                isShaded = false
+            }
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            assertEquals(
+                "ORBITAL + $targetPalette must keep ORBITAL desktopAdaptation",
+                LayoutPacks.ORBITAL.desktopAdaptation,
+                look.desktopAdaptation,
+            )
+            assertEquals(DesktopHeaderStyle.GLASS, look.desktopAdaptation.windowChrome.headerStyle)
+
+            // Desktop menu bar, taskbar, and camera HUD resolve Orbital's capsule/pill shapes
+            val menuChrome = LookResolver.resolveDesktopMenuBarChrome(look.desktopAdaptation)
+            assertEquals(RoundedCornerShape(999.dp), menuChrome.controlShape)
+            assertEquals(RoundedCornerShape(20.dp), menuChrome.dropdownShape)
+            val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(look.desktopAdaptation)
+            assertEquals(RoundedCornerShape(999.dp), taskbarChrome.buttonShape)
+            assertEquals(RoundedCornerShape(999.dp), taskbarChrome.quickChatShape)
+            val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = look.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.ORBITAL),
+                flatOverlayChrome = look.flatOverlayChrome,
+                isChamfer = look.look.card == CardStyle.CHAMFER,
+            )
+            assertEquals(RoundedCornerShape(20.dp), hudChrome.panelShape)
+            assertEquals(RoundedCornerShape(999.dp), hudChrome.buttonShape)
+
+            // Expanded + glass enabled: 26dp capsule corners, no LCARS elbow bar/badge, no Art Deco override
+            val expandedGlass = requireNotNull(capturedChrome)
+            assertTrue("ORBITAL + $targetPalette must preserve glass chrome", expandedGlass.isGlassChrome)
+            assertFalse("ORBITAL + $targetPalette must not enable sweep desk", expandedGlass.isSweepDesk)
+            assertFalse("ORBITAL + $targetPalette must not enable geometric stepped", expandedGlass.isGeometricStepped)
+            assertFalse("ORBITAL + $targetPalette must not show elbow bar", expandedGlass.showElbowBar)
+            assertEquals(RoundedCornerShape(26.dp), expandedGlass.shape)
+            val _ = composeRule.onNodeWithTag("desktop_floater_orbital_hijack_guard").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_titlebar_orbital_hijack_guard").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_body_orbital_hijack_guard").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_elbow_bar_orbital_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_badge_orbital_hijack_guard").assertDoesNotExist()
+
+            // Shaded + glass enabled: 14dp capsule corners
+            composeRule.runOnIdle { isShaded = true }
+            composeRule.waitForIdle()
+            val shadedGlass = requireNotNull(capturedChrome)
+            assertTrue(shadedGlass.isGlassChrome)
+            assertFalse(shadedGlass.isSweepDesk)
+            assertFalse(shadedGlass.isGeometricStepped)
+            assertFalse(shadedGlass.showElbowBar)
+            assertEquals(RoundedCornerShape(14.dp), shadedGlass.shape)
+            composeRule.onNodeWithTag("floater_body_orbital_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_bar_orbital_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_badge_orbital_hijack_guard").assertDoesNotExist()
+
+            // Shaded + glass disabled: opaque fallback retains 14dp capsule corners
+            composeRule.runOnIdle {
+                glassEnabled = false
+                isFocused = false
+            }
+            composeRule.waitForIdle()
+            val shadedOpaque = requireNotNull(capturedChrome)
+            assertTrue(shadedOpaque.isGlassChrome)
+            assertEquals(RoundedCornerShape(14.dp), shadedOpaque.shape)
+            val _ = composeRule.onNodeWithTag("desktop_floater_orbital_hijack_guard").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_elbow_bar_orbital_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_badge_orbital_hijack_guard").assertDoesNotExist()
+
+            // Expanded + glass disabled: opaque fallback retains 26dp capsule corners
+            composeRule.runOnIdle {
+                isShaded = false
+                isFocused = true
+            }
+            composeRule.waitForIdle()
+            val expandedOpaque = requireNotNull(capturedChrome)
+            assertTrue(expandedOpaque.isGlassChrome)
+            assertEquals(RoundedCornerShape(26.dp), expandedOpaque.shape)
+            val _ = composeRule.onNodeWithTag("desktop_floater_orbital_hijack_guard").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_body_orbital_hijack_guard").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_elbow_bar_orbital_hijack_guard").assertDoesNotExist()
+            composeRule.onNodeWithTag("floater_elbow_badge_orbital_hijack_guard").assertDoesNotExist()
+        }
     }
 
     @Test
