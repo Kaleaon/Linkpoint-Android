@@ -314,8 +314,10 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.data.OutfitWearHistory
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RentLeaseStore
@@ -3490,6 +3492,8 @@ class ViewerHost(
         }
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val outfitTagsByFolder = MutableStateFlow<Map<UUID, List<OutfitTag>>>(emptyMap())
+    val outfitColorsByFolder = MutableStateFlow<Map<UUID, List<Int>>>(emptyMap())
+    val outfitWearHistoryByFolder = MutableStateFlow<Map<UUID, app.linkpoint.viewer.data.OutfitWearHistory>>(emptyMap())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
     val vipFriendIds = MutableStateFlow(prefs.loadVipFriendIds(activeAccountKey()))
     val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
@@ -3505,7 +3509,13 @@ class ViewerHost(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
         awaitWearablesSynced = { timeoutMs -> session.awaitWearablesSynced(timeoutMs) },
-        wearOutfitFolder = { folderId, replace -> session.wearOutfitFolderResult(folderId, replace) },
+        wearOutfitFolder = { folderId, replace ->
+            val res = session.wearOutfitFolderResult(folderId, replace)
+            if (res.isSuccess) {
+                recordOutfitWear(folderId, fallbackName = session.inventory.value.folders[folderId]?.name)
+            }
+            res
+        },
         formatOutcome = { result ->
             val localizedContext = LocalizedContextProvider.wrap(app)
             InventoryActionLogic.formatOutfitActionOutcome(
@@ -6636,6 +6646,8 @@ class ViewerHost(
                         parcelAudio.bindAccountScope(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                         outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
+                        outfitColorsByFolder.value = outfitLookbookStore.loadOutfitDominantColors(accountKey)
+                        outfitWearHistoryByFolder.value = outfitLookbookStore.loadOutfitWearHistory(accountKey)
                         contactSetState.value = prefs.loadContactSets(accountKey)
                         val loadedVipIds = prefs.loadVipFriendIds(accountKey)
                         vipFriendIds.value = loadedVipIds
@@ -9220,6 +9232,19 @@ class ViewerHost(
                 .asSequence()
                 .filter { it.tags.isNotEmpty() }
                 .associate { it.folderId to it.tags }
+            outfitColorsByFolder.value = merged
+                .asSequence()
+                .filter { it.dominantColors.isNotEmpty() }
+                .associate { it.folderId to it.dominantColors }
+            outfitWearHistoryByFolder.value = merged
+                .asSequence()
+                .filter { it.wearCount > 0 || (it.lastWornAtMs ?: 0L) > 0L }
+                .associate {
+                    it.folderId to OutfitWearHistory(
+                        wearCount = it.wearCount,
+                        lastWornAtMs = it.lastWornAtMs,
+                    )
+                }
             outfitThumbnailRevision.value += 1L
             scheduleAppSearchOutfitsSync(targetScope)
         }
@@ -9378,6 +9403,8 @@ class ViewerHost(
         }
         pinnedOutfitIds.value = emptySet()
         outfitTagsByFolder.value = emptyMap()
+        outfitColorsByFolder.value = emptyMap()
+        outfitWearHistoryByFolder.value = emptyMap()
         session.setUserProtectedFolderIds(emptySet())
         vipFriendIds.value = emptySet()
         session.setVipFriendIds(emptySet())
@@ -16818,6 +16845,8 @@ class ViewerHost(
         val accountScope = activeAccountKey()
         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountScope)
         outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountScope)
+        outfitColorsByFolder.value = outfitLookbookStore.loadOutfitDominantColors(accountScope)
+        outfitWearHistoryByFolder.value = outfitLookbookStore.loadOutfitWearHistory(accountScope)
         outfitThumbnailRevision.value += 1L
         if (syncAppSearch) {
             scheduleAppSearchOutfitsSync(accountScope)
@@ -16852,18 +16881,52 @@ class ViewerHost(
         scheduleAppSearchOutfitsSync(accountScope)
     }
 
+    fun updateOutfitDominantColorsInMemory(
+        folderId: UUID,
+        colors: List<Int>,
+    ) {
+        val normalized = OutfitColorPalette.normalizeSwatches(colors)
+        if (normalized.isEmpty()) return
+        if (outfitColorsByFolder.value[folderId] == normalized) return
+        outfitColorsByFolder.value = outfitColorsByFolder.value + (folderId to normalized)
+    }
+
+    fun recordOutfitWear(
+        folderId: UUID,
+        fallbackName: String? = null,
+        wornAtMs: Long = System.currentTimeMillis(),
+    ) {
+        val accountScope = activeAccountKey()
+        val resolvedName = fallbackName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: session.inventory.value.folders[folderId]?.name
+        val updated = outfitLookbookStore.recordOutfitWear(
+            accountScope = accountScope,
+            folderId = folderId,
+            fallbackName = resolvedName,
+            wornAtMs = wornAtMs,
+        )
+        outfitWearHistoryByFolder.value = outfitWearHistoryByFolder.value + (folderId to updated)
+    }
+
     fun saveOutfitThumbnail(
         folderId: UUID,
         bitmap: android.graphics.Bitmap,
         overriddenRemoteAssetId: UUID? = null,
     ): Boolean {
+        val accountScope = activeAccountKey()
+        val fallbackName = session.inventory.value.folders[folderId]?.name
         val ok = outfitLookbookStore.saveThumbnail(
-            accountScope = activeAccountKey(),
+            accountScope = accountScope,
             folderId = folderId,
             source = bitmap,
             overriddenRemoteAssetId = overriddenRemoteAssetId,
+            fallbackName = fallbackName,
         )
         if (ok) {
+            val colors = outfitLookbookStore.loadOutfitDominantColors(accountScope)[folderId]
+            if (!colors.isNullOrEmpty()) {
+                outfitColorsByFolder.value = outfitColorsByFolder.value + (folderId to colors)
+            }
             outfitThumbnailRevision.value += 1L
         }
         return ok
@@ -16874,8 +16937,20 @@ class ViewerHost(
         assetId: UUID,
         bitmap: android.graphics.Bitmap,
     ): Boolean {
-        val ok = outfitLookbookStore.saveSyncedThumbnail(activeAccountKey(), folderId, assetId, bitmap)
+        val accountScope = activeAccountKey()
+        val fallbackName = session.inventory.value.folders[folderId]?.name
+        val ok = outfitLookbookStore.saveSyncedThumbnail(
+            accountScope = accountScope,
+            folderId = folderId,
+            assetId = assetId,
+            source = bitmap,
+            fallbackName = fallbackName,
+        )
         if (ok) {
+            val colors = outfitLookbookStore.loadOutfitDominantColors(accountScope)[folderId]
+            if (!colors.isNullOrEmpty()) {
+                outfitColorsByFolder.value = outfitColorsByFolder.value + (folderId to colors)
+            }
             outfitThumbnailRevision.value += 1L
         }
         return ok
@@ -16938,6 +17013,8 @@ class ViewerHost(
         val accountScope = activeAccountKey()
         pinnedOutfitIds.value = outfitLookbookStore.deleteOutfit(accountScope, folderId)
         outfitTagsByFolder.value = outfitTagsByFolder.value - folderId
+        outfitColorsByFolder.value = outfitColorsByFolder.value - folderId
+        outfitWearHistoryByFolder.value = outfitWearHistoryByFolder.value - folderId
         outfitThumbnailRevision.value += 1L
         scheduleAppSearchOutfitsSync(accountScope)
     }

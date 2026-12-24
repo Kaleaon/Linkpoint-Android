@@ -3668,6 +3668,18 @@
     <string name="inventory_quick_recents_collapse_cd">Collapse recent items</string>
     <string name="inventory_quick_recents_expand_cd">Expand recent items</string>
     <string name="inventory_redo_applied">Redid %1$s</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="one">Redid %1$s for %2$d item (%3$d failed).</item>
+        <item quantity="other">Redid %1$s for %2$d items (%3$d failed).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="one">Redid %1$s for %2$d item (%3$d failed, %4$d missing).</item>
+        <item quantity="other">Redid %1$s for %2$d items (%3$d failed, %4$d missing).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="one">Redid %1$s for %2$d item (%3$d missing).</item>
+        <item quantity="other">Redid %1$s for %2$d items (%3$d missing).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">Cannot redo: item or folder no longer exists.</string>
     <string name="inventory_search_placeholder">Search all inventory…</string>
     <string name="inventory_secondary_pane_label">Other Pane</string>
@@ -3769,6 +3781,18 @@
     <string name="inventory_undo_action_rename">rename</string>
     <string name="inventory_undo_action_trash">move to Trash</string>
     <string name="inventory_undo_applied">Undid %1$s</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="one">Undid %1$s for %2$d item (%3$d failed).</item>
+        <item quantity="other">Undid %1$s for %2$d items (%3$d failed).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="one">Undid %1$s for %2$d item (%3$d failed, %4$d missing).</item>
+        <item quantity="other">Undid %1$s for %2$d items (%3$d failed, %4$d missing).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="one">Undid %1$s for %2$d item (%3$d missing).</item>
+        <item quantity="other">Undid %1$s for %2$d items (%3$d missing).</item>
+    </plurals>
     <string name="inventory_undo_moved">Moved %1$s</string>
     <string name="inventory_undo_renamed">Renamed to %1$s</string>
     <string name="inventory_undo_target_missing">Cannot undo: item or folder no longer exists.</string>
@@ -4362,6 +4386,18 @@
     <string name="offline_build_li_download">Download: %1$s</string>
     <string name="offline_build_li_physics">Physics: %1$s</string>
     <string name="offline_build_li_server">Server: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">Overwrite Remote</string>
+    <string name="offline_build_outbox_conflict_pause">Pause on Conflict</string>
+    <string name="offline_build_outbox_conflict_policy_label">Conflict resolution on sync</string>
+    <string name="offline_build_outbox_conflict_skip">Skip Conflicts</string>
+    <string name="offline_build_outbox_dialog_subtitle">Package the active scene into a .pfs archive for your next grid login</string>
+    <string name="offline_build_outbox_dialog_title">Queue Build to Offline Outbox</string>
+    <string name="offline_build_outbox_error_empty_scene">Add at least one prim before queueing to the Offline Outbox.</string>
+    <string name="offline_build_outbox_error_project_name_required">Enter a project name before queueing.</string>
+    <string name="offline_build_outbox_no_account_notice">Select a saved account in Offline Companion Hub before queueing builds to the Outbox.</string>
+    <string name="offline_build_outbox_preflight_note">Parcel eligibility, permissions, and upload fees will be verified on reconnect before rezzing.</string>
+    <string name="offline_build_outbox_project_name_label">Project name</string>
+    <string name="offline_build_outbox_target_region_label">Target region (optional)</string>
     <string name="offline_build_shape_box">Box</string>
     <string name="offline_build_shape_cylinder">Cylinder</string>
     <string name="offline_build_shape_prism">Prism</string>
@@ -4788,6 +4824,22 @@
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
     <string name="outfits_avatar_health_open_button">Open</string>
     <string name="outfits_collapse_contents_cd">Hide outfit contents</string>
+    <string name="outfits_color_dominant_dots_cd">Dominant outfit colors</string>
+    <string name="outfits_color_filter_empty">No saved outfits match this color swatch.</string>
+    <string name="outfits_color_manual_picker_subtitle">Choose a swatch to filter outfits by perceptual color closeness.</string>
+    <string name="outfits_color_manual_picker_title">Pick a Color Swatch</string>
+    <string name="outfits_color_manual_swatch_fallback">Pick swatch manually</string>
+    <string name="outfits_color_match_button">Match Color</string>
+    <string name="outfits_color_match_button_cd">Sample a real-world color with the camera to match outfits</string>
+    <string name="outfits_color_match_percent">%1$d%% match</string>
+    <string name="outfits_color_swatch_charcoal">Charcoal</string>
+    <string name="outfits_color_swatch_clear_cd">Clear color filter</string>
+    <string name="outfits_color_swatch_cobalt">Cobalt</string>
+    <string name="outfits_color_swatch_crimson">Crimson</string>
+    <string name="outfits_color_swatch_emerald">Deep Emerald</string>
+    <string name="outfits_color_swatch_gold">Gold</string>
+    <string name="outfits_color_swatch_ivory">Ivory</string>
+    <string name="outfits_color_swatch_sampled">Sampled %1$s</string>
     <string name="outfits_detach_all">Detach All</string>
     <string name="outfits_detach_all_confirm_body">Detaches all worn body attachments in one step. HUDs and RLVa-locked attachments stay worn.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Detaches all worn body attachments and HUDs in one step. RLVa-locked attachments stay worn.</string>
@@ -4800,6 +4852,39 @@
     <string name="outfits_diagnostics_section_title">Appearance Diagnostics</string>
     <string name="outfits_empty_contents">No wearables or attachments in this outfit.</string>
     <string name="outfits_expand_contents_cd">Show outfit contents</string>
+    <string name="outfits_hygiene_broken_links_row">Broken links (%1$d)</string>
+    <string name="outfits_hygiene_button">Hygiene</string>
+    <string name="outfits_hygiene_button_cd">Open Wardrobe Hygiene audit</string>
+    <string name="outfits_hygiene_cancel">Cancel</string>
+    <string name="outfits_hygiene_clean_badge">All clear</string>
+    <string name="outfits_hygiene_cleaned_broken">Removed %1$d broken links.</string>
+    <string name="outfits_hygiene_cleaned_combined">Removed %1$d broken links and deleted %2$d empty folders.</string>
+    <string name="outfits_hygiene_cleaned_empty">Deleted %1$d empty outfit folders.</string>
+    <string name="outfits_hygiene_cleaning">Cleaning wardrobe…</string>
+    <string name="outfits_hygiene_cleanup_failed">Some wardrobe cleanup actions could not be completed.</string>
+    <string name="outfits_hygiene_close_cd">Close Wardrobe Hygiene</string>
+    <string name="outfits_hygiene_confirm_action">Clean Now</string>
+    <string name="outfits_hygiene_confirm_broken_body">Remove %1$d broken links from My Outfits? Active Current Outfit and Library links are never modified.</string>
+    <string name="outfits_hygiene_confirm_combined_body">Remove %1$d broken links and move %2$d empty outfit folders to Trash?</string>
+    <string name="outfits_hygiene_confirm_empty_body">Move %1$d empty outfit folders to Trash?</string>
+    <string name="outfits_hygiene_confirm_title">Confirm Wardrobe Cleanup</string>
+    <string name="outfits_hygiene_crawl_incomplete">Inventory sync is still in progress. Broken-link checks wait until all folders finish loading to prevent false positives.</string>
+    <string name="outfits_hygiene_delete_empty_folders">Delete empty folders</string>
+    <string name="outfits_hygiene_duplicate_summary">%1$d matching items</string>
+    <string name="outfits_hygiene_duplicates_row">Duplicates (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">No issues found in this category.</string>
+    <string name="outfits_hygiene_empty_folders_row">Empty folders (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="one">%1$d issue</item>
+        <item quantity="other">%1$d issues</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">Connect to the grid to clean broken links or empty folders.</string>
+    <string name="outfits_hygiene_remove_broken_links">Remove broken links</string>
+    <string name="outfits_hygiene_review_clean">Review &amp; Clean</string>
+    <string name="outfits_hygiene_title">Wardrobe Hygiene</string>
+    <string name="outfits_hygiene_unworn_days">Last worn %1$dd ago</string>
+    <string name="outfits_hygiene_unworn_never">Never worn</string>
+    <string name="outfits_hygiene_unworn_row">Unworn 90d+ (%1$d)</string>
     <string name="outfits_item_added">Added %1$s</string>
     <string name="outfits_item_badge_in_trash">In Trash</string>
     <string name="outfits_item_detached">Detached %1$s</string>

@@ -3526,6 +3526,15 @@
     <string name="inventory_quick_recents_collapse_cd">최근 항목 접기</string>
     <string name="inventory_quick_recents_expand_cd">최근 항목 펼치기</string>
     <string name="inventory_redo_applied">%1$s 다시 실행됨</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="other">%1$s %2$d개 항목 다시 실행됨(%3$d개 실패).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="other">%1$s %2$d개 항목 다시 실행됨(%3$d개 실패, %4$d개 없음).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="other">%1$s %2$d개 항목 다시 실행됨(%3$d개 없음).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">다시 실행할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
     <string name="inventory_search_placeholder">모든 재고를 검색 …</string>
     <string name="inventory_secondary_pane_label">다른 창</string>
@@ -3625,6 +3634,15 @@
     <string name="inventory_undo_action_rename">이름 변경</string>
     <string name="inventory_undo_action_trash">휴지통으로 이동</string>
     <string name="inventory_undo_applied">%1$s 실행 취소됨</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="other">%1$s %2$d개 항목 실행 취소됨(%3$d개 실패).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="other">%1$s %2$d개 항목 실행 취소됨(%3$d개 실패, %4$d개 없음).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="other">%1$s %2$d개 항목 실행 취소됨(%3$d개 없음).</item>
+    </plurals>
     <string name="inventory_undo_moved">%1$s 이동됨</string>
     <string name="inventory_undo_renamed">%1$s(으)로 이름 변경됨</string>
     <string name="inventory_undo_target_missing">실행 취소할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
@@ -4156,6 +4174,18 @@
     <string name="offline_build_li_download">다운로드: %1$s</string>
     <string name="offline_build_li_physics">물리: %1$s</string>
     <string name="offline_build_li_server">서버: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">원격 덮어쓰기</string>
+    <string name="offline_build_outbox_conflict_pause">충돌 시 일시중지</string>
+    <string name="offline_build_outbox_conflict_policy_label">동기화 시 충돌 해결</string>
+    <string name="offline_build_outbox_conflict_skip">충돌 건너뛰기</string>
+    <string name="offline_build_outbox_dialog_subtitle">다음 그리드 로그인을 위해 활성 장면을 .pfs 아카이브로 패키징합니다</string>
+    <string name="offline_build_outbox_dialog_title">오프라인 보낼 편지함에 빌드 대기열 추가</string>
+    <string name="offline_build_outbox_error_empty_scene">오프라인 보낼 편지함에 추가하기 전에 프림을 하나 이상 추가하세요.</string>
+    <string name="offline_build_outbox_error_project_name_required">대기열에 추가하기 전에 프로젝트 이름을 입력하세요.</string>
+    <string name="offline_build_outbox_no_account_notice">빌드를 보낼 편지함에 추가하기 전에 오프라인 허브에서 저장된 계정을 선택하세요.</string>
+    <string name="offline_build_outbox_preflight_note">토지 자격, 권한 및 업로드 수수료는 재연결 후 레즈 전에 확인됩니다.</string>
+    <string name="offline_build_outbox_project_name_label">프로젝트 이름</string>
+    <string name="offline_build_outbox_target_region_label">대상 지역(선택 사항)</string>
     <string name="offline_build_shape_box">상자</string>
     <string name="offline_build_shape_cylinder">원기둥</string>
     <string name="offline_build_shape_prism">프리즘</string>

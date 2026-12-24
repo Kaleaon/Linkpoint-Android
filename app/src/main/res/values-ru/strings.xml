@@ -3799,6 +3799,24 @@
     <string name="inventory_quick_recents_collapse_cd">Свернуть недавние объекты</string>
     <string name="inventory_quick_recents_expand_cd">Развернуть недавние объекты</string>
     <string name="inventory_redo_applied">Повторено: %1$s</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="one">Повторено %1$s для %2$d объекта (ошибок: %3$d).</item>
+        <item quantity="few">Повторено %1$s для %2$d объектов (ошибок: %3$d).</item>
+        <item quantity="many">Повторено %1$s для %2$d объектов (ошибок: %3$d).</item>
+        <item quantity="other">Повторено %1$s для %2$d объекта (ошибок: %3$d).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="one">Повторено %1$s для %2$d объекта (ошибок: %3$d, отсутствует: %4$d).</item>
+        <item quantity="few">Повторено %1$s для %2$d объектов (ошибок: %3$d, отсутствует: %4$d).</item>
+        <item quantity="many">Повторено %1$s для %2$d объектов (ошибок: %3$d, отсутствует: %4$d).</item>
+        <item quantity="other">Повторено %1$s для %2$d объекта (ошибок: %3$d, отсутствует: %4$d).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="one">Повторено %1$s для %2$d объекта (отсутствует: %3$d).</item>
+        <item quantity="few">Повторено %1$s для %2$d объектов (отсутствует: %3$d).</item>
+        <item quantity="many">Повторено %1$s для %2$d объектов (отсутствует: %3$d).</item>
+        <item quantity="other">Повторено %1$s для %2$d объекта (отсутствует: %3$d).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">Невозможно повторить: объект или папка больше не существуют.</string>
     <string name="inventory_search_placeholder">Поиск по всему инвентарю…</string>
     <string name="inventory_secondary_pane_label">Другая панель</string>
@@ -3904,6 +3922,24 @@
     <string name="inventory_undo_action_rename">переименование</string>
     <string name="inventory_undo_action_trash">перемещение в корзину</string>
     <string name="inventory_undo_applied">Отменено: %1$s</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="one">Отменено %1$s для %2$d объекта (ошибок: %3$d).</item>
+        <item quantity="few">Отменено %1$s для %2$d объектов (ошибок: %3$d).</item>
+        <item quantity="many">Отменено %1$s для %2$d объектов (ошибок: %3$d).</item>
+        <item quantity="other">Отменено %1$s для %2$d объекта (ошибок: %3$d).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="one">Отменено %1$s для %2$d объекта (ошибок: %3$d, отсутствует: %4$d).</item>
+        <item quantity="few">Отменено %1$s для %2$d объектов (ошибок: %3$d, отсутствует: %4$d).</item>
+        <item quantity="many">Отменено %1$s для %2$d объектов (ошибок: %3$d, отсутствует: %4$d).</item>
+        <item quantity="other">Отменено %1$s для %2$d объекта (ошибок: %3$d, отсутствует: %4$d).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="one">Отменено %1$s для %2$d объекта (отсутствует: %3$d).</item>
+        <item quantity="few">Отменено %1$s для %2$d объектов (отсутствует: %3$d).</item>
+        <item quantity="many">Отменено %1$s для %2$d объектов (отсутствует: %3$d).</item>
+        <item quantity="other">Отменено %1$s для %2$d объекта (отсутствует: %3$d).</item>
+    </plurals>
     <string name="inventory_undo_moved">Перемещено: %1$s</string>
     <string name="inventory_undo_renamed">Переименовано в %1$s</string>
     <string name="inventory_undo_target_missing">Невозможно отменить: объект или папка больше не существуют.</string>
@@ -4516,6 +4552,18 @@
     <string name="offline_build_li_download">Загрузка: %1$s</string>
     <string name="offline_build_li_physics">Физика: %1$s</string>
     <string name="offline_build_li_server">Сервер: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">Перезаписать удалённые</string>
+    <string name="offline_build_outbox_conflict_pause">Пауза при конфликте</string>
+    <string name="offline_build_outbox_conflict_policy_label">Разрешение конфликтов при синхронизации</string>
+    <string name="offline_build_outbox_conflict_skip">Пропустить конфликты</string>
+    <string name="offline_build_outbox_dialog_subtitle">Упаковать активную сцену в архив .pfs для следующего входа в грид</string>
+    <string name="offline_build_outbox_dialog_title">Добавить постройку в офлайн-исходящие</string>
+    <string name="offline_build_outbox_error_empty_scene">Добавьте хотя бы один прим перед отправкой в офлайн-исходящие.</string>
+    <string name="offline_build_outbox_error_project_name_required">Введите название проекта перед добавлением в очередь.</string>
+    <string name="offline_build_outbox_no_account_notice">Выберите сохранённую учётную запись в офлайн-центре перед добавлением построек в исходящие.</string>
+    <string name="offline_build_outbox_preflight_note">Права на участок, разрешения и плата за загрузку будут проверены после переподключения перед установкой.</string>
+    <string name="offline_build_outbox_project_name_label">Название проекта</string>
+    <string name="offline_build_outbox_target_region_label">Целевой регион (необязательно)</string>
     <string name="offline_build_shape_box">Куб</string>
     <string name="offline_build_shape_cylinder">Цилиндр</string>
     <string name="offline_build_shape_prism">Призма</string>

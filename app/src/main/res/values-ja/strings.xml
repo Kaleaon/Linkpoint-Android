@@ -3526,6 +3526,15 @@
     <string name="inventory_quick_recents_collapse_cd">最近のアイテムを折りたたむ</string>
     <string name="inventory_quick_recents_expand_cd">最近のアイテムを展開</string>
     <string name="inventory_redo_applied">%1$sをやり直しました</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="other">%1$sを%2$d件やり直しました（%3$d件失敗）。</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="other">%1$sを%2$d件やり直しました（%3$d件失敗、%4$d件見つかりません）。</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="other">%1$sを%2$d件やり直しました（%3$d件見つかりません）。</item>
+    </plurals>
     <string name="inventory_redo_target_missing">やり直せません：アイテムまたはフォルダが存在しません。</string>
     <string name="inventory_search_placeholder">すべての在庫を検索する…</string>
     <string name="inventory_secondary_pane_label">もう一方のペイン</string>
@@ -3625,6 +3634,15 @@
     <string name="inventory_undo_action_rename">名前の変更</string>
     <string name="inventory_undo_action_trash">ゴミ箱への移動</string>
     <string name="inventory_undo_applied">%1$sを元に戻しました</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="other">%1$sを%2$d件元に戻しました（%3$d件失敗）。</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="other">%1$sを%2$d件元に戻しました（%3$d件失敗、%4$d件見つかりません）。</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="other">%1$sを%2$d件元に戻しました（%3$d件見つかりません）。</item>
+    </plurals>
     <string name="inventory_undo_moved">%1$sを移動しました</string>
     <string name="inventory_undo_renamed">%1$sに名前を変更しました</string>
     <string name="inventory_undo_target_missing">元に戻せません：アイテムまたはフォルダが存在しません。</string>
@@ -4156,6 +4174,18 @@
     <string name="offline_build_li_download">ダウンロード: %1$s</string>
     <string name="offline_build_li_physics">物理: %1$s</string>
     <string name="offline_build_li_server">サーバー: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">リモートを上書き</string>
+    <string name="offline_build_outbox_conflict_pause">競合時に一時停止</string>
+    <string name="offline_build_outbox_conflict_policy_label">同期時の競合解決</string>
+    <string name="offline_build_outbox_conflict_skip">競合をスキップ</string>
+    <string name="offline_build_outbox_dialog_subtitle">次回のグリッドログイン向けに現在のシーンを .pfs アーカイブにまとめます</string>
+    <string name="offline_build_outbox_dialog_title">ビルドをオフライン送信トレイに追加</string>
+    <string name="offline_build_outbox_error_empty_scene">オフライン送信トレイに追加する前に、少なくとも1つのプリムを追加してください。</string>
+    <string name="offline_build_outbox_error_project_name_required">キューに追加する前にプロジェクト名を入力してください。</string>
+    <string name="offline_build_outbox_no_account_notice">ビルドを送信トレイに追加する前に、オフラインハブで保存済みアカウントを選択してください。</string>
+    <string name="offline_build_outbox_preflight_note">土地の適格性、権限、アップロード料金は再接続後のレズ前に検証されます。</string>
+    <string name="offline_build_outbox_project_name_label">プロジェクト名</string>
+    <string name="offline_build_outbox_target_region_label">対象リージョン（任意）</string>
     <string name="offline_build_shape_box">ボックス</string>
     <string name="offline_build_shape_cylinder">シリンダー</string>
     <string name="offline_build_shape_prism">プリズム</string>
