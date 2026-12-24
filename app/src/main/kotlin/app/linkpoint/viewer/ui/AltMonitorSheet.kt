@@ -387,7 +387,7 @@ fun AltMonitorSheetContent(
                 horizontal = density.screenPadding,
                 vertical = density.compactSpacing,
             ),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             if (selectedAlt.items.isEmpty()) {
                 item(key = "alt_monitor_empty_inbox") {

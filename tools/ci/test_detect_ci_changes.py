@@ -822,11 +822,35 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "filament_matc": False,
                         "app_build": True,
                         "app_instrumentation": True,
-                        "import_build": False,
+                        "import_build": True,
                         "benchmarks": False,
                         "opensim": False,
                     },
                 )
+
+    def test_gradle_cache_retention_init_script_triggers_shared_build_flags(self) -> None:
+        flags = detector.classify_changed_files(["tools/ci/gradle-cache-retention.init.gradle.kts"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": True,
+                "spotless": True,
+                "spotless_full": False,
+                "core": True,
+                "mockgrid": True,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": True,
+                "wear": True,
+                "filament_matc": False,
+                "app_build": True,
+                "app_instrumentation": True,
+                "import_build": True,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
 
     def test_world_renderer_and_core_viewport_ui_paths_trigger_app_instrumentation(self) -> None:
         for path in (
@@ -1257,6 +1281,9 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/compile_materials.sh",
             "tools/ci/setup_filament_matc.sh",
             "tools/ci/filament_matc.sha256",
+            "tools/ci/install_ccache.sh",
+            "tools/ci/ccache.sha256",
+            "tools/ci/gradle-cache-retention.init.gradle.kts",
             "tools/ci/import_build_manifest.py",
             "tools/ci/export_sync_branches.py",
             ".github/workflows/sync-branches.yml",

@@ -547,6 +547,8 @@
     <string name="outfits_avatar_health_open_button">開く</string>
     <string name="outfits_remove_folder_failed_fallback">%1$s を外せませんでした</string>
     <string name="outfits_remove_folder_success_fallback">%1$s を外しました</string>
+    <string name="phototools_action_stage_avatars">アバター配置</string>
+    <string name="phototools_action_stage_avatars_count">アバター配置 (%1$d)</string>
     <string name="phototools_camera_rail_default_name">レール %1$d（%2$d秒）</string>
     <string name="phototools_clear_reference_a">Aを解除</string>
     <string name="phototools_clear_reference_a_cd">固定した基準Aを解除</string>
@@ -1417,7 +1419,9 @@
     <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
     <string name="world_build_rez_studio_plan_error_too_large">スタジオプランファイルが上限の %1$d MB を超えています。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">プリム「%1$s」のRezはビューアーセッションによりブロックされました。</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">アップロードやプリム作成の前にRezを停止しました。参照されている同梱アセットのデータが%1$d件不足しています。アセットを含めてプランを再エクスポートするか、同梱アセットのアップロードをオフにしてください。</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="other">アップロードやプリム作成の前にRezを停止しました。参照されている同梱アセットのデータが%1$d件不足しています。アセットを含めてプランを再エクスポートするか、同梱アセットのアップロードをオフにしてください。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">「%1$s」に対するシミュレーターの ObjectUpdate 待機がタイムアウトしました。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">Rezに失敗しました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。</item>
@@ -1519,7 +1523,6 @@
     <string name="world_build_studio_alpha_mode_mask">アルファマスキング</string>
     <string name="world_build_studio_alpha_mode_none">なし</string>
     <string name="world_build_studio_apply_shape_parameters">形状パラメータを適用します。</string>
-    <string name="world_build_studio_apply_texture_color">テクスチャと色を適用する</string>
     <string name="world_build_studio_apply_texture_material">テクスチャとマテリアルを適用</string>
     <string name="world_build_studio_apply_transform">トランスフォームを適用</string>
     <string name="world_build_studio_base_material_load_failed">ベースマテリアルアセットを読み込めませんでした。</string>
@@ -1710,7 +1713,14 @@
     <string name="world_build_studio_grid_units_label">単位 (m)</string>
     <string name="world_build_studio_grid_units_range_error">0.01〜5.0の値を入力してください</string>
     <string name="world_build_studio_hide_uuid">UUID を隠す</string>
+    <string name="world_build_studio_hole_size_x">穴のサイズ X</string>
+    <string name="world_build_studio_hole_size_y">穴のサイズ Y</string>
     <string name="world_build_studio_hollow">中空</string>
+    <string name="world_build_studio_hollow_shape">中空の形状</string>
+    <string name="world_build_studio_hollow_shape_circle">円</string>
+    <string name="world_build_studio_hollow_shape_default">既定</string>
+    <string name="world_build_studio_hollow_shape_square">正方形</string>
+    <string name="world_build_studio_hollow_shape_triangle">三角形</string>
     <string name="world_build_studio_inspect">調査</string>
     <string name="world_build_studio_invalid_number_error">無効な数値</string>
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
@@ -1925,9 +1935,11 @@
     <string name="world_build_studio_prev_part">前のパーツ</string>
     <string name="world_build_studio_price_l">価格(L$)</string>
     <string name="world_build_studio_prim_number">プリム #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">スカルプト</string>
     <string name="world_build_studio_profile_cut_begin">プロファイルカット開始</string>
     <string name="world_build_studio_profile_cut_end">プロファイルカット終了</string>
     <string name="world_build_studio_quick_permissions">迅速な許可</string>
+    <string name="world_build_studio_radius_offset">半径オフセット</string>
     <string name="world_build_studio_read">フィードバック</string>
     <string name="world_build_studio_region_pos_section">リージョン座標 (m)</string>
     <string name="world_build_studio_region_pos_subtitle">リージョン座標 %1$s, %2$s, %3$s</string>
@@ -1935,6 +1947,7 @@
     <string name="world_build_studio_remove_from_object_title">オブジェクトから削除しますか?</string>
     <string name="world_build_studio_repeat_u">繰り返し U</string>
     <string name="world_build_studio_repeat_v">繰り返し V</string>
+    <string name="world_build_studio_revolutions">回転数</string>
     <string name="world_build_studio_rgb_channels">赤 %1$d  緑 %2$d  青 %3$d</string>
     <string name="world_build_studio_rot_x">回転 X</string>
     <string name="world_build_studio_rot_y">回転 Y</string>
@@ -2004,6 +2017,18 @@
     <plurals name="world_build_studio_scripts_stop_all_status">
         <item quantity="other">%2$s 内の %1$d 件のスクリプトを停止しました</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">スカルプトパラメーターを適用</string>
+    <string name="world_build_studio_sculpt_invert">反転</string>
+    <string name="world_build_studio_sculpt_map_label">スカルプトマップテクスチャ</string>
+    <string name="world_build_studio_sculpt_map_pick">テクスチャを選択</string>
+    <string name="world_build_studio_sculpt_map_picker_title">スカルプトマップテクスチャを選択</string>
+    <string name="world_build_studio_sculpt_mirror">ミラー</string>
+    <string name="world_build_studio_sculpt_status_updated">スカルプトパラメーターの更新を送信しました</string>
+    <string name="world_build_studio_sculpt_stitching">接合タイプ</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">円柱</string>
+    <string name="world_build_studio_sculpt_stitching_plane">平面</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">球</string>
+    <string name="world_build_studio_sculpt_stitching_torus">トーラス</string>
     <string name="world_build_studio_select_movable_only_label">移動可能なオブジェクトのみ選択</string>
     <string name="world_build_studio_select_movable_only_summary">ロック中または移動不可のオブジェクトをスキップします</string>
     <string name="world_build_studio_select_owned_only_label">自分のオブジェクトのみ選択</string>
@@ -2013,6 +2038,7 @@
         <item quantity="other">%1$d プリズム 選択・ルート #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">セット販売</string>
+    <string name="world_build_studio_shape_mesh_read_only">アップロードされたメッシュオブジェクトの形状ジオメトリは読み取り専用で、ここでは変更できません。</string>
     <string name="world_build_studio_shininess">光沢</string>
     <string name="world_build_studio_shininess_high">高</string>
     <string name="world_build_studio_shininess_low">低</string>
@@ -2033,6 +2059,7 @@
     <string name="world_build_studio_size_x">サイズ X</string>
     <string name="world_build_studio_size_y">サイズ Y</string>
     <string name="world_build_studio_size_z">サイズ Z</string>
+    <string name="world_build_studio_skew">スキュー</string>
     <string name="world_build_studio_specular_color">スペキュラーカラー</string>
     <string name="world_build_studio_specular_map">スペキュラーマップ</string>
     <string name="world_build_studio_specular_uv">スペキュラー UV</string>
@@ -2188,7 +2215,6 @@
     <string name="world_command_palette_category_routines">ルーティン</string>
     <string name="world_command_palette_category_settings">設定</string>
     <string name="world_command_palette_category_social">ソーシャル</string>
-    <string name="world_command_palette_chip_cd">コマンドパレットを開く</string>
     <string name="world_command_palette_chip_label">コマンド</string>
     <string name="world_command_palette_clear_cd">検索をクリア</string>
     <string name="world_command_palette_confirm_title">確認が必要: %1$s</string>
@@ -2197,7 +2223,9 @@
     <string name="world_command_palette_kill_switch_banner">緊急キルスイッチが作動中です。エージェントコントロールセンターで解除するまでコマンドは実行できません。</string>
     <string name="world_command_palette_listening">聞き取り中…コマンドを話してください</string>
     <string name="world_command_palette_listening_muted_voice">聞き取り中…空間ボイスを一時ミュート中</string>
-    <string name="world_command_palette_matches_announcement">%1$d件一致。最有力: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="other">%1$d件一致。最有力: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">一致するコマンドなし</string>
     <string name="world_command_palette_routine_started">ルーティンを開始: %1$s</string>
     <string name="world_command_palette_run">実行</string>
@@ -3272,7 +3300,13 @@
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp エクスポート未対応のアセット種別です</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">エクスポートを停止しました: %1$s がこの端末のアセット上限 %2$d MB を超えています。</string>
     <string name="world_oxp_backup_export_button">.oxp をエクスポート</string>
-    <string name="world_oxp_backup_failed_downloads_detail">%1$d 件のアセットと %2$d 件のコンテンツのダウンロードに失敗しました。</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="other">%1$d 件のアセットのダウンロードに失敗しました</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="other">%1$d 件のコンテンツのダウンロードに失敗しました</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s。%2$s。</string>
     <string name="world_oxp_backup_failed_summary">エクスポート失敗（%1$d/%2$d 件のアセットをダウンロード済み）: %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">許可されたスクリプト、ノートカード、サウンド、アニメーションを同梱</string>
     <string name="world_oxp_backup_include_contents_title">オブジェクトの内容を含める</string>
@@ -3613,6 +3647,8 @@
     <string name="world_pose_stand_stance_neutral_stand">立つ</string>
     <string name="world_pose_stand_stance_t_pose">Tポーズ</string>
     <string name="world_pose_stand_title">ポーズスタンド</string>
+    <string name="world_poser_align_face_target">相手を向く</string>
+    <string name="world_poser_align_match_height">高さを合わせる</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="other">%1$d本のボーンをローカル調整中</item>
     </plurals>
@@ -3660,8 +3696,11 @@
     <plurals name="world_poser_capture_success">
         <item quantity="other">ポーズ取得から %1$d 個の関節を適用しました（元に戻すには取り消しをタップ）。</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">保存済みのグループプリセット「%1$s」を削除しますか？</string>
+    <string name="world_poser_confirm_delete_group_preset_title">グループプリセットを削除しますか？</string>
     <string name="world_poser_confirm_delete_preset_message">永久に保存されたカスタムポーズプリセット「%1$s」を削除します。</string>
     <string name="world_poser_confirm_delete_preset_title">ポーズプリセットを削除する?</string>
+    <string name="world_poser_delete_group_preset_cd">グループプリセット %1$s を削除</string>
     <string name="world_poser_delete_preset_cd">プリセット %1$s を削除</string>
     <string name="world_poser_enable_local_title">ローカルポーザーを有効化</string>
     <string name="world_poser_export_anim_action">.anim を書き出し</string>
@@ -3671,6 +3710,7 @@
     <plurals name="world_poser_export_success">
         <item quantity="other">検証済み .anim v1.0 を書き出しました（%1$d 関節）。</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">自分と近くのアバターにロールをローカル適用します</string>
     <string name="world_poser_invalid_pose">無効なポーズです</string>
     <string name="world_poser_joint_pitch">%1$s ピッチ</string>
     <string name="world_poser_joint_roll">%1$s ロール</string>
@@ -3682,6 +3722,9 @@
         <item quantity="other">%1$dボーン有効 · ローカルプレビュー</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">ライブ関節調整とプリセット</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="other">%1$d体のアバターを配置中</item>
+    </plurals>
     <string name="world_poser_panel_title">アバターポーザースタジオ</string>
     <string name="world_poser_publish_anim_action">アニメーションを公開</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -3728,13 +3771,30 @@
     <string name="world_poser_publish_success">「%1$s」をアニメーションインベントリにアップロードしました。</string>
     <string name="world_poser_publish_success_playing">「%1$s」をアニメーションにアップロードし、インワールド再生を開始しました。</string>
     <string name="world_poser_publish_uploading">.anim をアニメーションにアップロード中…</string>
+    <string name="world_poser_reset_all_avatars">すべてリセット</string>
+    <string name="world_poser_reset_all_avatars_undo">配置した全アバターのポーズとオフセットをクリアしました</string>
     <string name="world_poser_reset_all_undo">すべてのアバターボーンをリセットする</string>
     <string name="world_poser_reset_joint_chip">関節をリセット</string>
+    <string name="world_poser_reset_target">対象をリセット</string>
     <string name="world_poser_save">保存</string>
+    <string name="world_poser_save_group_preset_name">グループプリセット名</string>
     <string name="world_poser_save_pose_name">ポーズ名を保存</string>
     <string name="world_poser_section_body_group_joint">部位グループと関節</string>
+    <string name="world_poser_section_group_presets">グループシーンプリセット</string>
     <string name="world_poser_section_publish_capture">公開・書き出し・取得</string>
     <string name="world_poser_section_quick_presets">クイックポーズプリセット</string>
+    <string name="world_poser_section_spatial_alignment">空間配置（ローカル）</string>
+    <string name="world_poser_section_target_avatar">対象アバター</string>
+    <string name="world_poser_spatial_dec_cd">%1$s を減らす</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">%1$s を増やす</string>
+    <string name="world_poser_spatial_offset_x">X オフセット</string>
+    <string name="world_poser_spatial_offset_y">Y オフセット</string>
+    <string name="world_poser_spatial_offset_yaw">向き (Yaw)</string>
+    <string name="world_poser_spatial_offset_z">高さ Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s（簡易表示）</string>
+    <string name="world_poser_target_jellydoll_notice">このアバターは現在簡易表示（JellyDoll）です。ローカル空間配置は適用されますが、関節ポーズを見るには複雑度上限を上げるか常時表示にしてください。</string>
+    <string name="world_poser_target_self">自分</string>
     <string name="world_poser_timeline_add_keyframe">キーフレームを追加</string>
     <string name="world_poser_timeline_delete_keyframe">削除</string>
     <string name="world_poser_timeline_duplicate_keyframe">複製</string>
