@@ -13765,9 +13765,11 @@ class ViewerSession(
         }
         val effectiveThumbnailId = when {
             update.clearThumbnail -> null
+
             update.thumbnailId != null -> update.thumbnailId.takeUnless {
                 it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
             }
+
             else -> currentItem.thumbnailId
         }
         val sanitizedUpdate = InventoryItemPropertiesUpdate(
@@ -13780,8 +13782,12 @@ class ViewerSession(
             salePrice = validatedSalePrice,
             groupId = update.groupId,
             groupOwned = update.groupOwned,
-            thumbnailId = if (update.clearThumbnail) null else update.thumbnailId?.takeUnless {
-                it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
+            thumbnailId = if (update.clearThumbnail) {
+                null
+            } else {
+                update.thumbnailId?.takeUnless {
+                    it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
+                }
             },
             clearThumbnail = update.clearThumbnail || update.thumbnailId == Messages.NULL_UUID ||
                 (update.thumbnailId?.let { AvatarTextureSlots.isBomSentinel(it) } == true),
@@ -20814,8 +20820,7 @@ class ViewerSession(
     // script/notecard key, stamped onto the inventory/task item, or handed
     // back as the new asset id. (Texture uploads keep parseNonNilLlsdUuid:
     // blank/invisible are real texture assets there.)
-    private fun parseReadableTextAssetId(raw: Any?): UUID? =
-        parseNonNilLlsdUuid(raw)?.takeUnless { isSentinelTextAssetId(it) }
+    private fun parseReadableTextAssetId(raw: Any?): UUID? = parseNonNilLlsdUuid(raw)?.takeUnless { isSentinelTextAssetId(it) }
 
     private fun parseNonNilLlsdUuid(raw: Any?): UUID? = when (raw) {
         is UUID -> raw
@@ -20908,7 +20913,9 @@ class ViewerSession(
             }
             if (uploaded != null && uploaded != Messages.NULL_UUID &&
                 !AvatarTextureSlots.isBomSentinel(uploaded)
-            ) return uploaded
+            ) {
+                return uploaded
+            }
         }
         return null
     }
