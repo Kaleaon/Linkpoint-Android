@@ -74,6 +74,7 @@ import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -543,11 +544,12 @@ internal fun ArSpatialInspectorContent(
         }
 
         // Height-aware overlay chrome layered over the full-bleed viewport
+        val density = LocalLinkpointDensity.current
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
         ) {
             val isCompactHeight = maxHeight < 480.dp
-            val horizontalChromePadding = if (isCompactHeight) 12.dp else 16.dp
+            val horizontalChromePadding = if (isCompactHeight) density.cardPadding else density.sectionSpacing
             val dockMaxHeight = (maxHeight * 0.42f).coerceAtLeast(116.dp)
 
             Column(
@@ -561,11 +563,11 @@ internal fun ArSpatialInspectorContent(
                         .padding(
                             start = horizontalChromePadding,
                             end = horizontalChromePadding,
-                            top = if (isCompactHeight) 6.dp else 12.dp,
-                            bottom = if (isCompactHeight) 4.dp else 8.dp,
+                            top = if (isCompactHeight) 6.dp else density.cardPadding,
+                            bottom = if (isCompactHeight) 4.dp else density.listSpacing,
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else density.listSpacing),
                 ) {
                     ArInspectorTopPill(
                         title = subject.title,
@@ -595,7 +597,7 @@ internal fun ArSpatialInspectorContent(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(
-                                    horizontal = 14.dp,
+                                    horizontal = density.menuItemHorizontalPadding,
                                     vertical = if (isCompactHeight) 4.dp else 6.dp,
                                 ),
                             )
@@ -638,8 +640,8 @@ internal fun ArSpatialInspectorContent(
                         .padding(
                             start = horizontalChromePadding,
                             end = horizontalChromePadding,
-                            top = if (isCompactHeight) 4.dp else 8.dp,
-                            bottom = if (isCompactHeight) 8.dp else 16.dp,
+                            top = if (isCompactHeight) 4.dp else density.listSpacing,
+                            bottom = if (isCompactHeight) density.listSpacing else density.sectionSpacing,
                         )
                         .then(
                             if (isCompactHeight) {
@@ -665,7 +667,8 @@ private fun ArInspectorTopPill(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val closeCd = stringResource(R.string.ar_inspector_close_cd)
-    val verticalPadding = if (isCompactHeight) 6.dp else 8.dp
+    val density = LocalLinkpointDensity.current
+    val verticalPadding = if (isCompactHeight) 6.dp else density.menuItemVerticalPadding
     ThemedHudSurface(
         containerColorOverride = cs.hudOverlaySurface(look),
         modifier = modifier
@@ -675,14 +678,19 @@ private fun ArInspectorTopPill(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = verticalPadding, bottom = verticalPadding),
+                .padding(
+                    start = density.controlHorizontalPadding,
+                    end = density.textButtonHorizontalPadding,
+                    top = verticalPadding,
+                    bottom = verticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 8.dp),
+                    .padding(end = density.textButtonHorizontalPadding),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
             ) {
                 Text(
@@ -730,15 +738,16 @@ private fun ArInspectorMetricCallouts(
     modifier: Modifier = Modifier,
 ) {
     val reticleColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+    val density = LocalLinkpointDensity.current
     BoxWithConstraints(
-        modifier = modifier.padding(horizontal = 12.dp),
+        modifier = modifier.padding(horizontal = density.cardPadding),
         contentAlignment = Alignment.Center,
     ) {
         val useCompactRow = isCompactHeight || maxHeight < 120.dp
         if (useCompactRow) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MetricCalloutPill(
@@ -766,7 +775,7 @@ private fun ArInspectorMetricCallouts(
                     Canvas(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 16.dp)
+                            .padding(bottom = density.sectionSpacing)
                             .size(width = 240.dp, height = 88.dp),
                     ) {
                         val strokePx = 1.5.dp.toPx()
@@ -822,7 +831,7 @@ private fun MetricCalloutPill(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             color = cs.primary,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
         )
     }
 }
@@ -848,11 +857,12 @@ private fun ArInspectorBottomDock(
             .fillMaxWidth()
             .testTag("ar_spatial_inspector_bottom_dock"),
     ) {
+        val density = LocalLinkpointDensity.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(if (isCompactHeight) 8.dp else 12.dp),
+                .padding(if (isCompactHeight) density.listSpacing else density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(
                 if (isCompactHeight) look.densityTokens.compactSpacing else look.densityTokens.listSpacing,
             ),
@@ -1035,7 +1045,7 @@ private fun SegmentedScaleOption(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.cardPadding),
         ) {
             Text(
                 text = label,
