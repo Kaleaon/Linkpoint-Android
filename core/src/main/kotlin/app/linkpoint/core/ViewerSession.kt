@@ -4144,12 +4144,9 @@ class ViewerSession(
     ): Vec3 = groupNotecardHandler.rezInventoryItem(item, targetPosition, rayStart, rayTargetId, rayEndIsIntersection)
 
     @Volatile var allowNoCopyRezRestoreToWorld: Boolean = false
-    fun isNoCopyRestoreToWorldBlocked(resolved: InventoryItem, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld): Boolean =
-        groupNotecardHandler.isNoCopyRestoreToWorldBlocked(resolved, allowNoCopyOverride)
-    fun restoreInventoryItemToWorldResult(item: InventoryItem, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld): OutfitActionResult =
-        groupNotecardHandler.restoreInventoryItemToWorldResult(item, allowNoCopyOverride)
-    suspend fun restoreInventoryItemsToWorldResult(items: List<InventoryItem>, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): BulkInventoryResult =
-        groupNotecardHandler.restoreInventoryItemsToWorldResult(items, allowNoCopyOverride, onProgress)
+    fun isNoCopyRestoreToWorldBlocked(resolved: InventoryItem, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld): Boolean = groupNotecardHandler.isNoCopyRestoreToWorldBlocked(resolved, allowNoCopyOverride)
+    fun restoreInventoryItemToWorldResult(item: InventoryItem, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld): OutfitActionResult = groupNotecardHandler.restoreInventoryItemToWorldResult(item, allowNoCopyOverride)
+    suspend fun restoreInventoryItemsToWorldResult(items: List<InventoryItem>, allowNoCopyOverride: Boolean = allowNoCopyRezRestoreToWorld, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): BulkInventoryResult = groupNotecardHandler.restoreInventoryItemsToWorldResult(items, allowNoCopyOverride, onProgress)
     suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult = groupNotecardHandler.wearFolderOutfitItemsResult(folderId)
     internal fun transmitBatchAttachments(
         attachmentItems: List<InventoryItem>,

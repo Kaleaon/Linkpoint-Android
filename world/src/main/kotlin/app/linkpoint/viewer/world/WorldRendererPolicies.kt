@@ -1368,4 +1368,3 @@ internal data class ResolvedExtendedPbrTextures(
             sheenTex?.isPreviewMip == true ||
             anisotropyTex?.isPreviewMip == true
 }
-
