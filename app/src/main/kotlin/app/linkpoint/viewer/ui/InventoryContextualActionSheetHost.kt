@@ -408,6 +408,26 @@ internal fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     copyingTarget = item
                 },
+                onCopyToSuitcase = { item, suitcaseId ->
+                    activeSheetTarget = null
+                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                        outfitNotice = disconnectedMsg
+                    } else {
+                        runMutation(ctx.getString(R.string.inventory_copied_to_suitcase_notice, LocaleFormatters.isolateBidi(item.name))) {
+                            val _ = host.session.copyInventoryItemAsync(item.id, suitcaseId)
+                        }
+                    }
+                },
+                onMoveToSuitcase = { item, suitcaseId ->
+                    activeSheetTarget = null
+                    if (host.session.state.value != ConnectionState.CONNECTED) {
+                        outfitNotice = disconnectedMsg
+                    } else {
+                        runMutation(ctx.getString(R.string.inventory_moved_to_suitcase_notice, LocaleFormatters.isolateBidi(item.name))) {
+                            host.session.moveInventoryItemAsync(item.id, suitcaseId)
+                        }
+                    }
+                },
                 onCopyToClipboard = { item ->
                     activeSheetTarget = null
                     val clipboardItem = InventoryClipboardItem.from(
