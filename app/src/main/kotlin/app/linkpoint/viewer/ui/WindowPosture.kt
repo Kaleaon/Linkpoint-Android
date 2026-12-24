@@ -74,6 +74,20 @@ enum class SplitCockpitMode {
     TABLETOP,
     BOOK,
     DESKTOP_FLOATERS,
+    ;
+
+    internal val isDockedSplitCockpit: Boolean
+        get() = when (this) {
+            WIDE_HORIZONTAL,
+            PORTRAIT_STACKED,
+            TABLETOP,
+            BOOK,
+            -> true
+
+            NONE,
+            DESKTOP_FLOATERS,
+            -> false
+        }
 }
 
 /**
