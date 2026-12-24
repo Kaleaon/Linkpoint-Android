@@ -118,6 +118,37 @@ class CyberpunkChromeContrastGuardrailTest {
             val customBorderColor = (customBorder.brush as SolidColor).value
             checkContrast(failures, "$tag chamfer panel border (secondary)", customBorderColor, customPanel.containerColor)
 
+            val panelAccents = listOf(
+                "primary" to cs.primary,
+                "secondary" to cs.secondary,
+                "tertiary" to cs.tertiary,
+                "error" to cs.error,
+                "ok" to extra.ok,
+                "warn" to extra.warn,
+                "info" to extra.info,
+            )
+            for ((accentName, accentColor) in panelAccents) {
+                val accentedPanel = panelChromeStyle(
+                    pack = layout,
+                    accentColor = accentColor,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                )
+                val compositedHeaderBg = ColorContrast.compositeOver(
+                    foreground = accentedPanel.headerBackground,
+                    background = accentedPanel.containerColor,
+                )
+                checkContrast(
+                    failures,
+                    "$tag chamfer panel header subtitle ($accentName)",
+                    accentedPanel.headerSubtitleColor,
+                    compositedHeaderBg,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
             // 6. WorldChatBar Cyberpunk corner ticks (focused, unfocused, and nearby toast pill)
             val focusedChatSurface = resolveWorldChatBarSurfaceConfig(
                 navChrome = layout.navChrome,
@@ -324,10 +355,41 @@ class CyberpunkChromeContrastGuardrailTest {
             )
             checkContrast(failures, "${palette.key} stargate tactical frame border", tactical.border, panel.containerColor)
             checkContrast(failures, "${palette.key} stargate tactical frame chevron", tactical.chevronActive, panel.containerColor)
+
+            val panelAccents = listOf(
+                "primary" to cs.primary,
+                "secondary" to cs.secondary,
+                "tertiary" to cs.tertiary,
+                "error" to cs.error,
+                "ok" to extra.ok,
+                "warn" to extra.warn,
+                "info" to extra.info,
+            )
+            for ((accentName, accentColor) in panelAccents) {
+                val accentedPanel = panelChromeStyle(
+                    pack = layout,
+                    accentColor = accentColor,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                )
+                val compositedHeaderBg = ColorContrast.compositeOver(
+                    foreground = accentedPanel.headerBackground,
+                    background = accentedPanel.containerColor,
+                )
+                checkContrast(
+                    failures,
+                    "${palette.key} stargate chamfer panel header subtitle ($accentName)",
+                    accentedPanel.headerSubtitleColor,
+                    compositedHeaderBg,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+            }
         }
 
         assertTrue(
-            "Stargate Command chamfered panels failed WCAG 2.1 AA non-text contrast (3.0:1):\n" +
+            "Stargate Command chamfered panels failed WCAG 2.1 AA contrast:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
