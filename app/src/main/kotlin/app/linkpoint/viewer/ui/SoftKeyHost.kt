@@ -351,9 +351,9 @@ internal fun SoftKeyBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = SOFT_KEY_BAR_HEIGHT_DP.dp)
-                    .padding(horizontal = densityTokens.listSpacing, vertical = 4.dp),
+                    .padding(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Text(
                     text = leftLabel,

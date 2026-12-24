@@ -158,7 +158,7 @@ fun LslBridgeControlsContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(density.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Row(
@@ -303,7 +303,7 @@ fun LslBridgeControlsContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(density.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.lsl_bridge_setup_guide_title))

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -202,7 +203,7 @@ internal fun SwissGridShell(
                                     destination = dest,
                                     badgeCount = badgeCount,
                                     tint = tabColors.content,
-                                    modifier = if (badgeCount > 0) Modifier.padding(end = 8.dp) else Modifier,
+                                    modifier = if (badgeCount > 0) Modifier.padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding) else Modifier,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -222,7 +223,7 @@ internal fun SwissGridShell(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
@@ -315,7 +316,7 @@ internal fun SwissGridShell(
                             Column(
                                 modifier = Modifier.padding(
                                     vertical = 5.dp,
-                                    horizontal = if (isScrollable) 10.dp else 2.dp,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -527,7 +528,7 @@ internal fun BrutalistShell(
                                 Column(
                                     modifier = Modifier.padding(
                                         vertical = 6.dp,
-                                        horizontal = if (scrollableBar) 10.dp else 2.dp,
+                                        horizontal = if (scrollableBar) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                     ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
@@ -602,6 +603,7 @@ internal fun SkeuomorphShell(
                 applySystemBarPadding = true,
                 applySurfaceTreatment = true,
                 modifier = Modifier.testTag("shell_skeuomorph_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)),
                 baseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp),
                 baseItemHeight = 66.dp,
@@ -703,8 +705,8 @@ internal fun SkeuomorphShell(
                     ShellHeaderRow(
                         state = state,
                         modifier = Modifier.padding(
-                            horizontal = 12.dp,
-                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 8.dp,
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                         ),
                         titleStyle = MaterialTheme.typography.titleMedium,
                         titleColor = cs.onSurface,
@@ -724,6 +726,7 @@ internal fun SkeuomorphShell(
                     modifier = Modifier.testTag("shell_skeuomorph_dock"),
                 ) {
                     AdaptiveCompactNavBar(
+                        // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 8.dp),
                             vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
@@ -759,7 +762,7 @@ internal fun SkeuomorphShell(
                                 Column(
                                     modifier = Modifier.padding(
                                         vertical = 6.dp,
-                                        horizontal = if (scrollableBar) 10.dp else 2.dp,
+                                        horizontal = if (scrollableBar) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                     ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
@@ -966,6 +969,7 @@ internal fun CyberpunkShell(
                     .background(cs.surfaceContainerLowest)
                     .shadow(chromeElevation, state.look.panelShape)
                     .testTag("shell_cyberpunk_rail"),
+                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
                     vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
@@ -1081,8 +1085,8 @@ internal fun CyberpunkShell(
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
-                                horizontal = 12.dp,
-                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 8.dp,
+                                horizontal = LocalLinkpointDensity.current.screenPadding,
+                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                             ),
                             titleText = state.title.uppercase(),
                             subtitleText = state.subtitle.uppercase(),
@@ -1132,7 +1136,7 @@ internal fun CyberpunkShell(
                             Column(
                                 modifier = Modifier.padding(
                                     vertical = 5.dp,
-                                    horizontal = if (isScrollable) 10.dp else 2.dp,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -160,8 +161,8 @@ internal fun InventoryBulkPermissionsSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 4.dp, bottom = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding)
+                    .padding(top = 4.dp, bottom = LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
@@ -183,7 +184,7 @@ internal fun InventoryBulkPermissionsSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 if (loadingSubtrees) {
@@ -207,7 +208,7 @@ internal fun InventoryBulkPermissionsSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -421,7 +422,7 @@ internal fun InventoryBulkPermissionsSheet(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.itemSpacing))
             }
 
             // Pinned Footer Bar
@@ -429,7 +430,7 @@ internal fun InventoryBulkPermissionsSheet(
             ThemedFlowActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,

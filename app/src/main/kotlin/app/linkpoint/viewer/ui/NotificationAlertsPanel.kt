@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -461,7 +462,7 @@ internal fun VipDndOverrideStatusBanner(
                 ThemedButton(
                     onClick = onOpenChannelSettings,
                     variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("${testTagPrefix}_open_settings"),
@@ -894,7 +895,7 @@ internal fun NotificationAlertsAndTonesPanel(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
+                        .padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
@@ -933,7 +934,7 @@ internal fun NotificationAlertsAndTonesPanel(
                                     }
                                 },
                                 variant = ThemedButtonVariant.OUTLINED,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                 modifier = Modifier.testTag("sound_notif_dnd_reenable_$channelKey"),
                             ) {
                                 Text(text = stringResource(R.string.sound_notif_dnd_reenable_open_channel, label))
@@ -942,7 +943,7 @@ internal fun NotificationAlertsAndTonesPanel(
                         ThemedButton(
                             onClick = host::dismissDndOverrideLostNotice,
                             variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             modifier = Modifier.testTag("sound_notif_dnd_reenable_dismiss"),
                         ) {
                             Text(text = stringResource(R.string.sound_notif_dnd_reenable_dismiss))
@@ -1166,7 +1167,10 @@ private fun VipDndOverrideStatusSection(
                 onClick = onOpenChannelSettings,
                 enabled = enabled,
                 style = EntityActionButtonStyle.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(
+                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag(buttonTestTag),
@@ -1176,7 +1180,7 @@ private fun VipDndOverrideStatusSection(
                 onClick = onOpenChannelSettings,
                 enabled = enabled,
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 modifier = Modifier.testTag(buttonTestTag),
             ) {
                 Text(text = stringResource(R.string.sound_notif_dnd_reenable_open_channel, channelLabel))
@@ -1258,7 +1262,7 @@ private fun NotificationChannelActionRow(
             onClick = onChooseTone,
             enabled = enabled,
             style = EntityActionButtonStyle.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             modifier = Modifier.testTag("sound_notif_${channelId}_choose_tone"),
         )
         ThemedEntityActionButton(
@@ -1268,7 +1272,7 @@ private fun NotificationChannelActionRow(
             enabled = previewEnabled,
             style = EntityActionButtonStyle.OUTLINED,
             icon = LinkpointIcons.Media.VolumeOn,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             playInteractionSound = false,
             modifier = Modifier.testTag("sound_notif_${channelId}_preview"),
         )
@@ -1278,7 +1282,7 @@ private fun NotificationChannelActionRow(
             onClick = onOpenOsSettings,
             enabled = enabled,
             style = EntityActionButtonStyle.TEXT,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             modifier = Modifier.testTag("sound_notif_${channelId}_os_settings"),
         )
     }

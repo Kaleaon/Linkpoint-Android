@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -215,10 +216,10 @@ private fun BoxScope.MouselookRecaptureHint(
         contentColor = cs.onSurface,
         border = look.viewportOverlayBorder,
         useDefaultBorder = false,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
         modifier = Modifier
             .align(Alignment.Center)
-            .padding(top = 64.dp)
+            .padding(top = 64.dp) // guardrail-allow-literal-padding: vertical offset below center crosshair reticle
             .testTag("world_mouselook_recapture_hint"),
     ) {
         Text(

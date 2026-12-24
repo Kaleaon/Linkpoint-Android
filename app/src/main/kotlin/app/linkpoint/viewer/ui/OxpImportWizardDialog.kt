@@ -608,7 +608,7 @@ private fun OxpImportArchiveSummarySection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        modifier = Modifier.weight(1f).padding(end = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -650,7 +650,10 @@ private fun OxpImportArchiveSummarySection(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(
+                                horizontal = density.cardPadding,
+                                vertical = density.rowVerticalPadding,
+                            ),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Row(
@@ -719,7 +722,7 @@ private fun OxpImportArchiveSummarySection(
                             R.string.world_oxp_import_change_file
                         },
                     ),
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
                 )
             }
         }
@@ -960,7 +963,7 @@ private fun OxpImportCrossGridAssetsSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    modifier = Modifier.weight(1f).padding(end = density.textButtonHorizontalPadding),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

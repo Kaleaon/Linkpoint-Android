@@ -89,6 +89,7 @@ import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -461,7 +462,7 @@ private fun LandmarkMapFallbackPanel(
                     offset += step
                 }
             }
-            .padding(horizontal = 6.dp, vertical = 8.dp)
+            .padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("landmark_card_fallback_panel"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -550,7 +551,7 @@ internal fun LandmarkCard(
                     modifier = Modifier.background(cs.outlineVariant),
                 )
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(look.densityTokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     Column(
@@ -616,7 +617,7 @@ internal fun LandmarkCard(
                         ThemedButton(
                             onClick = onTeleport,
                             enabled = isConnected,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("landmark_card_teleport"),
@@ -626,7 +627,7 @@ internal fun LandmarkCard(
                         ThemedButton(
                             onClick = onViewOnMap,
                             variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("landmark_card_view_map"),
@@ -648,7 +649,7 @@ internal fun LandmarkCard(
                                 null
                             },
                             border = if (isSaved) look.borderStroke(cs.primary) else null,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("landmark_card_save"),
@@ -771,7 +772,7 @@ internal fun LureCard(
                         text = "\"${lure.text.trim()}\"",
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurface,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             }
@@ -842,7 +843,7 @@ internal fun ChatMessageActionSheet(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("chat_message_action_profile"),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -869,7 +870,7 @@ internal fun ChatMessageActionSheet(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("chat_message_action_send_im"),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -895,7 +896,7 @@ internal fun ChatMessageActionSheet(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("chat_message_action_copy"),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+            contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -936,7 +937,7 @@ internal fun ChatMessageActionSheet(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("chat_message_action_open_link_$idx"),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -964,7 +965,7 @@ internal fun ChatMessageActionSheet(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("chat_message_action_copy_link_$idx"),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1009,7 +1010,7 @@ internal fun ChatMessageActionSheet(
                             "chat_message_action_translate"
                         },
                     ),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1038,7 +1039,7 @@ internal fun ChatMessageActionSheet(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("chat_message_action_block"),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1209,7 +1210,7 @@ internal fun GroupRosterPanel(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(vertical = 8.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("group_roster_empty_state"),
                 )
             } else {
@@ -1622,8 +1623,8 @@ internal fun ImComposeResidentSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
@@ -1668,7 +1669,7 @@ internal fun ImComposeResidentSheet(
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.cardPadding)
                         .testTag("im_compose_empty_state"),
                 )
             } else {
@@ -1858,7 +1859,7 @@ internal fun ConferenceParticipantPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             if (!infoNote.isNullOrBlank()) {
@@ -1872,7 +1873,7 @@ internal fun ConferenceParticipantPickerSheet(
                         text = infoNote,
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             }
@@ -1958,7 +1959,7 @@ internal fun ConferenceParticipantPickerSheet(
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.cardPadding)
                         .testTag("conference_picker_empty"),
                 )
             } else {
@@ -2105,7 +2106,7 @@ internal fun QueuedChatBubble(
             modifier = Modifier.widthIn(max = 320.dp),
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
@@ -2121,7 +2122,7 @@ internal fun QueuedChatBubble(
                         ThemedButton(
                             onClick = onCancel,
                             variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("chat_queued_cancel_${queued.clientId}"),
@@ -2168,7 +2169,7 @@ internal fun PreviousSessionDivider(
             ThemedButton(
                 onClick = onOpenFullLog,
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 modifier = Modifier.testTag("chat_history_full_log_button"),
             ) {
                 Text(

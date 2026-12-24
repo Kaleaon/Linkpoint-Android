@@ -31,6 +31,7 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /** Default single-pointer and TalkBack custom-action step size in dp for desktop floaters. */
@@ -225,7 +226,7 @@ internal fun DesktopWindowGeometryPopover(
             val densityTokens = look.densityTokens
             val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
