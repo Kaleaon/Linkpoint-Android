@@ -1233,6 +1233,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCaptureTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCameraTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",

@@ -116,6 +116,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -1594,7 +1595,7 @@ private fun LslScriptEditorDialogContent(
         Column(Modifier.fillMaxSize().imePadding()) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     testTag = "lsl_reconnecting_banner",
                 )
             }
@@ -1771,7 +1772,7 @@ private fun LslScriptEditorDialogContent(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .widthIn(max = 340.dp)
-                                .padding(horizontal = 24.dp, vertical = 16.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
                                 .testTag("lsl_read_only_state"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -1788,7 +1789,7 @@ private fun LslScriptEditorDialogContent(
                                     tint = cs.onSurfaceVariant,
                                 )
                             }
-                            Spacer(Modifier.height(16.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
                             Text(
                                 text = stringResource(R.string.world_lsl_script_editor_read_only_title),
                                 style = MaterialTheme.typography.titleMedium,
@@ -1796,7 +1797,7 @@ private fun LslScriptEditorDialogContent(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.linkpointHeading(),
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
                             Text(
                                 text = stringResource(R.string.world_lsl_script_editor_read_only_body),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -1819,7 +1820,7 @@ private fun LslScriptEditorDialogContent(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .widthIn(max = 320.dp)
-                                .padding(horizontal = 24.dp, vertical = 16.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
                                 .testTag("lsl_load_error_state"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -1836,7 +1837,7 @@ private fun LslScriptEditorDialogContent(
                                     tint = cs.error,
                                 )
                             }
-                            Spacer(Modifier.height(16.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
                             Text(
                                 text = stringResource(R.string.world_lsl_script_editor_load_error_title),
                                 style = MaterialTheme.typography.titleMedium,
@@ -1844,7 +1845,7 @@ private fun LslScriptEditorDialogContent(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.linkpointHeading(),
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
                             Text(
                                 text = stringResource(
                                     R.string.world_lsl_script_editor_load_error_body,
@@ -1854,7 +1855,7 @@ private fun LslScriptEditorDialogContent(
                                 color = cs.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
-                            Spacer(Modifier.height(20.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
                             ThemedButton(
                                 onClick = {
                                     loadError = null
@@ -1896,7 +1897,7 @@ private fun LslScriptEditorDialogContent(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .verticalScroll(vScroll)
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             ) {
                                 Text(
                                     text = lineNumbersText,
@@ -1906,7 +1907,7 @@ private fun LslScriptEditorDialogContent(
                                     ),
                                     modifier = Modifier
                                         .width(44.dp)
-                                        .padding(horizontal = 8.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                                 )
                                 Box(
                                     modifier = Modifier
@@ -1968,7 +1969,7 @@ private fun LslScriptEditorDialogContent(
                                                 }
                                             }
                                         }
-                                        .padding(horizontal = 10.dp)
+                                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing)
                                         .worldTextInputFocus(host.worldInput)
                                         .semantics {
                                             contentDescription = lslSourceCd
@@ -2110,7 +2111,7 @@ private fun LslScriptEditorDialogContent(
                         .background(
                             if (hasErrorStatus) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow, // guardrail-allow-container-alpha: legacy LSL error banner verified by LslScriptEditorLogicTest
                         )
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
                         .then(
                             if (hasErrorStatus) {
                                 Modifier.linkpointAssertiveAlert()
@@ -2284,7 +2285,7 @@ private fun LslScriptEditorDialogContent(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedFlowActionRow(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
             ) {
                 if (objectId != null) {
@@ -2507,7 +2508,7 @@ private fun LslSearchAndReplaceToolbar(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
             .testTag("lsl_search_toolbar"),
     ) {
         val fontScale = currentEffectiveFontScale()
@@ -2579,7 +2580,7 @@ private fun LslSearchAndReplaceToolbar(
                     enabled = goToLineInput.isNotBlank(),
                     onClick = onGoToLine,
                     variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = LocalLinkpointDensity.current.menuItemContentPadding,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("lsl_goto_line_button"),
@@ -2780,7 +2781,7 @@ private fun LslReplaceSection(
             enabled = hasMatches,
             onClick = onReplaceCurrent,
             variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("lsl_replace_button"),
@@ -2791,7 +2792,7 @@ private fun LslReplaceSection(
             enabled = hasMatches,
             onClick = onReplaceAll,
             variant = ThemedButtonVariant.TONAL,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("lsl_replace_all_button"),
@@ -2868,7 +2869,7 @@ internal fun ScriptEditorToolbar(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(start = 12.dp, end = 4.dp),
+            .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
@@ -3099,7 +3100,7 @@ private fun ScriptSymbolAccessoryBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
             .testTag("lsl_symbol_bar"),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
@@ -3158,7 +3159,7 @@ private fun SymbolAccessoryKey(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
         ) {
             Text(
                 text = label,
