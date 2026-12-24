@@ -6,6 +6,8 @@ import app.linkpoint.buildlogic.CompileFilamentMaterialsTask
 import app.linkpoint.buildlogic.CompileNativeOpenJpegHostTask
 import app.linkpoint.buildlogic.CompileNativeVorbisHostTask
 import app.linkpoint.buildlogic.CompilerVersionValueSource
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.GenerateAppFunctionsSchemaTask
 import app.linkpoint.buildlogic.GenerateDesignTokensTask
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
@@ -19,8 +21,10 @@ import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
 import app.linkpoint.buildlogic.VerifyDesignTokensParityTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
@@ -138,6 +142,87 @@ val prepareSharedRobolectricDependencies =
         null
     }
 
+val supportedNdkAbis = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+val rawDebugAbis = providers.gradleProperty("linkpoint.debugAbis").orNull
+val explicitDebugAbis =
+    if (rawDebugAbis == null) {
+        null
+    } else {
+        val parsed =
+            rawDebugAbis
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        if (parsed.isEmpty()) {
+            throw org.gradle.api.GradleException(
+                "linkpoint.debugAbis must specify at least one supported ABI " +
+                    "(${supportedNdkAbis.sorted().joinToString(", ")}).",
+            )
+        }
+        val invalid = parsed.filterNot { it in supportedNdkAbis }
+        if (invalid.isNotEmpty()) {
+            throw org.gradle.api.GradleException(
+                "Unsupported ABI(s) in linkpoint.debugAbis: ${invalid.joinToString(", ")}. " +
+                    "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
+            )
+        }
+        parsed
+    }
+val injectedBuildAbi =
+    providers
+        .gradleProperty("android.injected.build.abi")
+        .orNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+val recognizedInjectedAbis =
+    injectedBuildAbi
+        ?.split(",")
+        ?.map { it.trim() }
+        ?.filter { it in supportedNdkAbis }
+        ?.distinct()
+        .orEmpty()
+val debugAbis =
+    explicitDebugAbis
+        ?: if (injectedBuildAbi == null) {
+            listOf("arm64-v8a", "x86_64")
+        } else {
+            emptyList()
+        }
+val rawBenchmarkAbis = providers.gradleProperty("linkpoint.benchmarkAbis").orNull
+val explicitBenchmarkAbis =
+    if (rawBenchmarkAbis == null) {
+        null
+    } else {
+        val parsed =
+            rawBenchmarkAbis
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        if (parsed.isEmpty()) {
+            throw org.gradle.api.GradleException(
+                "linkpoint.benchmarkAbis must specify at least one supported ABI " +
+                    "(${supportedNdkAbis.sorted().joinToString(", ")}).",
+            )
+        }
+        val invalid = parsed.filterNot { it in supportedNdkAbis }
+        if (invalid.isNotEmpty()) {
+            throw org.gradle.api.GradleException(
+                "Unsupported ABI(s) in linkpoint.benchmarkAbis: ${invalid.joinToString(", ")}. " +
+                    "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
+            )
+        }
+        parsed
+    }
+val benchmarkAbis =
+    explicitBenchmarkAbis
+        ?: if (injectedBuildAbi == null) {
+            listOf("arm64-v8a", "x86_64")
+        } else {
+            emptyList()
+        }
+
 android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
@@ -245,80 +330,6 @@ android {
             }
         }
     }
-
-    val supportedNdkAbis = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-    val rawDebugAbis = providers.gradleProperty("linkpoint.debugAbis").orNull
-    val explicitDebugAbis =
-        if (rawDebugAbis == null) {
-            null
-        } else {
-            val parsed =
-                rawDebugAbis
-                    .split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-            if (parsed.isEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "linkpoint.debugAbis must specify at least one supported ABI " +
-                        "(${supportedNdkAbis.sorted().joinToString(", ")}).",
-                )
-            }
-            val invalid = parsed.filterNot { it in supportedNdkAbis }
-            if (invalid.isNotEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "Unsupported ABI(s) in linkpoint.debugAbis: ${invalid.joinToString(", ")}. " +
-                        "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
-                )
-            }
-            parsed
-        }
-    val injectedBuildAbi =
-        providers
-            .gradleProperty("android.injected.build.abi")
-            .orNull
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-    val debugAbis =
-        explicitDebugAbis
-            ?: if (injectedBuildAbi == null) {
-                listOf("arm64-v8a", "x86_64")
-            } else {
-                emptyList()
-            }
-    val rawBenchmarkAbis = providers.gradleProperty("linkpoint.benchmarkAbis").orNull
-    val explicitBenchmarkAbis =
-        if (rawBenchmarkAbis == null) {
-            null
-        } else {
-            val parsed =
-                rawBenchmarkAbis
-                    .split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-            if (parsed.isEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "linkpoint.benchmarkAbis must specify at least one supported ABI " +
-                        "(${supportedNdkAbis.sorted().joinToString(", ")}).",
-                )
-            }
-            val invalid = parsed.filterNot { it in supportedNdkAbis }
-            if (invalid.isNotEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "Unsupported ABI(s) in linkpoint.benchmarkAbis: ${invalid.joinToString(", ")}. " +
-                        "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
-                )
-            }
-            parsed
-        }
-    val benchmarkAbis =
-        explicitBenchmarkAbis
-            ?: if (injectedBuildAbi == null) {
-                listOf("arm64-v8a", "x86_64")
-            } else {
-                emptyList()
-            }
 
     buildTypes {
         debug {
@@ -474,6 +485,12 @@ android {
     val appTestDefaultMaxForksCap = 2
     val configuredAppTestMaxParallelForks =
         resolveConfiguredMaxTestForks(providers, "linkpoint.appTestMaxParallelForks")
+    val configuredAppTestForkEvery =
+        resolveConfiguredTestForkEvery(
+            providers = providers,
+            moduleProp = "linkpoint.appTestForkEvery",
+            defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
+        )
     val appUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes(providers, defaultMinutes = 15L)
     val appTestMaxHeapSize =
         providers
@@ -490,13 +507,12 @@ android {
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = appTestMaxHeapSize
-            test.forkEvery = 300
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
             configureAdaptiveMaxParallelForks(test, configuredAppTestMaxParallelForks, appTestDefaultMaxForksCap)
-            test.jvmArgs(
-                "-XX:MaxMetaspaceSize=1024m",
-                "-XX:+UseG1GC",
-                "-XX:SoftRefLRUPolicyMSPerMB=50",
+            configureTestWorkerIsolation(
+                test = test,
+                forkEvery = configuredAppTestForkEvery,
+                maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
             )
             prepareSharedRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
@@ -677,6 +693,39 @@ androidComponents {
                 StampManifestBugReportKeyTask::mergedManifest,
                 StampManifestBugReportKeyTask::updatedManifest,
             ).toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+    }
+
+    fun jniLibExcludesForSelectedAbis(selectedAbis: Collection<String>): List<String> {
+        if (selectedAbis.isEmpty()) return emptyList()
+        val unselectedAbis = (supportedNdkAbis - selectedAbis.toSet()).sorted()
+        return unselectedAbis.flatMap { abi ->
+            listOf(
+                "**/$abi/*.so",
+                "lib/$abi/**",
+            )
+        }
+    }
+
+    val debugJniLibExcludes =
+        jniLibExcludesForSelectedAbis(
+            debugAbis.ifEmpty { recognizedInjectedAbis },
+        )
+    val benchmarkJniLibExcludes =
+        jniLibExcludesForSelectedAbis(
+            benchmarkAbis.ifEmpty { recognizedInjectedAbis },
+        )
+
+    onVariants(selector().withBuildType("debug")) { variant ->
+        if (debugJniLibExcludes.isNotEmpty()) {
+            variant.packaging.jniLibs.excludes.addAll(debugJniLibExcludes)
+        }
+    }
+    if (!isImportBuild) {
+        onVariants { variant ->
+            if (variant.buildType == "benchmark" && benchmarkJniLibExcludes.isNotEmpty()) {
+                variant.packaging.jniLibs.excludes.addAll(benchmarkJniLibExcludes)
+            }
+        }
     }
 }
 
@@ -930,10 +979,11 @@ if (!isImportBuild) {
         if (hasNativeJ2kTestSource) {
             tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHost") {
                 group = "verification"
-                description = "Compiles host OpenJPEG amalgamated C object for linkpoint_j2k tests using CC or cc."
+                description = "Compiles host OpenJPEG amalgamated C object (-O2) for linkpoint_j2k tests using CC or cc."
                 openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
                 cCompilerExecutable.set(hostCCompilerProvider)
                 cCompilerVersion.set(hostCCompilerVersionProvider)
+                optimizationFlag.set("-O2")
                 hostOsName.set(hostOsNameProvider)
                 hostOsArch.set(hostOsArchProvider)
                 objectFile.set(layout.buildDirectory.file("native-tests/j2k-obj/openjp2_amalgam.o"))
@@ -968,11 +1018,12 @@ if (!isImportBuild) {
         if (hasNativeVorbisTestSource) {
             tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHost") {
                 group = "verification"
-                description = "Compiles host libogg/libvorbisenc amalgamated C objects for linkpoint_vorbis tests using CC or cc."
+                description = "Compiles host libogg/libvorbisenc amalgamated C objects (-O2) for linkpoint_vorbis tests using CC or cc."
                 oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
                 vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
                 cCompilerExecutable.set(hostCCompilerProvider)
                 cCompilerVersion.set(hostCCompilerVersionProvider)
+                optimizationFlag.set("-O2")
                 hostOsName.set(hostOsNameProvider)
                 hostOsArch.set(hostOsArchProvider)
                 oggObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/ogg_amalgam.o"))
@@ -1041,7 +1092,24 @@ if (!isImportBuild) {
         }
     }
 
-    if (nativeJ2kBenchmarkSource.asFile.isFile && compileNativeOpenJpegHost != null) {
+    val compileNativeOpenJpegHostBenchmark =
+        if (nativeJ2kBenchmarkSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory) {
+            tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHostBenchmark") {
+                group = "verification"
+                description = "Compiles host OpenJPEG amalgamated C object (-O3) for linkpoint_j2k benchmarks using CC or cc."
+                openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+                cCompilerExecutable.set(hostCCompilerProvider)
+                cCompilerVersion.set(hostCCompilerVersionProvider)
+                optimizationFlag.set("-O3")
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                objectFile.set(layout.buildDirectory.file("native-benchmarks/j2k-obj/openjp2_amalgam.o"))
+            }
+        } else {
+            null
+        }
+
+    if (nativeJ2kBenchmarkSource.asFile.isFile && compileNativeOpenJpegHostBenchmark != null) {
         tasks.register<BenchmarkNativeJ2kTask>("benchmarkNativeJ2k") {
             group = "verification"
             description = "Compiles (-O3) and runs host C++17 OpenJPEG benchmarks for linkpoint_j2k, emitting schema v1 JSON."
@@ -1050,7 +1118,7 @@ if (!isImportBuild) {
             benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
             benchmarkSourceFile.set(nativeJ2kBenchmarkSource)
             openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
-            openjpegObjectFile.set(compileNativeOpenJpegHost.flatMap { it.objectFile })
+            openjpegObjectFile.set(compileNativeOpenJpegHostBenchmark.flatMap { it.objectFile })
             corpusDir.set(nativeJ2kCorpusDir)
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
             cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
@@ -1063,7 +1131,26 @@ if (!isImportBuild) {
         }
     }
 
-    if (nativeVorbisBenchmarkSource.asFile.isFile && compileNativeVorbisHost != null) {
+    val compileNativeVorbisHostBenchmark =
+        if (nativeVorbisBenchmarkSource.asFile.isFile) {
+            tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHostBenchmark") {
+                group = "verification"
+                description = "Compiles host libogg/libvorbisenc amalgamated C objects (-O3) for linkpoint_vorbis benchmarks using CC or cc."
+                oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
+                vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
+                cCompilerExecutable.set(hostCCompilerProvider)
+                cCompilerVersion.set(hostCCompilerVersionProvider)
+                optimizationFlag.set("-O3")
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                oggObjectFile.set(layout.buildDirectory.file("native-benchmarks/vorbis-obj/ogg_amalgam.o"))
+                vorbisObjectFile.set(layout.buildDirectory.file("native-benchmarks/vorbis-obj/vorbis_amalgam.o"))
+            }
+        } else {
+            null
+        }
+
+    if (nativeVorbisBenchmarkSource.asFile.isFile && compileNativeVorbisHostBenchmark != null) {
         tasks.register<BenchmarkNativeVorbisTask>("benchmarkNativeVorbis") {
             group = "verification"
             description = "Compiles (-O3) and runs host C++17 Vorbis benchmarks for linkpoint_vorbis, emitting schema v1 JSON."
@@ -1073,8 +1160,8 @@ if (!isImportBuild) {
             benchmarkSourceFile.set(nativeVorbisBenchmarkSource)
             oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
             vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
-            oggObjectFile.set(compileNativeVorbisHost.flatMap { it.oggObjectFile })
-            vorbisObjectFile.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFile })
+            oggObjectFile.set(compileNativeVorbisHostBenchmark.flatMap { it.oggObjectFile })
+            vorbisObjectFile.set(compileNativeVorbisHostBenchmark.flatMap { it.vorbisObjectFile })
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
             cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
             hostOsName.set(hostOsNameProvider)

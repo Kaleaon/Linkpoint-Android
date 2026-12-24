@@ -54,6 +54,21 @@ class SoundAssetTest {
 
     private val cap = "https://sim.test/ViewerAsset"
 
+    @Test fun nullUuidSoundFailsClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
+        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val f = SoundFetcher(http, sc, { cap })
+        val nullId = UUID(0L, 0L)
+        f.request(nullId)
+        assertTrue(f.fetch(nullId).isFailure)
+        assertTrue(f.fetch(nullId, forceRetry = true).isFailure)
+        assertFalse(f.isReady(nullId))
+        assertNull(f.peek(nullId))
+        assertNull(f.failure(nullId))
+        assertTrue(http.requests.isEmpty())
+        sc.cancel()
+    }
+
     @Test fun aSoundIsDownloadedThroughTheViewerAssetCapabilityAndChecked() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
         val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)

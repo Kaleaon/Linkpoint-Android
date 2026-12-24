@@ -87,6 +87,7 @@
     <string name="automation_match_parcel_label">地块名称过滤（留空匹配任意）</string>
     <string name="automation_match_region_label">区域名称过滤（留空匹配任意）</string>
     <string name="automation_maturity_adult">成人</string>
+    <string name="automation_maturity_any">任意分级</string>
     <string name="automation_maturity_general">通用</string>
     <string name="automation_maturity_moderate">适中</string>
     <string name="automation_maturity_tiers_label">区域分级</string>
@@ -919,6 +920,7 @@
     <string name="world_action_derender_temp">德伦德 (Temp)</string>
     <string name="world_action_drop_desc">丢弃到世界地面</string>
     <string name="world_action_error_request_failed">请求失败</string>
+    <string name="world_action_inspect_attachments">检查穿戴附件</string>
     <string name="world_action_object_blocked">已屏蔽该物体</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
     <string name="world_action_owner_fallback">所有者</string>
@@ -954,6 +956,10 @@
     <string name="world_action_status_friend_request_sent">已发送好友请求</string>
     <string name="world_action_status_move_to_trash_sent">已发送移至回收站请求</string>
     <string name="world_action_status_no_textures_to_refresh">没有可刷新的纹理</string>
+    <string name="world_action_status_resident_ejected">已将 %1$s 驱逐出地块</string>
+    <string name="world_action_status_resident_ejected_banned">已将 %1$s 驱逐并封禁出地块</string>
+    <string name="world_action_status_resident_frozen">已在地块上冻结 %1$s</string>
+    <string name="world_action_status_resident_unfrozen">已在地块上解冻 %1$s</string>
     <string name="world_action_status_return_sent">已发送退回请求</string>
     <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
     <string name="world_action_status_take_sent">已发送收取请求</string>
@@ -1446,7 +1452,10 @@
         <item quantity="other">%1$d 个图元</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">设备可用存储空间不足，无法将此工作室建筑加入离线队列。</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">加入同步队列</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">已达到排队工作室建筑的存储上限。请同步或丢弃排队中的建筑以释放空间。</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">无法为此工作室建筑准备离线同步暂存文件。</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">已将“%1$s”加入离线发件箱，重连后同步。</string>
     <string name="world_build_rez_studio_plan_quote_button">估算上传费用</string>
     <string name="world_build_rez_studio_plan_quote_error">无法估算上传费用：%1$s</string>
@@ -1636,6 +1645,14 @@
     <string name="world_build_studio_features_section_physics">物理</string>
     <string name="world_build_studio_features_section_projector">灯光投影仪</string>
     <string name="world_build_studio_features_section_reflection_probe">反射探针</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">最大距离</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">限制: %1$sm</string>
+    <string name="world_build_studio_filter_movable_chip">可移动</string>
+    <string name="world_build_studio_filter_my_objects_chip">我的物体</string>
+    <string name="world_build_studio_filter_rejected_generic">已由当前选择过滤器跳过</string>
+    <string name="world_build_studio_filter_rejected_not_movable">已跳过：该物体已锁定或不可移动</string>
+    <string name="world_build_studio_filter_rejected_not_owned">已跳过：该物体不属于你</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">已跳过：物体超出 %1$sm 选择距离限制</string>
     <string name="world_build_studio_fix_invalid_numbers_status">应用前请修正无效的数字字段</string>
     <string name="world_build_studio_flag_locked">已锁定</string>
     <string name="world_build_studio_flag_phantom">幻影</string>
@@ -1652,13 +1669,14 @@
     <string name="world_build_studio_grid_frame_world">世界</string>
     <string name="world_build_studio_grid_options">网格选项</string>
     <string name="world_build_studio_grid_options_saved_status">已保存网格选项</string>
-    <string name="world_build_studio_grid_options_title">网格选项</string>
+    <string name="world_build_studio_grid_options_title">网格与选择选项</string>
     <string name="world_build_studio_grid_precision_dec_cd">减少小数位数</string>
     <string name="world_build_studio_grid_precision_inc_cd">增加小数位数</string>
     <string name="world_build_studio_grid_reference_label">参考对象</string>
     <string name="world_build_studio_grid_reference_none">请选择作为参考的图元</string>
     <string name="world_build_studio_grid_rotation_step_label">旋转步进 (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">请输入 0.01 到 359.99 之间的数值</string>
+    <string name="world_build_studio_grid_section_title">网格</string>
     <string name="world_build_studio_grid_snap_off">吸附</string>
     <string name="world_build_studio_grid_snap_on">吸附：%1$sm</string>
     <string name="world_build_studio_grid_sub_units_label">吸附到子单位</string>
@@ -1670,6 +1688,7 @@
     <string name="world_build_studio_invalid_number_error">无效数字</string>
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
     <string name="world_build_studio_legacy_tint_color">着色颜色</string>
+    <string name="world_build_studio_limit_select_distance_label">限制选择距离</string>
     <string name="world_build_studio_link">链接</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="other">已链接 %1$d 个图元（根 #%2$d）</item>
@@ -1704,6 +1723,9 @@
     <string name="world_build_studio_mapping">贴图映射</string>
     <string name="world_build_studio_mapping_default">默认</string>
     <string name="world_build_studio_mapping_planar">平面</string>
+    <string name="world_build_studio_max_select_distance_label">最大选择距离 (m)</string>
+    <string name="world_build_studio_max_select_distance_range_error">请输入 1 到 256 之间的数值</string>
+    <string name="world_build_studio_max_select_distance_range_hint">范围：距化身 1 至 256 米</string>
     <string name="world_build_studio_media_active_title">活动媒体 · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">活动媒体 · 自动尺寸</string>
     <string name="world_build_studio_media_align_uv">对齐 UV</string>
@@ -1947,6 +1969,11 @@
     <plurals name="world_build_studio_scripts_stop_all_status">
         <item quantity="other">已停止 %2$s 中的 %1$d 个脚本</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">仅选择可移动物体</string>
+    <string name="world_build_studio_select_movable_only_summary">跳过已锁定或不可移动的物体</string>
+    <string name="world_build_studio_select_owned_only_label">仅选择我的物体</string>
+    <string name="world_build_studio_select_owned_only_summary">忽略其他居民拥有的基本体</string>
+    <string name="world_build_studio_selection_filters_section_title">选择过滤器</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>
@@ -2540,6 +2567,28 @@
     <string name="world_inline_gfx_shadows_sun">太阳</string>
     <string name="world_inline_subview_cam_cd">镜头预设</string>
     <string name="world_inline_subview_gfx_cd">快速图形控制</string>
+    <string name="world_inspect_attachments_blacklist">黑名单</string>
+    <string name="world_inspect_attachments_clear_search_cd">清除搜索</string>
+    <string name="world_inspect_attachments_close_cd">关闭检查穿戴附件</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s 三角面 · 作者 %4$s</string>
+    <string name="world_inspect_attachments_creator_label">创建者：%1$s</string>
+    <string name="world_inspect_attachments_creator_profile">创建者资料</string>
+    <string name="world_inspect_attachments_derender_cd">隐藏 %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">临时隐藏</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="other">%1$s · %2$s ARC · %3$d 个附件</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">已隐藏</string>
+    <string name="world_inspect_attachments_loading">正在加载…</string>
+    <string name="world_inspect_attachments_mesh_badge">网格</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角面</string>
+    <string name="world_inspect_attachments_no_matches">没有匹配的附件。</string>
+    <string name="world_inspect_attachments_owner_profile">所有者资料</string>
+    <string name="world_inspect_attachments_search_placeholder">搜索附件或创建者</string>
+    <string name="world_inspect_attachments_sort_attach_point">附着点</string>
+    <string name="world_inspect_attachments_sort_complexity">复杂度</string>
+    <string name="world_inspect_attachments_sort_name">名称</string>
+    <string name="world_inspect_attachments_title">检查穿戴附件</string>
     <string name="world_inspector_action_derender">隐藏渲染</string>
     <string name="world_inspector_action_reset_scripts">重置脚本</string>
     <string name="world_inspector_card_geometry">变换与几何</string>
@@ -2635,6 +2684,47 @@
     <string name="world_lsl_preproc_button">预处理器</string>
     <string name="world_lsl_preproc_chip_lazy_lists">惰性列表</string>
     <string name="world_lsl_preproc_chip_optimizer">优化器</string>
+    <string name="world_lsl_preproc_diag_circular_include">检测到循环 #include：%1$s</string>
+    <string name="world_lsl_preproc_diag_duplicate_else">条件块中存在重复的 #else</string>
+    <string name="world_lsl_preproc_diag_elif_after_else">#elif 不能出现在 #else 之后</string>
+    <string name="world_lsl_preproc_diag_empty_if_expression">#if/#elif 表达式为空</string>
+    <string name="world_lsl_preproc_diag_error_directive_empty">已触发错误指令</string>
+    <string name="world_lsl_preproc_diag_expansion_char_budget_exceeded">宏展开超出 %1$d 个字符的安全限制</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifdef">#ifdef 后缺少宏名称</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifndef">#ifndef 后缺少宏名称</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_undef">#undef 后缺少宏名称</string>
+    <string name="world_lsl_preproc_diag_if_expr_division_by_zero">无效的 #if/#elif 表达式：除以零</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_expression">无效的 #if/#elif 表达式：缺少表达式</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_ternary_colon">无效的 #if/#elif 表达式：三元表达式中缺少 \':\'</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_hex_literal">无效的 #if/#elif 表达式：无效的十六进制字面量 0x%1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_int_literal">无效的 #if/#elif 表达式：无效的整数字面量 %1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_missing_closing_paren">无效的 #if/#elif 表达式：缺少右括号 \')\'</string>
+    <string name="world_lsl_preproc_diag_if_expr_modulo_by_zero">无效的 #if/#elif 表达式：对零取模</string>
+    <string name="world_lsl_preproc_diag_if_expr_unexpected_token">无效的 #if/#elif 表达式：意外的标记 \'%1$s\'</string>
+    <string name="world_lsl_preproc_diag_include_load_failed">加载 #include \"%1$s\" 失败：%2$s</string>
+    <string name="world_lsl_preproc_diag_include_not_found">无法解析 #include \"%1$s\"</string>
+    <string name="world_lsl_preproc_diag_include_not_found_with_locations">无法解析 #include \"%1$s\"（已搜索：%2$s）</string>
+    <string name="world_lsl_preproc_diag_invalid_define_directive">无效的 #define 指令</string>
+    <string name="world_lsl_preproc_diag_invalid_include_syntax">无效的 #include 语法：应为 \"name\" 或 &lt;name&gt;</string>
+    <string name="world_lsl_preproc_diag_invalid_macro_param">#define %1$s 中的宏参数无效</string>
+    <plurals name="world_lsl_preproc_diag_macro_arg_count_mismatch">
+        <item quantity="other">宏 %1$s 需要 %2$d 个参数，但传入了 %3$d 个</item>
+    </plurals>
+    <string name="world_lsl_preproc_diag_max_include_depth_exceeded">包含 \"%2$s\" 时超出最大 #include 深度（%1$d）</string>
+    <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">包含 \"%2$s\" 时超出 #include 总展开次数上限（%1$d）</string>
+    <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">展开 %2$s 时超出最大宏展开次数（%1$d）</string>
+    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">预处理后的脚本大小（%1$d 字节）超出 %2$d 字节（64 KiB）的上传限制</string>
+    <string name="world_lsl_preproc_diag_switch_duplicate_default">switch(%1$s) 中存在重复的 default: 标签</string>
+    <string name="world_lsl_preproc_diag_switch_expected_open_brace">switch(%1$s) 后缺少 \'{\'</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_block">未结束的 switch 块（缺少 \'}\'）</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">未结束的 switch(...) 表达式</string>
+    <string name="world_lsl_preproc_diag_unexpected_elif">意外的 #elif，缺少匹配的 #if</string>
+    <string name="world_lsl_preproc_diag_unexpected_else">意外的 #else，缺少匹配的 #if</string>
+    <string name="world_lsl_preproc_diag_unexpected_endif">意外的 #endif，缺少匹配的 #if</string>
+    <string name="world_lsl_preproc_diag_unknown_directive">未知的预处理器指令 #%1$s</string>
+    <string name="world_lsl_preproc_diag_unterminated_conditional">未结束的条件指令（缺少 #endif）</string>
+    <string name="world_lsl_preproc_diag_unterminated_macro_param_list">#define %1$s 中的参数列表未结束</string>
+    <string name="world_lsl_preproc_diag_warning_directive_empty">已触发警告指令</string>
     <plurals name="world_lsl_preproc_includes_resolved">
         <item quantity="other">已解析 %1$d 个包含文件</item>
     </plurals>
@@ -2642,6 +2732,8 @@
     <string name="world_lsl_preproc_menu_hide_bar">隐藏选项栏</string>
     <string name="world_lsl_preproc_menu_show_bar">显示选项栏</string>
     <string name="world_lsl_preproc_running">正在预处理脚本…</string>
+    <string name="world_lsl_preproc_severity_error">预处理器错误</string>
+    <string name="world_lsl_preproc_severity_warning">预处理器警告</string>
     <string name="world_lsl_preproc_status_clean">预处理无错误 · %1$s KB / %2$s KB</string>
     <string name="world_lsl_preproc_status_disabled">预处理器已禁用</string>
     <plurals name="world_lsl_preproc_status_errors">
@@ -3310,6 +3402,8 @@
     <string name="world_phototools_panel_title">摄影工具室</string>
     <string name="world_phototools_passthrough_camera_error">无法启动相机预览。</string>
     <string name="world_phototools_passthrough_hint">倾斜取景，拖动旋转或升降，双指缩放，轻点重置居中。</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">省电模式已开启，已暂停相机透视。</string>
+    <string name="world_phototools_passthrough_paused_memory">为释放内存，已暂停相机透视。</string>
     <string name="world_phototools_passthrough_paused_thermal">设备温度较高，已暂停相机透视。</string>
     <string name="world_phototools_passthrough_recenter">重置居中</string>
     <string name="world_phototools_passthrough_switch_camera_front">前置相机</string>
