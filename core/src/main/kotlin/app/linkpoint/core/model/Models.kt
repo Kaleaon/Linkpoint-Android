@@ -735,16 +735,22 @@ data class InventoryFolder(
     val thumbnailId: UUID? = null,
 ) {
     /**
-     * System root and default-typed folders (`typeDefault != -1`) except user outfits (`FT_OUTFIT = 47`)
-     * and mutable Marketplace listing child folders (`FT_MARKETPLACE_STOCK = 54`, `FT_MARKETPLACE_VERSION = 55`)
-     * cannot be renamed, moved, or deleted. The root `FT_MARKETPLACE_LISTINGS` (53) folder remains protected.
+     * System root and default-typed folders (`typeDefault != -1`), including OpenSim `My Suitcase`
+     * (`FT_SUITCASE = 100`), except user outfits (`FT_OUTFIT = 47`) and mutable Marketplace listing
+     * child folders (`FT_MARKETPLACE_STOCK = 54`, `FT_MARKETPLACE_VERSION = 55`) cannot be renamed,
+     * moved, or deleted. The root `FT_MARKETPLACE_LISTINGS` (53) folder remains protected.
      */
     val isProtectedDefault: Boolean
-        get() = typeDefault != -1 && typeDefault != 47 && typeDefault != 54 && typeDefault != 55
+        get() = typeDefault == 100 || (typeDefault != -1 && typeDefault != 47 && typeDefault != 54 && typeDefault != 55)
+
+    /** True when this folder is OpenSim's Hypergrid `My Suitcase` system folder (`FT_SUITCASE = 100`). */
+    val isSuitcase: Boolean
+        get() = typeDefault == 100
 }
 
-/** Standard Second Life inventory permission bitmasks (`llpermissionsflags.h`). */
+/** Standard Second Life / OpenSim inventory permission bitmasks (`llpermissionsflags.h`). */
 object InventoryPermissions {
+    const val PERM_EXPORT = 0x00000800L
     const val PERM_TRANSFER = 0x00002000L
     const val PERM_MODIFY = 0x00004000L
     const val PERM_COPY = 0x00008000L
@@ -825,6 +831,13 @@ data class InventoryItem(
 
     /** True when the owner permission mask grants copy (`PERM_COPY = 0x8000L`). */
     val canCopy: Boolean get() = (ownerMask and PERM_COPY) != 0L
+
+    /**
+     * True when OpenSim `PERM_EXPORT` (`0x00000800L`) is granted on the owner, base, or everyone
+     * permission mask so the item may cross Hypergrid boundaries.
+     */
+    val hasExportPermission: Boolean
+        get() = ((ownerMask or baseMask or everyoneMask) and InventoryPermissions.PERM_EXPORT) != 0L
 
     val canBaseCopy: Boolean get() = (baseMask and InventoryPermissions.PERM_COPY) != 0L
     val canBaseModify: Boolean get() = (baseMask and InventoryPermissions.PERM_MODIFY) != 0L
@@ -3246,6 +3259,9 @@ data class InventoryState(
     /** Returns the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`), if present. */
     fun currentOutfitFolderId(): UUID? = personalSystemFolderId(46)
 
+    /** Returns OpenSim's Hypergrid `My Suitcase` folder (`FT_SUITCASE = 100`), if present. */
+    fun suitcaseFolderId(): UUID? = personalSystemFolderId(100)
+
     /** Deduplicated list of all currently loaded items across loaded folders. Excludes Library items by default. */
     fun allLoadedItems(
         excludeTrash: Boolean = false,
@@ -3397,6 +3413,26 @@ data class InventoryState(
 
     /** True when [item] resides directly in Current Outfit or inside a subfolder under Current Outfit. */
     fun isItemInCurrentOutfit(item: InventoryItem): Boolean = isCurrentOutfitFolder(item.parentId)
+
+    /** True when [folderId] is OpenSim's `My Suitcase` folder (`FT_SUITCASE = 100`) or lies inside its subtree. */
+    fun isInSuitcase(folderId: UUID): Boolean {
+        var cur: UUID? = folderId
+        val visited = HashSet<UUID>()
+        while (cur != null && visited.add(cur)) {
+            val folder = folders[cur] ?: break
+            if (folder.typeDefault == 100) return true
+            cur = folder.parentId
+        }
+        val suitcaseId = suitcaseFolderId()
+        return suitcaseId != null && isInSubtree(folderId, suitcaseId)
+    }
+
+    /** True when [item] (or its resolved `AT_LINK` target) resides inside `My Suitcase`. */
+    fun isItemInSuitcase(item: InventoryItem): Boolean {
+        if (isInSuitcase(item.parentId)) return true
+        val resolved = resolveItem(item)
+        return resolved !== item && isInSuitcase(resolved.parentId)
+    }
 
     /**
      * Returns the set of actively worn inventory item IDs by unioning:

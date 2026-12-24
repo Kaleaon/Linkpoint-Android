@@ -731,6 +731,27 @@ class BackgroundKeepaliveSchedulerTest {
     }
 
     @Test
+    fun viewerServiceOnDestroyPreservesBackgroundKeepaliveAlarmWhileSessionActive() {
+        val cancelledCount = AtomicInteger(0)
+        val service = object : ViewerService() {
+            override fun cancelBackgroundKeepaliveAlarm() {
+                val _ = cancelledCount.incrementAndGet()
+            }
+
+            override fun isHostSessionActiveOrReconnecting(): Boolean = true
+            override fun publishOfflinePresence() = Unit
+            override fun releaseLocks() = Unit
+            override fun cancelIncomingCallNotification() = Unit
+            override fun cancelMediaNotification() = Unit
+            override fun releaseMediaSession() = Unit
+        }
+
+        service.onDestroy()
+
+        assertEquals(0, cancelledCount.get())
+    }
+
+    @Test
     fun armsForScheduledReconnectBackoffReschedulesOnDelayAndModeChangesAndCancelsOnTransitions() {
         val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         val backend = FakeAlarmBackend()
