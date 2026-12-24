@@ -46,6 +46,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -3212,4 +3213,21 @@ internal fun MetroCompactAppBarRow(
             triggerTestTag = "metro_appbar_more_button",
         )
     }
+}
+
+internal fun resolveShellTrailingEdgeShape(pack: LayoutPack): Shape = RoundedCornerShape(
+    topEnd = pack.cornerLarge,
+    bottomEnd = pack.cornerLarge,
+)
+
+internal fun resolveShellBottomEdgeShape(
+    pack: LayoutPack,
+    flatBottomStart: Boolean,
+): Shape = if (flatBottomStart) {
+    RoundedCornerShape(bottomEnd = pack.cornerLarge)
+} else {
+    RoundedCornerShape(
+        bottomStart = pack.cornerLarge,
+        bottomEnd = pack.cornerLarge,
+    )
 }

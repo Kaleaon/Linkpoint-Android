@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -559,18 +558,11 @@ internal fun SkeuomorphShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val railShape = RoundedCornerShape(
-        topEnd = pack.cornerLarge,
-        bottomEnd = pack.cornerLarge,
+    val railShape = resolveShellTrailingEdgeShape(pack)
+    val topBarShape = resolveShellBottomEdgeShape(
+        pack = pack,
+        flatBottomStart = compactPolicy.useStartRail,
     )
-    val topBarShape = if (compactPolicy.useStartRail) {
-        RoundedCornerShape(bottomEnd = pack.cornerLarge)
-    } else {
-        RoundedCornerShape(
-            bottomStart = pack.cornerLarge,
-            bottomEnd = pack.cornerLarge,
-        )
-    }
 
     Row(
         modifier = Modifier
