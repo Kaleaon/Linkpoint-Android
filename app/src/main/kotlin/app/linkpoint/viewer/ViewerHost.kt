@@ -2354,6 +2354,11 @@ class ViewerHost(
     /** Monotonic signal incremented on [trimMemory] so active HUD loupe sessions release their snapshot bitmap. */
     internal val hudLoupeTrimSignal: StateFlow<Long> = _hudLoupeTrimSignal.asStateFlow()
 
+    private val _cameraPassthroughTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on [trimMemory] so active CameraX 2D passthrough pauses under memory pressure. */
+    internal val cameraPassthroughTrimSignal: StateFlow<Long> = _cameraPassthroughTrimSignal.asStateFlow()
+
     data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
@@ -15606,7 +15611,7 @@ class ViewerHost(
                                     val _ = trackJournalStore.clearAccount(accountScope)
                                     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
                                     val _ = offlineOutboxStore.clearAccount(accountScope)
-                                    val _ = studioBuildSyncManifestStore.clearAccount(accountScope)
+                                    studioBuildSyncManifestStore.clearAccount(accountScope)
                                     chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                     lindenLedger.clearAccount(accountScope)
                                     landWatchdog.clearAccount(accountScope)
@@ -15659,9 +15664,9 @@ class ViewerHost(
                                     }
                                 }
                                 val _ = offlineOutboxStore.clearGrid(removedCacheKey)
-                                val _ = studioBuildSyncManifestStore.clearGrid(removedCacheKey)
+                                studioBuildSyncManifestStore.clearGrid(removedCacheKey)
                                 for (accountScope in exclusiveScopesToPurge) {
-                                    val _ = studioBuildSyncManifestStore.clearAccount(accountScope)
+                                    studioBuildSyncManifestStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
                                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
@@ -16325,6 +16330,7 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         _meshScanTrimSignal.value += 1L
         _hudLoupeTrimSignal.value += 1L
+        _cameraPassthroughTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
@@ -18277,7 +18283,7 @@ class ViewerHost(
         val _ = trackJournalStore.clearAccount(removedScope)
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
-        val _ = studioBuildSyncManifestStore.clearAccount(removedScope)
+        studioBuildSyncManifestStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)

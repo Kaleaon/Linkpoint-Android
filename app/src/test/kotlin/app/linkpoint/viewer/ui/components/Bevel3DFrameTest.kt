@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
@@ -1135,7 +1136,7 @@ class Bevel3DFrameTest {
             val isWin95 = pack == LayoutPacks.WIN95
             val buttonInset = if (isWin95) 4 else 2
             val chipInset = if (isWin95) 5 else 2
-            val tonalIconInset = 3
+            val tonalIconInset = if (isWin95) 4 else 2
 
             val retroFilterColors = requireNotNull(capturedRetroFilterColors)
             assertEquals(
@@ -1198,7 +1199,7 @@ class Bevel3DFrameTest {
                 )
             }
 
-            // FilledTonalIconButton enabled and disabled: flush fill inside 48dp double bevel on all 4 sides (no 4dp gap)
+            // FilledTonalIconButton enabled and disabled: flush fill inside 48dp bevel on all 4 sides (no 4dp gap)
             val tonalColors = requireNotNull(capturedTonalIconColors)
             val tonalEnabledBmp = captureTouchBoundsBitmap(rootView, "retro_tonal_icon_enabled")
             assertTrue("$label tonal icon enabled width (${tonalEnabledBmp.width}px) >= 48px", tonalEnabledBmp.width >= 48)
@@ -1231,6 +1232,136 @@ class Bevel3DFrameTest {
                 expectedTonalDisabled,
                 tonalDisabledBmp.pixelColor(tonalDisabledBmp.width / 2, tonalDisabledBmp.height - 1 - tonalIconInset),
             )
+        }
+    }
+
+    @Test
+    fun skinSliderSharpGroovesUseResolveBevel3DColorsAndMiteredCornersInWinampAndWin95() {
+        val cases = listOf(
+            Triple("winamp_classic", LayoutPacks.WINAMP, "winamp_slider"),
+            Triple("win95_classic", LayoutPacks.WIN95, "win95_slider"),
+        )
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(3f)) {
+                Column {
+                    for ((paletteKey, layoutPack, tag) in cases) {
+                        LinkpointTheme(palette = Palettes.byKey(paletteKey), layout = layoutPack) {
+                            SkinSlider(
+                                value = 0.5f,
+                                onValueChange = {},
+                                modifier = Modifier
+                                    .width(160.dp)
+                                    .testTag(tag),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((paletteKey, layoutPack, tag) in cases) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, layoutPack)
+            val lp = buildLinkpointExtraColors(palette, layoutPack)
+            val bevel = resolveBevel3DColors(
+                isLight = lp.isLight,
+                specularHighlight = lp.specularHighlight,
+                surfaceBright = cs.surfaceBright,
+                scrim = cs.scrim,
+            )
+            val expectedDarkOnTrack = bevel.outerDark.compositeOver(lp.trackFill)
+            val expectedLightOnTrack = bevel.outerLight.compositeOver(lp.trackFill)
+            val expectedDarkOnActive = bevel.outerDark.compositeOver(cs.primary)
+
+            val bitmap = captureNodeBitmap(rootView, tag)
+            // Locate exact opaque track bounds at Density(3f) (6.dp = 18px tall, 1.dp = 3px bevel stroke).
+            val probeX = (bitmap.width * 3) / 4
+            val trackYs = (0 until bitmap.height).filter { y -> bitmap.pixelColor(probeX, y).alpha > 0.5f }
+            assertEquals("$paletteKey sharp groove track height at Density(3f) should be 18px (6.dp)", 18, trackYs.size)
+            val trackTop = trackYs.first()
+            val trackBottom = trackYs.last() + 1
+            val trackMidY = trackTop + 9
+            val trackLeft = (0 until bitmap.width / 4).first { x -> bitmap.pixelColor(x, trackTop).alpha > 0.5f }
+            val rightEdge = (bitmap.width - 1 downTo (bitmap.width * 3) / 4).first { x ->
+                bitmap.pixelColor(x, trackTop).alpha > 0.5f
+            }
+
+            // Sunken bevel polarity on inactive right half: dark top, light bottom & right.
+            assertColorClose(
+                "$paletteKey mid-top groove edge uses resolveBevel3DColors.outerDark",
+                expectedDarkOnTrack,
+                bitmap.pixelColor(probeX, trackTop),
+            )
+            assertColorClose(
+                "$paletteKey mid-bottom groove edge uses resolveBevel3DColors.outerLight",
+                expectedLightOnTrack,
+                bitmap.pixelColor(probeX, trackBottom - 1),
+            )
+            assertColorClose(
+                "$paletteKey mid-right groove edge uses resolveBevel3DColors.outerLight",
+                expectedLightOnTrack,
+                bitmap.pixelColor(rightEdge, trackMidY),
+            )
+
+            // Seamless corners without double-blended overlapping lines.
+            assertColorClose(
+                "$paletteKey top-left groove corner has no double-blend",
+                expectedDarkOnTrack,
+                bitmap.pixelColor(trackLeft, trackTop),
+            )
+            assertColorClose(
+                "$paletteKey bottom-right groove corner has no double-blend",
+                expectedLightOnTrack,
+                bitmap.pixelColor(rightEdge, trackBottom - 1),
+            )
+
+            // 45-degree miter joins at top-right and bottom-left corners (3px bevel stroke).
+            assertColorClose(
+                "$paletteKey top-right above diagonal uses outerDark",
+                expectedDarkOnTrack,
+                bitmap.pixelColor(rightEdge - 2, trackTop),
+            )
+            assertColorClose(
+                "$paletteKey top-right below diagonal uses outerLight",
+                expectedLightOnTrack,
+                bitmap.pixelColor(rightEdge, trackTop + 2),
+            )
+            assertColorClose(
+                "$paletteKey bottom-left above diagonal uses outerDark",
+                expectedDarkOnActive,
+                bitmap.pixelColor(trackLeft, trackBottom - 3),
+            )
+            assertColorClose(
+                "$paletteKey bottom-left below diagonal uses outerLight",
+                expectedLightOnTrack,
+                bitmap.pixelColor(trackLeft + 2, trackBottom - 1),
+            )
+
+            if (paletteKey == "winamp_classic") {
+                val legacyBrightBottom = lp.specularHighlight.copy(alpha = 0.72f).compositeOver(lp.trackFill)
+                val actualBottom = bitmap.pixelColor(probeX, trackBottom - 1)
+                assertTrue(
+                    "winamp_classic groove bottom edge must be toned down vs legacy hardcoded white specular " +
+                        "(actual=$actualBottom, legacy=$legacyBrightBottom)",
+                    ColorContrast.relativeLuminance(actualBottom) <
+                        ColorContrast.relativeLuminance(legacyBrightBottom) - 0.15,
+                )
+            } else {
+                assertTrue("Expected win95_classic to be a light palette", lp.isLight)
+                assertColorClose(
+                    "win95_classic preserves light-mode 0.72f specular bottom edge",
+                    lp.specularHighlight.copy(alpha = 0.72f).compositeOver(lp.trackFill),
+                    bitmap.pixelColor(probeX, trackBottom - 1),
+                )
+                assertColorClose(
+                    "win95_classic preserves light-mode 0.58f scrim top edge",
+                    cs.scrim.copy(alpha = 0.58f).compositeOver(lp.trackFill),
+                    bitmap.pixelColor(probeX, trackTop),
+                )
+            }
         }
     }
 

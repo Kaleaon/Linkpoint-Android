@@ -87,6 +87,7 @@
     <string name="automation_match_parcel_label">구획 이름 필터(비워두면 모두)</string>
     <string name="automation_match_region_label">리전 이름 필터(비워두면 모두)</string>
     <string name="automation_maturity_adult">성인</string>
+    <string name="automation_maturity_any">모든 등급</string>
     <string name="automation_maturity_general">일반</string>
     <string name="automation_maturity_moderate">중간</string>
     <string name="automation_maturity_tiers_label">지역 등급 선택</string>
@@ -1358,6 +1359,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">스튜디오 플랜을 레즈하기 전에 리전에 다시 연결하세요.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">이 스튜디오 플랜에는 레즈할 프림이 없습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">링크셋 프림 수(%1$d)가 허용된 최대치(%2$d)를 초과했습니다.</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">레즈하기 전에 지역 내 현재 위치를 기다리는 중입니다.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">시뮬레이터에서 현재 구획 정보를 기다리는 중입니다.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">현재 RLVa 제한으로 오브젝트 레즈가 차단되었습니다.</string>
     <string name="world_build_rez_studio_plan_budget_label">목표 예산: %1$d LI (%2$d 남음)</string>
@@ -3400,6 +3402,8 @@
     <string name="world_phototools_panel_title">포토툴 스튜디오</string>
     <string name="world_phototools_passthrough_camera_error">카메라 미리보기를 시작할 수 없습니다.</string>
     <string name="world_phototools_passthrough_hint">기울여 구도 조정, 드래그로 회전·높이 조정, 핀치로 크기 조정, 탭으로 중앙 정렬.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">배터리 절약 모드가 활성화되어 카메라 패스스루가 일시 중지되었습니다.</string>
+    <string name="world_phototools_passthrough_paused_memory">메모리를 확보하기 위해 카메라 패스스루가 일시 중지되었습니다.</string>
     <string name="world_phototools_passthrough_paused_thermal">기기 온도가 높아 카메라 패스스루가 일시 중지되었습니다.</string>
     <string name="world_phototools_passthrough_recenter">중앙 정렬</string>
     <string name="world_phototools_passthrough_switch_camera_front">전면 카메라</string>
