@@ -34,11 +34,13 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -79,6 +81,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -89,6 +92,8 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
+import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -795,6 +800,7 @@ fun MoreScreen(
                                         role = ThemedSurfaceRole.CARD,
                                         shape = sectionShape,
                                         containerColor = sectionSurfaceColor,
+                                        contentColor = if (isFrosted) look.liquidGlassForeground else null,
                                         border = cardBorder,
                                         useDefaultBorder = false,
                                         tonalElevation = sectionElevation,
@@ -806,20 +812,32 @@ fun MoreScreen(
                                             .then(sectionDecor)
                                             .testTag("more_section_card_${section.name.lowercase()}"),
                                     ) {
-                                        MoreHubTileGrid(
-                                            tiles = sectionTiles,
-                                            columns = tileColumns,
-                                            layout = layout,
-                                            look = look,
-                                            hubChrome = hubChrome,
-                                            tileShape = tileShape,
-                                            tileSurfaceColor = tileSurfaceColor,
-                                            profileAndTileBorder = profileAndTileBorder,
-                                            isFrosted = isFrosted,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("more_section_grid_${section.name.lowercase()}"),
-                                        )
+                                        val sectionGridContent: @Composable () -> Unit = {
+                                            MoreHubTileGrid(
+                                                tiles = sectionTiles,
+                                                columns = tileColumns,
+                                                layout = layout,
+                                                look = look,
+                                                hubChrome = hubChrome,
+                                                tileShape = tileShape,
+                                                tileSurfaceColor = tileSurfaceColor,
+                                                profileAndTileBorder = profileAndTileBorder,
+                                                isFrosted = isFrosted,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("more_section_grid_${section.name.lowercase()}"),
+                                            )
+                                        }
+                                        if (isFrosted) {
+                                            CompositionLocalProvider(
+                                                LocalFrostedBackdropHost provides true,
+                                                LocalContentColor provides look.liquidGlassForeground,
+                                            ) {
+                                                sectionGridContent()
+                                            }
+                                        } else {
+                                            sectionGridContent()
+                                        }
                                     }
                                 }
                             }
@@ -944,11 +962,12 @@ private fun MoreHubTile(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val navChrome = layout.navChrome
+    val preferredSubtitleColor = resolveFrostedSecondaryInk(isFrosted, look, cs.onSurfaceVariant)
     val subtitleColor = remember(
         isFrosted,
         tileSurfaceColor,
         cs.surfaceContainerHigh,
-        cs.onSurfaceVariant,
+        preferredSubtitleColor,
         lp.specularHighlight,
         lp.isLight,
     ) {
@@ -956,7 +975,7 @@ private fun MoreHubTile(
             isFrosted = isFrosted,
             tileSurfaceColor = tileSurfaceColor,
             sectionBaseColor = cs.surfaceContainerHigh,
-            preferredSubtitleColor = cs.onSurfaceVariant,
+            preferredSubtitleColor = preferredSubtitleColor,
             specularHighlight = lp.specularHighlight,
             isLight = lp.isLight,
         )
@@ -1045,6 +1064,7 @@ private fun MoreHubTile(
         role = ThemedSurfaceRole.CARD,
         shape = tileShape,
         containerColor = tileSurfaceColor,
+        contentColor = if (isFrosted) look.liquidGlassForeground else null,
         border = profileAndTileBorder,
         useDefaultBorder = false,
         tonalElevation = tileElevation,
@@ -1108,6 +1128,7 @@ private fun MoreHubTile(
                         text = tile.title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        color = resolveFrostedPrimaryInk(isFrosted, look, Color.Unspecified),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -1752,12 +1773,14 @@ internal fun MoreProfileCard(
 
             else -> 0.dp
         }
+    val isFrostedProfile = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val avatarBorder = resolveMoreProfileAvatarBorder(look = look, colorScheme = cs)
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     ThemedSurface(
         shape = profileShape,
         containerColor = hubChrome.profileSurfaceColor,
+        contentColor = if (isFrostedProfile) look.liquidGlassForeground else null,
         border = profileCardBorder,
         useDefaultBorder = false,
         applySurfaceTreatment = false,
@@ -1771,88 +1794,104 @@ internal fun MoreProfileCard(
             .audioClickable(role = Role.Button, onClick = onClick)
             .testTag("more_item_my_profile"),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .moreSurfaceInnerBackdrop(
-                        clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-                    )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Box(
+        val profileContent: @Composable () -> Unit = {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier =
                     Modifier
-                        .size(44.dp)
-                        .clip(look.avatarClipShape)
-                        .then(
-                            if (avatarBorder != null) {
-                                Modifier.themedBorder(border = avatarBorder, shape = look.avatarClipShape)
-                            } else {
-                                Modifier
-                            },
+                        .fillMaxWidth()
+                        .moreSurfaceInnerBackdrop(
+                            clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
                         )
-                        .background(cs.primaryContainer),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Avatar.AccountCircle,
-                        contentDescription = null,
-                        tint = cs.onPrimaryContainer,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    Box(
+                        modifier =
+                        Modifier
+                            .size(44.dp)
+                            .clip(look.avatarClipShape)
+                            .then(
+                                if (avatarBorder != null) {
+                                    Modifier.themedBorder(border = avatarBorder, shape = look.avatarClipShape)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .background(cs.primaryContainer),
+                        contentAlignment = Alignment.Center,
                     ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Avatar.AccountCircle,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        ) {
+                            Text(
+                                text = residentTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (navChrome == NavChrome.PIP_BOY) {
+                                    cs.primary
+                                } else {
+                                    resolveFrostedPrimaryInk(isFrostedProfile, look, cs.onSurface)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Box(
+                                modifier =
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
+                                    .background(dotColor),
+                            )
+                            Text(
+                                text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant),
+                            )
+                        }
                         Text(
-                            text = residentTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onSurface,
+                            text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Box(
-                            modifier =
-                            Modifier
-                                .size(8.dp)
-                                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                .background(dotColor),
-                        )
-                        Text(
-                            text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
                     }
-                    Text(
-                        text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronRight,
+                        contentDescription = null,
+                        tint =
+                        if (navChrome == NavChrome.PIP_BOY ||
+                            navChrome == NavChrome.STARGATE_COMMAND ||
+                            navChrome == NavChrome.CYBERPUNK
+                        ) {
+                            cs.primary
+                        } else {
+                            resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant)
+                        },
                     )
                 }
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronRight,
-                    contentDescription = null,
-                    tint =
-                    if (navChrome == NavChrome.PIP_BOY ||
-                        navChrome == NavChrome.STARGATE_COMMAND ||
-                        navChrome == NavChrome.CYBERPUNK
-                    ) {
-                        cs.primary
-                    } else {
-                        cs.onSurfaceVariant
-                    },
-                )
             }
+        }
+        if (isFrostedProfile) {
+            CompositionLocalProvider(
+                LocalFrostedBackdropHost provides true,
+                LocalContentColor provides look.liquidGlassForeground,
+            ) {
+                profileContent()
+            }
+        } else {
+            profileContent()
         }
     }
 }
