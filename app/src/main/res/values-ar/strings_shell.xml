@@ -621,6 +621,7 @@
     <string name="offline_grid_iar_malformed_path">يحتوي الأرشيف على مسار غير آمن أو غير صالح.</string>
     <string name="offline_grid_iar_open_failed">تعذر فتح أرشيف .iar المحدد.</string>
     <string name="offline_grid_iar_select_folders">اختر المجلدات للاستيراد</string>
+    <string name="offline_grid_iar_server_required">ابدأ تشغيل خادم الشبكة المحلية قبل استيراد أرشيف .iar.</string>
     <string name="offline_grid_iar_summary">الإصدار %1$s · المجلدات: %2$s · العناصر: %3$s · الأصول: %4$s</string>
     <string name="offline_grid_iar_working">جارٍ قراءة أرشيف .iar…</string>
     <string name="offline_grid_pfs_open_btn">فتح .pfs</string>

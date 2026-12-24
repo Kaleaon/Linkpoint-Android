@@ -362,6 +362,103 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
+    fun orbitalHudFloaterRendersFrostedCapsuleCornersAcrossExpandedShadedAndGlassStates() {
+        var glassEnabled by mutableStateOf(true)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var shadeClicks = 0
+        var minimiseClicks = 0
+        var closeClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.ORBITAL,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = isShaded,
+                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "orbital_chat",
+                            title = "Orbital Chat",
+                            rect = LpRect(40, 40, 380, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = isShaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { shadeClicks++ },
+                            onMinimise = { minimiseClicks++ },
+                            onClose = { closeClicks++ },
+                        ) {
+                            Text(text = "Orbital Body", modifier = Modifier.testTag("orbital_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expanded + glass enabled: 26dp capsule corners
+        val activeExpanded = requireNotNull(capturedChrome)
+        assertTrue("ORBITAL_HUD floater must resolve glass chrome", activeExpanded.isGlassChrome)
+        assertEquals(RoundedCornerShape(26.dp), activeExpanded.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_orbital_chat").assertIsDisplayed()
+
+        // Shaded + glass enabled: 14dp capsule corners and collapsed height
+        composeRule.runOnIdle { isShaded = true }
+        composeRule.waitForIdle()
+        val activeShaded = requireNotNull(capturedChrome)
+        assertTrue(activeShaded.isGlassChrome)
+        assertEquals(RoundedCornerShape(14.dp), activeShaded.shape)
+        composeRule.onNodeWithTag("floater_body_orbital_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat")
+            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+
+        // Shaded + glass disabled: opaque titlebar fallback clips cleanly inside 14dp capsule
+        composeRule.runOnIdle {
+            glassEnabled = false
+            isFocused = false
+        }
+        composeRule.waitForIdle()
+        val inactiveShadedOpaque = requireNotNull(capturedChrome)
+        assertTrue(inactiveShadedOpaque.isGlassChrome)
+        assertEquals(RoundedCornerShape(14.dp), inactiveShadedOpaque.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_orbital_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_body_orbital_chat").assertDoesNotExist()
+
+        // Expanded + glass disabled: opaque fallback with 26dp capsule corners
+        composeRule.runOnIdle {
+            isShaded = false
+            isFocused = true
+        }
+        composeRule.waitForIdle()
+        val activeExpandedOpaque = requireNotNull(capturedChrome)
+        assertEquals(RoundedCornerShape(26.dp), activeExpandedOpaque.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_orbital_chat").assertIsDisplayed()
+
+        // Interactive caption buttons remain wired
+        val _ = composeRule.onNodeWithTag("floater_shade_orbital_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_minimise_orbital_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_close_orbital_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, shadeClicks)
+        assertEquals(1, minimiseClicks)
+        assertEquals(1, closeClicks)
+    }
+
+    @Test
     fun brutalistFloaterRendersSharpOneDpZeroTrackingChromeAcrossActiveAndShadedStates() {
         var isFocused by mutableStateOf(true)
         var isShaded by mutableStateOf(false)
