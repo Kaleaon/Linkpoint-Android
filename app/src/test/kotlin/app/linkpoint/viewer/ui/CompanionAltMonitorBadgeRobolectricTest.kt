@@ -1,6 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
+import android.os.LocaleList
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,20 +28,40 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "en-rUS-w412dp-h915dp-port")
+@Config(qualifiers = "w412dp-h915dp-port")
 class CompanionAltMonitorBadgeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Composable
+    private fun LocalizedBadgeContent(languageTag: String, content: @Composable () -> Unit) {
+        val baseContext = LocalContext.current
+        val baseConfig = LocalConfiguration.current
+        val locale = remember(languageTag) { Locale.forLanguageTag(languageTag) }
+        val localizedConfig = remember(baseConfig, locale) {
+            Configuration(baseConfig).apply { setLocales(LocaleList(locale)) }
+        }
+        val localizedContext = remember(baseContext, localizedConfig) {
+            baseContext.createConfigurationContext(localizedConfig)
+        }
+        CompositionLocalProvider(
+            LocalConfiguration provides localizedConfig,
+            LocalContext provides localizedContext,
+        ) {
+            LinkpointTheme(palette = Palettes.ALL.first(), content = content)
+        }
+    }
 
     @Test
     fun unreadStateIsAnnouncedWithoutExpandingTheCompactBadge() {
         val unreadCount = mutableIntStateOf(0)
         var opens = 0
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
+            LocalizedBadgeContent("en-US") {
                 CompanionAltMonitorBadge(
                     activeCount = 2,
                     unreadCount = unreadCount.intValue,
@@ -59,11 +86,10 @@ class CompanionAltMonitorBadgeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "ru-rRU-w412dp-h915dp-port")
     fun unreadStateUsesLocaleQuantityForms() {
         val unreadCount = mutableIntStateOf(1)
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
+            LocalizedBadgeContent("ru-RU") {
                 CompanionAltMonitorBadge(
                     activeCount = 2,
                     unreadCount = unreadCount.intValue,
