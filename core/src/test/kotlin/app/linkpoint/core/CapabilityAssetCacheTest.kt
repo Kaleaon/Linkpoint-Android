@@ -17,6 +17,7 @@ import app.linkpoint.core.net.capabilityAssetUrl
 import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialFetcher
@@ -281,6 +282,37 @@ class CapabilityAssetCacheTest {
             assertNull(cache.failure(nullId))
             assertEquals(0, cache.pending)
             assertTrue(http.gets.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun animAndSettingsFetchersRefuseSentinelTextureIdsWithoutFetching() = runBlocking {
+        val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val anim = AnimFetcher(http, scope, { "https://sim.example/ViewerAsset" })
+            val settings = SettingsAssetFetcher(http, scope, { "https://sim.example/ViewerAsset" })
+            val sentinels = listOf(
+                FaceAppearance.BLANK_ID,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (id in sentinels) {
+                assertNull("sentinel $id must not start an animation download", anim.request(id))
+                assertNull(anim.request(id, forceRetry = true))
+                assertNull(anim.peek(id))
+                assertNull(anim.failure(id))
+                assertNull("sentinel $id must not start a settings download", settings.request(id))
+                assertNull(settings.request(id, forceRetry = true))
+                assertNull(settings.peek(id))
+                assertNull(settings.failure(id))
+                assertTrue(runCatching { settings.fetch(id) }.isFailure)
+            }
+            assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
         } finally {
             scope.cancel()
         }
