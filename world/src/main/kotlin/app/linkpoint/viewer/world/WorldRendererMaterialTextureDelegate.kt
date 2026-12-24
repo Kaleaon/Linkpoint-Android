@@ -259,8 +259,15 @@ internal class WorldRendererMaterialTextureDelegate(
                         (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_MIRROR) !=
                             Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
                         )
+                val currentCoreLitGeneration = materials.coreLitMaterialGeneration
+                val coreLitMaterialChanged = WorldRenderOptimization.shouldRebindForCoreLitMaterialGenerationChange(
+                    appliedCoreLitGeneration = d.appliedCoreLitGeneration[i],
+                    currentCoreLitGeneration = currentCoreLitGeneration,
+                    appliedShaderPath = d.appliedShaderPath[i],
+                )
                 if (!gateStateChanged &&
                     !mirrorTierChanged &&
+                    !coreLitMaterialChanged &&
                     d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
                     d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
                     d.appliedNormal[i] == normalId &&
@@ -279,6 +286,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 ) {
                     d.appliedLitBlendAllowed[i] = allowLitBlend
                     d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
+                    d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
                     d.desiredBase[i] = null
                     d.desiredNormal[i] = null
                     d.desiredMr[i] = null
@@ -346,6 +354,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedInvisibleTex[i] = resolvedBase.isInvisible
                     d.appliedFaceAlpha[i] = faceAlpha
                     d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
+                    d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
                     continue
                 }
 
@@ -619,6 +628,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 val readyLuminanceBumpUsage = if (luminanceBumpTex != null) luminanceBumpUsage else null
                 if (!gateStateChanged &&
                     !mirrorTierChanged &&
+                    !coreLitMaterialChanged &&
                     d.applied[i] == effectiveId && d.appliedHidden[i] == ((texHidden || isRiggedDisplayGated) && !wantHighlightForFace) &&
                     d.appliedHighlightTransparent[i] == (wantHighlightForFace && !isRiggedDisplayGated) && d.appliedIsBom[i] == isBom &&
                     d.appliedNormal[i] == normalId &&
@@ -637,6 +647,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 ) {
                     d.appliedLitBlendAllowed[i] = allowLitBlend
                     d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
+                    d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
                     d.desiredBase[i] = null
                     d.desiredNormal[i] = if (normalId != null && normalTex == null) {
                         normalId
@@ -712,6 +723,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedInvisibleTex[i] = resolvedBase.isInvisible
                     d.appliedFaceAlpha[i] = faceAlpha
                     d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
+                    d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
                     continue
                 }
                 // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
@@ -903,6 +915,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 d.appliedLitBlendAllowed[i] = allowLitBlend
                 d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
                 d.appliedAllowSecondaryMaps[i] = allowSecondaryMaps
+                d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
             }
             if (splitDirty[0]) {
                 syncDrawnSplitRenderables(d, o, hud)
@@ -1109,6 +1122,7 @@ internal class WorldRendererMaterialTextureDelegate(
      */
     private fun refreshAvatarTextures(d: Drawn, o: SimObject, inst: Int, distMeters: Float = 0f) {
         with(host) {
+            val currentCoreLitGeneration = materials.coreLitMaterialGeneration
             val jelly = avatarRenderer.isJellyDolled(o.localId)
             if (jelly) {
                 val _ = avatarRevealCoordinator.updateAvatar(
@@ -1123,10 +1137,13 @@ internal class WorldRendererMaterialTextureDelegate(
                     batterySaverEnabled = effectiveBatterySaver,
                     governorTier = currentBudget.tier,
                 )
+                val jellyCoreLitChanged = litMaterialSupported &&
+                    d.appliedCoreLitGeneration.any { it != currentCoreLitGeneration }
                 val _ = AvatarSilhouetteLifecycle.transitionToJellyDoll(
                     appliedJellyDoll = d.appliedJellyDoll,
                     hasLoadingSilhouetteMaterial = o.localId in loadingAvatarSilhouetteMaterials,
                     pbrFp = d.pbrFp,
+                    forceRebind = jellyCoreLitChanged,
                     bindAllJellyDollFaces = {
                         val rgba = AvatarComplexity.jellyDollColor(o.fullId ?: UUID(0, o.localId))
                         val jellyApp = FaceAppearance(FaceAppearance.NULL_ID, rgba, 1f, 1f, 0f)
@@ -1153,6 +1170,7 @@ internal class WorldRendererMaterialTextureDelegate(
                             d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
                             d.appliedInvisibleTex[i] = false
                             d.appliedFaceAlpha[i] = 1f
+                            d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
                         }
                         d.appliedJellyDoll = true
                     },
@@ -1298,7 +1316,9 @@ internal class WorldRendererMaterialTextureDelegate(
 
                     if (!hidden && effectiveId != null && tex == null) {
                         d.desiredBase[i] = effectiveId
-                        if (d.appliedHidden[i] || d.pbrFp[i] == Int.MIN_VALUE) {
+                        val fallbackCoreLitChanged = litMaterialSupported &&
+                            d.appliedCoreLitGeneration[i] != currentCoreLitGeneration
+                        if (d.appliedHidden[i] || d.pbrFp[i] == Int.MIN_VALUE || fallbackCoreLitChanged) {
                             val fallbackApp = avatarFallbackAppearance(f.faceIndex)
                             val fallbackMi = if (litMaterialSupported) {
                                 materials.faceLit(fallbackApp, null, AVATAR_SKIN_PBR)
@@ -1316,15 +1336,21 @@ internal class WorldRendererMaterialTextureDelegate(
                             d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
                             d.appliedInvisibleTex[i] = false
                             d.appliedFaceAlpha[i] = 1f
+                            d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
                         }
                         return@rebindFacesBeforeDestroyingLoadingSilhouette
                     }
 
                     val appliedId = if (hidden) null else effectiveId
                     val baseIsPreview = !hidden && (tex?.isPreviewMip == true)
-                    if (d.applied[i] == appliedId && d.appliedHidden[i] == hidden &&
+                    val avatarCoreLitChanged = !hidden &&
+                        litMaterialSupported &&
+                        d.appliedCoreLitGeneration[i] != currentCoreLitGeneration
+                    if (!avatarCoreLitChanged &&
+                        d.applied[i] == appliedId && d.appliedHidden[i] == hidden &&
                         d.appliedPreview[i] == baseIsPreview && d.pbrFp[i] == 1
                     ) {
+                        d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
                         d.desiredBase[i] = null
                         return@rebindFacesBeforeDestroyingLoadingSilhouette
                     }
@@ -1346,6 +1372,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.appliedPbrAlpha[i] = AVATAR_SKIN_PBR.alphaMode.name
                     d.appliedInvisibleTex[i] = resolvedInvisible[i]
                     d.appliedFaceAlpha[i] = if (hidden) 0f else 1f
+                    d.appliedCoreLitGeneration[i] = currentCoreLitGeneration
                 },
                 destroyLoadingSilhouetteMaterial = {
                     destroyLoadingAvatarSilhouetteMaterial(o.localId)

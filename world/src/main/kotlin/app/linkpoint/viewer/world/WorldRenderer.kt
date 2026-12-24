@@ -111,14 +111,30 @@ class WorldRenderer(
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
-    private val avatarEffectsDelegate = WorldRendererAvatarEffectsDelegate(this)
-    private val diagnosticsDelegate = WorldRendererDiagnosticsDelegate(this)
-    private val environmentDelegate = WorldRendererEnvironmentDelegate(this)
-    private val frameLoopDelegate = WorldRendererFrameLoopDelegate(this)
-    private val hudDelegate = WorldRendererHudDelegate(this)
-    private val materialTextureDelegate = WorldRendererMaterialTextureDelegate(this)
-    private val particleDelegate = WorldRendererParticleDelegate(this)
-    private val sceneSyncDelegate = WorldRendererSceneSyncDelegate(this)
+    private var _avatarEffectsDelegate: WorldRendererAvatarEffectsDelegate? = WorldRendererAvatarEffectsDelegate(this)
+    private val avatarEffectsDelegate: WorldRendererAvatarEffectsDelegate
+        get() = _avatarEffectsDelegate ?: WorldRendererAvatarEffectsDelegate(this).also { _avatarEffectsDelegate = it }
+    private var _diagnosticsDelegate: WorldRendererDiagnosticsDelegate? = WorldRendererDiagnosticsDelegate(this)
+    private val diagnosticsDelegate: WorldRendererDiagnosticsDelegate
+        get() = _diagnosticsDelegate ?: WorldRendererDiagnosticsDelegate(this).also { _diagnosticsDelegate = it }
+    private var _environmentDelegate: WorldRendererEnvironmentDelegate? = WorldRendererEnvironmentDelegate(this)
+    private val environmentDelegate: WorldRendererEnvironmentDelegate
+        get() = _environmentDelegate ?: WorldRendererEnvironmentDelegate(this).also { _environmentDelegate = it }
+    private var _frameLoopDelegate: WorldRendererFrameLoopDelegate? = WorldRendererFrameLoopDelegate(this)
+    private val frameLoopDelegate: WorldRendererFrameLoopDelegate
+        get() = _frameLoopDelegate ?: WorldRendererFrameLoopDelegate(this).also { _frameLoopDelegate = it }
+    private var _hudDelegate: WorldRendererHudDelegate? = WorldRendererHudDelegate(this)
+    private val hudDelegate: WorldRendererHudDelegate
+        get() = _hudDelegate ?: WorldRendererHudDelegate(this).also { _hudDelegate = it }
+    private var _materialTextureDelegate: WorldRendererMaterialTextureDelegate? = WorldRendererMaterialTextureDelegate(this)
+    private val materialTextureDelegate: WorldRendererMaterialTextureDelegate
+        get() = _materialTextureDelegate ?: WorldRendererMaterialTextureDelegate(this).also { _materialTextureDelegate = it }
+    private var _particleDelegate: WorldRendererParticleDelegate? = WorldRendererParticleDelegate(this)
+    private val particleDelegate: WorldRendererParticleDelegate
+        get() = _particleDelegate ?: WorldRendererParticleDelegate(this).also { _particleDelegate = it }
+    private var _sceneSyncDelegate: WorldRendererSceneSyncDelegate? = WorldRendererSceneSyncDelegate(this)
+    private val sceneSyncDelegate: WorldRendererSceneSyncDelegate
+        get() = _sceneSyncDelegate ?: WorldRendererSceneSyncDelegate(this).also { _sceneSyncDelegate = it }
 
     @Volatile
     internal var deviceTier: DeviceTier = deviceTier
@@ -490,6 +506,9 @@ class WorldRenderer(
 
         /** Secondary material map policy state active when face material instances were last applied. */
         val appliedAllowSecondaryMaps = BooleanArray(faces.size)
+
+        /** [Materials.coreLitMaterialGeneration] active when face material instances were last applied. */
+        val appliedCoreLitGeneration = IntArray(faces.size) { Int.MIN_VALUE }
 
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
@@ -1100,6 +1119,7 @@ class WorldRenderer(
     internal var appliedResolvedSsaoOptions: ResolvedWorldViewSsaoOptions? = null
     internal var appliedSsctLightDirection: FloatArray? = null
     internal var appliedViewDithering: FilamentDithering? = null
+    internal var appliedUsesLowTierLitMaterials: Boolean = materials.usesLowTierLitMaterials
     internal var appliedQualityPostRequiresPost: Boolean = false
     internal var appliedDynamicResolutionEnabled: Boolean = false
     internal var appliedDynamicResolutionFsrActive: Boolean = false
@@ -1204,6 +1224,12 @@ class WorldRenderer(
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    /** Optional build-mode candidate predicate evaluated during viewport ray picking. */
+    @Volatile override var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)? = null
+
+    /** Callback invoked on the main thread when a build-mode tap matches only filtered-out objects. */
+    @Volatile override var onBuildPickFilteredOut: ((PickHit) -> Unit)? = null
+
     @Volatile override var onStylusContextMenu: ((PickHit) -> Unit)? = null
 
     /** When true, viewport touch controller defers single-tap confirmation to detect double-taps. */
@@ -1216,6 +1242,9 @@ class WorldRenderer(
     @Volatile override var onWorldDoubleTap: ((Vec3) -> Unit)? = null
 
     internal var activeTouchController: ViewportTouchController? = null
+
+    @Volatile
+    internal var viewportTouchSuppressed: Boolean = false
 
     @Volatile override var onWorldSecondaryPick: ((PickHit) -> Unit)? = null
 
@@ -1583,6 +1612,8 @@ class WorldRenderer(
 
     /** Keep a 1x1 headless SwapChain ticking at ~2 Hz while backgrounded so uploads stay warm. */
     @Volatile override var backgroundWarmupEnabled: Boolean = true
+
+    @Volatile override var pocketModeEnabled: Boolean = false
 
     /**
      * Shadow detail (design §6, E-7 sun shadows + E-3 spot shadows;
@@ -1980,7 +2011,18 @@ class WorldRenderer(
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
+        buildPickCandidateFilterProvider = { buildPickCandidateFilter },
+        onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
     )
+
+    override fun setViewportTouchSuppressed(suppressed: Boolean) {
+        viewportTouchSuppressed = suppressed
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            activeTouchController?.setTouchInputSuppressed(suppressed)
+        } else {
+            val _ = mainHandler.post { activeTouchController?.setTouchInputSuppressed(viewportTouchSuppressed) }
+        }
+    }
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
 

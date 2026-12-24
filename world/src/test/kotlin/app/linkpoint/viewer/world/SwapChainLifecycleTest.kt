@@ -1747,4 +1747,35 @@ class SwapChainLifecycleTest {
             WorldRenderOptimization.selectFilamentFaceShader(blended, fullbright = false, hud = true, allowLit = false),
         )
     }
+
+    @Test
+    fun `shouldRunHeadlessBackgroundWarmup returns false whenever pocketModeEnabled is true`() {
+        assertTrue(
+            "Baseline headless warmup should run when enabled and no visible surface is attached",
+            shouldRunHeadlessBackgroundWarmup(
+                backgroundWarmupEnabled = true,
+                effectiveBatterySaver = false,
+                hasVisibleAttachedSurface = false,
+                pocketModeEnabled = false,
+            ),
+        )
+        assertFalse(
+            "Pocket 3D-Off mode must disable headless warmup even when background warmup is enabled",
+            shouldRunHeadlessBackgroundWarmup(
+                backgroundWarmupEnabled = true,
+                effectiveBatterySaver = false,
+                hasVisibleAttachedSurface = false,
+                pocketModeEnabled = true,
+            ),
+        )
+        assertFalse(
+            "Pocket 3D-Off mode must keep headless warmup disabled even if battery saver is off and surface is detached",
+            shouldRunHeadlessBackgroundWarmup(
+                backgroundWarmupEnabled = true,
+                effectiveBatterySaver = false,
+                hasVisibleAttachedSurface = true,
+                pocketModeEnabled = true,
+            ),
+        )
+    }
 }

@@ -36,11 +36,10 @@ internal class ViewerSessionGroupNotecardHandler(
                 cached
             } else {
                 requireConnected()
-                val cap = _capabilities.value["ViewerAsset"]
+                val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
                     ?: throw java.io.IOException("This region does not advertise ViewerAsset")
                 val expectedDirGen = assetDiskCache?.dirGeneration()
-                val sep = if ('?' in cap) '&' else '?'
-                val url = "${cap}${sep}notecard_id=$assetId"
+                val url = ViewerSession.viewerAssetUrl(cap, "notecard_id", assetId)
                 val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
                 if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
                 withContext(Dispatchers.IO) {

@@ -892,7 +892,8 @@ internal fun shouldRunHeadlessBackgroundWarmup(
     backgroundWarmupEnabled: Boolean,
     effectiveBatterySaver: Boolean,
     hasVisibleAttachedSurface: Boolean,
-): Boolean = backgroundWarmupEnabled && !effectiveBatterySaver && !hasVisibleAttachedSurface
+    pocketModeEnabled: Boolean = false,
+): Boolean = backgroundWarmupEnabled && !effectiveBatterySaver && !hasVisibleAttachedSurface && !pocketModeEnabled
 
 /** Bounded main-thread Filament flush budget during stopped memory trims (500 ms, well below 5 s ANR). */
 internal const val WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS: Long = 500_000_000L

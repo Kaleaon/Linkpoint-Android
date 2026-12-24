@@ -31,7 +31,10 @@ internal class WorldRendererDiagnosticsDelegate(
                 riggedMeshCache.totalEstimatedBytes +
                 sculptCache.totalEstimatedBytes
             return app.linkpoint.viewer.RendererMemoryResidency(
-                gpuTextureBytes = gpuTextures.textureBytesUsed + splitSpecularGpuBytes(),
+                gpuTextureBytes =
+                gpuTextures.textureBytesUsed +
+                    splitSpecularGpuBytes() +
+                    terrain.estimatedGpuTextureBytes,
                 gpuGeometryBytes = geometryBytes,
                 pendingTrim = pendingTrim.isPending,
                 drawnCount = drawn.size,
@@ -227,7 +230,11 @@ internal class WorldRendererDiagnosticsDelegate(
 
     private fun refreshGpuMemoryStatsAfterTrim() {
         with(host) {
-            val textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes()
+            val textureBytes =
+                gpuTextures.textureBytesUsed +
+                    gpuTextures.mediaTextureBytesUsed +
+                    splitSpecularGpuBytes() +
+                    terrain.estimatedGpuTextureBytes
             val geometryBytes =
                 primCache.totalEstimatedBytes +
                     foliageCache.totalEstimatedBytes +
@@ -295,8 +302,14 @@ internal class WorldRendererDiagnosticsDelegate(
                 }
                 cubemapGgxPrefilterPass.releaseResources()
             }
+            val previousCoreLitGeneration = materials.coreLitMaterialGeneration
             materials.updateDeviceTier(nextTier)
+            val coreLitMaterialSwapped = materials.coreLitMaterialGeneration != previousCoreLitGeneration
             terrain.updateDeviceTier(nextTier, effectiveTerrainMaxTextureDimension())
+            if (coreLitMaterialSwapped) {
+                terrain.replaceLitMaterial()
+                preparedStaticCandidateCache.clear()
+            }
             val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
             applyResolvedBudgetOnRenderThread(tierBudget)
             vsyncDirty = true
@@ -311,6 +324,12 @@ internal class WorldRendererDiagnosticsDelegate(
                 qualityPostDirty = true
                 syncGlow()
                 syncQualityPostOptions()
+            } else if (coreLitMaterialSwapped) {
+                qualityPostDirty = true
+                syncQualityPostOptions()
+            }
+            if (coreLitMaterialSwapped) {
+                warmCoreMaterialVariants()
             }
             staticInstancePool.destroyAll()
             lightSyncGate.invalidate()
@@ -594,6 +613,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 }
             }
             hudRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
+            terrain.collectActiveMaterialInstances(activeNativeObjects, rm)
             staticInstancePool.collectActiveMaterialInstances(activeNativeObjects, rm)
             preparedStaticCandidateCache.forEachValue { cached ->
                 for (mi in cached.materialInstances) {

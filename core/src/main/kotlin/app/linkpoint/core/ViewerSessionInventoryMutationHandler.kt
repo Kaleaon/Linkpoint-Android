@@ -1294,6 +1294,15 @@ internal class ViewerSessionInventoryMutationHandler(
                         }
                         text to SessionNoticeReason.WornItemCannotDelete(cleanName)
                     }
+
+                    WornItemBlockedAction.SHARE -> {
+                        val text = if (cleanName != null) {
+                            "\"$cleanName\" is currently worn and cannot be shared without copy permission. Take off or detach it first."
+                        } else {
+                            "Worn no-copy items cannot be shared. Take off or detach the worn item first."
+                        }
+                        text to SessionNoticeReason.WornItemCannotShare(cleanName)
+                    }
                 }
                 val _ = _notices.tryEmit(
                     ViewerNotice.Error(
@@ -1312,12 +1321,18 @@ internal class ViewerSessionInventoryMutationHandler(
     ) {
         with(session) {
             val state = _inventory.value
-            val wornDescendant = state.firstWornDescendantItem(folder.id, activeWornItemIds(state))
+            val activeWorn = activeWornItemIds(state)
+            val wornDescendant = if (action == WornItemBlockedAction.SHARE) {
+                state.firstWornNoCopyDescendantItem(folder.id, activeWorn)
+            } else {
+                state.firstWornDescendantItem(folder.id, activeWorn)
+            }
             if (wornDescendant != null) {
                 val verb = when (action) {
                     WornItemBlockedAction.TRASH -> "moved to Trash"
                     WornItemBlockedAction.DELETE -> "deleted"
                     WornItemBlockedAction.EMPTY -> "emptied"
+                    WornItemBlockedAction.SHARE -> "shared"
                 }
                 val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be $verb. Take off or detach it first."
                 val typedReason = SessionNoticeReason.AncestorContainsWornItem(
@@ -2014,6 +2029,9 @@ internal class ViewerSessionInventoryMutationHandler(
             require(item.canOwnerTransfer) { "This item is not transferable." }
             require(!state.isItemInTrash(item)) { "Move this item out of Trash before sharing it." }
             require(!state.isItemInCurrentOutfit(item)) { "Items in Current Outfit cannot be shared directly." }
+            if (!item.canOwnerCopy) {
+                requireItemNotActivelyWorn(item.id, item, WornItemBlockedAction.SHARE)
+            }
             val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
             val offerSessionId = UUID.randomUUID()
             val bucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id)
@@ -2071,6 +2089,7 @@ internal class ViewerSessionInventoryMutationHandler(
                     require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
                 }
             }
+            requireFolderHasNoWornDescendant(folder, WornItemBlockedAction.SHARE)
             check(unloadedFolderIds.isEmpty()) {
                 "Folder contents are not fully loaded yet. Load all subfolders before sharing."
             }
@@ -2131,7 +2150,7 @@ internal class ViewerSessionInventoryMutationHandler(
             require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
             require(recipientId != agentId) { "Choose another resident to receive this folder." }
             requireRlvaCanShare(recipientId)
-            val _ = requireMutableFolder(folderId)
+            val folder = requireMutableFolder(folderId)
             val initialState = _inventory.value
             require(!initialState.isFolderInTrash(folderId)) {
                 "Move this folder out of Trash before sharing it."
@@ -2142,6 +2161,7 @@ internal class ViewerSessionInventoryMutationHandler(
                     require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
                 }
             }
+            requireFolderHasNoWornDescendant(folder, WornItemBlockedAction.SHARE)
             val sharePins = LinkedHashSet<UUID>()
             return try {
                 fetchInventorySubtreesInternal(listOf(folderId), sharePins)
@@ -4063,8 +4083,7 @@ internal class ViewerSessionInventoryMutationHandler(
             val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
                 ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
             val expectedDirGen = assetDiskCache?.dirGeneration()
-            val sep = if ('?' in cap) '&' else '?'
-            val url = "${cap}${sep}notecard_id=$assetId"
+            val url = ViewerSession.viewerAssetUrl(cap, "notecard_id", assetId)
             val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
             if (!r.ok) {
                 throw java.io.IOException("Could not download notecard (HTTP ${r.status}).")

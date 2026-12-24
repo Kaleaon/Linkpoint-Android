@@ -1327,6 +1327,9 @@ internal class ViewerSessionBuildStudioHandler(
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
         with(session) {
             if (assetType == 7) return readNotecard(assetId).first
+            if (assetId == Messages.NULL_UUID) {
+                throw java.io.IOException("This asset has no readable asset ID.")
+            }
             if (assetType == FT_LANDMARK) {
                 return String(fetchLandmarkAssetBytes(assetId, timeoutMs = 20_000), Charsets.UTF_8)
             }
@@ -1340,11 +1343,10 @@ internal class ViewerSessionBuildStudioHandler(
                 cached
             } else {
                 requireConnected()
-                val cap = _capabilities.value["ViewerAsset"]
+                val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
                     ?: throw java.io.IOException("This region does not advertise ViewerAsset")
                 val expectedDirGen = assetDiskCache?.dirGeneration()
-                val sep = if ('?' in cap) '&' else '?'
-                val url = "${cap}${sep}$paramName=$assetId"
+                val url = ViewerSession.viewerAssetUrl(cap, paramName, assetId)
                 val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
                 if (!r.ok) throw java.io.IOException("Asset download failed (HTTP ${r.status})")
                 withContext(Dispatchers.IO) {
@@ -1371,8 +1373,7 @@ internal class ViewerSessionBuildStudioHandler(
             val expectedDirGen = rawTextureCache?.dirGeneration()
             val textureCap = (_capabilities.value["GetTexture"] ?: _capabilities.value["ViewerAsset"])?.takeIf { it.isNotBlank() }
             val bytes = if (textureCap != null) {
-                val sep = if ('?' in textureCap) '&' else '?'
-                val url = "${textureCap}${sep}texture_id=$textureId"
+                val url = ViewerSession.viewerAssetUrl(textureCap, "texture_id", textureId)
                 val resp = try {
                     http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
                 } catch (e: CancellationException) {
@@ -1422,8 +1423,7 @@ internal class ViewerSessionBuildStudioHandler(
             val expectedDirGen = assetDiskCache?.dirGeneration()
             val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             val bytes = if (cap != null) {
-                val sep = if ('?' in cap) '&' else '?'
-                val url = "${cap}${sep}$paramName=$assetId"
+                val url = ViewerSession.viewerAssetUrl(cap, paramName, assetId)
                 val resp = try {
                     http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
                 } catch (e: CancellationException) {
@@ -1599,10 +1599,9 @@ internal class ViewerSessionBuildStudioHandler(
             if (cached != null) return cached
 
             requireConnected()
-            val cap = _capabilities.value["ViewerAsset"]
+            val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
                 ?: throw java.io.IOException("This region does not advertise ViewerAsset")
-            val sep = if ('?' in cap) '&' else '?'
-            val url = "${cap}${sep}landmark_id=$assetId"
+            val url = ViewerSession.viewerAssetUrl(cap, "landmark_id", assetId)
 
             val newDeferred = CompletableDeferred<ByteArray>()
             val existing = inFlightLandmarkFetches.putIfAbsent(assetId, newDeferred)

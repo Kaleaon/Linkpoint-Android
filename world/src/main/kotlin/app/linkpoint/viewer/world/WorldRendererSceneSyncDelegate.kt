@@ -234,6 +234,7 @@ internal class WorldRendererSceneSyncDelegate(
             }
             val regionHandleForFrame = session.region.value?.handle ?: 0L
             if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
+                terrain.onRegionChanged()
                 forceSync = true
             }
             val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
@@ -342,6 +343,7 @@ internal class WorldRendererSceneSyncDelegate(
                     region.terrain,
                     textureCapabilityUrl = session.capabilities.value["GetTexture"],
                     pbrEnabled = terrainPbrEnabled,
+                    nowNanos = now,
                 )
             }
             val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
@@ -3516,6 +3518,7 @@ internal class WorldRendererSceneSyncDelegate(
                 d.localBoundingBox = localBoundingBox
                 val initialLitBlendAllowed = isLitBlendAllowed()
                 val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed(initialLitBlendAllowed)
+                val initialCoreLitGeneration = materials.coreLitMaterialGeneration
                 for (i in faces.indices) {
                     d.faceMaterials[i] = initialMaterials[i]
                     d.appliedShaderPath[i] = initialShaderPaths[i]
@@ -3525,6 +3528,7 @@ internal class WorldRendererSceneSyncDelegate(
                     d.appliedLitBlendAllowed[i] = initialLitBlendAllowed
                     d.appliedTwoPassBlendAllowed[i] = initialTwoPassBlendAllowed
                     d.appliedAllowSecondaryMaps[i] = false
+                    d.appliedCoreLitGeneration[i] = initialCoreLitGeneration
                 }
             }
         }

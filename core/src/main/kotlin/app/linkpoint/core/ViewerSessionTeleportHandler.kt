@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.put
 import java.util.UUID
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.EmptyCoroutineContext
 
 internal class ViewerSessionTeleportHandler(
     private val session: ViewerSession,
@@ -1237,8 +1239,9 @@ internal class ViewerSessionTeleportHandler(
             fresh.send(initialAgentUpdate)
             agentUpdateCoordinator.recordSent(initialSnapshot)
             syncSimulatorAlwaysRun()
+            val movementRetryDispatcher = currentCoroutineContext()[ContinuationInterceptor] ?: EmptyCoroutineContext
             val movementRetryJob = if (movementRetryIntervalMs > 0L) {
-                scope.launch {
+                scope.launch(movementRetryDispatcher) {
                     while (isActive && !done.isCompleted) {
                         delay(movementRetryIntervalMs)
                         if (!done.isCompleted && circuit === fresh && !tearingDown) {
@@ -3138,13 +3141,6 @@ internal class ViewerSessionTeleportHandler(
                     }
                     if (msg.isNotBlank()) {
                         onAlertMessage(message = msg, modal = modal)
-                    }
-                }
-
-                "ExperiencePermissionRequest" -> {
-                    val parsed = ExperienceProtocol.parseExperiencePermissionRequest(e.body, clock())
-                    if (parsed != null) {
-                        onExperiencePermissionRequest(parsed)
                     }
                 }
 

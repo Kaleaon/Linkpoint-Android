@@ -297,6 +297,15 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
+    /** Request the simulator to undo the agent's last terrain brush stroke (`UndoLand`, Low 77). */
+    fun undoTerraform() {
+        with(session) {
+            requireConnected()
+            circuit!!.send(Messages.undoLand(agentId, sessionId))
+            system("Requested undo for last terrain edit")
+        }
+    }
+
     fun replayPendingGroupSessions() {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return

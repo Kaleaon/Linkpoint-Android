@@ -53,7 +53,9 @@ internal class WorldRendererFrameLoopDelegate(
             sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
             sv.virtualNodeClickHandler = { node, width, height -> handleVirtualNodeClick(node, width, height) }
             activeTouchController?.dispatchCancel()
-            val touchController = createTouchController()
+            val touchController = createTouchController().apply {
+                setTouchInputSuppressed(viewportTouchSuppressed)
+            }
             activeTouchController = touchController
             sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
             sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
@@ -1219,7 +1221,7 @@ internal class WorldRendererFrameLoopDelegate(
             val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
                 snap.trackedGpuMemoryMb
             } else {
-                ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes()) / (1024L * 1024L)).toInt()
+                ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes() + terrain.estimatedGpuTextureBytes) / (1024L * 1024L)).toInt()
             }
             stats = stats.copy(
                 fps = frameCount,
@@ -1557,6 +1559,7 @@ internal class WorldRendererFrameLoopDelegate(
                         backgroundWarmupEnabled = backgroundWarmupEnabled,
                         effectiveBatterySaver = effectiveBatterySaver,
                         hasVisibleAttachedSurface = hasVisibleAttachedSurface,
+                        pocketModeEnabled = pocketModeEnabled,
                     )
                 ) {
                     val hsc = swapChainCoordinator.ensureHeadlessSwapChain {
@@ -1660,20 +1663,18 @@ internal class WorldRendererFrameLoopDelegate(
                                 cubemap.center.x.toDouble(), cubemap.center.y.toDouble(), cubemap.center.z.toDouble(),
                                 cubemap.up.x.toDouble(), cubemap.up.y.toDouble(), cubemap.up.z.toDouble(),
                             )
-                            PlanarMirrorPassScope.renderPanoramaPass(
-                                unbindPlanarMirror = { unbindPlanarMirrorForNonMonoPass() },
+                            PlanarReflectionPassScope.renderPanoramaPass(
+                                unbindPlanarReflection = {
+                                    unbindPlanarMirrorForNonMonoPass()
+                                    unbindWaterPlanarReflectionForNonMonoPass()
+                                },
                                 renderPanoramaView = {
-                                    WaterPlanarReflectionPassScope.renderPanoramaPass(
-                                        unbindWaterPlanarReflection = { unbindWaterPlanarReflectionForNonMonoPass() },
-                                        renderPanoramaView = {
-                                            WaterRefractionPassScope.renderPanoramaPass(
-                                                unbindRefraction = {
-                                                    bindWaterRefractionMap(null)
-                                                    bindParticleSceneDepthMap(null)
-                                                },
-                                                renderPanoramaView = { renderer.render(view) },
-                                            )
+                                    WaterRefractionPassScope.renderPanoramaPass(
+                                        unbindRefraction = {
+                                            bindWaterRefractionMap(null)
+                                            bindParticleSceneDepthMap(null)
                                         },
+                                        renderPanoramaView = { renderer.render(view) },
                                     )
                                 },
                             )
@@ -1763,8 +1764,8 @@ internal class WorldRendererFrameLoopDelegate(
                                     near = CAMERA_NEAR,
                                 )
                             var runRightRefraction = false
-                            PlanarMirrorPassScope.renderStereoPass(
-                                unbindPlanarMirror = {
+                            PlanarReflectionPassScope.renderStereoPass(
+                                unbindPlanarReflection = {
                                     unbindPlanarMirrorForNonMonoPass()
                                     unbindWaterPlanarReflectionForNonMonoPass()
                                 },
@@ -2065,7 +2066,7 @@ internal class WorldRendererFrameLoopDelegate(
                 swapNanos = frameSwapPhaseNs,
                 drawCalls = drawLoad.drawCalls,
                 triangleCount = drawLoad.triangleCount,
-                textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes(),
+                textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes() + terrain.estimatedGpuTextureBytes,
                 geometryBytes = geometryBytes,
                 shadowBufferBytes = estimateShadowAndPassBufferBytes(),
                 gpuWaitNanos = frameResult.measuredGpuDurationNanos,

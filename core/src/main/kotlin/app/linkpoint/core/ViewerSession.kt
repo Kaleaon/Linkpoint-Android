@@ -331,6 +331,10 @@ class ViewerSession(
 
     /** Alias of [agentPaused] for callers observing background pause state. */
     val isAgentPaused: StateFlow<Boolean> get() = _agentPaused
+    internal val _pocketModeEnabled = MutableStateFlow(false)
+
+    /** True while Pocket 3D-Off mode is active, decoupling 3D throttle clamping from OS background state. */
+    val pocketModeEnabled: StateFlow<Boolean> = _pocketModeEnabled
     internal val _powerProfile = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
@@ -1115,7 +1119,7 @@ class ViewerSession(
     }
     internal val _experiencePermissions = MutableStateFlow<List<ExperiencePermissionPrompt>>(emptyList())
 
-    /** Pending Second Life Experience permission requests (`ExperiencePermissionRequest` via `EventQueueGet`). */
+    /** Pending Second Life Experience permission requests (UDP `ScriptQuestion` with `Experience.ExperienceID`). */
     val experiencePermissions: StateFlow<List<ExperiencePermissionPrompt>> = _experiencePermissions
     internal val _agentExperiences = MutableStateFlow(AgentExperiencesState())
 
@@ -2974,6 +2978,9 @@ class ViewerSession(
     fun currentAvatarLookAt(): Vec3 = Vec3(kotlin.math.cos(bodyYaw), kotlin.math.sin(bodyYaw), 0f)
 
     fun terraformLand(action: TerraformAction, brushSize: Int = 1, seconds: Float = 0.25f, radiusMeters: Float = 4f) = mapLandmarkHandler.terraformLand(action, brushSize, seconds, radiusMeters)
+
+    /** Request the simulator to undo the agent's last terrain brush stroke (`UndoLand`, Low 77). */
+    fun undoTerraform() = mapLandmarkHandler.undoTerraform()
     // ---- Inventory Folder & Item Management ----------------------------------------------------
 
     internal val udpInventoryPacketSender = inventoryMutationHandler.createUdpInventoryPacketSender()
@@ -3689,11 +3696,15 @@ class ViewerSession(
         baseline: TryOnOutfitSnapshot,
         complexityReport: app.linkpoint.core.scene.AvatarComplexityReport? = null,
     ): TryOnOutfitDiff = shapeAppearanceHandler.computeTryOnDiff(baseline, complexityReport)
-    fun restoreTryOnAttachmentItemResult(
+    suspend fun validateTryOnAttachmentRestoreResult(
+        itemId: UUID,
+        pointId: Int = 0,
+    ): OutfitActionResult = shapeAppearanceHandler.validateTryOnAttachmentRestoreResult(itemId, pointId)
+    suspend fun restoreTryOnAttachmentItemResult(
         itemId: UUID,
         pointId: Int = 0,
     ): OutfitActionResult = shapeAppearanceHandler.restoreTryOnAttachmentItemResult(itemId, pointId)
-    fun restoreTryOnWearableItemResult(
+    suspend fun restoreTryOnWearableItemResult(
         itemId: UUID,
         slot: WearableType,
     ): OutfitActionResult = shapeAppearanceHandler.restoreTryOnWearableItemResult(itemId, slot)
@@ -5592,6 +5603,27 @@ class ViewerSession(
         /** Shared disk cache key prefix for LSL script text assets (`lsltext_id_<uuid>`). */
         internal const val LSL_SCRIPT_CACHE_KEY_PREFIX = "lsltext_id_"
 
+        /**
+         * Build a `ViewerAsset` URL for [paramName]=[assetId], replacing any stale
+         * same-name query parameter already present in the capability URL instead of
+         * appending a duplicate the simulator might resolve to the stale value.
+         * Other query parameters and any fragment are preserved.
+         */
+        internal fun viewerAssetUrl(
+            cap: String,
+            paramName: String,
+            assetId: UUID,
+        ): String {
+            val fragment = cap.substringAfter('#', "")
+            val base = cap.substringBefore('#')
+            val path = base.substringBefore('?')
+            val kept = base.substringAfter('?', "")
+                .split('&')
+                .filter { it.isNotEmpty() && it.substringBefore('=') != paramName }
+            val query = (kept + "$paramName=$assetId").joinToString("&")
+            return if (fragment.isEmpty()) "$path?$query" else "$path?$query#$fragment"
+        }
+
         /** Resolution summary recorded when a script prompt expires upon leaving a region. */
         internal const val REGION_DEPARTURE_EXPIRY_SUMMARY = "Expired (left region)"
 
@@ -5825,6 +5857,7 @@ class ViewerSession(
 
     internal fun activeCircuitPingSilenceMs(profile: BackgroundPowerProfile = _powerProfile.value): Long? = messageSyncHandler.activeCircuitPingSilenceMs(profile)
     internal fun updateAgentPaused(paused: Boolean) = messageSyncHandler.updateAgentPaused(paused)
+    fun setPocketModeEnabled(enabled: Boolean) = messageSyncHandler.setPocketModeEnabled(enabled)
     fun onBackgroundHeartbeat() = messageSyncHandler.onBackgroundHeartbeat()
     suspend fun onBackgroundHeartbeatAndFlush(
         timeoutMs: Long = DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,

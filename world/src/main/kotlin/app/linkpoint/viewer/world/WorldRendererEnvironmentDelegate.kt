@@ -1353,7 +1353,8 @@ internal class WorldRendererEnvironmentDelegate(
                 !qualityPostDirty &&
                 appliedViewQualityPlan == viewQuality &&
                 appliedQualityPostOptions == profile &&
-                appliedViewDithering == resolvedDithering
+                appliedViewDithering == resolvedDithering &&
+                appliedUsesLowTierLitMaterials == materials.usesLowTierLitMaterials
             ) {
                 val appliedSsao = appliedResolvedSsaoOptions
                 if (appliedSsao != null && appliedSsao.enabled && appliedSsao.ssctEnabled) {
@@ -1368,6 +1369,7 @@ internal class WorldRendererEnvironmentDelegate(
             appliedViewQualityPlan = viewQuality
             appliedQualityPostOptions = profile
             appliedViewDithering = resolvedDithering
+            appliedUsesLowTierLitMaterials = materials.usesLowTierLitMaterials
 
             val renderQuality = View.RenderQuality()
             renderQuality.hdrColorBuffer = resolveWorldViewHdrColorBufferQuality(

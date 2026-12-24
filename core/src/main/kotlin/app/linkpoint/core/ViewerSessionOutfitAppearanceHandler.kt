@@ -409,16 +409,18 @@ internal class ViewerSessionOutfitAppearanceHandler(
 
     private fun refreshExperienceCapabilities(caps: Map<String, String>) {
         with(session) {
+            val hasGetExperiences = !caps["GetExperiences"].isNullOrBlank()
             val hasAgentExperiences = !caps["AgentExperiences"].isNullOrBlank()
-            val hasUpdateAgentExperiences = !caps["UpdateAgentExperiences"].isNullOrBlank()
+            val hasExperienceList = hasGetExperiences || hasAgentExperiences
+            val hasExperiencePreferences = !caps["ExperiencePreferences"].isNullOrBlank()
             val hasGetExperienceInfo = !caps["GetExperienceInfo"].isNullOrBlank()
             val hasRegionExperiences = !caps["RegionExperiences"].isNullOrBlank()
             val hasFindByName = !caps["FindExperienceByName"].isNullOrBlank()
-            val hasParcelExperienceSupport = hasRegionExperiences || hasGetExperienceInfo || hasAgentExperiences
+            val hasParcelExperienceSupport = hasRegionExperiences || hasGetExperienceInfo || hasExperienceList
             _agentExperiences.update {
                 it.copy(
-                    capabilitiesAvailable = hasAgentExperiences && hasUpdateAgentExperiences,
-                    canManage = hasUpdateAgentExperiences,
+                    capabilitiesAvailable = hasExperienceList || hasExperiencePreferences,
+                    canManage = hasExperiencePreferences,
                 )
             }
             _parcelExperiences.update {
@@ -1240,8 +1242,7 @@ internal class ViewerSessionOutfitAppearanceHandler(
             var lastCause: Throwable? = null
             if (normalizedCap != null) {
                 val paramName = if (wearableType.isBodyPart) "bodypart_id" else "clothing_id"
-                val sep = if ('?' in normalizedCap) '&' else '?'
-                val url = "$normalizedCap$sep$paramName=$assetId"
+                val url = ViewerSession.viewerAssetUrl(normalizedCap, paramName, assetId)
                 val resp = withOptionalPermit {
                     try {
                         http.get(url, mapOf("Accept" to "application/octet-stream"), httpTimeoutMs)
@@ -1348,9 +1349,8 @@ internal class ViewerSessionOutfitAppearanceHandler(
 
             val fetchedBytes = fetchSemaphore.withPermit {
                 currentCoroutineContext().ensureActive()
-                if (textureCap != null) {
-                    val sep = if ('?' in textureCap) '&' else '?'
-                    val url = "${textureCap}${sep}texture_id=$textureId"
+                if (!textureCap.isNullOrBlank()) {
+                    val url = ViewerSession.viewerAssetUrl(textureCap, "texture_id", textureId)
                     val resp = try {
                         http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
                     } catch (e: CancellationException) {
@@ -4196,10 +4196,22 @@ internal class ViewerSessionOutfitAppearanceHandler(
             val folder = _inventory.value.folders[effectiveBaseFolderId]
             val appliedAttachmentItems = mutableListOf<InventoryItem>()
             var appliedGestureItems: List<InventoryItem> = emptyList()
-            val baseOutfitFolderForCof = if (replace && folder != null && !_inventory.value.isLibraryFolder(folder.id)) {
-                folder
+            val currentInv = _inventory.value
+            val baseOutfitUpdate = if (replace) {
+                val validBaseFolder = folder?.takeUnless {
+                    currentInv.isLibraryFolder(it.id) ||
+                        currentInv.isCurrentOutfitFolder(it.id) ||
+                        it.typeDefault == 14 ||
+                        it.id == currentInv.trashFolderId() ||
+                        currentInv.isFolderInTrash(it.id)
+                }
+                if (validBaseFolder != null) {
+                    CofSyncCoordinator.BaseOutfitUpdate.Replace(validBaseFolder)
+                } else {
+                    CofSyncCoordinator.BaseOutfitUpdate.Clear
+                }
             } else {
-                null
+                CofSyncCoordinator.BaseOutfitUpdate.Preserve
             }
             val optimisticCofAddIds = LinkedHashSet<UUID>()
             var cofLoaded = true
@@ -4336,7 +4348,7 @@ internal class ViewerSessionOutfitAppearanceHandler(
                             val addOk = cofCoordinator.syncAddItems(
                                 itemsToLink = effectiveWearableItems + appliedAttachmentItems + appliedGestureItems,
                                 replacedItemIds = removedWearableIds,
-                                baseOutfitFolder = baseOutfitFolderForCof,
+                                baseOutfitUpdate = baseOutfitUpdate,
                                 wearableOrderDescriptions = stackableOrderDescriptions,
                             )
                             removeOk && addOk
@@ -4528,7 +4540,10 @@ internal class ViewerSessionOutfitAppearanceHandler(
                 ?: InventoryFolder(newFolderId, parentId, cleanName, 47, 0)
             var cofUpdated = false
             appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-                cofUpdated = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
+                cofUpdated = cofCoordinator.syncAddItems(
+                    itemsToLink = emptyList(),
+                    baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(savedFolder),
+                )
             }
             val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
             if (skippedBrokenNote != null) {
@@ -4792,7 +4807,10 @@ internal class ViewerSessionOutfitAppearanceHandler(
             }
             if (activeBaseOutfitFolderId() != targetFolderId) {
                 appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-                    val _ = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = targetFolder)
+                    val _ = cofCoordinator.syncAddItems(
+                        itemsToLink = emptyList(),
+                        baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(targetFolder),
+                    )
                 }
             }
             val totalLinked = desiredLinksByTarget.size
