@@ -188,6 +188,12 @@ internal fun PipBoyConsoleShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val pipBoyContrastTokens = resolvePipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+    )
     val crtEnabled = LocalCrtEffectsEnabled.current
     val presence by state.host.session.presenceConfig.collectAsStateWithLifecycle()
     val agentPosition by state.host.session.agentPosition.collectAsStateWithLifecycle()
@@ -311,7 +317,7 @@ internal fun PipBoyConsoleShell(
                         )
                     }
                 }
-                ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                ThemedVerticalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
             }
 
             ShellScaffoldFrame(
