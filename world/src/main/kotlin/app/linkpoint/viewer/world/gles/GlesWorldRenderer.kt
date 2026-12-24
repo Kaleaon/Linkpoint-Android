@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Build
@@ -251,6 +252,8 @@ class GlesWorldRenderer(
     override val backend: RenderEngineBackend = RenderEngineBackend.OPENGL_ES
 
     private val glContext = GlesContextManager()
+    private val isDebuggableApp: Boolean =
+        ((context.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     private var softwareRendererCaps: GlesSoftwareRendererCapabilities = GlesSoftwareRendererCapabilities.HARDWARE_DEFAULT
     private val useEs3Pipeline: Boolean
         get() = glContext.isEs3 && softwareRendererCaps.allowEs3ShaderPipeline
@@ -1178,6 +1181,7 @@ class GlesWorldRenderer(
                     deviceTier = deviceTier,
                     maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                     allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
+                    strictPerTextureGlErrorCheck = isDebuggableApp,
                 ),
                 textureFetcher = textureFetcher,
                 waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1423,6 +1427,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                 allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
+                strictPerTextureGlErrorCheck = isDebuggableApp,
             ),
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1717,6 +1722,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                 allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
+                strictPerTextureGlErrorCheck = isDebuggableApp,
             ).also {
                 it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
                 it.initFallbacks()
