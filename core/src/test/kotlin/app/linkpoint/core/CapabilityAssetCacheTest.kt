@@ -262,6 +262,30 @@ class CapabilityAssetCacheTest {
     }
 
     @Test
+    fun nullUuidRequestFailsClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val http = RecordingHttp { HttpResponse(200, byteArrayOf(42)) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/ViewerAsset" },
+                queryParam = "material_id",
+                label = "Material",
+            ) { it.single().toInt() }
+            val nullId = UUID(0L, 0L)
+            assertNull(cache.request(nullId))
+            assertNull(cache.request(nullId, forceRetry = true))
+            assertNull(cache.peek(nullId))
+            assertNull(cache.failure(nullId))
+            assertEquals(0, cache.pending)
+            assertTrue(http.gets.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun animFetcherDownloadsWith30SecondTimeoutAndCachesResultsAndFailures() = runBlocking {
         val animId = UUID.randomUUID()
         val failedId = UUID.randomUUID()

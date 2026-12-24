@@ -24,7 +24,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.w3c.dom.Element
 import java.io.File
 import java.nio.file.Files
@@ -33,7 +32,6 @@ import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class WearLocalizationParityTest {
     @Before
     fun setUp() {
