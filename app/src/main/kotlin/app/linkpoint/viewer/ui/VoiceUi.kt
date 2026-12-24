@@ -1315,6 +1315,7 @@ fun VoiceControlsSheet(
                         R.string.social_voice_ptt_state_idle
                     },
                 )
+                val look = LocalLinkpointLook.current
                 ThemedHoldActionButton(
                     active = pttActive,
                     onHoldStart = { voice.setUserPttState(true) },
@@ -1322,10 +1323,17 @@ fun VoiceControlsSheet(
                     onAccessibleActivate = { voice.toggleUserPttState() },
                     contentDescription = holdLabel,
                     stateDescription = holdStateDesc,
-                    shape = LocalLinkpointLook.current.chipShape,
+                    shape = look.chipShape,
                     containerColor = if (pttActive) cs.primary else cs.primaryContainer,
                     contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
-                    border = if (pttActive) LocalLinkpointLook.current.borderStroke(color = cs.onPrimary.copy(alpha = 0.35f), width = 2.dp) else null,
+                    border = if (pttActive) {
+                        look.borderStroke(
+                            color = cs.onPrimary.copy(alpha = 0.35f),
+                            width = look.emphasisBorderWidth(),
+                        )
+                    } else {
+                        null
+                    },
                     pointerInputKey = voice,
                     modifier = Modifier
                         .fillMaxWidth()

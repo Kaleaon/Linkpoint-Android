@@ -478,7 +478,7 @@ internal fun AoDanceDeckPane(
                             .fillMaxWidth()
                             .testTag("ao_dance_row_${dance.assetId}"),
                     ) {
-                        Row(
+                        AdaptiveCompactEntityHeader(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -488,21 +488,25 @@ internal fun AoDanceDeckPane(
                                 ) { onPlayDanceNow(dance.assetId) }
                                 .padding(start = tokens.listSpacing, end = 2.dp, top = 4.dp, bottom = 4.dp)
                                 .testTag("ao_dance_play_${dance.assetId}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(tokens.compactSpacing),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Media.Play,
-                                contentDescription = null,
-                                tint = if (isPlaying) playingColors.content else cs.onSurfaceVariant,
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
+                            horizontalSpacing = tokens.compactSpacing,
+                            verticalSpacing = 2.dp,
+                            leading = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Media.Play,
+                                    contentDescription = null,
+                                    tint = if (isPlaying) playingColors.content else cs.onSurfaceVariant,
+                                )
+                            },
+                            title = {
                                 Text(
                                     text = dance.name,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isPlaying) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ao_dance_title_${dance.assetId}"),
                                 )
                                 val statusLabel = when {
                                     isPlaying -> stringResource(R.string.world_world_ao_playing_now)
@@ -519,65 +523,67 @@ internal fun AoDanceDeckPane(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = statusColor,
                                 )
-                            }
-                            ThemedIconButton(
-                                onClick = { onTogglePreviewDance(dance.assetId, dance.name) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("ao_dance_preview_${dance.assetId}"),
-                            ) {
-                                Icon(
-                                    imageVector = if (isPreviewing) {
-                                        LinkpointIcons.Action.VisibilityOff
-                                    } else {
-                                        LinkpointIcons.Action.VisibilityOn
-                                    },
-                                    contentDescription = if (isPreviewing) {
-                                        stringResource(R.string.world_ao_stop_preview_anim_cd, dance.name)
-                                    } else {
-                                        stringResource(R.string.world_ao_preview_anim_cd, dance.name)
-                                    },
-                                    tint = if (isPreviewing) cs.primary else cs.onSurfaceVariant,
-                                )
-                            }
-                            if (danceDeck.queue.size > 1) {
+                            },
+                            trailing = {
                                 ThemedIconButton(
-                                    onClick = { onMoveDance(index, index - 1) },
-                                    enabled = index > 0,
+                                    onClick = { onTogglePreviewDance(dance.assetId, dance.name) },
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("ao_dance_move_up_${dance.assetId}"),
+                                        .testTag("ao_dance_preview_${dance.assetId}"),
                                 ) {
                                     Icon(
-                                        imageVector = LinkpointIcons.Nav.ChevronUp,
-                                        contentDescription = stringResource(R.string.world_ao_move_up_cd, dance.name),
+                                        imageVector = if (isPreviewing) {
+                                            LinkpointIcons.Action.VisibilityOff
+                                        } else {
+                                            LinkpointIcons.Action.VisibilityOn
+                                        },
+                                        contentDescription = if (isPreviewing) {
+                                            stringResource(R.string.world_ao_stop_preview_anim_cd, dance.name)
+                                        } else {
+                                            stringResource(R.string.world_ao_preview_anim_cd, dance.name)
+                                        },
+                                        tint = if (isPreviewing) cs.primary else cs.onSurfaceVariant,
                                     )
+                                }
+                                if (danceDeck.queue.size > 1) {
+                                    ThemedIconButton(
+                                        onClick = { onMoveDance(index, index - 1) },
+                                        enabled = index > 0,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("ao_dance_move_up_${dance.assetId}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.ChevronUp,
+                                            contentDescription = stringResource(R.string.world_ao_move_up_cd, dance.name),
+                                        )
+                                    }
+                                    ThemedIconButton(
+                                        onClick = { onMoveDance(index, index + 1) },
+                                        enabled = index < danceDeck.queue.lastIndex,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("ao_dance_move_down_${dance.assetId}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.ChevronDown,
+                                            contentDescription = stringResource(R.string.world_ao_move_down_cd, dance.name),
+                                        )
+                                    }
                                 }
                                 ThemedIconButton(
-                                    onClick = { onMoveDance(index, index + 1) },
-                                    enabled = index < danceDeck.queue.lastIndex,
+                                    onClick = { onRemoveDance(dance.assetId) },
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("ao_dance_move_down_${dance.assetId}"),
+                                        .testTag("ao_dance_remove_${dance.assetId}"),
                                 ) {
                                     Icon(
-                                        imageVector = LinkpointIcons.Nav.ChevronDown,
-                                        contentDescription = stringResource(R.string.world_ao_move_down_cd, dance.name),
+                                        imageVector = LinkpointIcons.Action.Close,
+                                        contentDescription = stringResource(R.string.world_ao_dance_remove_cd, dance.name),
                                     )
                                 }
-                            }
-                            ThemedIconButton(
-                                onClick = { onRemoveDance(dance.assetId) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("ao_dance_remove_${dance.assetId}"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(R.string.world_ao_dance_remove_cd, dance.name),
-                                )
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }

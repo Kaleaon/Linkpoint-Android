@@ -103,7 +103,7 @@ internal fun ContextualFireButton(
         border = if (look.look.card == CardStyle.TONAL) {
             null
         } else {
-            look.borderStroke(cs.primary, width = 2.dp)
+            look.borderStroke(cs.primary, width = look.emphasisBorderWidth())
         },
         tonalElevation = look.cardTonalElevation,
         shadowElevation = look.cardShadowElevation,

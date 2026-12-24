@@ -654,11 +654,12 @@ fun OutfitLookbookSheet(
                             null
                         }
                     }
+                    val look = LocalLinkpointLook.current
                     ThemedCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("lookbook_outfit_card_${folder.id}"),
-                        border = if (isActive) LocalLinkpointLook.current.borderStroke(color = cs.primary, width = 2.dp) else null,
+                        border = if (isActive) look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth()) else null,
                         accentBarColor = if (isActive) cs.primary else null,
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of lookbook card
                     ) {
