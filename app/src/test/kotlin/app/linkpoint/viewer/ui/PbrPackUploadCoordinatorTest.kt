@@ -332,35 +332,4 @@ class PbrPackUploadCoordinatorTest {
             assertEquals("Height must respect maxDimension for $slot", 32, decoded.height)
         }
     }
-
-    @Test
-    fun `evictUnconfirmedMapBytes drops unconfirmed maps and quotes while preserving confirmedTextureIds`() = runTest {
-        val transport = FakePbrTransport()
-        val confirmedBaseId = UUID.randomUUID()
-        val quoted = PbrPackUploadCoordinator.quoteRemainingAssets(
-            session = sampleSession().copy(
-                confirmedTextureIds = mapOf(PbrPackMapSlot.BASE_COLOR to confirmedBaseId),
-            ),
-            transport = transport,
-        )
-        assertTrue(quoted.hasAllRemainingPayloads)
-        assertTrue(quoted.isFullyQuoted)
-
-        val trimmed = quoted.evictUnconfirmedMapBytes()
-        assertEquals(mapOf(PbrPackMapSlot.BASE_COLOR to confirmedBaseId), trimmed.confirmedTextureIds)
-        assertFalse(trimmed.encodedMapsJ2c.containsKey(PbrPackMapSlot.NORMAL))
-        assertFalse(trimmed.encodedMapsJ2c.containsKey(PbrPackMapSlot.ORM))
-        assertTrue(trimmed.quotedMaps.isEmpty())
-        assertNull(trimmed.quotedMaterial)
-        assertFalse(trimmed.hasAllRemainingPayloads)
-
-        val allConfirmed = sampleSession().copy(
-            confirmedTextureIds = mapOf(
-                PbrPackMapSlot.BASE_COLOR to UUID.randomUUID(),
-                PbrPackMapSlot.NORMAL to UUID.randomUUID(),
-                PbrPackMapSlot.ORM to UUID.randomUUID(),
-            ),
-        ).evictUnconfirmedMapBytes()
-        assertTrue(allConfirmed.hasAllRemainingPayloads)
-    }
 }

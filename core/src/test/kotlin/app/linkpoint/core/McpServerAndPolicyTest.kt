@@ -1864,4 +1864,110 @@ class McpServerAndPolicyTest {
             )
         }
     }
+
+    @Test
+    fun `worker pool scales by DeviceTier and enables core thread timeout`() {
+        val policy = McpPolicyController()
+        val bridge = FakeBridge()
+        val token = McpLocalServer.generateBearerToken()
+
+        val expected = listOf(
+            Triple(DeviceTier.CONSTRAINED, 2, 4),
+            Triple(DeviceTier.STANDARD, 4, 8),
+            Triple(DeviceTier.HIGH_END, 8, 8),
+        )
+        for ((tier, expectedWorkers, expectedQueue) in expected) {
+            McpLocalServer(
+                policy = policy,
+                bridge = bridge,
+                bearerToken = token,
+                port = 0,
+                deviceTier = tier,
+            ).start().use { server ->
+                val pool = server.activeWorkerPool
+                assertNotNull("Expected active ThreadPoolExecutor for $tier", pool)
+                assertEquals(expectedWorkers, pool!!.corePoolSize)
+                assertEquals(expectedWorkers, pool.maximumPoolSize)
+                assertEquals(expectedQueue, pool.queue.remainingCapacity())
+                assertTrue("Expected allowCoreThreadTimeOut(true) for $tier", pool.allowsCoreThreadTimeOut())
+                assertEquals(
+                    McpLocalServer.WORKER_KEEP_ALIVE_MS,
+                    pool.getKeepAliveTime(TimeUnit.MILLISECONDS),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `idle worker threads expire after keepalive window`() {
+        val policy = McpPolicyController()
+        val bridge = FakeBridge()
+        val token = McpLocalServer.generateBearerToken()
+
+        McpLocalServer(
+            policy = policy,
+            bridge = bridge,
+            bearerToken = token,
+            port = 0,
+            deviceTier = DeviceTier.CONSTRAINED,
+            workerKeepAliveMs = 50L,
+        ).start().use { server ->
+            val pool = requireNotNull(server.activeWorkerPool)
+            val workerThread = java.util.concurrent.atomic.AtomicReference<Thread>()
+            val taskDone = java.util.concurrent.CountDownLatch(1)
+            pool.execute {
+                workerThread.set(Thread.currentThread())
+                taskDone.countDown()
+            }
+            assertTrue(taskDone.await(5, TimeUnit.SECONDS))
+            val thread = requireNotNull(workerThread.get())
+            thread.join(5_000L)
+            assertFalse("Expected idle core worker thread to terminate after keepalive", thread.isAlive)
+            assertEquals("Expected idle core worker threads to expire", 0, pool.poolSize)
+        }
+    }
+
+    @Test
+    fun `trimMemory prunes expired auth failure buckets while preserving active lockouts`() {
+        var nowMs = 1_000_000L
+        val policy = McpPolicyController()
+        val bridge = FakeBridge()
+        val token = McpLocalServer.generateBearerToken()
+
+        McpLocalServer(
+            policy = policy,
+            bridge = bridge,
+            bearerToken = token,
+            port = 0,
+            clock = { nowMs },
+        ).start().use { server ->
+            val port = server.endpoint.port
+            // Trigger full lockout (5 invalid bearer attempts).
+            repeat(McpLocalServer.MAX_AUTH_FAILURES) {
+                val resp = postMcpRaw(
+                    port = port,
+                    body = """{"jsonrpc":"2.0","id":1,"method":"ping"}""",
+                    token = "wrong-token-value-1234567890",
+                )
+                assertEquals(401, resp.statusCode)
+            }
+            assertEquals(1, server.authFailureBucketCount)
+
+            // Active lockout must remain intact after aggressive trim.
+            nowMs += McpLocalServer.AUTH_LOCKOUT_MS / 2
+            server.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals(1, server.authFailureBucketCount)
+            val blocked = postMcpRaw(
+                port = port,
+                body = """{"jsonrpc":"2.0","id":2,"method":"ping"}""",
+                token = token,
+            )
+            assertEquals(429, blocked.statusCode)
+
+            // Once lockout expires, trimMemory prunes the stale bucket.
+            nowMs += McpLocalServer.AUTH_LOCKOUT_MS
+            server.trimMemory(MemoryTrimTier.NORMAL)
+            assertEquals(0, server.authFailureBucketCount)
+        }
+    }
 }
