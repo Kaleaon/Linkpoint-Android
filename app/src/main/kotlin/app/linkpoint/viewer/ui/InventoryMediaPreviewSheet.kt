@@ -353,6 +353,7 @@ internal fun InventoryMediaPreviewSheet(
         },
         sheetState = sheetState,
         paneTitleText = sheetPaneTitle,
+        scrollableBody = true,
         modifier = Modifier.testTag("inventory_media_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -490,7 +491,7 @@ internal fun InventoryMediaPreviewSheetContent(
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -554,7 +555,7 @@ internal fun InventoryMediaPreviewSheetContent(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
                                 modifier = Modifier.testTag("inventory_preview_loading"),
                             ) {
                                 LinkpointLoadingState(

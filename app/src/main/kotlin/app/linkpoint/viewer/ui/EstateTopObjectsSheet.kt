@@ -185,6 +185,7 @@ fun EstateTopObjectsSheet(
             }
         },
         modifier = Modifier.testTag("estate_top_objects_sheet"),
+        scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         EstateTopObjectsContent(
@@ -502,7 +503,7 @@ private fun EstateTopObjectCard(
     ThemedSurface(
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(itemTagPrefix),

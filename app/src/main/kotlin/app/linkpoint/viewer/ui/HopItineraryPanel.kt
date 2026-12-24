@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
@@ -359,7 +360,7 @@ private fun HopItineraryCard(
         shape = look.tileShape,
         containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         border = look.borderStroke(
-            color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+            color = if (isActive) cs.primary else cs.outlineVariant,
             width = if (isActive) 1.5.dp else look.controlBorderWidth,
         ),
         modifier = Modifier
@@ -612,10 +613,11 @@ private fun HopItineraryStopRow(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("hop_stop_teleport_${stop.id}"),
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             Icon(
                 imageVector = LinkpointIcons.World.Compass,
                 contentDescription = stringResource(R.string.hop_itinerary_teleport_stop_cd, stop.title),
-                tint = if (canTeleport) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                tint = if (canTeleport) cs.primary else stateTokens.iconButtonDisabledContentColor,
             )
         }
 

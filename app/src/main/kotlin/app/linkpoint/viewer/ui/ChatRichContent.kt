@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -43,15 +46,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.QueuedChatMessage
@@ -63,13 +76,18 @@ import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -364,6 +382,111 @@ internal data class ChatMessageActionTarget(
     val showingOriginal: Boolean = false,
 )
 
+internal fun isLandmarkDestinationSaved(
+    destination: SlurlDestination,
+    savedLocations: List<TeleportHistoryEntry>,
+): Boolean {
+    val targetRegion = destination.region.trim()
+    if (targetRegion.isEmpty()) return false
+    return savedLocations.any { entry ->
+        entry.regionName.trim().equals(targetRegion, ignoreCase = true) &&
+            kotlin.math.round(entry.x).toInt() == destination.x &&
+            kotlin.math.round(entry.y).toInt() == destination.y &&
+            kotlin.math.round(entry.z).toInt() == destination.z
+    }
+}
+
+internal fun indexMapBlocksByRegionName(
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo>,
+): Map<String, MapBlockInfo> {
+    if (mapBlocks.isEmpty()) return emptyMap()
+    val indexed = LinkedHashMap<String, MapBlockInfo>(mapBlocks.size)
+    for (block in mapBlocks.values) {
+        val normalized = block.name.trim().lowercase(Locale.ROOT)
+        if (normalized.isEmpty()) continue
+        val existing = indexed[normalized]
+        if (existing == null || (!MapTiles.isBlockOnline(existing) && MapTiles.isBlockOnline(block))) {
+            indexed[normalized] = block
+        }
+    }
+    return indexed
+}
+
+internal fun findLandmarkMapBlock(
+    destination: SlurlDestination,
+    mapBlocksByName: Map<String, MapBlockInfo>,
+): MapBlockInfo? {
+    val normalized = destination.region.trim().lowercase(Locale.ROOT)
+    if (normalized.isEmpty()) return null
+    return mapBlocksByName[normalized]
+}
+
+internal fun landmarkMaturityRatingKind(regionBlock: MapBlockInfo?): RegionRatingKind? {
+    val kind = MapTiles.ratingKind(regionBlock?.access)
+    return when (kind) {
+        RegionRatingKind.GENERAL,
+        RegionRatingKind.MODERATE,
+        RegionRatingKind.ADULT,
+        -> kind
+
+        RegionRatingKind.OFFLINE,
+        RegionRatingKind.WATER,
+        RegionRatingKind.UNKNOWN,
+        -> null
+    }
+}
+
+@Composable
+private fun LandmarkMapFallbackPanel(
+    maturityLabel: String?,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val hatchColor = cs.outlineVariant.copy(alpha = 0.22f)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .background(cs.surfaceContainerLow)
+            .drawBehind {
+                val step = 7.dp.toPx()
+                val stroke = 1.dp.toPx()
+                var offset = -size.height
+                while (offset < size.width + size.height) {
+                    drawLine(
+                        color = hatchColor,
+                        start = Offset(offset, size.height),
+                        end = Offset(offset + size.height, 0f),
+                        strokeWidth = stroke,
+                    )
+                    offset += step
+                }
+            }
+            .padding(horizontal = 6.dp, vertical = 8.dp)
+            .testTag("landmark_card_fallback_panel"),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Place,
+            contentDescription = null,
+            tint = cs.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        if (maturityLabel != null) {
+            Text(
+                text = maturityLabel.uppercase(Locale.getDefault()),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("landmark_card_fallback_rating"),
+            )
+        }
+    }
+}
+
 @Composable
 internal fun LandmarkCard(
     destination: SlurlDestination,
@@ -371,97 +494,211 @@ internal fun LandmarkCard(
     onViewOnMap: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    isConnected: Boolean = true,
+    isSaved: Boolean = false,
+    regionBlock: MapBlockInfo? = null,
+    mapServerUrl: String? = null,
+    mapTileLoader: MapTileLoader? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    var saved by remember(destination) { mutableStateOf(false) }
+    val look = LocalLinkpointLook.current
+    val maturityKind = remember(regionBlock) { landmarkMaturityRatingKind(regionBlock) }
+    val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
+    val tileUrl = remember(regionBlock?.x, regionBlock?.y, mapServerUrl) {
+        regionBlock?.let { MapTiles.tileUrl(it.x, it.y, mapServerUrl) }
+    }
+    val liveAvatarCount = remember(regionBlock) {
+        if (regionBlock != null && MapTiles.isBlockOnline(regionBlock)) {
+            regionBlock.agents.coerceAtLeast(0)
+        } else {
+            null
+        }
+    }
+    val coordinatesText = "${destination.x}, ${destination.y}, ${destination.z}"
+    val avatarsLabel = liveAvatarCount?.let { count ->
+        pluralStringResource(R.plurals.social_chat_landmark_avatars, count, count)
+    }
 
     ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_landmark_card"),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed left map preview panel with padded right column
     ) {
-        Column(
+        Layout(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            content = {
                 Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY)),
-                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.testTag("landmark_card_preview_panel"),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Place,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    if (tileUrl != null && mapTileLoader != null) {
+                        MapTileImage(
+                            tileUrl = tileUrl,
+                            mapTileLoader = mapTileLoader,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("landmark_card_map_tile"),
+                            fallback = {
+                                LandmarkMapFallbackPanel(maturityLabel = maturityLabel)
+                            },
+                        )
+                    } else {
+                        LandmarkMapFallbackPanel(maturityLabel = maturityLabel)
+                    }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = destination.region,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${destination.x}, ${destination.y}, ${destination.z}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Box(
+                    modifier = Modifier.background(cs.outlineVariant),
+                )
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = destination.region,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (maturityLabel != null) {
+                                Text(
+                                    text = maturityLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .clip(MaterialTheme.shapes.extraSmall)
+                                        .background(cs.surfaceContainerLow)
+                                        .border(1.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .testTag("landmark_card_maturity_badge"),
+                                )
+                            }
+                        }
+                        Text(
+                            text = buildAnnotatedString {
+                                append(coordinatesText)
+                                if (avatarsLabel != null) {
+                                    append(" · ")
+                                    withStyle(
+                                        SpanStyle(
+                                            color = cs.primary,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                    ) {
+                                        append(avatarsLabel)
+                                    }
+                                }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("landmark_card_metadata"),
+                        )
+                    }
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 6.dp,
+                    ) {
+                        ThemedButton(
+                            onClick = onTeleport,
+                            enabled = isConnected,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("landmark_card_teleport"),
+                        ) {
+                            Text(text = stringResource(R.string.social_info_teleport))
+                        }
+                        ThemedButton(
+                            onClick = onViewOnMap,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("landmark_card_view_map"),
+                        ) {
+                            Text(text = stringResource(R.string.social_chat_landmark_view_map))
+                        }
+                        ThemedButton(
+                            onClick = onSave,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            enabled = !isSaved,
+                            colors = if (isSaved) {
+                                ButtonDefaults.outlinedButtonColors(
+                                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                                    contentColor = cs.primary,
+                                    disabledContainerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                                    disabledContentColor = cs.primary,
+                                )
+                            } else {
+                                null
+                            },
+                            border = if (isSaved) BorderStroke(1.dp, cs.primary) else null,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("landmark_card_save"),
+                        ) {
+                            if (isSaved) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Status.Confirm,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                            }
+                            Text(
+                                text = stringResource(
+                                    if (isSaved) R.string.social_chat_landmark_saved else R.string.social_chat_landmark_save,
+                                ),
+                            )
+                        }
+                    }
                 }
+            },
+        ) { measurables, constraints ->
+            val previewWidthPx = 96.dp.roundToPx()
+            val dividerWidthPx = 1.dp.roundToPx()
+            val minHeightPx = 128.dp.roundToPx()
+            val totalWidth = if (constraints.hasBoundedWidth) {
+                constraints.maxWidth
+            } else {
+                maxOf(constraints.minWidth, previewWidthPx + dividerWidthPx + 200.dp.roundToPx())
             }
-            ThemedFlowActionRow(
-                horizontalSpacing = 6.dp,
-                verticalSpacing = 6.dp,
-            ) {
-                ThemedButton(
-                    onClick = onTeleport,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("landmark_card_teleport"),
-                ) {
-                    Text(text = stringResource(R.string.social_info_teleport))
-                }
-                ThemedButton(
-                    onClick = onViewOnMap,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("landmark_card_view_map"),
-                ) {
-                    Text(text = stringResource(R.string.social_chat_landmark_view_map))
-                }
-                ThemedButton(
-                    onClick = {
-                        onSave()
-                        saved = true
-                    },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    enabled = !saved,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("landmark_card_save"),
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (saved) R.string.social_chat_landmark_saved else R.string.social_chat_landmark_save,
-                        ),
-                    )
-                }
+            val contentWidthPx = (totalWidth - previewWidthPx - dividerWidthPx).coerceAtLeast(0)
+            val contentPlaceable = measurables[2].measure(
+                Constraints(
+                    minWidth = contentWidthPx,
+                    maxWidth = contentWidthPx,
+                    minHeight = 0,
+                    maxHeight = constraints.maxHeight,
+                ),
+            )
+            val cardHeight = maxOf(minHeightPx, contentPlaceable.height).coerceIn(
+                constraints.minHeight,
+                constraints.maxHeight,
+            )
+            val previewPlaceable = measurables[0].measure(Constraints.fixed(previewWidthPx, cardHeight))
+            val dividerPlaceable = measurables[1].measure(Constraints.fixed(dividerWidthPx, cardHeight))
+            layout(totalWidth, cardHeight) {
+                previewPlaceable.placeRelative(0, 0)
+                dividerPlaceable.placeRelative(previewWidthPx, 0)
+                contentPlaceable.placeRelative(previewWidthPx + dividerWidthPx, 0)
             }
         }
     }
@@ -528,7 +765,7 @@ internal fun LureCard(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerHigh.copy(alpha = 0.75f),
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -1378,6 +1615,7 @@ internal fun ImComposeResidentSheet(
         title = stringResource(R.string.chat_im_compose_title),
         subtitle = stringResource(R.string.chat_im_compose_subtitle),
         onClose = onDismiss,
+        scrollableBody = false,
         modifier = Modifier.testTag("im_compose_resident_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -1597,6 +1835,7 @@ internal fun ConferenceParticipantPickerSheet(
         subtitle = subtitle,
         onClose = { if (!isSubmitting) onDismiss() },
         canDismiss = !isSubmitting,
+        scrollableBody = false,
         modifier = modifier.testTag("conference_participant_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {

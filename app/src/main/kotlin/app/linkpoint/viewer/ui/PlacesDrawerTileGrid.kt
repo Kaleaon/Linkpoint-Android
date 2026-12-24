@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 internal fun resolvePlacesTileView(
     prefOverride: String?,
@@ -139,7 +140,7 @@ internal fun PlacesHistoryRow(
         enabled = canTeleport,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
+        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
@@ -206,10 +207,11 @@ internal fun PlacesHistoryRow(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("places_history_save_landmark_$rowKey"),
                 ) {
+                    val stateTokens = rememberThemedControlStateTokens()
                     Icon(
                         imageVector = Icons.Filled.AddLocationAlt,
                         contentDescription = stringResource(R.string.world_places_history_save_landmark_cd, entry.regionName),
-                        tint = if (canSaveLandmark) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                        tint = if (canSaveLandmark) cs.primary else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
                 Box {

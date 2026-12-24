@@ -39,7 +39,6 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
@@ -437,6 +436,9 @@ internal fun GroupsChat(
                 val groupAutoTranslate = groupConversationId in autoThreadIds
                 val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
                 val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
+                val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
+                val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+                val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
                 val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
                 val detectedSourceLang = detectedLanguages[groupConversationId]
                 LaunchedEffect(groupAutoTranslate, lines, targetLang, groupConversationId) {
@@ -805,15 +807,8 @@ internal fun GroupsChat(
                                     modifier = Modifier.padding(14.dp),
                                 )
                             } else {
-                                val look = LocalLinkpointLook.current
-                                val noticeSpacing = if (look.look.card == CardStyle.QUIET) {
-                                    look.look.gap
-                                } else {
-                                    look.listSpacing
-                                }
                                 ResponsiveLazyColumn(
                                     contentPadding = PaddingValues(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(noticeSpacing),
                                 ) {
                                     items(sessionNotices, key = { it.id }) { notice ->
                                         GroupNoticeCard(notice = notice, host = host, exportScope = groupScope, showGroupName = false)
@@ -878,6 +873,11 @@ internal fun GroupsChat(
                                 },
                                 onViewLandmarkOnMap = host::openLocationOnMap,
                                 onSaveLandmark = host::saveLandmarkDestination,
+                                isConnected = isConnected,
+                                savedLandmarks = savedLandmarks,
+                                mapBlocks = mapBlocks,
+                                mapServerUrl = mapServerUrl,
+                                mapTileLoader = host.mapTileLoader,
                                 onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
                                 resolveAgentName = { host.session.knownName(it) },
                                 resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },

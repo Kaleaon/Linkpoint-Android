@@ -122,14 +122,6 @@ EXPECTED_CONFIG_CACHE_RESTORE_GATES = {
     "app-macrobenchmark": "github.event_name != 'pull_request'",
 }
 
-PR_CONFIG_CACHE_SAVING_JOBS = {
-    "lib-lint-debug",
-    "app-lint-debug",
-    "core-and-mockgrid",
-    "app-macrobenchmark",
-    "wear-test-and-lint",
-}
-
 EXPECTED_CONFIG_CACHE_SAVE_GATES = {
     "core-and-mockgrid": "steps.core-mockgrid-tests.outputs.save_config_cache == 'true'",
     "app-checks": "steps.app-checks.outputs.save_config_cache == 'true'",
@@ -651,24 +643,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     config_save_if,
                     f"{job_id}: config cache save must not gate on success()",
                 )
-                if job_id in PR_CONFIG_CACHE_SAVING_JOBS:
-                    self.assertNotIn(
-                        "github.event_name != 'pull_request'",
-                        config_save_if,
-                        f"{job_id}: config cache save must allow PR-branch saves",
-                    )
-                    if job_id == "app-lint-debug":
-                        self.assertIn(
-                            "github.event.pull_request.head.repo.full_name == github.repository",
-                            config_save_if,
-                            "app-lint-debug: config cache save must gate on same-repo pull requests",
-                        )
-                else:
-                    self.assertIn(
-                        "github.event_name != 'pull_request'",
-                        config_save_if,
-                        f"{job_id}: config cache save must skip pull_request events",
-                    )
+                self.assertIn(
+                    "github.event_name != 'pull_request'",
+                    config_save_if,
+                    f"{job_id}: config cache save must skip pull_request events",
+                )
+                self.assertNotIn(
+                    "github.event.pull_request.head.repo.full_name",
+                    config_save_if,
+                    f"{job_id}: config cache save must not gate on pull_request.head.repo.full_name",
+                )
                 self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
                 self.assertIn(
@@ -1207,7 +1191,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(lib_lint_job.get("needs"), ["detect-changes"])
         self.assertEqual(
             lib_lint_job.get("if"),
-            "github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'",
+            "needs.detect-changes.outputs.app == 'true'",
         )
         lib_lint_steps = lib_lint_job["steps"]
         lib_gradle_steps = [
@@ -1243,7 +1227,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(lint_job.get("needs"), ["detect-changes"])
         self.assertEqual(
             lint_job.get("if"),
-            "github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'",
+            "needs.detect-changes.outputs.app == 'true'",
         )
 
         lint_steps = lint_job["steps"]
@@ -1305,7 +1289,31 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("instrumentation", override["description"].lower())
         self.assertIn("macrobenchmark", override["description"].lower())
 
-        verify_with = publish["jobs"]["verify"]["with"]
+        verify_full = publish["jobs"]["verify-full"]
+        self.assertEqual(verify_full["uses"], "./.github/workflows/reusable-verify.yml")
+        self.assertEqual(verify_full["needs"], ["check-changes"])
+        self.assertEqual(
+            verify_full["if"],
+            "needs.check-changes.outputs.should_publish == 'true' && "
+            "needs.check-changes.outputs.verification_mode == 'reusable-verify'",
+        )
+        verify_with = verify_full["with"]
+        commit_gate = publish["jobs"]["verify"]
+        self.assertEqual(commit_gate["needs"], ["check-changes", "verify-full"])
+        self.assertNotIn("uses", commit_gate)
+        self.assertNotIn("with", commit_gate)
+        gate_step = next(s for s in commit_gate["steps"] if s.get("id") == "gate")
+        self.assertEqual(
+            gate_step["env"]["VERIFY_FULL_RESULT"], "${{ needs.verify-full.result }}"
+        )
+        self.assertEqual(
+            commit_gate["outputs"]["instrumentation_outcome"],
+            "${{ needs.verify-full.outputs.instrumentation_outcome }}",
+        )
+        self.assertEqual(
+            commit_gate["outputs"]["macrobenchmark_outcome"],
+            "${{ needs.verify-full.outputs.macrobenchmark_outcome }}",
+        )
         self.assertEqual(
             verify_with["instrumentation_non_blocking"],
             "${{ github.event_name == 'workflow_dispatch' && "
@@ -1691,7 +1699,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:benchmarkNativeJ2k",
             ":app:benchmarkNativeTexcomp",
             ":app:benchmarkNativeVorbis",
-            ":app:benchmarkNativeVoiceApm",
             "--continue",
             "--dependency-verification=strict",
             "--max-workers=1",
@@ -2670,6 +2677,8 @@ fi
         )
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("MultiTeleportPssSoakInstrumentationTest", gradle_run)
+        self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
+        self.assertIn("tee build/reports/pss-soak-gradle.log", gradle_run)
         self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
@@ -2685,6 +2694,7 @@ fi
         self.assertIn("--provenance-gpu-mode swiftshader_indirect", report_run)
         self.assertIn("--provenance-workflow", report_run)
         self.assertIn("--provenance-run-id", report_run)
+        self.assertIn("--allow-ceiling-breach-candidate", report_run)
         self.assertIn("--validate-baseline build/reports/pss_soak_baseline_candidate.json", report_run)
         self.assertIn("--require-run-provenance", report_run)
 
@@ -2693,7 +2703,9 @@ fi
             if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
         ]
         self.assertEqual(len(junit_steps), 1)
+        self.assertIn("always() && !cancelled()", str(junit_steps[0].get("if") or ""))
         self.assertIn("app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd", str(junit_steps[0].get("run") or ""))
+        self.assertIn("--log-file build/reports/pss-soak-gradle.log", str(junit_steps[0].get("run") or ""))
 
         upload_steps = [
             s for s in steps
@@ -2704,13 +2716,21 @@ fi
             s for s in upload_steps
             if "instrumentation-reports" in str(s.get("with", {}).get("name") or "")
         )
-        self.assertIn("failure()", str(junit_upload.get("if") or ""))
+        self.assertIn("always() && !cancelled()", str(junit_upload.get("if") or ""))
+        self.assertIn(
+            "build/reports/pss-soak-gradle.log",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
         self.assertIn(
             "app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd",
             str(junit_upload.get("with", {}).get("path") or ""),
         )
         self.assertIn(
             "app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
+        self.assertIn(
+            "app/build/outputs/managed_device_android_test_additional_output/**",
             str(junit_upload.get("with", {}).get("path") or ""),
         )
         candidate_upload = next(
@@ -2758,6 +2778,8 @@ fi
         )
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("app.linkpoint.viewer.ThermalStabilityInstrumentationTest", gradle_run)
+        self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
+        self.assertIn("tee build/reports/thermal-stability-gradle.log", gradle_run)
         self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
@@ -2777,6 +2799,7 @@ fi
         self.assertIn("--provenance-workflow", report_run)
         self.assertIn("--provenance-run-id", report_run)
         self.assertIn("--no-fail-on-regression", report_run)
+        self.assertIn("--allow-ceiling-breach-candidate", report_run)
         self.assertIn(
             "--validate-baseline build/reports/thermal_stability_baseline_candidate.json",
             report_run,
@@ -2788,7 +2811,9 @@ fi
             if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
         ]
         self.assertEqual(len(junit_steps), 1)
+        self.assertIn("always() && !cancelled()", str(junit_steps[0].get("if") or ""))
         self.assertIn("app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd", str(junit_steps[0].get("run") or ""))
+        self.assertIn("--log-file build/reports/thermal-stability-gradle.log", str(junit_steps[0].get("run") or ""))
 
         upload_steps = [
             s for s in steps
@@ -2799,13 +2824,21 @@ fi
             s for s in upload_steps
             if "instrumentation-reports" in str(s.get("with", {}).get("name") or "")
         )
-        self.assertIn("failure()", str(junit_upload.get("if") or ""))
+        self.assertIn("always() && !cancelled()", str(junit_upload.get("if") or ""))
+        self.assertIn(
+            "build/reports/thermal-stability-gradle.log",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
         self.assertIn(
             "app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd",
             str(junit_upload.get("with", {}).get("path") or ""),
         )
         self.assertIn(
             "app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
+        self.assertIn(
+            "app/build/outputs/managed_device_android_test_additional_output/**",
             str(junit_upload.get("with", {}).get("path") or ""),
         )
         candidate_upload = next(
