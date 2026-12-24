@@ -1541,6 +1541,17 @@ private fun PipBoyInspectorActionButton(
     }
 }
 
+/**
+ * Returns true when [PipBoyInventoryTerminalBody] should dock [PipBoyInventoryThumbTabs] in the
+ * bottom thumb zone above `shell_pipboy_bottom_dock`. Returns false whenever the shell renders a
+ * start rail ([useStartRail]) or the screen is hosted inside a split-cockpit pane ([inSplitPane]),
+ * so sub-view tabs dock cleanly at the top edge alongside the rest of the Pip-Boy UI.
+ */
+internal fun shouldDockInventoryThumbTabsAtBottom(
+    useStartRail: Boolean,
+    inSplitPane: Boolean = false,
+): Boolean = !useStartRail && !inSplitPane
+
 @Composable
 internal fun PipBoyInventoryThumbTabs(
     entries: List<SubViewEntry>,
@@ -1548,6 +1559,7 @@ internal fun PipBoyInventoryThumbTabs(
     inboxCount: Int,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    dockedAtTop: Boolean = false,
 ) {
     if (entries.isEmpty()) return
     val cs = MaterialTheme.colorScheme
@@ -1561,7 +1573,9 @@ internal fun PipBoyInventoryThumbTabs(
             .background(cs.surface)
             .testTag("inventory_pipboy_thumb_tabs"),
     ) {
-        ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
+        if (!dockedAtTop) {
+            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1630,6 +1644,9 @@ internal fun PipBoyInventoryThumbTabs(
                     }
                 }
             }
+        }
+        if (dockedAtTop) {
+            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
         }
     }
 }
@@ -1933,6 +1950,10 @@ internal fun PipBoyInventoryTerminalBody(
         val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val splitSelection = LocalNonWorldSplitSelection.current
         val isSplitHostActive = splitSelection?.isSplitDetailPaneActive == true
+        val dockInventoryThumbTabsAtBottom = shouldDockInventoryThumbTabsAtBottom(
+            useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+            inSplitPane = LocalInSplitCockpitPane.current,
+        )
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -1945,6 +1966,17 @@ internal fun PipBoyInventoryTerminalBody(
                 }
             }
             Column(Modifier.fillMaxSize()) {
+                if (!dockInventoryThumbTabsAtBottom) {
+                    PipBoyInventoryThumbTabs(
+                        entries = pipBoySubEntries,
+                        activeSubId = activeSubView,
+                        inboxCount = pipBoyInboxCount,
+                        onSelect = { selectedSubId ->
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, selectedSubId)
+                        },
+                        dockedAtTop = true,
+                    )
+                }
                 if (filterState.tab == InventoryTab.MARKETPLACE) {
                     Box(
                         modifier = Modifier
@@ -2289,14 +2321,16 @@ internal fun PipBoyInventoryTerminalBody(
                         }
                     }
                 }
-                PipBoyInventoryThumbTabs(
-                    entries = pipBoySubEntries,
-                    activeSubId = activeSubView,
-                    inboxCount = pipBoyInboxCount,
-                    onSelect = { selectedSubId ->
-                        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, selectedSubId)
-                    },
-                )
+                if (dockInventoryThumbTabsAtBottom && !imeOpen) {
+                    PipBoyInventoryThumbTabs(
+                        entries = pipBoySubEntries,
+                        activeSubId = activeSubView,
+                        inboxCount = pipBoyInboxCount,
+                        onSelect = { selectedSubId ->
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, selectedSubId)
+                        },
+                    )
+                }
             }
         }
     }

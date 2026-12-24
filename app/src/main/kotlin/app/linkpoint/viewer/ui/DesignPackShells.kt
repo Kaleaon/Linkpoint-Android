@@ -563,7 +563,10 @@ internal fun PipBoyConsoleShell(
                             // consumed system top/bottom safe-area insets; overlayInsets reports
                             // only the floating telemetry strip height so World HUD overlays clear
                             // it without double-counting system bars.
-                            CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+                            CompositionLocalProvider(
+                                LocalShellOverlayInsets provides overlayInsets,
+                                LocalShellCompactHeightPolicy provides compactPolicy,
+                            ) {
                                 content()
                             }
                             if (worldTelemetryExpanded) {
@@ -593,7 +596,9 @@ internal fun PipBoyConsoleShell(
                             }
                         }
                     } else {
-                        content()
+                        CompositionLocalProvider(LocalShellCompactHeightPolicy provides compactPolicy) {
+                            content()
+                        }
                     }
                 },
             )
