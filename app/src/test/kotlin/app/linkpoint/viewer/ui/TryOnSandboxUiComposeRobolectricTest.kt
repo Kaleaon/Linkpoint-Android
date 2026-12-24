@@ -171,7 +171,7 @@ class TryOnSandboxUiComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "de-rDE")
+    @Config(qualifiers = "+de")
     fun diffBottomSheetRendersLocalizedNoticesAttachmentLabelsAndFallbacksInGerman() {
         val germanContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 

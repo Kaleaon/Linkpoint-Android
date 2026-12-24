@@ -84,6 +84,7 @@ internal fun WorldWornHudSheet(
     onToggleLoupeMode: () -> Unit = {},
     onToggleMacroRecordMode: () -> Unit = {},
 ) {
+    LocalOutfitsRecompositionObserver.current?.onWorldWornHudSheetComposed()
     val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val viewportHeightPx = surfaceViewHeightPx ?: LocalView.current.height
     val inventoryState by host.session.inventory.collectAsStateWithLifecycle()
@@ -118,8 +119,8 @@ internal fun WorldWornHudSheet(
     } else {
         null
     }
-    val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-    val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSceneStructuralRevision) {
+    val hudSelfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSelfAttachmentRevision) {
         wornHuds.associate { option ->
             option.localId to SharedMediaLogic.findFirstLinksetMediaFace(
                 scene = host.session.scene,
