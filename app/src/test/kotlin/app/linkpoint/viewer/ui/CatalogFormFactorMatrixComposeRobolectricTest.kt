@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
@@ -1510,6 +1512,56 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun matrixScreenHostDoesNotDoubleCountBottomDockOverlayInsetsOnNonWorldScreen() {
+        val chatEntry = requireNotNull(CatalogScreenRegistry.BY_ID["chat"]) {
+            "Expected 'chat' entry in CatalogScreenRegistry.BY_ID"
+        }
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_shell_chrome_single_dock_inset_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            postureKind = DevicePostureKind.FLAT,
+            fontScale = 1.0f,
+            useSplitHost = false,
+            useShellChrome = true,
+            layoutPack = LayoutPacks.POLISHED,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        chatEntry.setup(app)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = chatEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames(
+            expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${chatEntry.id}",
+        )
+
+        val composerBounds = composeRule
+            .onNodeWithTag("chat_composer_bar", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val dockBounds = composeRule
+            .onNodeWithTag("shell_polished_dock", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val gapAboveDockDp = (dockBounds.top - composerBounds.bottom).value
+        assertTrue(
+            "Expected chat_composer_bar to sit above shell_polished_dock without overlapping; " +
+                "composerBounds=$composerBounds, dockBounds=$dockBounds",
+            composerBounds.bottom <= dockBounds.top + 1.dp,
+        )
+        assertTrue(
+            "Expected chat_composer_bar to sit directly above shell_polished_dock once (not double-counted); " +
+                "gapAboveDockDp=$gapAboveDockDp, dockHeight=${dockBounds.height}, " +
+                "composerBounds=$composerBounds, dockBounds=$dockBounds",
+            gapAboveDockDp <= 12f,
+        )
+    }
+
+    @Test
     fun layoutInvariantBaselineRatchetRejectsNewRegressionsAndStaleEntries() {
         val existingViolation = LayoutInvariantViolation(
             screenId = "chat",
@@ -1996,6 +2048,277 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 bounds.width.value > 0f && bounds.height.value > 0f && bounds.right.value <= 361.5f,
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        val packs = LayoutPacks.ALL
+        assertEquals("Expected all 21 NavChrome layout packs in LayoutPacks.ALL", 21, packs.size)
+        assertEquals(
+            "Expected LayoutPacks.ALL to cover every NavChrome enum value",
+            NavChrome.entries.toSet(),
+            packs.map { it.navChrome }.toSet(),
+        )
+        val chatEntry = requireNotNull(CatalogScreenRegistry.BY_ID["chat"]) {
+            "Expected canonical 'chat' screen in CatalogScreenRegistry.BY_ID"
+        }
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+
+        var activePack by mutableStateOf(packs.first())
+        chatEntry.setup(app)
+
+        composeRule.setContent {
+            key(activePack.key) {
+                CatalogScreenRegistry.MatrixScreenHost(
+                    host = app.host,
+                    entry = chatEntry,
+                    config = FormFactorMatrixConfig(
+                        name = "compact_phone_360dp_shell_chrome_pack_${activePack.key}",
+                        viewportWidthDp = 360f,
+                        viewportHeightDp = 800f,
+                        postureKind = DevicePostureKind.FLAT,
+                        fontScale = 1.0f,
+                        useSplitHost = false,
+                        useShellChrome = true,
+                        layoutPack = activePack,
+                    ),
+                )
+            }
+        }
+
+        val allViolations = mutableListOf<String>()
+        for ((index, pack) in packs.withIndex()) {
+            if (index > 0) {
+                composeRule.runOnUiThread {
+                    chatEntry.setup(app)
+                    activePack = pack
+                }
+            }
+            val config = FormFactorMatrixConfig(
+                name = "compact_phone_360dp_shell_chrome_pack_${pack.key}",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                layoutPack = pack,
+            )
+            advanceDeterministicFrames(
+                expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${chatEntry.id}",
+            )
+            val violations = CatalogScreenRegistry.collectInvariantViolations(
+                composeRule = composeRule,
+                entry = chatEntry,
+                config = config,
+            )
+            for (v in violations) {
+                allViolations += "[pack=${pack.key} (${pack.navChrome})] ${v.formatMessage()}"
+            }
+        }
+        assertTrue(
+            "Expected zero layout invariant violations across all ${packs.size} NavChrome packs on 360dp phone shell chrome; got ${allViolations.size}:\n" +
+                allViolations.joinToString("\n"),
+            allViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerCatchesHudSiblingOverlapInsideWorldScreenHudRoot() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_hud_overlap",
+            displayName = "Synthetic HUD Overlap",
+            tier = "core",
+            composableName = "SyntheticHudOverlap",
+            primaryRootTag = "world_screen_hud_root",
+            content = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("world_screen_hud_root"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 16.dp)
+                            .size(width = 96.dp, height = 48.dp)
+                            .clickable(onClick = {})
+                            .testTag("hud_fly_chip"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 48.dp, y = 16.dp)
+                            .size(width = 96.dp, height = 48.dp)
+                            .clickable(onClick = {})
+                            .testTag("hud_camera_chip"),
+                    )
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_hud_overlap_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected SIBLING_OVERLAP inside world_screen_hud_root now that HUD opt-out is removed; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.SIBLING_OVERLAP &&
+                    it.nodeDescriptor.contains("hud_fly_chip") &&
+                    it.nodeDescriptor.contains("hud_camera_chip")
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerCatchesInnerHorizontalScrollClippingCousinOverlapsAndCriticalEllipsis() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_tightened_rules",
+            displayName = "Synthetic Tightened Rules",
+            tier = "tooling",
+            composableName = "SyntheticTightenedRules",
+            primaryRootTag = "synthetic_tightened_root",
+            content = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_tightened_root"),
+                ) {
+                    // 1. Inner horizontal scroll clipping: child is clipped inside an inner
+                    //    non-scroll clipToBounds box inside a horizontally scrollable strip.
+                    Row(
+                        modifier = Modifier
+                            .offset(x = 0.dp, y = 16.dp)
+                            .width(320.dp)
+                            .height(56.dp)
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 64.dp, height = 48.dp)
+                                .clipToBounds(),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = 24.dp, y = 0.dp)
+                                    .size(width = 96.dp, height = 48.dp)
+                                    .clickable(onClick = {})
+                                    .testTag("inner_hscroll_clipped_control"),
+                            )
+                        }
+                    }
+
+                    // 2. Cross-container (cousin) sibling overlap: two wrapper boxes whose
+                    //    descendant interactive controls overlap in root coordinates.
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 100.dp)
+                            .size(width = 120.dp, height = 48.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 120.dp, height = 48.dp)
+                                .clickable(onClick = {})
+                                .testTag("cousin_control_a"),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 60.dp, y = 100.dp)
+                            .size(width = 120.dp, height = 48.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 120.dp, height = 48.dp)
+                                .clickable(onClick = {})
+                                .testTag("cousin_control_b"),
+                        )
+                    }
+
+                    // 3. Critical-control TextOverflow.Ellipsis clipping inside a narrow Button.
+                    Button(
+                        onClick = {},
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier
+                            .offset(x = 16.dp, y = 180.dp)
+                            .size(width = 96.dp, height = 48.dp)
+                            .testTag("critical_action_button"),
+                    ) {
+                        Text(
+                            text = "Confirm Critical Teleport Action",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_tightened_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW for inner horizontal-scroll clipped control; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.nodeDescriptor.contains("inner_hscroll_clipped_control")
+            },
+        )
+        assertTrue(
+            "Expected SIBLING_OVERLAP for cross-container cousin controls; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.SIBLING_OVERLAP &&
+                    it.nodeDescriptor.contains("cousin_control_a") &&
+                    it.nodeDescriptor.contains("cousin_control_b")
+            },
+        )
+        assertTrue(
+            "Expected TEXT_VISUAL_OVERFLOW for ellipsized critical Button label; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.TEXT_VISUAL_OVERFLOW &&
+                    it.detail.contains("Ellipsis")
+            },
+        )
     }
 
     private companion object {

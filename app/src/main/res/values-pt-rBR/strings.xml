@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">Recolhido</string>
     <string name="a11y_state_expanded">Expandido</string>
     <string name="action_cancel">Cancelar</string>
+    <string name="action_close">Fechar</string>
     <string name="action_retry">Tentar novamente</string>
+    <string name="action_undo">Desfazer</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
     <string name="appearance_grid_hover_min">-2.00 m</string>
     <string name="appearance_grid_hover_step_minus">-0.01 m</string>
@@ -485,6 +487,7 @@
     <string name="diagnostics_copy_system_info">Copiar informações do sistema</string>
     <string name="diagnostics_copy_telemetry">Copiar instantâneo de telemetria</string>
     <string name="diagnostics_frame_time_label">Tempo de quadro</string>
+    <string name="diagnostics_http_asset_inbound_label">Recursos HTTP recebidos</string>
     <string name="diagnostics_live_telemetry_title">Telemetria ao vivo do simulador</string>
     <string name="diagnostics_network_panel_subtitle">Tráfego UDP e host do simulador</string>
     <string name="diagnostics_network_panel_title">Rede e pilha de protocolos</string>
@@ -870,13 +873,25 @@
     <string name="group_preferences_subtitle">Controle as notificações e listagem de perfil para este grupo.</string>
     <string name="group_preferences_title">Preferências</string>
     <string name="group_role_abilities_clear">Limpar</string>
-    <string name="group_role_abilities_count">%1$d de %2$d ativadas</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d de %2$d ativada</item>
+        <item quantity="many">%1$d de %2$d ativadas</item>
+        <item quantity="other">%1$d de %2$d ativadas</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Somente ativadas</string>
     <string name="group_role_abilities_heading">Permissões</string>
     <string name="group_role_abilities_no_matches">Nenhuma permissão corresponde ao filtro.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d mais</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d mais</item>
+        <item quantity="many">+%1$d mais</item>
+        <item quantity="other">+%1$d mais</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpar busca de permissões</string>
-    <string name="group_role_abilities_search_placeholder">Buscar em %1$d permissões…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Buscar em %1$d permissão…</item>
+        <item quantity="many">Buscar em %1$d permissões…</item>
+        <item quantity="other">Buscar em %1$d permissões…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Selecionar tudo</string>
     <string name="group_role_action_delete">Excluir</string>
     <string name="group_role_action_edit">Editar</string>
@@ -1494,6 +1509,7 @@
     <string name="inventory_undo_action_move">movimentação</string>
     <string name="inventory_undo_action_rename">renomeação</string>
     <string name="inventory_undo_action_trash">envio para a Lixeira</string>
+    <string name="inventory_undo_action_triage">triagem</string>
     <string name="inventory_undo_applied">Desfeito: %1$s</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="one">Desfeito %1$s em %2$d item (%3$d com falha).</item>
@@ -1933,6 +1949,22 @@
     <string name="outfits_arc_unlimited">Ilimitado</string>
     <string name="outfits_arc_within_limit">Dentro do limite de %1$s</string>
     <string name="outfits_collapse_contents_cd">Ocultar conteúdo do visual</string>
+    <string name="outfits_color_dominant_dots_cd">Cores predominantes do visual</string>
+    <string name="outfits_color_filter_empty">Nenhum visual salvo corresponde a esta amostra de cor.</string>
+    <string name="outfits_color_manual_picker_subtitle">Escolha uma amostra para filtrar visuais por similaridade perceptual de cores.</string>
+    <string name="outfits_color_manual_picker_title">Escolher uma amostra de cor</string>
+    <string name="outfits_color_manual_swatch_fallback">Escolher amostra manualmente</string>
+    <string name="outfits_color_match_button">Combinar cor</string>
+    <string name="outfits_color_match_button_cd">Capture uma cor do mundo real com a câmera para encontrar visuais semelhantes</string>
+    <string name="outfits_color_match_percent">%1$d%% de correspondência</string>
+    <string name="outfits_color_swatch_charcoal">Cinza-carvão</string>
+    <string name="outfits_color_swatch_clear_cd">Limpar filtro de cor</string>
+    <string name="outfits_color_swatch_cobalt">Azul-cobalto</string>
+    <string name="outfits_color_swatch_crimson">Carmesim</string>
+    <string name="outfits_color_swatch_emerald">Verde-esmeralda escuro</string>
+    <string name="outfits_color_swatch_gold">Dourado</string>
+    <string name="outfits_color_swatch_ivory">Marfim</string>
+    <string name="outfits_color_swatch_sampled">Amostra: %1$s</string>
     <string name="outfits_detach_all">Desanexar tudo</string>
     <string name="outfits_detach_all_confirm_body">Desanexa todos os anexos corporais vestidos em uma etapa. HUDs e anexos bloqueados pelo RLVa permanecem vestidos.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Desanexa todos os anexos corporais e HUDs vestidos em uma etapa. Anexos bloqueados pelo RLVa permanecem vestidos.</string>
@@ -1945,6 +1977,80 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de aparência</string>
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
+    <string name="outfits_hygiene_broken_links_row">Links quebrados (%1$d)</string>
+    <string name="outfits_hygiene_button">Manutenção</string>
+    <string name="outfits_hygiene_button_cd">Abrir auditoria do guarda-roupa</string>
+    <string name="outfits_hygiene_cancel">Cancelar</string>
+    <string name="outfits_hygiene_clean_badge">Tudo em ordem</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Removido %1$d link quebrado.</item>
+        <item quantity="many">Removidos %1$d links quebrados.</item>
+        <item quantity="other">Removidos %1$d links quebrados.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Removido %1$d link quebrado</item>
+        <item quantity="many">Removidos %1$d links quebrados</item>
+        <item quantity="other">Removidos %1$d links quebrados</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s e %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Excluída %1$d pasta de roupa vazia.</item>
+        <item quantity="many">Excluídas %1$d pastas de roupas vazias.</item>
+        <item quantity="other">Excluídas %1$d pastas de roupas vazias.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">excluída %1$d pasta de roupa vazia</item>
+        <item quantity="many">excluídas %1$d pastas de roupas vazias</item>
+        <item quantity="other">excluídas %1$d pastas de roupas vazias</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">Limpando o guarda-roupa…</string>
+    <string name="outfits_hygiene_cleanup_failed">Algumas ações de limpeza do guarda-roupa não puderam ser concluídas.</string>
+    <string name="outfits_hygiene_close_cd">Fechar auditoria do guarda-roupa</string>
+    <string name="outfits_hygiene_confirm_action">Limpar agora</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Remover %1$d link quebrado de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+        <item quantity="many">Remover %1$d links quebrados de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+        <item quantity="other">Remover %1$d links quebrados de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Remover %1$d link quebrado</item>
+        <item quantity="many">Remover %1$d links quebrados</item>
+        <item quantity="other">Remover %1$d links quebrados</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s e %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Mover %1$d pasta de roupa vazia para a lixeira?</item>
+        <item quantity="many">Mover %1$d pastas de roupas vazias para a lixeira?</item>
+        <item quantity="other">Mover %1$d pastas de roupas vazias para a lixeira?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">mover %1$d pasta de roupa vazia para a lixeira</item>
+        <item quantity="many">mover %1$d pastas de roupas vazias para a lixeira</item>
+        <item quantity="other">mover %1$d pastas de roupas vazias para a lixeira</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">Confirmar limpeza do guarda-roupa</string>
+    <string name="outfits_hygiene_crawl_incomplete">O inventário ainda está sincronizando. A verificação de links quebrados aguarda o carregamento de todas as pastas para evitar falsos positivos.</string>
+    <string name="outfits_hygiene_delete_empty_folders">Excluir pastas vazias</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d item correspondente</item>
+        <item quantity="many">%1$d itens correspondentes</item>
+        <item quantity="other">%1$d itens correspondentes</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">Duplicatas (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">Nenhum problema encontrado nesta categoria.</string>
+    <string name="outfits_hygiene_empty_folders_row">Pastas vazias (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="one">%1$d problema</item>
+        <item quantity="many">%1$d problemas</item>
+        <item quantity="other">%1$d problemas</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">Conecte-se à grade para limpar links quebrados ou pastas vazias.</string>
+    <string name="outfits_hygiene_remove_broken_links">Remover links quebrados</string>
+    <string name="outfits_hygiene_review_clean">Revisar e limpar</string>
+    <string name="outfits_hygiene_title">Manutenção do guarda-roupa</string>
+    <string name="outfits_hygiene_unworn_days">Usado pela última vez: há %1$d d</string>
+    <string name="outfits_hygiene_unworn_never">Nunca usado</string>
+    <string name="outfits_hygiene_unworn_row">Sem uso há 90 dias ou mais (%1$d)</string>
     <string name="outfits_item_added">Adicionado %1$s</string>
     <string name="outfits_item_badge_in_trash">Na Lixeira</string>
     <string name="outfits_item_detached">Desanexado %1$s</string>
@@ -2530,10 +2636,12 @@
     <string name="transactions_session_outflow">Saídas da sessão</string>
     <string name="try_on_action_copy_and_try_on">Copiar e experimentar</string>
     <string name="try_on_action_keep">Manter</string>
+    <string name="try_on_action_keep_and_file">Manter e arquivar</string>
     <string name="try_on_action_remove_item_cd">Remover %1$s</string>
     <string name="try_on_action_restore_item_cd">Restaurar %1$s</string>
     <string name="try_on_action_revert">Reverter</string>
     <string name="try_on_action_reverting">Revertendo…</string>
+    <string name="try_on_action_trash_demo_folders">Enviar demos para Lixeira</string>
     <string name="try_on_action_try_on_folder">Experimentar (reversível)</string>
     <string name="try_on_action_try_on_folder_desc">Vestir no modo teste com diff ao vivo e reversão em um toque</string>
     <string name="try_on_action_unpack_and_try_on">Desempacotar e experimentar</string>
@@ -2560,17 +2668,79 @@
     <string name="try_on_diff_wearable_reordered">%1$s movido da camada %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s substituiu %2$s</string>
     <string name="try_on_diff_wearables_section_title">Roupas e camadas alfa</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="one">%1$d pasta arquivada em %2$s.</item>
+        <item quantity="many">%1$d pastas arquivadas em %2$s.</item>
+        <item quantity="other">%1$d pastas arquivadas em %2$s.</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="one">%1$d pasta demo movida para a Lixeira.</item>
+        <item quantity="many">%1$d pastas demo movidas para a Lixeira.</item>
+        <item quantity="other">%1$d pastas demo movidas para a Lixeira.</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">Arquivar pastas de prova</string>
     <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Falha ao atualizar a pasta Visual atual ao reverter as alterações de prova.</string>
     <string name="try_on_notice_revert_not_connected">Não conectado ao Second Life. Conecte-se primeiro para reverter as alterações de prova.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa bloqueou a reversão para: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
     <string name="try_on_notice_unresolved_revert">Não foi possível restaurar os itens originais ausentes: %1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="one">Mover %1$d pasta demo rejeitada para a Lixeira?</item>
+        <item quantity="many">Mover %1$d pastas demo rejeitadas para a Lixeira?</item>
+        <item quantity="other">Mover %1$d pastas demo rejeitadas para a Lixeira?</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">%1$s revertido</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d slot alterado</item>
         <item quantity="many">%1$d slots alterados</item>
         <item quantity="other">%1$d slots alterados</item>
     </plurals>
+    <string name="unpack_triage_action_button">Triar e arquivar</string>
+    <string name="unpack_triage_category_attachments">Anexos</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">Demos e tamanhos alternativos</string>
+    <string name="unpack_triage_category_huds">Painéis HUD</string>
+    <string name="unpack_triage_category_landmarks">Marcos</string>
+    <string name="unpack_triage_category_notecards">Cartões de notas</string>
+    <string name="unpack_triage_category_other">Outros itens</string>
+    <string name="unpack_triage_category_scripts">Scripts LSL</string>
+    <string name="unpack_triage_category_wearables">Vestuário</string>
+    <string name="unpack_triage_choose_folder">Escolher pasta…</string>
+    <string name="unpack_triage_confirm_default">Aplicar</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="one">Arquivar e descartar %1$d</item>
+        <item quantity="many">Arquivar e descartar %1$d</item>
+        <item quantity="other">Arquivar e descartar %1$d</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">Arquivar pasta</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="one">Descartar %1$d item</item>
+        <item quantity="many">Descartar %1$d itens</item>
+        <item quantity="other">Descartar %1$d itens</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">Destino do guarda-roupa</string>
+    <string name="unpack_triage_done_filed">Pasta arquivada no guarda-roupa.</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="one">Pasta arquivada e %1$d item movido para a Lixeira.</item>
+        <item quantity="many">Pasta arquivada e %1$d itens movidos para a Lixeira.</item>
+        <item quantity="other">Pasta arquivada e %1$d itens movidos para a Lixeira.</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="one">%1$d item movido para a Lixeira.</item>
+        <item quantity="many">%1$d itens movidos para a Lixeira.</item>
+        <item quantity="other">%1$d itens movidos para a Lixeira.</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">Selecione itens para mover para a Lixeira</string>
+    <string name="unpack_triage_keep_current_folder">Manter na pasta atual</string>
+    <string name="unpack_triage_no_copy_badge">Sem cópia</string>
+    <string name="unpack_triage_no_items">Nenhum item encontrado nesta pasta.</string>
+    <string name="unpack_triage_picker_title">Escolher pasta do guarda-roupa</string>
+    <string name="unpack_triage_selected_destination">Mover pasta para %1$s</string>
+    <string name="unpack_triage_sheet_title">Triar e arquivar</string>
+    <string name="unpack_triage_spent_box_section">Caixa aberta</string>
+    <string name="unpack_triage_trash_spent_box_hint">Mover caixa aberta para a Lixeira</string>
+    <string name="unpack_triage_undone">Alterações de triagem desfeitas.</string>
     <string name="upload_encoding_on_device">Codificando %1$s no dispositivo…</string>
     <string name="upload_failed_detail">Falha no envio do recurso: %1$s</string>
     <string name="upload_failed_generic">Falha no envio do recurso</string>

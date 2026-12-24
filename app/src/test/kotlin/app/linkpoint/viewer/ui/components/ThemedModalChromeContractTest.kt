@@ -808,6 +808,11 @@ class ThemedModalChromeContractTest {
         "PhototoolsLookTab.kt",
         "SecurityBiometricSettingsPanel.kt",
         "AccountMaturitySettingsPanel.kt",
+        "SettingsChatCommandAndAutoReplaceSection.kt",
+        "AutoReplaceSettingsDialogHost.kt",
+        "SettingsOverheadChatBubblesSection.kt",
+        "SettingsHudOverlayLayoutPanel.kt",
+        "SettingsDiagnosticsPanel.kt",
         "McpControlCenterScreen.kt",
     )
 

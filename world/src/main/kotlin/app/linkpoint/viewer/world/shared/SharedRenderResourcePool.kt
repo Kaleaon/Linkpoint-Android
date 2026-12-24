@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
@@ -263,10 +264,18 @@ class SharedRenderResourcePool(
     // legacy poisoned entry can still be cleaned up.
     private fun isNullUuid(id: UUID): Boolean = id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
 
-    private fun isNullGeometryKey(key: SharedGeometryKey): Boolean = when (key) {
-        is SharedGeometryKey.Mesh -> isNullUuid(key.assetId)
-        is SharedGeometryKey.Sculpt -> isNullUuid(key.assetId)
-        is SharedGeometryKey.RiggedMesh -> isNullUuid(key.assetId)
+    // Bakes-on-Mesh sentinel ids name a baked avatar slot, never a fetchable
+    // asset: texture paths fail closed for them exactly like the null UUID.
+    // Blank/invisible stay fetchable.
+    private fun isNonFetchableTextureId(id: UUID): Boolean = isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)
+
+    // Geometry asset ids follow the same rule (mesh/sculpt fetchers already
+    // refuse BoM ids): a sentinel-keyed Mesh/Sculpt/RiggedMesh entry must
+    // never pool or be served. Prim/Foliage keys carry no asset id.
+    private fun isNonFetchableGeometryKey(key: SharedGeometryKey): Boolean = when (key) {
+        is SharedGeometryKey.Mesh -> isNonFetchableTextureId(key.assetId)
+        is SharedGeometryKey.Sculpt -> isNonFetchableTextureId(key.assetId)
+        is SharedGeometryKey.RiggedMesh -> isNonFetchableTextureId(key.assetId)
         is SharedGeometryKey.Prim -> false
         is SharedGeometryKey.Foliage -> false
     }
@@ -440,7 +449,7 @@ class SharedRenderResourcePool(
 
     /** Retrieve a pooled decoded texture without re-decoding or hitting disk. */
     fun getTexture(id: UUID): SharedTextureEntry? {
-        if (isNullUuid(id)) return null
+        if (isNonFetchableTextureId(id)) return null
         return synchronized(textureLock) {
             val entry = textureLru[id]
             if (entry != null) {
@@ -453,7 +462,7 @@ class SharedRenderResourcePool(
     }
 
     /** Peek without mutating hit/miss stats (useful for preload checks). */
-    fun peekTexture(id: UUID): SharedTextureEntry? = if (isNullUuid(id)) null else synchronized(textureLock) { textureLru[id] }
+    fun peekTexture(id: UUID): SharedTextureEntry? = if (isNonFetchableTextureId(id)) null else synchronized(textureLock) { textureLru[id] }
 
     /**
      * Store decoded [TextureData] in the cross-backend LRU pool.
@@ -467,7 +476,7 @@ class SharedRenderResourcePool(
         filamentPrepared: PreparedFilamentTexture? = null,
     ): SharedTextureEntry {
         val dataBytes = estimateTextureBytes(data)
-        if (isNullUuid(id)) {
+        if (isNonFetchableTextureId(id)) {
             return SharedTextureEntry(
                 id = id,
                 data = data,
@@ -494,7 +503,7 @@ class SharedRenderResourcePool(
         expectedEpoch: Long,
         filamentPrepared: PreparedFilamentTexture? = null,
     ): SharedTextureEntry? {
-        if (isNullUuid(id)) return null
+        if (isNonFetchableTextureId(id)) return null
         if (textureEpoch.get() != expectedEpoch) return null
         val dataBytes = estimateTextureBytes(data)
         var evictedTextures: List<UUID> = emptyList()
@@ -659,7 +668,7 @@ class SharedRenderResourcePool(
         enqueueGpuUploadIfPooled: Boolean = false,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
         allowCompactRgb565: Boolean = true,
-    ): SharedTextureEntry? = if (isNullUuid(id)) {
+    ): SharedTextureEntry? = if (isNonFetchableTextureId(id)) {
         null
     } else {
         textureStreamer.requestStreamAsync(
@@ -682,7 +691,7 @@ class SharedRenderResourcePool(
         targetMaxDimension: Int = TextureFetcher.DEFAULT_PRELOAD_MIP_DIM,
         priorityScore: Float = 0f,
         usageHint: PredictiveTextureUsageHint? = null,
-    ): Boolean = !isNullUuid(id) && textureStreamer.prefetchMipAsync(
+    ): Boolean = !isNonFetchableTextureId(id) && textureStreamer.prefetchMipAsync(
         fetcher = fetcher,
         id = id,
         targetMaxDimension = targetMaxDimension,
@@ -707,14 +716,14 @@ class SharedRenderResourcePool(
         distanceSq: Float,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
         usageHint: PredictiveTextureUsageHint? = null,
-    ): Boolean = !isNullUuid(id) &&
+    ): Boolean = !isNonFetchableTextureId(id) &&
         textureStreamer.enqueueReadyForGpuIfPooled(id, priorityTier, distanceSq, highPriority, usageHint)
 
-    fun streamState(id: UUID): TextureStreamState? = if (isNullUuid(id)) null else textureStreamer.streamState(id)
+    fun streamState(id: UUID): TextureStreamState? = if (isNonFetchableTextureId(id)) null else textureStreamer.streamState(id)
 
     /** Look up a cached geometry entry and update LRU order. */
     fun getGeometry(key: SharedGeometryKey): SharedGeometryEntry? {
-        if (isNullGeometryKey(key)) return null
+        if (isNonFetchableGeometryKey(key)) return null
         return synchronized(geometryLock) {
             val entry = geometryLru[key]
             if (entry != null) {
@@ -741,7 +750,7 @@ class SharedRenderResourcePool(
         filamentPacked: List<PackedFilamentMeshFace>? = null,
     ): SharedGeometryEntry {
         val cpuBytes = estimateGeometryBytes(faces)
-        if (isNullGeometryKey(key)) {
+        if (isNonFetchableGeometryKey(key)) {
             return SharedGeometryEntry(
                 key = key,
                 faces = faces,

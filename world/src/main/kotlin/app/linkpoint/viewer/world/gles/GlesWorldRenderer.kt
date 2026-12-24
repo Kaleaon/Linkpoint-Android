@@ -601,6 +601,20 @@ class GlesWorldRenderer(
         }
 
     @Volatile
+    override var multiAvatarPoseState: app.linkpoint.core.scene.MultiAvatarPoseState =
+        app.linkpoint.core.scene.MultiAvatarPoseState.EMPTY
+        set(value) {
+            if (field != value) {
+                val offsetsChanged = field.spatialOffsets != value.spatialOffsets
+                field = value
+                avatarTracker.avatarPoserOverrides = value.toQuaternionOverrideMap()
+                avatarTracker.avatarPoserPositionOverrides = value.toPositionOverrideMap()
+                avatarTracker.avatarSpatialOffsets = value.toSpatialOffsetMap()
+                if (offsetsChanged) forceSync = true
+            }
+        }
+
+    @Volatile
     override var selfLiveFaceOverrides: app.linkpoint.core.scene.LiveFacialOverride =
         app.linkpoint.core.scene.LiveFacialOverride.EMPTY
         set(value) {
@@ -623,6 +637,14 @@ class GlesWorldRenderer(
 
     override fun resetAvatarSkeleton(ownAvatarId: UUID?) {
         avatarPoseState = app.linkpoint.core.scene.AvatarPoseState.INACTIVE
+        multiAvatarPoseState = if (ownAvatarId == null) {
+            app.linkpoint.core.scene.MultiAvatarPoseState.EMPTY
+        } else {
+            multiAvatarPoseState.copy(
+                poses = multiAvatarPoseState.poses - ownAvatarId - AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID,
+                spatialOffsets = multiAvatarPoseState.spatialOffsets - ownAvatarId - AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID,
+            )
+        }
         avatarTracker.requestSelfSkeletonReset(ownAvatarId)
         forceSync = true
     }
@@ -2923,11 +2945,28 @@ class GlesWorldRenderer(
             val o = session.scene.get(localId) ?: continue
             val ownerAv = d.ownerAvatarLocalId?.let { session.scene.get(it) }
             val attachRoot = if (ownerAv != null) session.scene.attachmentRoot(o) else null
-            val wt = if (ownerAv != null && attachRoot != null) {
+            val rawWt = if (ownerAv != null && attachRoot != null) {
                 session.scene.interpolatedWorldTransform(ownerAv, nowNanos)
             } else {
                 session.scene.interpolatedWorldTransform(o, nowNanos)
             } ?: continue
+            val wt = when {
+                ownerAv != null && attachRoot != null -> avatarTracker.applySpatialOffset(
+                    avatarFullId = ownerAv.fullId,
+                    worldPos = rawWt.first,
+                    worldRot = rawWt.second,
+                    isSelf = ownerAv.fullId != null && ownerAv.fullId == session.selfId,
+                )
+
+                o.isAvatar -> avatarTracker.applySpatialOffset(
+                    avatarFullId = o.fullId,
+                    worldPos = rawWt.first,
+                    worldRot = rawWt.second,
+                    isSelf = o.fullId != null && o.fullId == session.selfId,
+                )
+
+                else -> rawWt
+            }
             updateObjectTransform(d, o, wt.first, wt.second, ownerAv, attachRoot, nowNanos = nowNanos)
             anyDrawnMoved = true
             if (d.hasTransparentFace) {

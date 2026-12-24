@@ -26,7 +26,6 @@
     <string name="alt_monitor_title">Monitor de Alts</string>
     <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Abrir Monitor de Alts</string>
-    <string name="alt_monitor_topbar_badge_unread">Alts · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="one">%1$d não lida</item>
         <item quantity="many">%1$d não lidas</item>
@@ -286,9 +285,20 @@
     <string name="group_notice_hide">Ocultar</string>
     <string name="group_notice_loading">Carregando aviso…</string>
     <string name="group_notice_no_subject">(Sem assunto)</string>
+    <string name="group_notices_digest_banner_action">Abrir avisos</string>
+    <string name="group_notices_digest_banner_empty">Navegue por avisos arquivados e presentes de grupo de todos os grupos dos quais você participa.</string>
+    <string name="group_notices_digest_banner_summary">%1$d avisos · %2$d não lidos · %3$d com anexos</string>
+    <string name="group_notices_digest_banner_title">Resumo de avisos de grupo</string>
+    <string name="group_notices_digest_cached_status">Mostrando avisos em cache</string>
+    <string name="group_notices_digest_empty">Ainda não há avisos de grupo. Toque em Atualizar para carregar os avisos recentes dos seus grupos.</string>
+    <string name="group_notices_digest_refresh_progress">Atualizando %1$d de %2$d grupos…</string>
+    <string name="group_notices_digest_title">Todos os avisos de grupo (%1$d)</string>
+    <string name="group_notices_digest_unread_badge">Não lido</string>
+    <string name="group_notices_digest_updated_at">Atualizado %1$s</string>
     <string name="group_notices_empty_filter">Nenhum aviso corresponde ao filtro atual.</string>
     <string name="group_notices_filter_attachments">Anexos</string>
     <string name="group_notices_filter_reset">Limpar filtros</string>
+    <string name="group_notices_filter_unread">Não lido</string>
     <string name="group_notices_refresh_cd">Atualizar avisos do grupo</string>
     <string name="group_notices_search_clear_cd">Limpar busca de avisos</string>
     <string name="group_notices_search_placeholder">Pesquisar avisos…</string>
@@ -617,7 +627,11 @@
     <string name="social_accounts_grid_active">%1$s · Ativa</string>
     <string name="social_accounts_remove_resident_cd">Remover %1$s</string>
     <string name="social_accounts_saved_password_cd">Senha salva</string>
-    <string name="social_alt_monitor_limit_reached">Até 2 alts podem ser monitorados ao mesmo tempo.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">Até %1$d alt pode ser monitorado ao mesmo tempo.</item>
+        <item quantity="many">Até %1$d alts podem ser monitorados ao mesmo tempo.</item>
+        <item quantity="other">Até %1$d alts podem ser monitorados ao mesmo tempo.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">Salve a senha desta conta para monitorar em segundo plano.</string>
     <string name="social_alt_monitor_tos_required">Aceite os Termos de Serviço desta grid antes de monitorar.</string>
     <string name="social_alt_switch_biometric_cancelled">Desbloqueio biométrico cancelado. Troca de conta cancelada.</string>

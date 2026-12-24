@@ -7782,6 +7782,14 @@ data class GroupNoticeSummary(
         get() = if (hasAttachment) PendingOffer.assetTypeLabelFor(assetType) else null
 }
 
+/** Progress and completion state for a paced cross-group notice digest refresh. */
+data class GroupNoticeDigestRefreshState(
+    val isRefreshing: Boolean = false,
+    val completedGroups: Int = 0,
+    val totalGroups: Int = 0,
+    val lastRefreshedAtMs: Long? = null,
+)
+
 /** Full notice body received via `ImprovedInstantMessage` dialog 37/38 after `GroupNoticeRequest`. */
 data class GroupNoticeMessage(
     val groupId: UUID,

@@ -549,6 +549,8 @@
     <string name="outfits_avatar_health_open_button">Apri</string>
     <string name="outfits_remove_folder_failed_fallback">Impossibile rimuovere %1$s</string>
     <string name="outfits_remove_folder_success_fallback">Rimosso %1$s</string>
+    <string name="phototools_action_stage_avatars">Posiziona avatar</string>
+    <string name="phototools_action_stage_avatars_count">Posiziona avatar (%1$d)</string>
     <string name="phototools_camera_rail_default_name">Binario %1$d (%2$ds)</string>
     <string name="phototools_clear_reference_a">Rimuovi A</string>
     <string name="phototools_clear_reference_a_cd">Rimuovi il riferimento A fissato</string>
@@ -1549,7 +1551,11 @@
     <string name="world_build_rez_studio_plan_error_open_file">Impossibile aprire il file selezionato.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Il file del piano Studio supera il limite di %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Il rezzing del prim \"%1$s\" è stato bloccato dalla sessione del viewer.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">La creazione è stata interrotta prima di qualsiasi caricamento o prim: mancano %1$d dati di asset inclusi referenziati. Esporta di nuovo il piano con i suoi asset oppure disattiva il caricamento degli asset inclusi.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">La creazione è stata interrotta prima di qualsiasi caricamento o prim: manca %1$d file di dati di un asset incluso referenziato. Esporta di nuovo il piano con i suoi asset oppure disattiva il caricamento degli asset inclusi.</item>
+        <item quantity="many">La creazione è stata interrotta prima di qualsiasi caricamento o prim: mancano %1$d file di dati di asset inclusi referenziati. Esporta di nuovo il piano con i suoi asset oppure disattiva il caricamento degli asset inclusi.</item>
+        <item quantity="other">La creazione è stata interrotta prima di qualsiasi caricamento o prim: mancano %1$d file di dati di asset inclusi referenziati. Esporta di nuovo il piano con i suoi asset oppure disattiva il caricamento degli asset inclusi.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timeout in attesa di ObjectUpdate dal simulatore per \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez non riuscito (%2$s). %1$d prim è già stato rezzato nel mondo.</item>
@@ -1675,7 +1681,6 @@
     <string name="world_build_studio_alpha_mode_mask">Maschera alfa</string>
     <string name="world_build_studio_alpha_mode_none">Nessuna</string>
     <string name="world_build_studio_apply_shape_parameters">Applica parametri forma</string>
-    <string name="world_build_studio_apply_texture_color">Applica texture e colore</string>
     <string name="world_build_studio_apply_texture_material">Applica texture e materiale</string>
     <string name="world_build_studio_apply_transform">Applica trasformazione</string>
     <string name="world_build_studio_base_material_load_failed">Impossibile caricare la risorsa materiale base.</string>
@@ -1870,7 +1875,14 @@
     <string name="world_build_studio_grid_units_label">Unità (m)</string>
     <string name="world_build_studio_grid_units_range_error">Inserisci un valore tra 0,01 e 5,0</string>
     <string name="world_build_studio_hide_uuid">Nascondi UUID</string>
+    <string name="world_build_studio_hole_size_x">Dimensione foro X</string>
+    <string name="world_build_studio_hole_size_y">Dimensione foro Y</string>
     <string name="world_build_studio_hollow">Cavo</string>
+    <string name="world_build_studio_hollow_shape">Forma della cavità</string>
+    <string name="world_build_studio_hollow_shape_circle">Cerchio</string>
+    <string name="world_build_studio_hollow_shape_default">Predefinita</string>
+    <string name="world_build_studio_hollow_shape_square">Quadrato</string>
+    <string name="world_build_studio_hollow_shape_triangle">Triangolo</string>
     <string name="world_build_studio_inspect">Ispeziona</string>
     <string name="world_build_studio_invalid_number_error">Numero non valido</string>
     <string name="world_build_studio_invalid_uuid_error">Inserisci un UUID valido di 36 caratteri o scegli dall\'Inventario.</string>
@@ -2087,9 +2099,11 @@
     <string name="world_build_studio_prev_part">Parte precedente</string>
     <string name="world_build_studio_price_l">Prezzo (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Scolpito</string>
     <string name="world_build_studio_profile_cut_begin">Inizio taglio profilo</string>
     <string name="world_build_studio_profile_cut_end">Fine taglio profilo</string>
     <string name="world_build_studio_quick_permissions">Permessi rapidi</string>
+    <string name="world_build_studio_radius_offset">Scostamento del raggio</string>
     <string name="world_build_studio_read">Leggi</string>
     <string name="world_build_studio_region_pos_section">Posizione regione (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Posizione regione %1$s, %2$s, %3$s</string>
@@ -2097,6 +2111,7 @@
     <string name="world_build_studio_remove_from_object_title">Rimuovere dall\'oggetto?</string>
     <string name="world_build_studio_repeat_u">Ripeti U</string>
     <string name="world_build_studio_repeat_v">Ripeti V</string>
+    <string name="world_build_studio_revolutions">Giri</string>
     <string name="world_build_studio_rgb_channels">R %1$d  V %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>
     <string name="world_build_studio_rot_y">Rot. Y</string>
@@ -2182,6 +2197,18 @@
         <item quantity="many">%1$d script fermati in %2$s</item>
         <item quantity="other">%1$d script fermati in %2$s</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Applica parametri di scultura</string>
+    <string name="world_build_studio_sculpt_invert">Inverti</string>
+    <string name="world_build_studio_sculpt_map_label">Texture della mappa di scultura</string>
+    <string name="world_build_studio_sculpt_map_pick">Scegli texture</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Scegli texture della mappa di scultura</string>
+    <string name="world_build_studio_sculpt_mirror">Specchia</string>
+    <string name="world_build_studio_sculpt_status_updated">Aggiornamento dei parametri di scultura inviato</string>
+    <string name="world_build_studio_sculpt_stitching">Tipo di giunzione</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Cilindro</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Piano</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Sfera</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Toro</string>
     <string name="world_build_studio_select_movable_only_label">Seleziona solo oggetti spostabili</string>
     <string name="world_build_studio_select_movable_only_summary">Salta gli oggetti bloccati o non spostabili</string>
     <string name="world_build_studio_select_owned_only_label">Seleziona solo i miei oggetti</string>
@@ -2193,6 +2220,7 @@
         <item quantity="other">%1$d prim selezionati · Radice #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Imposta vendita</string>
+    <string name="world_build_studio_shape_mesh_read_only">Gli oggetti mesh caricati hanno una geometria di sola lettura e non possono essere modificati qui.</string>
     <string name="world_build_studio_shininess">Lucentezza</string>
     <string name="world_build_studio_shininess_high">Alta</string>
     <string name="world_build_studio_shininess_low">Bassa</string>
@@ -2213,6 +2241,7 @@
     <string name="world_build_studio_size_x">Dim. X</string>
     <string name="world_build_studio_size_y">Dim. Y</string>
     <string name="world_build_studio_size_z">Dim. Z</string>
+    <string name="world_build_studio_skew">Inclinazione</string>
     <string name="world_build_studio_specular_color">Colore speculare</string>
     <string name="world_build_studio_specular_map">Mappa speculare</string>
     <string name="world_build_studio_specular_uv">UV speculare</string>
@@ -2370,7 +2399,6 @@
     <string name="world_command_palette_category_routines">Routine</string>
     <string name="world_command_palette_category_settings">Impostazioni</string>
     <string name="world_command_palette_category_social">Social</string>
-    <string name="world_command_palette_chip_cd">Apri tavolozza comandi</string>
     <string name="world_command_palette_chip_label">Comandi</string>
     <string name="world_command_palette_clear_cd">Cancella ricerca</string>
     <string name="world_command_palette_confirm_title">Conferma richiesta: %1$s</string>
@@ -2379,7 +2407,11 @@
     <string name="world_command_palette_kill_switch_banner">L\'interruttore di emergenza è attivo. L\'esecuzione dei comandi è disabilitata finché non viene riattivata nel Centro di controllo agenti.</string>
     <string name="world_command_palette_listening">In ascolto… pronuncia un comando</string>
     <string name="world_command_palette_listening_muted_voice">In ascolto… voce spaziale temporaneamente silenziata</string>
-    <string name="world_command_palette_matches_announcement">%1$d risultati. Miglior risultato: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d risultato. Miglior risultato: %2$s</item>
+        <item quantity="many">%1$d risultati. Miglior risultato: %2$s</item>
+        <item quantity="other">%1$d risultati. Miglior risultato: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Nessun comando corrispondente</string>
     <string name="world_command_palette_routine_started">Routine avviata: %1$s</string>
     <string name="world_command_palette_run">Esegui</string>
@@ -2987,11 +3019,15 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Profondità massima di #include (%1$d) superata durante l\'inclusione di \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Superato il numero massimo totale di espansioni #include (%1$d) durante l\'inclusione di \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Superato il numero massimo di espansioni macro (%1$d) durante l\'espansione di %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">La dimensione dello script preprocessato (%1$d byte) supera il limite di caricamento di %2$d byte (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">La dimensione dello script preprocessato (%1$d byte) supera il limite di caricamento di %2$d byte (64 KiB)</item>
+        <item quantity="many">La dimensione dello script preprocessato (%1$d byte) supera il limite di caricamento di %2$d byte (64 KiB)</item>
+        <item quantity="other">La dimensione dello script preprocessato (%1$d byte) supera il limite di caricamento di %2$d byte (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Etichetta default: duplicata in switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Prevista \'{\' dopo switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Blocco switch non chiuso (\'}\' mancante)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Espressione switch(...) non chiusa</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Espressione switch(…) non chiusa</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">#elif imprevisto senza #if corrispondente</string>
     <string name="world_lsl_preproc_diag_unexpected_else">#else imprevisto senza #if corrispondente</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">#endif imprevisto senza #if corrispondente</string>
@@ -3522,7 +3558,17 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Tipo di risorsa non supportato per l\'esportazione .oxp</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Esportazione interrotta: %1$s supera il limite di %2$d MB per risorsa di questo dispositivo.</string>
     <string name="world_oxp_backup_export_button">Esporta .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">Mancano %1$d risorse e %2$d elementi di contenuto il cui download non è riuscito.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">Impossibile scaricare %1$d risorsa</item>
+        <item quantity="many">Impossibile scaricare %1$d risorse</item>
+        <item quantity="other">Impossibile scaricare %1$d risorse</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">impossibile scaricare %1$d elemento di contenuto</item>
+        <item quantity="many">impossibile scaricare %1$d elementi di contenuto</item>
+        <item quantity="other">impossibile scaricare %1$d elementi di contenuto</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Esportazione fallita (%1$d di %2$d risorse scaricate): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Includi script, notecard, suoni e animazioni consentiti</string>
     <string name="world_oxp_backup_include_contents_title">Includi contenuto oggetto</string>
@@ -3877,6 +3923,8 @@
     <string name="world_pose_stand_stance_neutral_stand">In piedi</string>
     <string name="world_pose_stand_stance_t_pose">Posa a T</string>
     <string name="world_pose_stand_title">Supporto pose</string>
+    <string name="world_poser_align_face_target">Guarda bersaglio</string>
+    <string name="world_poser_align_match_height">Allinea altezza</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">%1$d osso posato localmente</item>
         <item quantity="many">%1$d ossa posate localmente</item>
@@ -3936,8 +3984,11 @@
         <item quantity="many">Applicate %1$d articolazioni dall\'acquisizione posa (tocca Annulla per ripristinare).</item>
         <item quantity="other">Applicate %1$d articolazioni dall\'acquisizione posa (tocca Annulla per ripristinare).</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">Rimuovere \"%1$s\" dai preset di scena di gruppo salvati?</string>
+    <string name="world_poser_confirm_delete_group_preset_title">Eliminare preset di gruppo?</string>
     <string name="world_poser_confirm_delete_preset_message">Rimuove definitivamente il preset posa personalizzato \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Eliminare il preset posa?</string>
+    <string name="world_poser_delete_group_preset_cd">Elimina preset di gruppo %1$s</string>
     <string name="world_poser_delete_preset_cd">Elimina preset %1$s</string>
     <string name="world_poser_enable_local_title">Attiva poser locale</string>
     <string name="world_poser_export_anim_action">Esporta .anim</string>
@@ -3949,6 +4000,7 @@
         <item quantity="many">File .anim v1.0 validato esportato (%1$d articolazioni).</item>
         <item quantity="other">File .anim v1.0 validato esportato (%1$d articolazioni).</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">Applica i ruoli localmente a te e agli avatar vicini</string>
     <string name="world_poser_invalid_pose">Posa non valida</string>
     <string name="world_poser_joint_pitch">%1$s Beccheggio</string>
     <string name="world_poser_joint_roll">%1$s Rollio</string>
@@ -3962,6 +4014,11 @@
         <item quantity="other">%1$d ossa attive · Anteprima locale</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">Controlli articolazioni e preset dal vivo</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="one">%1$d avatar posizionato</item>
+        <item quantity="many">%1$d avatar posizionati</item>
+        <item quantity="other">%1$d avatar posizionati</item>
+    </plurals>
     <string name="world_poser_panel_title">Studio pose avatar</string>
     <string name="world_poser_publish_anim_action">Pubblica animazione</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -4010,13 +4067,30 @@
     <string name="world_poser_publish_success">\"%1$s\" caricato nell\'inventario Animazioni.</string>
     <string name="world_poser_publish_success_playing">\"%1$s\" caricato in Animazioni e riproduzione avviata nel mondo.</string>
     <string name="world_poser_publish_uploading">Caricamento di .anim in Animazioni…</string>
+    <string name="world_poser_reset_all_avatars">Ripristina tutto</string>
+    <string name="world_poser_reset_all_avatars_undo">Tutte le pose e gli scostamenti degli avatar sono stati azzerati</string>
     <string name="world_poser_reset_all_undo">Tutte le ossa in posa dell\'avatar reimpostate</string>
     <string name="world_poser_reset_joint_chip">Ripristina articolazione</string>
+    <string name="world_poser_reset_target">Ripristina bersaglio</string>
     <string name="world_poser_save">Salva</string>
+    <string name="world_poser_save_group_preset_name">Nome preset di gruppo</string>
     <string name="world_poser_save_pose_name">Nome posa da salvare</string>
     <string name="world_poser_section_body_group_joint">Gruppo corporeo e articolazione</string>
+    <string name="world_poser_section_group_presets">Preset scena di gruppo</string>
     <string name="world_poser_section_publish_capture">Pubblica, esporta e acquisisci</string>
     <string name="world_poser_section_quick_presets">Preset pose rapide</string>
+    <string name="world_poser_section_spatial_alignment">Allineamento spaziale (Locale)</string>
+    <string name="world_poser_section_target_avatar">Avatar bersaglio</string>
+    <string name="world_poser_spatial_dec_cd">Riduci %1$s</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">Aumenta %1$s</string>
+    <string name="world_poser_spatial_offset_x">Scostamento X</string>
+    <string name="world_poser_spatial_offset_y">Scostamento Y</string>
+    <string name="world_poser_spatial_offset_yaw">Rotazione</string>
+    <string name="world_poser_spatial_offset_z">Altezza Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s (Semplificato)</string>
+    <string name="world_poser_target_jellydoll_notice">Questo avatar è attualmente semplificato (JellyDoll). L\'allineamento spaziale locale funziona comunque; aumenta la complessità o renderizzalo sempre per vedere le pose delle articolazioni.</string>
+    <string name="world_poser_target_self">Io (Proprio)</string>
     <string name="world_poser_timeline_add_keyframe">Aggiungi fotogramma chiave</string>
     <string name="world_poser_timeline_delete_keyframe">Elimina</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplica</string>

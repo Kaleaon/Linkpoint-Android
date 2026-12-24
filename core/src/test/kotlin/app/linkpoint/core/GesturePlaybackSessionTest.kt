@@ -1083,6 +1083,7 @@ class GesturePlaybackSessionTest {
                 val sentinelGestures = listOf(
                     app.linkpoint.core.scene.FaceAppearance.BLANK_ID,
                     app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE,
+                    app.linkpoint.core.scene.AvatarTextureSlots.IMG_DEFAULT_AVATAR,
                     app.linkpoint.core.scene.AvatarTextureSlots.BOM_HEAD,
                     app.linkpoint.core.scene.AvatarTextureSlots.BOM_AUX3,
                 ).map { sentinel ->
@@ -1120,6 +1121,64 @@ class GesturePlaybackSessionTest {
                     "playGestureItem must not start HTTP fetches for broken links or NULL_UUID",
                     httpRequests.none { it.contains("gesture_id=") },
                 )
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun executeGestureStepsSkipsSentinelAnimationAndSoundSteps() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                val sentinels = listOf(
+                    Messages.NULL_UUID,
+                    app.linkpoint.core.scene.FaceAppearance.BLANK_ID,
+                    app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE,
+                    app.linkpoint.core.scene.AvatarTextureSlots.IMG_DEFAULT_AVATAR,
+                    app.linkpoint.core.scene.AvatarTextureSlots.BOM_HEAD,
+                    app.linkpoint.core.scene.AvatarTextureSlots.BOM_AUX3,
+                )
+                val realAnim = UUID.randomUUID()
+                val realSound = UUID.randomUUID()
+                val steps = sentinels.flatMap { sentinel ->
+                    listOf(
+                        GestureStep.Animation("sentinel-anim", sentinel, stop = false),
+                        GestureStep.Sound("sentinel-sound", sentinel),
+                    )
+                } + listOf(
+                    GestureStep.Animation("wave", realAnim, stop = false),
+                    GestureStep.Sound("chime", realSound),
+                )
+                val gesture = ActiveGesture(
+                    itemId = UUID.randomUUID(),
+                    assetId = UUID.randomUUID(),
+                    name = "SentinelSteps",
+                    steps = steps,
+                    loaded = true,
+                )
+
+                session.executeGestureSteps(gesture)
+                session.sendChat("gesture-step-sentinel-flush")
+                val _ = sim.awaitPacket(Msg.ChatFromViewer)
+
+                assertEquals(listOf(realAnim), decodeAgentAnimationIds(sim))
+                assertEquals(
+                    listOf(realSound),
+                    decodeSoundTriggerPackets(sim).map { it.soundId },
+                )
+
+                val localSounds = mutableListOf<UUID>()
+                session.executeGestureSteps(
+                    gesture = gesture,
+                    localOnly = true,
+                    onLocalSound = { val _ = localSounds.add(it) },
+                )
+                assertEquals(listOf(realSound), localSounds)
             } finally {
                 session.logout()
                 sc.cancel()
