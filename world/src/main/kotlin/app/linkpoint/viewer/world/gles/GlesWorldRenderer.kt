@@ -1003,6 +1003,7 @@ class GlesWorldRenderer(
     private var lastMaterialCompletionVersion: Long = -1L
     private var lastLegacyMaterialCompletionVersion: Long = -1L
     private var lastBomMaterialVersion: Long = -1L
+    private var lastSplitSpecularReadyGeneration: Long = -1L
     private val renderScaleController = GlesRenderScaleController()
 
     @Volatile private var renderScaleDirty = true
@@ -4551,6 +4552,11 @@ class GlesWorldRenderer(
         }
         lastMaterialCompletionVersion = matVersion
         lastLegacyMaterialCompletionVersion = legacyMatVersion
+        val currentSplitSpecularReadyGeneration = splitSpecularPackCache.readyGeneration
+        if (currentSplitSpecularReadyGeneration != lastSplitSpecularReadyGeneration) {
+            lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
+            retainedDrawCache.invalidate()
+        }
         val currentHighlightTransparent = renderDebugFilter.highlightTransparent
         if (currentHighlightTransparent != lastHighlightTransparent) {
             lastHighlightTransparent = currentHighlightTransparent
@@ -6987,7 +6993,6 @@ class GlesWorldRenderer(
                     val packedCpu = splitSpecularPackCache.getOrEnqueue(
                         key = key,
                         fetchUncompressed = { id, dim -> textureFetcher.awaitTexture(id, dim) },
-                        onReady = { retainedDrawCache.invalidate() },
                     )
                     if (packedCpu != null) {
                         splitSpecEntry = splitSpecularGpuCache.getOrUpload(
@@ -7221,6 +7226,53 @@ class GlesWorldRenderer(
                 } else {
                     radMeters
                 }
+            val pendingSpecularTextureId =
+                if (effectiveSpecSel.usingPackedRgba) {
+                    null
+                } else {
+                    specularColorId ?: specularId
+                }
+            val pendingSpecularChannelMask =
+                when {
+                    pendingSpecularTextureId == null -> effectiveSpecSel.channelMask
+
+                    specularMode == SpecularChannelMode.ALPHA_ONLY -> SpecularChannelMode.MASK_ALPHA
+
+                    specularMode == SpecularChannelMode.RGB_ONLY -> SpecularChannelMode.MASK_RGB
+
+                    specularMode == SpecularChannelMode.PACKED_RGBA -> SpecularChannelMode.MASK_RGBA
+
+                    specularMode == SpecularChannelMode.SPLIT ->
+                        if (pendingSpecularTextureId == specularColorId) {
+                            SpecularChannelMode.MASK_RGB
+                        } else {
+                            SpecularChannelMode.MASK_ALPHA
+                        }
+
+                    else -> SpecularChannelMode.MASK_NONE
+                }
+            val pendingSpecularKhr =
+                when {
+                    effectiveSpecSel.texture != null -> effectiveSpecSel.transform
+
+                    pendingSpecularTextureId == null -> resolvedFaceMat.specularKhr
+
+                    specularMode == SpecularChannelMode.ALPHA_ONLY ->
+                        pbr?.specularTextureTransform ?: resolvedFaceMat.specularKhr
+
+                    specularMode == SpecularChannelMode.RGB_ONLY ||
+                        specularMode == SpecularChannelMode.PACKED_RGBA ->
+                        pbr?.specularColorTextureTransform ?: resolvedFaceMat.specularKhr
+
+                    specularMode == SpecularChannelMode.SPLIT ->
+                        if (pendingSpecularTextureId == specularColorId) {
+                            pbr?.specularColorTextureTransform ?: resolvedFaceMat.specularKhr
+                        } else {
+                            pbr?.specularTextureTransform ?: resolvedFaceMat.specularKhr
+                        }
+
+                    else -> resolvedFaceMat.specularKhr
+                }
             val drawItem =
                 if (highlightFace) {
                     GlesDrawItem(
@@ -7319,12 +7371,13 @@ class GlesWorldRenderer(
                         emissiveTexIsSrgb = emissiveTex?.isSrgb == true,
                         specularTexIsSrgb = effectiveSpecSel.texture?.isSrgb == true,
                         specularChannelMask = effectiveSpecSel.channelMask,
+                        pendingSpecularChannelMask = pendingSpecularChannelMask,
                         baseKhr = resolvedFaceMat.baseKhr,
                         normalKhr = resolvedFaceMat.normalKhr,
                         mrKhr = resolvedFaceMat.mrKhr,
                         emissiveKhr = resolvedFaceMat.emissiveKhr,
                         occlusionKhr = resolvedFaceMat.occlusionKhr,
-                        specularKhr = if (effectiveSpecSel.texture != null) effectiveSpecSel.transform else resolvedFaceMat.specularKhr,
+                        specularKhr = pendingSpecularKhr,
                         legacySpecularMode = resolvedFaceMat.legacySpecularMode,
                         legacyNormalUv = resolvedFaceMat.legacyNormalUv,
                         emissiveMask = resolvedFaceMat.emissiveMask,
@@ -7343,7 +7396,7 @@ class GlesWorldRenderer(
                         mrTextureId = mrId,
                         emissiveTextureId = emissiveId,
                         occlusionTextureId = occlusionId,
-                        specularTextureId = if (effectiveSpecSel.usingPackedRgba) null else (specularColorId ?: specularId),
+                        specularTextureId = pendingSpecularTextureId,
                         diffuseAlphaPolicy = diffuseAlphaPolicy,
                         isMirror = o.reflectionProbe?.isMirror == true,
                     )
@@ -8923,6 +8976,7 @@ class GlesWorldRenderer(
         lastMaterialCompletionVersion = -1L
         lastLegacyMaterialCompletionVersion = -1L
         lastBomMaterialVersion = -1L
+        lastSplitSpecularReadyGeneration = -1L
         GlesGeometryBuilder.releaseScratchBuffers()
         glContext.destroy()
     }
