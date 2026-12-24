@@ -603,6 +603,7 @@ class LitShaderContractTest {
             "prim_lit_mask_low",
             "prim_lit_blend",
             "prim_lit_blend_2pass",
+            "prim_lit_refract",
             "prim_mirror",
             "terrain",
             "terrain_low",
@@ -636,6 +637,7 @@ class LitShaderContractTest {
             "prim_lit_mask_low",
             "prim_lit_blend",
             "prim_lit_blend_2pass",
+            "prim_lit_refract",
         )
         val staticShadowCasters = setOf(
             "prim_mirror",
