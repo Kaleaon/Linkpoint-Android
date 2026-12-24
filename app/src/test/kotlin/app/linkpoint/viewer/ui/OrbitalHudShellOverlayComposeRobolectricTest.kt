@@ -57,6 +57,8 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationState
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -1599,6 +1601,236 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         assertTrue(
             "Book split_cockpit_expand ($expandBounds) must clear end display cutout ($cutoutRightDp dp)",
             expandBounds.right.value <= 640f - cutoutRightDp - 6f,
+        )
+    }
+
+    @Test
+    fun tabletopCollapsedWorldScreenExpandChipClearsHingeDockAndIme() {
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val hingeTopPx = with(density) { 390.dp.roundToPx() }
+            val hingeBottomPx = with(density) { 410.dp.roundToPx() }
+            val widthPx = with(density) { 600.dp.roundToPx() }
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = 0,
+                    top = hingeTopPx,
+                    right = widthPx,
+                    bottom = hingeBottomPx,
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            isSplitCockpitOpen = false,
+                            viewportWidthDp = 600.dp,
+                        ),
+                    ) {
+                        RootDestinationBody(
+                            host = app.host,
+                            currentDestination = NavDestination.WORLD,
+                            isZen = false,
+                            canSplit = true,
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            splitCockpitEnabled = false,
+                            mountWorldViewport = true,
+                            returnDestination = null,
+                            toggleZen = {},
+                            onExpandSplitCockpit = {},
+                            onSelectDestination = {},
+                            onReturnToDestination = {},
+                            worldViewport = { isActive, isZen, onToggleZen, onFocusChat ->
+                                val selection = remember {
+                                    FakeWorldRenderEngine() to RenderBackendStatus()
+                                }
+                                WorldScreenHudTestHost(
+                                    host = app.host,
+                                    selection = selection,
+                                    isActive = isActive,
+                                    zenMode = isZen,
+                                    onToggleZen = onToggleZen,
+                                    onFocusChat = onFocusChat,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        val navBottomDp = 24f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = 28f,
+                navBottomDp = navBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val worldBounds = composeRule.onNodeWithTag("world_screen_hud_root").getUnclippedBoundsInRoot()
+        assertTrue("Expected real WorldScreenHudTestHost root to have positive bounds ($worldBounds)", worldBounds.width.value > 0f && worldBounds.height.value > 0f)
+        val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").getUnclippedBoundsInRoot()
+        val expandBounds = composeRule.onNodeWithTag("split_cockpit_expand").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Collapsed tabletop WorldScreen split_cockpit_expand ($expandBounds) must sit above shell_orbital_dock ($dockBounds)",
+            !intersects(expandBounds, dockBounds) && expandBounds.bottom.value <= dockBounds.top.value - 6f,
+        )
+        assertTrue(
+            "Collapsed tabletop WorldScreen split_cockpit_expand ($expandBounds) must stay clear of horizontal hinge [390dp..410dp]",
+            expandBounds.top.value >= 410f - 1.5f || expandBounds.bottom.value <= 390f + 1.5f,
+        )
+
+        val imeBottomDp = 240f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = 28f,
+                navBottomDp = navBottomDp,
+                imeBottomDp = imeBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_orbital_dock").assertDoesNotExist()
+        val imeExpandBounds = composeRule.onNodeWithTag("split_cockpit_expand").getUnclippedBoundsInRoot()
+        assertEquals(
+            "WorldScreen tabletop expand chip ($imeExpandBounds) must sit 8.dp above IME (${800f - imeBottomDp} dp)",
+            800f - imeBottomDp - 8f,
+            imeExpandBounds.bottom.value,
+            2f,
+        )
+        assertTrue(
+            "WorldScreen tabletop expand chip ($imeExpandBounds) must stay clear of horizontal hinge [390dp..410dp] with IME open",
+            imeExpandBounds.top.value >= 410f - 1.5f || imeExpandBounds.bottom.value <= 390f + 1.5f,
+        )
+    }
+
+    @Test
+    fun bookCollapsedWorldScreenExpandChipClearsVerticalHingeAndEndCutout() {
+        RuntimeEnvironment.setQualifiers("w600dp-h900dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val hingeLeftPx = with(density) { 290.dp.roundToPx() }
+            val hingeRightPx = with(density) { 310.dp.roundToPx() }
+            val heightPx = with(density) { 900.dp.roundToPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = hingeLeftPx,
+                    top = 0,
+                    right = hingeRightPx,
+                    bottom = heightPx,
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = false,
+                            viewportWidthDp = 600.dp,
+                        ),
+                    ) {
+                        RootDestinationBody(
+                            host = app.host,
+                            currentDestination = NavDestination.WORLD,
+                            isZen = false,
+                            canSplit = true,
+                            splitMode = SplitCockpitMode.BOOK,
+                            splitCockpitEnabled = false,
+                            mountWorldViewport = true,
+                            returnDestination = null,
+                            toggleZen = {},
+                            onExpandSplitCockpit = {},
+                            onSelectDestination = {},
+                            onReturnToDestination = {},
+                            worldViewport = { isActive, isZen, onToggleZen, onFocusChat ->
+                                val selection = remember {
+                                    FakeWorldRenderEngine() to RenderBackendStatus()
+                                }
+                                WorldScreenHudTestHost(
+                                    host = app.host,
+                                    selection = selection,
+                                    isActive = isActive,
+                                    zenMode = isZen,
+                                    onToggleZen = onToggleZen,
+                                    onFocusChat = onFocusChat,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        val cutoutRightDp = 28f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = 24f,
+                cutoutLeftDp = 20f,
+                cutoutRightDp = cutoutRightDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val worldBounds = composeRule.onNodeWithTag("world_screen_hud_root").getUnclippedBoundsInRoot()
+        assertTrue("Expected real WorldScreenHudTestHost root to have positive bounds ($worldBounds)", worldBounds.width.value > 0f && worldBounds.height.value > 0f)
+        val expandBounds = composeRule.onNodeWithTag("split_cockpit_expand").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Book WorldScreen split_cockpit_expand ($expandBounds) must clear end display cutout ($cutoutRightDp dp)",
+            expandBounds.right.value <= 600f - cutoutRightDp - 6f,
+        )
+        assertTrue(
+            "Book WorldScreen split_cockpit_expand ($expandBounds) must stay right of vertical hinge [290dp..310dp]",
+            expandBounds.left.value >= 310f - 1.5f,
         )
     }
 
