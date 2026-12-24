@@ -971,6 +971,61 @@ def _compare_ms_metric(
     }
 
 
+def validate_latency_sample_set(paths, expected_samples, existing_baseline):
+    """Require independent, complete sample directories before promotion candidate generation."""
+    if not 3 <= expected_samples <= 10 or len(paths) != 1:
+        raise ValueError("Latency refresh requires one sample root and 3–10 independent samples")
+    root = paths[0]
+    expected = {f"sample-{idx}" for idx in range(1, expected_samples + 1)}
+    actual = set(os.listdir(root))
+    if actual != expected:
+        raise ValueError("Latency refresh sample directories are incomplete or unexpected")
+    combined = []
+    expected_shape = None
+    for name in sorted(expected):
+        folder = os.path.join(root, name)
+        files = discover_latency_files(folder)
+        reports = parse_latency_reports(folder)
+        if not reports or len(files) != len(reports):
+            raise ValueError(f"{name}: missing or invalid latency reports")
+        labels = set()
+        for report in reports:
+            label = (report["suite"], report["testName"])
+            if label in labels or report["status"].upper() not in ("OK", "PASS"):
+                raise ValueError(f"{name}: duplicate or unsuccessful report {label}")
+            labels.add(label)
+            ops = set()
+            for op in report["operations"]:
+                if not isinstance(op, dict) or not op.get("name") or op["name"] in ops:
+                    raise ValueError(f"{name}: invalid or duplicate operation for {label}")
+                ops.add(op["name"])
+                status = str(op.get("status") or "OK").upper()
+                if status not in ("OK", "PASS", "UNSUPPORTED"):
+                    raise ValueError(f"{name}: missing latency telemetry {label}::{op['name']} ({status})")
+                elapsed = op.get("elapsedMs")
+                if status != "UNSUPPORTED" and (
+                    not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool)
+                    or not math.isfinite(float(elapsed)) or elapsed < 0
+                ):
+                    raise ValueError(f"{name}: invalid elapsed latency for {label}::{op['name']}")
+        if existing_baseline and any(
+            row["status"] == "MISSING"
+            for row in compare_latency_against_baseline(reports, existing_baseline)
+        ):
+            raise ValueError(f"{name}: missing existing baseline telemetry")
+        doc = build_latency_baseline_document(reports, existing_baseline=existing_baseline)
+        shape = (
+            labels,
+            {(key, field) for key, entry in doc["metrics"].items() for field in entry},
+            {(key, field) for key, entry in doc.get("telemetry", {}).items() for field in entry},
+        )
+        if expected_shape is not None and shape != expected_shape:
+            raise ValueError(f"{name}: latency metric coverage differs across samples")
+        expected_shape = shape
+        combined.extend(reports)
+    return combined
+
+
 def build_latency_baseline_document(
     latency_reports,
     *,
@@ -1272,6 +1327,42 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                     "minDeltaMs": effective_min_delta,
                     "status": "UNSUPPORTED",
                 })
+                continue
+
+            if op_status and op_status not in ("OK", "PASS"):
+                seen_keys.add(key)
+                op_note = op.get("note") if isinstance(op.get("note"), str) and op.get("note").strip() else None
+                soft_pct = float(base_entry.get("softThresholdPct", default_soft)) if has_base else default_soft
+                hard_pct = float(base_entry.get("hardThresholdPct", default_hard)) if has_base else default_hard
+                effective_min_delta = (
+                    resolve_latency_noise_floor(
+                        base_ms,
+                        metric_override=base_entry.get("minDeltaMs"),
+                        default_min_delta=default_min_delta,
+                        min_delta_rel_cap=default_min_rel_cap,
+                        allow_uncapped=bool(base_entry.get("allowUncappedNoiseFloor", False)),
+                    )
+                    if has_base
+                    else default_min_delta
+                )
+                row = {
+                    "key": key,
+                    "label": label,
+                    "operation": op_name,
+                    "unit": "ms",
+                    "currentMs": None,
+                    "baselineMs": float(base_ms) if has_base else None,
+                    "deltaMs": None,
+                    "deltaPct": None,
+                    "softThresholdPct": soft_pct,
+                    "hardThresholdPct": hard_pct,
+                    "minDeltaMs": effective_min_delta,
+                    "status": "MISSING",
+                    "operationStatus": op_status,
+                }
+                if op_note:
+                    row["note"] = op_note
+                rows.append(row)
                 continue
 
             elapsed = op.get("elapsedMs")
@@ -1581,11 +1672,20 @@ def emit_latency_baseline_annotations(latency_comparison, stream=None, *, fail_o
         if status not in ("WARN", "FAIL", "MISSING"):
             continue
         if status == "MISSING":
-            title = escape_annotation_property(f"Missing Live Latency Metric: {row['key']}")
-            body = escape_annotation_value(
-                f"Expected baselined latency metric {row['key']} "
-                f"(baseline {row['baselineMs']:.0f}ms) did not run."
-            )
+            op_status = row.get("operationStatus")
+            if op_status:
+                title = escape_annotation_property(f"Missing Live Latency Telemetry: {row['key']}")
+                note_suffix = f" ({row['note']})" if row.get("note") else ""
+                body = escape_annotation_value(
+                    f"Latency metric {row['key']} reported missing-telemetry status "
+                    f"{op_status}{note_suffix}."
+                )
+            else:
+                title = escape_annotation_property(f"Missing Live Latency Metric: {row['key']}")
+                body = escape_annotation_value(
+                    f"Expected baselined latency metric {row['key']} "
+                    f"(baseline {row['baselineMs']:.0f}ms) did not run."
+                )
             print(f"::error title={title}::{body}", file=out)
             continue
         level = "error" if status == "FAIL" else "warning"
@@ -1820,9 +1920,14 @@ def render_markdown(
                     delta_str = f"{row['deltaMs']:+.0f}ms ({pct_str})"
                 else:
                     delta_str = "—"
+            status_label = (
+                f"{row['status']} ({row['operationStatus']})"
+                if row.get("status") == "MISSING" and row.get("operationStatus")
+                else row["status"]
+            )
             lines.append(
                 f"| `{_escape_md_cell(row['key'])}` | {current_str} | "
-                f"{base_str} | {delta_str} | `{row['status']}` |"
+                f"{base_str} | {delta_str} | `{status_label}` |"
             )
         lines.append("")
 
@@ -1924,6 +2029,8 @@ def build_arg_parser():
         default="",
         help="Write a schema-validated candidate live-latency baseline JSON from parsed latency reports.",
     )
+    ap.add_argument("--require-latency-samples", type=int, default=0,
+                    help="Require 3–10 complete independent sample directories before candidate generation.")
     ap.add_argument(
         "--soft-threshold-pct",
         type=float,
@@ -2041,6 +2148,8 @@ def main(argv=None):
             return 1
     if args.write_latency_baseline:
         try:
+            if args.require_latency_samples:
+                latency_reports = validate_latency_sample_set(args.latency_dirs, args.require_latency_samples, latency_baseline)
             candidate_doc = build_latency_baseline_document(
                 latency_reports,
                 existing_baseline=latency_baseline,

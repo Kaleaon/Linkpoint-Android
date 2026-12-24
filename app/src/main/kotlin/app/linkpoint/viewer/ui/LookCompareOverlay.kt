@@ -272,7 +272,7 @@ private fun PressAndHoldCompareChip(
     val borderColor = when {
         !enabled -> stateTokens.hudDisabledBorderColor
         active -> cs.primary
-        else -> cs.outlineVariant.copy(alpha = 0.7f)
+        else -> cs.outlineVariant
     }
 
     ThemedSurface(

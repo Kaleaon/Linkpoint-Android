@@ -943,6 +943,7 @@
     <string name="world_action_derender_temp">Derender (Temp)</string>
     <string name="world_action_drop_desc">Drop onto land in world</string>
     <string name="world_action_error_request_failed">Request failed</string>
+    <string name="world_action_inspect_attachments">Inspect Attachments</string>
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
     <string name="world_action_owner_fallback">Owner</string>
@@ -2698,6 +2699,29 @@
     <string name="world_inline_gfx_shadows_sun">SUN</string>
     <string name="world_inline_subview_cam_cd">Camera presets</string>
     <string name="world_inline_subview_gfx_cd">Quick graphics controls</string>
+    <string name="world_inspect_attachments_blacklist">Blacklist</string>
+    <string name="world_inspect_attachments_clear_search_cd">Clear search</string>
+    <string name="world_inspect_attachments_close_cd">Close Inspect Attachments</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s tris · by %4$s</string>
+    <string name="world_inspect_attachments_creator_label">Creator: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">Creator Profile</string>
+    <string name="world_inspect_attachments_derender_cd">Derender %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">Derender Temp</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="one">%1$s · %2$s ARC · %3$d attachment</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d attachments</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">Hidden</string>
+    <string name="world_inspect_attachments_loading">Loading…</string>
+    <string name="world_inspect_attachments_mesh_badge">Mesh</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s tris</string>
+    <string name="world_inspect_attachments_no_matches">No matching attachments.</string>
+    <string name="world_inspect_attachments_owner_profile">Owner Profile</string>
+    <string name="world_inspect_attachments_search_placeholder">Search attachments or creators</string>
+    <string name="world_inspect_attachments_sort_attach_point">Attach Point</string>
+    <string name="world_inspect_attachments_sort_complexity">Complexity</string>
+    <string name="world_inspect_attachments_sort_name">Name</string>
+    <string name="world_inspect_attachments_title">Inspect Attachments</string>
     <string name="world_inspector_action_derender">Derender</string>
     <string name="world_inspector_action_reset_scripts">Reset Scripts</string>
     <string name="world_inspector_card_geometry">Transform &amp; Geometry</string>
@@ -3545,6 +3569,8 @@
     <string name="world_phototools_panel_title">Phototools Studio</string>
     <string name="world_phototools_passthrough_camera_error">Camera preview could not start.</string>
     <string name="world_phototools_passthrough_hint">Tilt to frame, drag to turn or raise, pinch to scale, tap to recenter.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Camera Passthrough paused while Battery Saver is active.</string>
+    <string name="world_phototools_passthrough_paused_memory">Camera Passthrough paused to free memory.</string>
     <string name="world_phototools_passthrough_paused_thermal">Camera Passthrough paused while device temperature is high.</string>
     <string name="world_phototools_passthrough_recenter">Recenter</string>
     <string name="world_phototools_passthrough_switch_camera_front">Front camera</string>
