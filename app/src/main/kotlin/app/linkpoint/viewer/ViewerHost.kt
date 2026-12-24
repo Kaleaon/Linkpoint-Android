@@ -407,6 +407,7 @@ import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
+import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
@@ -1091,6 +1092,21 @@ class ViewerHost(
         eagerScan = false,
         externalStorageContributors = listOf(
             ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE,
+                purgePriority = -7,
+                bytesUsedProvider = {
+                    OfflineColladaExportHelper.stagedBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    OfflineColladaExportHelper.reclaimStaleBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                        keepFilePath = activeColladaStagedExportPath,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP,
                 purgePriority = -6,
                 bytesUsedProvider = {
@@ -1724,6 +1740,10 @@ class ViewerHost(
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
     internal var activeBulkUploadSpoolDirPath: String? = null
+
+    /** Active staged COLLADA export file protected from background stale-file sweeps. */
+    @Volatile
+    internal var activeColladaStagedExportPath: String? = null
 
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
         regionFlow = session.region,
@@ -3856,6 +3876,7 @@ class ViewerHost(
             prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
             notificationChannelRevisions.update { it + (channel to nextRevision) }
         },
+        onDndOverrideLost = ::recordDndOverrideLostChannelIds,
         isGroupMuted = { isGroupMuted(it) },
         ioDispatcher = notificationIoDispatcher,
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
@@ -5597,6 +5618,10 @@ class ViewerHost(
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+            val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeColladaStagedExportPath,
+            )
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
             val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
         }
@@ -7435,13 +7460,15 @@ class ViewerHost(
                     IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
                         withContext(Dispatchers.IO) {
                             VoiceCallNotifications.dismissIncomingCall(app)
+                            if (incoming != null) {
+                                inventorySoundPreview.stop()
+                            }
                         }
                         if (incoming != null) {
+                            uiSounds.stop()
+                            notificationTonePreview.stop()
                             withContext(Dispatchers.Main) {
                                 soundController.cancelStereoPanTest()
-                                uiSounds.stop()
-                                notificationTonePreview.stop()
-                                inventorySoundPreview.stop()
                                 spokenReadout.onVoiceOrRingtoneBecameActive()
                                 incomingCallRingtone.start(incoming.callId, bypassDnd = false)
                             }
@@ -7449,12 +7476,14 @@ class ViewerHost(
                     }
 
                     IncomingCallAlertMode.FOREGROUND_VIP_DND_NOTIFICATION -> {
+                        uiSounds.stop()
+                        notificationTonePreview.stop()
+                        withContext(Dispatchers.IO) {
+                            inventorySoundPreview.stop()
+                        }
                         withContext(Dispatchers.Main) {
                             incomingCallRingtone.stop()
                             soundController.cancelStereoPanTest()
-                            uiSounds.stop()
-                            notificationTonePreview.stop()
-                            inventorySoundPreview.stop()
                             spokenReadout.onVoiceOrRingtoneBecameActive()
                         }
                         if (incoming != null) {
@@ -9500,6 +9529,10 @@ class ViewerHost(
                             keepDirPath = activeBulkUploadSpoolDirPath,
                         )
                         val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+                        val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                            cacheDir = app.cacheDir,
+                            keepFilePath = activeColladaStagedExportPath,
+                        )
                         recentTeleportLocations.value = emptyList()
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
@@ -16110,6 +16143,10 @@ class ViewerHost(
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+            val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeColladaStagedExportPath,
+            )
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
             val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
         }

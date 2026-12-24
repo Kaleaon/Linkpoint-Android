@@ -164,6 +164,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
@@ -2076,8 +2077,17 @@ private fun DecoratedChromeSurface(
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
         modifier = decoratedModifier,
-        content = content,
-    )
+    ) {
+        FrostedBackdropScope(
+            active = surfaceStyle.usesShaderBackdrop &&
+                LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED,
+            containerTint = cs.surfaceContainerHigh,
+            rawContentColor = contentColor,
+            glassAlpha = glassAlpha,
+            refractionStrength = 0.95f,
+            content = content,
+        )
+    }
 }
 
 /**

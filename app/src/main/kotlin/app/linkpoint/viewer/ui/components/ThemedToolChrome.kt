@@ -2526,7 +2526,13 @@ fun ThemedHudSurface(
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
     ) {
-        val hudContent: @Composable () -> Unit = {
+        FrostedBackdropScope(
+            active = isFrostedHost,
+            containerTint = containerColorOverride ?: cs.surfaceContainerHigh,
+            rawContentColor = contentColor,
+            glassAlpha = 0.82f,
+            refractionStrength = 0.95f,
+        ) {
             if (showTopStrip && style.topStripHeight > 0.dp) {
                 val topStripBg = if (effectiveContainerColor.alpha > 0f) {
                     effectiveContainerColor
@@ -2544,13 +2550,6 @@ fun ThemedHudSurface(
             } else {
                 content()
             }
-        }
-        if (isFrostedHost) {
-            CompositionLocalProvider(LocalFrostedBackdropHost provides true) {
-                hudContent()
-            }
-        } else {
-            hudContent()
         }
     }
 }
@@ -2920,16 +2919,13 @@ fun ThemedToolPanel(
             applySurfaceTreatment = false,
             allowSurfaceTreatment = false,
         ) {
-            if (isFrostedHost) {
-                CompositionLocalProvider(LocalFrostedBackdropHost provides true) {
-                    PanelSpineContainer(
-                        spine = style.spine,
-                        accentColor = accentColor,
-                        fillHeight = fillHeight,
-                        content = panelColumn,
-                    )
-                }
-            } else {
+            FrostedBackdropScope(
+                active = isFrostedHost,
+                containerTint = cs.surfaceContainerHigh,
+                rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
+                glassAlpha = 0.82f,
+                refractionStrength = 0.95f,
+            ) {
                 PanelSpineContainer(
                     spine = style.spine,
                     accentColor = accentColor,
