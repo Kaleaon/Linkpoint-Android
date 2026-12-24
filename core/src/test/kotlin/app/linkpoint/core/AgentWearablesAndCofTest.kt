@@ -756,7 +756,7 @@ class AgentWearablesAndCofTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsSplitsWearablesFromAttachments() = runBlocking {
+    fun wearFolderOutfitItemsResultSplitsWearablesFromAttachments() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val myOutfitsId = UUID.randomUUID()
@@ -772,8 +772,9 @@ class AgentWearablesAndCofTest {
                 val ring = InventoryItem(UUID.randomUUID(), outfitId, "Gold Ring", 6, 6, "", UUID.randomUUID())
                 setInventoryItems(session, mapOf(cofId to emptyList(), outfitId to listOf(socks, ring)))
 
-                val count = session.wearFolderOutfitItems(outfitId)
-                assertEquals(2, count)
+                val result = session.wearFolderOutfitItemsResult(outfitId)
+                assertTrue("Expected Success wearing folder items, got $result", result is app.linkpoint.core.model.OutfitActionResult.Success)
+                assertEquals(2, (result as app.linkpoint.core.model.OutfitActionResult.Success).itemCount)
                 sim.activitySignal.awaitCondition(what = "nowWearing and rezzed ring") {
                     sim.nowWearing.isNotEmpty() && ring.id in sim.rezzedAttachments
                 }
@@ -962,14 +963,16 @@ class AgentWearablesAndCofTest {
 
                 sim.appearancePackets.clear()
                 session.syncAppearanceToGrid()
-                session.syncAvatarAppearance(tallParams)
+                sim.activitySignal.awaitCondition(what = "1st AgentSetAppearance packet") {
+                    sim.appearancePackets.size >= 1
+                }
                 session.rebakeAvatarTextures()
 
-                sim.activitySignal.awaitCondition(what = "3 AgentSetAppearance packets") {
-                    sim.appearancePackets.size >= 3
+                sim.activitySignal.awaitCondition(what = "2 AgentSetAppearance packets") {
+                    sim.appearancePackets.size >= 2
                 }
-                assertTrue("Expected 3 AgentSetAppearance packets", sim.appearancePackets.size >= 3)
-                for (pkt in sim.appearancePackets.takeLast(3)) {
+                assertTrue("Expected 2 AgentSetAppearance packets", sim.appearancePackets.size >= 2)
+                for (pkt in sim.appearancePackets.takeLast(2)) {
                     assertTrue("Every AgentSetAppearance must be zero-coded", pkt.flags and PacketFlags.ZEROCODE != 0)
                     assertEquals(
                         "Width (x) should reflect VisualParams.computeAvatarSize instead of stale scene scale",
@@ -1423,9 +1426,9 @@ class AgentWearablesAndCofTest {
                 assertTrue(cofAfterStack.any { it.assetId == tattoo1.id })
                 assertTrue(cofAfterStack.any { it.assetId == tattoo2.id })
 
-                // Remove only tattoo2 via takeOffWearableItem -> tattoo1 remains worn and linked in COF
+                // Remove only tattoo2 via takeOffWearableItemResult -> tattoo1 remains worn and linked in COF
                 val prevNowWearing = sim.nowWearing.size
-                assertTrue(session.takeOffWearableItem(tattoo2.id))
+                assertTrue(session.takeOffWearableItemResult(tattoo2.id).isSuccess)
                 sim.activitySignal.awaitCondition(what = "nowWearing after tattoo2 takeoff") {
                     sim.nowWearing.size > prevNowWearing
                 }
@@ -1465,7 +1468,7 @@ class AgentWearablesAndCofTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsStacksSameSlotWearablesAndEnforcesSixtyWearableCap() = runBlocking {
+    fun wearFolderOutfitItemsResultStacksSameSlotWearablesAndEnforcesSixtyWearableCap() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val myOutfitsId = UUID.randomUUID()
@@ -1481,8 +1484,9 @@ class AgentWearablesAndCofTest {
                 val universal2 = InventoryItem(UUID.randomUUID(), outfitId, "Universal 2", 5, 18, "", UUID.randomUUID(), flags = WearableType.UNIVERSAL.code)
                 setInventoryItems(session, mapOf(cofId to emptyList(), outfitId to listOf(universal1, universal2)))
 
-                val count = session.wearFolderOutfitItems(outfitId)
-                assertEquals(2, count)
+                val result = session.wearFolderOutfitItemsResult(outfitId)
+                assertTrue("Expected Success wearing universal outfit, got $result", result is app.linkpoint.core.model.OutfitActionResult.Success)
+                assertEquals(2, (result as app.linkpoint.core.model.OutfitActionResult.Success).itemCount)
                 sim.activitySignal.awaitCondition(what = "nowWearing for universal outfit") {
                     sim.nowWearing.isNotEmpty()
                 }

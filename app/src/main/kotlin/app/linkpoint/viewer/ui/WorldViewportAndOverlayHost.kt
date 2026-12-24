@@ -36,11 +36,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import kotlinx.coroutines.launch
+
+internal fun shouldCancelActiveTouchGestures(
+    isActive: Boolean,
+    isInPip: Boolean,
+    anyOverlayOpen: Boolean,
+    hudLoupeActive: Boolean,
+): Boolean = (!isActive || isInPip) || (anyOverlayOpen && !hudLoupeActive)
 
 internal fun resolveWorldHudSafeDrawingSides(
     shellOverlayInsets: PaddingValues,
@@ -132,7 +140,13 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {
             dragAndStylusState.clearStylusHover()
-            if (!hudLoupeActive || !isActive || isInPip) {
+            if (shouldCancelActiveTouchGestures(
+                    isActive = isActive,
+                    isInPip = isInPip,
+                    anyOverlayOpen = anyOverlayOpen,
+                    hudLoupeActive = hudLoupeActive,
+                )
+            ) {
                 renderer.cancelActiveTouchGestures()
             }
         }
@@ -225,7 +239,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val isTabletViewport = hudWindowClass.useTabletHud
                 val isNarrowActionStack = maxWidth < HUD_NARROW_ACTION_STACK_MAX_WIDTH
                 val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
-                val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val viewportMaxHeight = maxHeight
                 val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
@@ -257,6 +270,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraHorizontalInsetDp = extraHudPadH,
                     hasDesktopTaskbar = hasDesktopTaskbar,
                 )
+                val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
                 val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
                     requestedMode = hudOverlayLayout.oneHandedMode,
@@ -478,8 +492,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 } else {
                     Hud2dClusterId.MOVEMENT_PAD
                 }
+                val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
+                    viewportWidthDp = maxWidth.value,
+                    viewportHeightDp = maxHeight.value,
+                )
                 val bottomEndClusterAtBottomEnd = isBottomClusterInBottomEndCorner(
-                    customPosition = hudOverlayLayout.clusterPositions[bottomEndClusterId],
+                    customPosition = hudOverlayLayout.clusterPositionFor(bottomEndClusterId, active2dOrientation),
                 )
                 val minimapClearance = computeMinimapAndBannerClearance(
                     viewportWidthDp = maxWidth,
@@ -510,6 +528,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     measuredDesktopCameraHudHeight = with(density) { desktopCameraHudHeightPx.toDp() },
                     extraBottomInsetDp = extraHudPadBottom,
                     bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
+                    measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
+                    oneHandedUtilityRailVisible = shouldShowOneHandedUtilityRail(
+                        isOneHandedActive = effectiveOneHandedMode.isActive,
+                        imeVisible = imeVisible,
+                    ),
                 )
                 val perfLagStartPad = 8.dp + extraHudPadH
                 val perfLagBelowTopEnd = !effectiveOneHandedMode.isActive && shouldOffsetPerfLagBelowTopEnd(
@@ -810,8 +833,12 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     } else {
         Hud2dClusterId.MOVEMENT_PAD
     }
+    val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = maxWidth.value,
+        viewportHeightDp = maxHeight.value,
+    )
     val bottomEndClusterAtBottomEnd = isBottomClusterInBottomEndCorner(
-        customPosition = hudOverlayLayout.clusterPositions[bottomEndClusterId],
+        customPosition = hudOverlayLayout.clusterPositionFor(bottomEndClusterId, active2dOrientation),
     )
     val bottomEndClusterVisible = bottomEndClusterAtBottomEnd && if (camFlyOnTrailingEdge) {
         hudVisibility.showActionCluster || hud2dEditLayoutMode
@@ -887,7 +914,7 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         miniMapState.visible &&
         !anyBottomSheetExpanded &&
         !dockedTrailingDrawerActive &&
-        !hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.MINIMAP)
+        !hudOverlayLayout.clusterPositionsFor(active2dOrientation).containsKey(Hud2dClusterId.MINIMAP)
     ) {
         computeDefaultMinimapBounds(
             viewportWidthDp = maxWidth,

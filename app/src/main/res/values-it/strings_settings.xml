@@ -477,6 +477,24 @@
     <string name="settings_appearance_preview_chip_friends">Amici</string>
     <string name="settings_appearance_preview_chip_groups">Gruppi</string>
     <string name="settings_appearance_preview_chip_nearby">Vicino</string>
+    <string name="settings_audio_voice_3d_ambient_summary">Audio di oggetti e ambiente nel mondo</string>
+    <string name="settings_audio_voice_3d_ambient_title">Suoni ambientali 3D</string>
+    <string name="settings_audio_voice_head_tracked_summary_off">Spazializzazione stereo fissa senza tracciamento della testa</string>
+    <string name="settings_audio_voice_head_tracked_summary_on">Audio spaziale con tracciamento della testa attivo per cuffie compatibili</string>
+    <string name="settings_audio_voice_master_note">Controlla audio del mondo, musica e media della parcella.</string>
+    <string name="settings_audio_voice_master_volume_label">Volume principale</string>
+    <string name="settings_audio_voice_open_mixer_button">Apri mixer audio dal vivo</string>
+    <string name="settings_audio_voice_panel_title">Audio e voce</string>
+    <string name="settings_audio_voice_parcel_media_summary">Riproduci video e contenuti web condivisi della parcella</string>
+    <string name="settings_audio_voice_parcel_media_title">Riproduzione automatica media parcella (MOAP)</string>
+    <string name="settings_audio_voice_parcel_music_summary">Riproduci automaticamente gli URL musicali della parcella all\'ingresso</string>
+    <string name="settings_audio_voice_parcel_music_title">Stream musicale della parcella</string>
+    <string name="settings_audio_voice_spatial_avatar_summary">L\'ascolto segue la posizione dell\'avatar anziché la telecamera</string>
+    <string name="settings_audio_voice_spatial_camera_summary">L\'ascolto segue la posizione della telecamera anziché l\'avatar</string>
+    <string name="settings_audio_voice_spatial_camera_title">Spazializza dalla telecamera</string>
+    <string name="settings_audio_voice_subtitle_active">Principale %1$d%% · Audio spaziale attivo</string>
+    <string name="settings_audio_voice_subtitle_muted" formatted="false">Principale 0% · Disattivato</string>
+    <string name="settings_audio_voice_subtitle_spatial_off">Principale %1$d%% · Audio spaziale disattivo</string>
     <string name="settings_auto_replace_add_entry">Aggiungi voce</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Aggiungi voce di sostituzione automatica</string>
     <string name="settings_auto_replace_back_cd">Indietro</string>
@@ -689,6 +707,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniature del diario di viaggio</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s condivisi tra tutte le griglie</string>
     <string name="settings_cache_shared_storage_title">Archiviazione condivisa dell\'app</string>
+    <string name="settings_cache_shared_studio_build_sync_label">Manifesti di sincronizzazione di Build Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Texture locali di Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Registro delle tracce</string>
     <string name="settings_cache_shared_translation_models_label">Pacchetti lingua di traduzione offline (ML Kit)</string>
@@ -2068,6 +2087,7 @@
     <string name="settings_overhead_chat_bubbles_toggle_title">Mostra nuvolette di chat sopra la testa</string>
     <string name="settings_panel_category_account_safety">Account e sicurezza</string>
     <string name="settings_panel_category_appearance">Aspetto</string>
+    <string name="settings_panel_category_audio_voice">Audio e voce</string>
     <string name="settings_panel_category_chat_alerts">Chat e avvisi</string>
     <string name="settings_panel_category_connections_integrations">Connessioni e integrazioni</string>
     <string name="settings_panel_category_graphics_controls">Grafica e controlli</string>
@@ -2297,6 +2317,7 @@
     <string name="settings_search_empty_title">Nessuna impostazione corrispondente</string>
     <string name="settings_search_keywords_advanced">avanzate restrizioni proprietari comandi</string>
     <string name="settings_search_keywords_appearance">aspetto tema disposizione tavolozza colore scuro chiaro stile</string>
+    <string name="settings_search_keywords_audio_voice">audio volume muto voce spaziale vivox suono musica parcella media moap riproduzione automatica</string>
     <string name="settings_search_keywords_backup_restore_reset">backup ripristino reimposta esporta importa predefiniti archiviazione</string>
     <string name="settings_search_keywords_brand_header">panoramica versione canale tavolozza disposizione applicazione informazioni</string>
     <string name="settings_search_keywords_chat_ai">chat ia riepilogo risposte rapide aicore locale</string>

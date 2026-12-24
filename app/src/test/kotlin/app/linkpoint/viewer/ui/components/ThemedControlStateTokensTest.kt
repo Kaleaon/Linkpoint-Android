@@ -558,4 +558,182 @@ class ThemedControlStateTokensTest {
         assertEquals(3.dp, standardOpaque.tonalElevation)
         assertEquals(6.dp, standardOpaque.shadowElevation)
     }
+
+    @Test
+    fun calibrationPreservesDivergentAlphaTintedAndNonFilledDefaultFallbacks() {
+        val palette = Palettes.ALL.first()
+        val layout = LayoutPacks.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, layout)
+        val lp = buildLinkpointExtraColors(palette, layout)
+        val look = LookResolver.resolve(layout, cs, lp)
+        val tokens = ThemedControlStateTokens.resolve(look, cs)
+
+        val surfaceOpaque = cs.surface.copy(alpha = 1f)
+        val cardSurfaceOpaque = if (look.cardSurface.alpha < 1f) {
+            ColorContrast.blend(surfaceOpaque, look.cardSurface, look.cardSurface.alpha)
+        } else {
+            look.cardSurface.copy(alpha = 1f)
+        }
+
+        // 1. 0.12f alpha-tinted enabled container:
+        //    - Icon buttons treat enabledContainer.copy(alpha = 0.12f) as an M3 default and recalibrate
+        //      it with stateTokens.disabledAlpha.
+        //    - Regular buttons do NOT treat enabledContainer.copy(alpha = 0.12f) as an M3 default, so
+        //      an explicit passing disabledContentColor preserves the 0.12f container verbatim, while
+        //      an M3 default disabledContentColor composites the 0.12f container over cardSurfaceOpaque.
+        val distinctEnabledContainer = Color(0xFF1E40AF)
+        val alphaTintedDisabledContainer = distinctEnabledContainer.copy(alpha = 0.12f)
+        assertNotEquals(cs.onSurface.copy(alpha = 0.12f), alphaTintedDisabledContainer)
+
+        val effOverCard = ColorContrast.blend(cardSurfaceOpaque, alphaTintedDisabledContainer, 0.12f)
+        val effOverSurface = ColorContrast.blend(surfaceOpaque, alphaTintedDisabledContainer, 0.12f)
+        val highContrastDisabledContent = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = Color.White,
+            bg1 = effOverCard,
+            bg2 = effOverSurface,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+
+        val calibratedButtonAlphaPreserved = calibrateThemedButtonColors(
+            colors = ButtonColors(
+                containerColor = distinctEnabledContainer,
+                contentColor = Color.White,
+                disabledContainerColor = alphaTintedDisabledContainer,
+                disabledContentColor = highContrastDisabledContent,
+            ),
+            variant = ThemedButtonVariant.PRIMARY,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        assertEquals(
+            "Button calibration must preserve explicit 0.12f alpha-tinted container when contrast passes",
+            alphaTintedDisabledContainer,
+            calibratedButtonAlphaPreserved.disabledContainerColor,
+        )
+        assertEquals(
+            highContrastDisabledContent,
+            calibratedButtonAlphaPreserved.disabledContentColor,
+        )
+
+        val calibratedIconAlphaRecalibrated = calibrateThemedIconButtonColors(
+            colors = IconButtonColors(
+                containerColor = distinctEnabledContainer,
+                contentColor = Color.White,
+                disabledContainerColor = alphaTintedDisabledContainer,
+                disabledContentColor = highContrastDisabledContent,
+            ),
+            isFilledTonal = true,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        val expectedIconRecalibratedContainer = ColorContrast.blend(
+            cardSurfaceOpaque,
+            distinctEnabledContainer,
+            tokens.disabledAlpha,
+        )
+        assertEquals(
+            "IconButton calibration must treat enabledContainer.copy(alpha = 0.12f) as M3 default",
+            expectedIconRecalibratedContainer,
+            calibratedIconAlphaRecalibrated.disabledContainerColor,
+        )
+        assertTrue(
+            ColorContrast.contrastRatio(
+                calibratedIconAlphaRecalibrated.disabledContentColor,
+                calibratedIconAlphaRecalibrated.disabledContainerColor,
+            ) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        val calibratedButtonAlphaDefaultContent = calibrateThemedButtonColors(
+            colors = ButtonColors(
+                containerColor = distinctEnabledContainer,
+                contentColor = Color.White,
+                disabledContainerColor = alphaTintedDisabledContainer,
+                disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
+            ),
+            variant = ThemedButtonVariant.PRIMARY,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        assertEquals(
+            "Button calibration must composite explicit 0.12f container over card surface rather than disabledAlpha blend",
+            effOverCard,
+            calibratedButtonAlphaDefaultContent.disabledContainerColor,
+        )
+
+        // 2. Non-filled control with M3 filled disabled container default (onSurface @ 0.12f):
+        //    - Buttons fall back to Color.Transparent with WCAG_AA_CHROME content against both surfaces.
+        //    - Standard IconButtons fall back to stateTokens.iconButtonDisabled* colors.
+        //    - Filled Tonal IconButtons fall back to stateTokens.filledTonalIconButtonDisabled* colors.
+        val m3DefaultFilledDisabledContainer = cs.onSurface.copy(alpha = 0.12f)
+        val m3DefaultDisabledContent = cs.onSurface.copy(alpha = 0.38f)
+
+        val calibratedNonFilledButton = calibrateThemedButtonColors(
+            colors = ButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = cs.primary,
+                disabledContainerColor = m3DefaultFilledDisabledContainer,
+                disabledContentColor = m3DefaultDisabledContent,
+            ),
+            variant = ThemedButtonVariant.TEXT,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        assertEquals(
+            "Non-filled button with M3 default disabled container must fall back to Color.Transparent",
+            Color.Transparent,
+            calibratedNonFilledButton.disabledContainerColor,
+        )
+        assertTrue(
+            ColorContrast.contrastRatio(calibratedNonFilledButton.disabledContentColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        assertTrue(
+            ColorContrast.contrastRatio(calibratedNonFilledButton.disabledContentColor, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        val calibratedNonFilledStandardIcon = calibrateThemedIconButtonColors(
+            colors = IconButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = cs.primary,
+                disabledContainerColor = m3DefaultFilledDisabledContainer,
+                disabledContentColor = m3DefaultDisabledContent,
+            ),
+            isFilledTonal = false,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        assertEquals(
+            tokens.iconButtonDisabledContainerColor,
+            calibratedNonFilledStandardIcon.disabledContainerColor,
+        )
+        assertEquals(
+            tokens.iconButtonDisabledContentColor,
+            calibratedNonFilledStandardIcon.disabledContentColor,
+        )
+
+        val calibratedNonFilledTonalIcon = calibrateThemedIconButtonColors(
+            colors = IconButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = cs.primary,
+                disabledContainerColor = m3DefaultFilledDisabledContainer,
+                disabledContentColor = m3DefaultDisabledContent,
+            ),
+            isFilledTonal = true,
+            look = look,
+            colorScheme = cs,
+            stateTokens = tokens,
+        )
+        assertEquals(
+            tokens.filledTonalIconButtonDisabledContainerColor,
+            calibratedNonFilledTonalIcon.disabledContainerColor,
+        )
+        assertEquals(
+            tokens.filledTonalIconButtonDisabledContentColor,
+            calibratedNonFilledTonalIcon.disabledContentColor,
+        )
+    }
 }

@@ -19,6 +19,15 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /**
+ * Constructs a semantic [BorderStroke] from a [LayoutPack]'s [LayoutPack.borderWidth] (or an
+ * explicit [width] override) and [color], avoiding raw `BorderStroke(...)` literals at call sites.
+ */
+internal fun LayoutPack.borderStroke(
+    color: Color,
+    width: Dp = borderWidth,
+): BorderStroke = BorderStroke(width, color)
+
+/**
  * Semantic slider track geometry driven by [ResolvedLook.sliderTrackStyle].
  */
 enum class SliderTrackStyle {
@@ -895,6 +904,9 @@ data class ResolvedLook(
             isActive = isActive,
             isShaded = isShaded,
             desktopAdaptation = desktopAdaptation,
+            paletteOverlayColor = if (paletteOverlayEnabled) paletteOverlayColor else Color.Unspecified,
+            paletteOverlayOpacity = if (paletteOverlayEnabled) paletteOverlayOpacity else 0f,
+            paletteOverlayBlendMode = if (paletteOverlayEnabled) paletteOverlayBlendMode else null,
         )
 }
 
@@ -2281,24 +2293,27 @@ object LookResolver {
     }
 
     /**
-     * Returns true when [layout] uses a flat wireframe `CardStyle.BOX` surface that resolves to
-     * `0.dp` card elevation (e.g. `TERMINAL`, `BRUTALIST`), so overlays suppress tonal elevation
-     * and drop shadows while preserving their 1dp wireframe border.
+     * Returns true when [layout] uses a flat `CardStyle.BOX` or `CardStyle.FLAT` surface that
+     * resolves to `0.dp` card elevation (e.g. `TERMINAL`, `BRUTALIST`, `METRO`), so overlays
+     * suppress tonal elevation and drop shadows while preserving their 1dp contrast border.
      */
-    fun isFlatWireframeOverlay(layout: LayoutPack): Boolean = layout.look.card == CardStyle.BOX && cardShadowElevationFor(layout) == 0.dp
+    fun isFlatWireframeOverlay(layout: LayoutPack): Boolean = (layout.look.card == CardStyle.BOX || layout.look.card == CardStyle.FLAT) &&
+        cardShadowElevationFor(layout) == 0.dp
 
     /**
      * Effective [ShadowPolicy] for modal and floating overlays, suppressing elevation to
-     * [ShadowPolicy.NONE] for flat wireframe packs while preserving canonical [LayoutPack.shadowPolicy].
+     * [ShadowPolicy.NONE] for flat wireframe/flat-tile packs while preserving canonical
+     * [LayoutPack.shadowPolicy].
      */
     fun overlayShadowPolicyFor(layout: LayoutPack): ShadowPolicy = if (isFlatWireframeOverlay(layout)) ShadowPolicy.NONE else layout.shadowPolicy
 
     /**
      * Returns true when [layout] uses flat 1dp wireframe HUD borders and angular status indicator
-     * shapes (`TERMINAL` and `BRUTALIST`), backed by [isFlatWireframeOverlay] so CRT packs like
-     * `PIP_BOY` (`CardStyle.CRT`, `1.5.dp` border) keep their existing HUD token policy.
+     * shapes (`TERMINAL` and `BRUTALIST`), scoped strictly to `CardStyle.BOX` so CRT packs like
+     * `PIP_BOY` (`CardStyle.CRT`, `1.5.dp` border) and flat tile packs like `METRO`
+     * (`CardStyle.FLAT`, `NavChrome.TOP_PIVOT`) keep their existing HUD token policy.
      */
-    fun usesWireframeHudChrome(layout: LayoutPack): Boolean = isFlatWireframeOverlay(layout)
+    fun usesWireframeHudChrome(layout: LayoutPack): Boolean = layout.look.card == CardStyle.BOX && cardShadowElevationFor(layout) == 0.dp
 
     /**
      * Shared active visual cue thickness policy for stateful HUD chips under [navChrome]:
@@ -2469,6 +2484,11 @@ object LookResolver {
         isActive: Boolean,
         isShaded: Boolean,
         desktopAdaptation: DesktopAdaptation = layout.desktopAdaptation,
+        isLight: Boolean = ColorContrast.relativeLuminance(colorScheme.surface) >= 0.45,
+        specularHighlight: Color = ColorContrast.specularHighlightFor(colorScheme),
+        paletteOverlayColor: Color = Color.Unspecified,
+        paletteOverlayOpacity: Float = 0f,
+        paletteOverlayBlendMode: String? = null,
     ): ResolvedFloaterChrome {
         val wc = desktopAdaptation.windowChrome
         val sweep = desktopAdaptation.sweep
@@ -2719,26 +2739,21 @@ object LookResolver {
             )
             val glossedComposited = ColorContrast.aeroGlossCompositedSurface(opaqueTitleBarBackground, glossHighlight)
             if (isFrostedTreatment) {
-                val isLight = ColorContrast.relativeLuminance(colorScheme.surface) >= 0.45
-                val frostedTint = ColorContrast.resolveLiquidGlassTint(
-                    baseTint = opaqueTint,
-                    alpha = titleBarBackground.alpha,
-                    highlight = glossHighlight,
+                val frostedAlpha = titleBarBackground.alpha.coerceIn(0.72f, 0.90f)
+                val frostedEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = opaqueTint,
+                    alpha = frostedAlpha,
+                    highlight = specularHighlight,
                     isLight = isLight,
                     refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                    overlayColor = paletteOverlayColor,
+                    overlayOpacity = paletteOverlayOpacity,
+                    overlayBlendMode = paletteOverlayBlendMode,
                 )
-                val envelope = buildList {
-                    add(opaqueTint)
+                val envelope = buildList(frostedEnvelope.size + 2) {
                     add(opaqueTitleBarBackground)
                     add(glossedComposited)
-                    addAll(
-                        ColorContrast.liquidGlassCompositeEnvelope(
-                            tint = frostedTint,
-                            highlight = glossHighlight,
-                            isLight = isLight,
-                            refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
-                        ),
-                    )
+                    addAll(frostedEnvelope)
                 }
                 ColorContrast.ensureMinContrastAgainstAll(
                     fg = candidate,
@@ -2934,6 +2949,16 @@ object LookResolver {
         } else {
             paletteDesktopAdaptation ?: layout.desktopAdaptation
         }
+        val rawOverlay = paletteEffects?.overlays
+        val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
+        val paletteOverlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
+        val paletteOverlayColor = if (paletteOverlayEnabled) Color(rawOverlay.color) else Color.Unspecified
+        val paletteOverlayOpacity = if (paletteOverlayEnabled) clampedOverlayOpacity else 0f
+        val paletteOverlayBlendMode = if (paletteOverlayEnabled) {
+            rawOverlay.blendMode.trim().takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
         val floaterChromeStates = ResolvedFloaterChromeStates(
             activeExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -2941,6 +2966,11 @@ object LookResolver {
                 isActive = true,
                 isShaded = false,
                 desktopAdaptation = resolvedDesktopAdaptation,
+                isLight = extra.isLight,
+                specularHighlight = extra.specularHighlight,
+                paletteOverlayColor = paletteOverlayColor,
+                paletteOverlayOpacity = paletteOverlayOpacity,
+                paletteOverlayBlendMode = paletteOverlayBlendMode,
             ),
             activeShaded = resolveFloaterChrome(
                 layout = layout,
@@ -2948,6 +2978,11 @@ object LookResolver {
                 isActive = true,
                 isShaded = true,
                 desktopAdaptation = resolvedDesktopAdaptation,
+                isLight = extra.isLight,
+                specularHighlight = extra.specularHighlight,
+                paletteOverlayColor = paletteOverlayColor,
+                paletteOverlayOpacity = paletteOverlayOpacity,
+                paletteOverlayBlendMode = paletteOverlayBlendMode,
             ),
             inactiveExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -2955,6 +2990,11 @@ object LookResolver {
                 isActive = false,
                 isShaded = false,
                 desktopAdaptation = resolvedDesktopAdaptation,
+                isLight = extra.isLight,
+                specularHighlight = extra.specularHighlight,
+                paletteOverlayColor = paletteOverlayColor,
+                paletteOverlayOpacity = paletteOverlayOpacity,
+                paletteOverlayBlendMode = paletteOverlayBlendMode,
             ),
             inactiveShaded = resolveFloaterChrome(
                 layout = layout,
@@ -2962,6 +3002,11 @@ object LookResolver {
                 isActive = false,
                 isShaded = true,
                 desktopAdaptation = resolvedDesktopAdaptation,
+                isLight = extra.isLight,
+                specularHighlight = extra.specularHighlight,
+                paletteOverlayColor = paletteOverlayColor,
+                paletteOverlayOpacity = paletteOverlayOpacity,
+                paletteOverlayBlendMode = paletteOverlayBlendMode,
             ),
         )
         val look = layout.look
@@ -3088,16 +3133,6 @@ object LookResolver {
             ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight)
         } else {
             cardContrastSurface
-        }
-        val rawOverlay = paletteEffects?.overlays
-        val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
-        val paletteOverlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
-        val paletteOverlayColor = if (paletteOverlayEnabled) Color(rawOverlay.color) else Color.Unspecified
-        val paletteOverlayOpacity = if (paletteOverlayEnabled) clampedOverlayOpacity else 0f
-        val paletteOverlayBlendMode = if (paletteOverlayEnabled) {
-            rawOverlay.blendMode.trim().takeIf { it.isNotEmpty() }
-        } else {
-            null
         }
         fun withPaletteOverlay(baseTint: Color): Color = if (paletteOverlayEnabled) {
             ColorContrast.applyLiquidGlassOverlayTint(
@@ -3235,7 +3270,7 @@ object LookResolver {
         val shadowPolicy = layout.shadowPolicy
         val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
         val cardShadowElevation = cardShadowElevationFor(layout)
-        val flatOverlayChrome = look.card == CardStyle.BOX && cardShadowElevation == 0.dp
+        val flatOverlayChrome = (look.card == CardStyle.BOX || look.card == CardStyle.FLAT) && cardShadowElevation == 0.dp
         // Tonal containers already encode depth through surfaceContainer roles;
         // applying tonalElevation on top double-tints surfaceContainerHigh.
         val cardTonalElevation = if (look.card == CardStyle.TONAL) {
