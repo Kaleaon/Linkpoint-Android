@@ -49,16 +49,17 @@ internal fun CompanionAltMonitorBadge(
         borderColor = if (unreadCount > 0) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .padding(end = 2.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = badgeLabel
+                stateDescription = unreadLabel
+            }.testTag("topbar_alt_monitor_badge")
             .minimumInteractiveComponentSize()
             .clip(MaterialTheme.shapes.extraLarge)
             .audioClickable(
                 role = Role.Button,
                 onClickLabel = openLabel,
                 onClick = onOpen,
-            ).semantics(mergeDescendants = true) {
-                contentDescription = badgeLabel
-                stateDescription = unreadLabel
-            }.testTag("topbar_alt_monitor_badge"),
+            ),
     ) {
         Row(
             modifier = Modifier.padding(
