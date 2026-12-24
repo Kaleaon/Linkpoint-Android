@@ -40,7 +40,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
@@ -111,7 +110,6 @@ class MeshUploadStudioComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w390dp-h844dp-xxhdpi")
     fun threeTabStudioInteractiveWorkflowForColladaAndDirectGltf() {
         var mesh by mutableStateOf(
             AssetUploadLogic.convertColladaToGltfAndPrepareMesh(

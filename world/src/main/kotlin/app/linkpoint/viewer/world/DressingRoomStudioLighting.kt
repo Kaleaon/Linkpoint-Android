@@ -45,6 +45,7 @@ internal fun resolveStudioFaceShadowFlags(
     -> StudioFaceShadowFlags(castShadows = true, receiveShadows = true)
 
     WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+    WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
     -> StudioFaceShadowFlags(castShadows = false, receiveShadows = true)
 
     WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
