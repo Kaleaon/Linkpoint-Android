@@ -950,8 +950,9 @@ class ShellErgonomicsAndA11yContractTest {
         // 6. All 21 shells honor toolbarHeightDp (via ShellHeaderRow or explicit toolbarHeightDp on custom top bars).
         assertTrue(
             "ShellHeaderRow must enforce state.packGeometry.toolbarHeightDp.dp minimum height",
-            Regex("""internal fun ShellHeaderRow\([\s\S]{0,1200}\.heightIn\(min\s*=\s*state\.packGeometry\.toolbarHeightDp\.dp\)""")
-                .find(rootSrc) != null,
+            Regex(
+                """internal fun ShellHeaderRow\([\s\S]{0,1200}minHeight:\s*Dp\s*=\s*state\.packGeometry\.toolbarHeightDp\.dp[\s\S]{0,1200}\.heightIn\(min\s*=\s*minHeight\)""",
+            ).find(rootSrc) != null,
         )
         for ((src, sig) in listOf(
             rootSrc to "private fun PolishedGlassShell(",

@@ -1,1 +1,0 @@
-parcel|compact_phone_360dp_shell_chrome_font_scale_2.0x|sibling_overlap|tag='parcel_action_about_region' <-> tag='parcel_action_teleport_here'
