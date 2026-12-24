@@ -80,7 +80,8 @@ internal const val PIP_BOY_OUTGOING_LIVE_FILL_MIN_SEPARATION: Double = 1.28
 
 /**
  * Luminance-aware, WCAG 2.1 AA contrast-verified runtime chrome tokens shared across Pip-Boy
- * terminal chat rows, composer frames, shell link gauges, map terrain scrims, and radar scopes.
+ * terminal chat rows, composer frames, shell link gauges, map terrain scrims, radar scopes,
+ * inactive control borders, section dividers, idle telemetry bars, and attached item badges.
  */
 @Immutable
 internal data class PipBoyRuntimeContrastTokens(
@@ -100,6 +101,10 @@ internal data class PipBoyRuntimeContrastTokens(
     val scopeMinorTick: Color,
     val scopeCrosshair: Color,
     val scopeHalo: Color,
+    val inactiveBorder: Color,
+    val sectionDivider: Color,
+    val telemetryIdleBar: Color,
+    val badgeBorder: Color,
 )
 
 private fun resolvePipBoyRowFill(
@@ -143,11 +148,13 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     trackOutline: Color = colorScheme.outlineVariant,
 ): PipBoyRuntimeContrastTokens {
     val bg = colorScheme.background.copy(alpha = 1f)
+    val surface = colorScheme.surface.copy(alpha = 1f)
     val primary = colorScheme.primary.copy(alpha = 1f)
     val primaryContainer = colorScheme.primaryContainer.copy(alpha = 1f)
     val surfaceLow = colorScheme.surfaceContainerLow.copy(alpha = 1f)
     val outlineVariant = colorScheme.outlineVariant.copy(alpha = 1f)
     val onSurface = colorScheme.onSurface.copy(alpha = 1f)
+    val chromeSurfaces = listOf(bg, surface, surfaceLow)
 
     val incomingBorderSeed = ColorContrast.blend(bg, primary, if (isLight) 0.68f else 0.42f)
     val incomingRowBorder = ColorContrast.ensureMinContrast(
@@ -200,7 +207,7 @@ internal fun resolvePipBoyRuntimeContrastTokens(
     val gaugeTint = colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
     val gaugeBackdrops = listOf(
         ColorContrast.compositeOver(gaugeTint, bg),
-        ColorContrast.compositeOver(gaugeTint, colorScheme.surface.copy(alpha = 1f)),
+        ColorContrast.compositeOver(gaugeTint, surface),
         ColorContrast.compositeOver(gaugeTint, surfaceLow),
     )
     val gaugeEmptySeed = if (isLight) {
@@ -237,6 +244,43 @@ internal fun resolvePipBoyRuntimeContrastTokens(
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
 
+    val inactiveBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = ColorContrast.blend(
+            a = if (isLight) surface else bg,
+            b = primary,
+            fraction = if (isLight) 0.72f else 0.55f,
+        ),
+        backgrounds = chromeSurfaces,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val sectionDivider = ColorContrast.ensureMinContrastAgainstAll(
+        fg = ColorContrast.blend(
+            a = if (isLight) surface else bg,
+            b = primary,
+            fraction = if (isLight) 0.68f else 0.48f,
+        ),
+        backgrounds = chromeSurfaces,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val telemetryIdleBar = ColorContrast.ensureMinContrastAgainstAll(
+        fg = ColorContrast.blend(
+            a = if (isLight) surfaceLow else bg,
+            b = primary,
+            fraction = if (isLight) 0.68f else 0.45f,
+        ),
+        backgrounds = chromeSurfaces,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val badgeBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = ColorContrast.blend(
+            a = if (isLight) surface else bg,
+            b = primary,
+            fraction = if (isLight) 0.72f else 0.60f,
+        ),
+        backgrounds = chromeSurfaces,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+
     return PipBoyRuntimeContrastTokens(
         incomingRowBorder = incomingRowBorder,
         outgoingHistoricalRowBorder = outgoingHistoricalRowBorder,
@@ -254,6 +298,10 @@ internal fun resolvePipBoyRuntimeContrastTokens(
         scopeMinorTick = scopeMinorTick,
         scopeCrosshair = scopeCrosshair,
         scopeHalo = scopeHalo,
+        inactiveBorder = inactiveBorder,
+        sectionDivider = sectionDivider,
+        telemetryIdleBar = telemetryIdleBar,
+        badgeBorder = badgeBorder,
     )
 }
 
@@ -505,11 +553,31 @@ internal fun PipBoyHeaderTelemetryRule(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+    )
+    val opaqueSurface = surfaceBackground.copy(alpha = 1f)
     val resolvedAccent = resolvePipBoyTacticalAccentColor(
         accentColor = accentColor,
-        surfaceBackground = surfaceBackground,
+        surfaceBackground = opaqueSurface,
     )
-    val dimAccent = resolvedAccent.copy(alpha = 0.45f)
+    val dimAccent = ColorContrast.ensureMinContrast(
+        fg = if (accentColor == cs.primary) {
+            contrastTokens.telemetryIdleBar
+        } else {
+            ColorContrast.blend(
+                a = opaqueSurface,
+                b = resolvedAccent,
+                fraction = if (lp.isLight) 0.68f else 0.45f,
+            )
+        },
+        bg = opaqueSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     Canvas(modifier = modifier) {
         if (segmentCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
         val gap = 3.dp.toPx()

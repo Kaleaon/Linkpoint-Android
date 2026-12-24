@@ -275,7 +275,10 @@
     <string name="hypergrid_hop_issue_both">My Suitcase 外 · エクスポート権限なし</string>
     <string name="hypergrid_hop_issue_no_export">エクスポート権限なし</string>
     <string name="hypergrid_hop_issue_outside_suitcase">My Suitcase 外</string>
+    <string name="hypergrid_hop_issue_unresolved_link">未解決の衣装リンク（対象が未読み込み）</string>
     <string name="hypergrid_hop_more_items">その他の対象アイテム: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">My Suitcase に移動できませんでした: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">%1$s 件を My Suitcase に移動しました（%2$s 件失敗またはロック中）</string>
     <string name="hypergrid_hop_teleport_anyway">このままテレポート</string>
     <string name="hypergrid_hop_warning_body">装着中の一部アイテムは My Suitcase 外にあるかエクスポート権限がないため、%1$s へ持ち込めない場合があります。</string>
     <string name="hypergrid_hop_warning_title">Hypergrid 衣装チェック</string>

@@ -1263,6 +1263,44 @@ jobs:
             --fail-on-new \
             --step-outcome "$STEP_OUTCOME"
 
+      - name: Publish emulator hardware coverage notice
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+
+          skipped_vulkan = []
+          for xml_path in sorted(glob.glob("app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml", recursive=True)):
+              try:
+                  root = ET.parse(xml_path).getroot()
+              except (ET.ParseError, OSError):
+                  continue
+              for tc in root.iter("testcase"):
+                  if tc.find("skipped") is None:
+                      continue
+                  name = f"{tc.attrib.get('classname', '')}.{tc.attrib.get('name', '')}".strip(".")
+                  msg = (tc.find("skipped").attrib.get("message") or tc.find("skipped").text or "").lower()
+                  if "vulkan" in name.lower() or "vulkan" in msg:
+                      skipped_vulkan.append(name)
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
+          lines = [
+              "",
+              "> [!WARNING]",
+              "> **Emulator Coverage Notice (Hardware GPU Checks Deferred):** This job ran on the software emulator (`pixel6Api34Atd`, `swiftshader_indirect`).",
+              "> - Hardware Vulkan instrumentation cases skipped via `assumeTrue`: "
+              + (f"**{len(skipped_vulkan)}** (`" + "`, `".join(skipped_vulkan[:6]) + "`)" if skipped_vulkan else "emulator software-GL mode active"),
+              "> - Thermal pacing uses relaxed emulator ceilings (`2.60x-2.75x` vs `1.25x-1.75x` hardware) and PSS soak allows `graphicsPssKb == 0` software-GL trim fallback.",
+              "> - Real ARM64 Vulkan, strict thermal pacing, and graphics memory trim require a successful measured run of `.github/workflows/physical-device-lab.yml`.",
+              "",
+          ]
+          text = "\n".join(lines)
+          print(text)
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(text)
+          PY
+
       - name: Warn that instrumentation failure was overridden for this manual Publish
         if: ${{ inputs.instrumentation_non_blocking && (steps.app-instrumentation-tests.outcome == 'failure' || steps.pss-soak-report.outcome == 'failure' || steps.thermal-stability-report.outcome == 'failure') }}
         run: echo "::warning::Instrumentation tests or report verifiers failed and were explicitly overridden for this manual Publish only; see the JUnit/soak/thermal reports and uploaded artifacts. Scheduled Publish runs keep the full gate."
@@ -1479,6 +1517,68 @@ jobs:
             --baseline tools/ci/macrobenchmark_baseline.json \
             --tier "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}" \
             --step-outcome "$STEP_OUTCOME"
+
+      - name: Publish emulator hardware coverage notice
+        if: ${{ !cancelled() && steps.app-macrobenchmark-tests.outcome != 'skipped' }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, xml.etree.ElementTree as ET
+
+          cpu_fallback_cases = []
+          for json_path in sorted(glob.glob("macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*benchmarkData.json", recursive=True)):
+              try:
+                  with open(json_path, encoding="utf-8") as fh:
+                      payload = json.load(fh)
+              except (OSError, json.JSONDecodeError):
+                  continue
+              for bench in payload.get("benchmarks", []) or []:
+                  metrics = bench.get("metrics") or {}
+                  sampled = bench.get("sampledMetrics") or {}
+                  if "frameDurationCpuMs" in metrics or "frameDurationCpuMs" in sampled:
+                      has_sf = "frameOverrunMs" in metrics or "frameOverrunMs" in sampled
+                      raw_str = json.dumps(bench)
+                      if "cpu_only_fallback" in raw_str.lower() or not has_sf:
+                          cpu_fallback_cases.append(str(bench.get("name") or "unknown"))
+
+          skipped_vulkan = []
+          for xml_path in sorted(glob.glob("macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml", recursive=True)):
+              try:
+                  root = ET.parse(xml_path).getroot()
+              except (ET.ParseError, OSError):
+                  continue
+              for tc in root.iter("testcase"):
+                  if tc.find("skipped") is None:
+                      continue
+                  name = f"{tc.attrib.get('classname', '')}.{tc.attrib.get('name', '')}".strip(".")
+                  msg = (tc.find("skipped").attrib.get("message") or tc.find("skipped").text or "").lower()
+                  if "vulkan" in name.lower() or "vulkan" in msg:
+                      skipped_vulkan.append(name)
+
+          if cpu_fallback_cases or skipped_vulkan:
+              summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
+              lines = [
+                  "",
+                  "> [!WARNING]",
+                  "> **Emulator Coverage Notice (`TimingSource.CPU_ONLY_FALLBACK` / Hardware Vulkan Skipped):** This macrobenchmark job ran on the headless software emulator (`pixel6Api34Atd`, `swiftshader_indirect`) without `--require-gpu-backed`.",
+              ]
+              if cpu_fallback_cases:
+                  lines.append(
+                      f"> - `ResilientFrameTimingMetric` used `TimingSource.CPU_ONLY_FALLBACK` (GPU and presentation latency excluded) for **{len(cpu_fallback_cases)}** benchmark case(s)."
+                  )
+              if skipped_vulkan:
+                  lines.append(
+                      f"> - Hardware Vulkan benchmarks skipped via `assumeTrue`: **{len(skipped_vulkan)}** case(s)."
+                  )
+              lines.append(
+                  "> - Real ARM64 Vulkan and GPU-backed FrameTimeline verification requires a successful measured run of `.github/workflows/physical-device-lab.yml`."
+              )
+              lines.append("")
+              text = "\n".join(lines)
+              print(text)
+              if summary_path:
+                  with open(summary_path, "a", encoding="utf-8") as fh:
+                      fh.write(text)
+          PY
 
       - name: Warn that macrobenchmark failure was overridden for this manual Publish
         if: ${{ inputs.instrumentation_non_blocking && (steps.app-macrobenchmark-tests.outcome == 'failure' || steps.macrobenchmark-report.outcome == 'failure') }}

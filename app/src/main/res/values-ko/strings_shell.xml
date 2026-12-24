@@ -275,7 +275,10 @@
     <string name="hypergrid_hop_issue_both">내 여행가방 밖 · 내보내기 권한 없음</string>
     <string name="hypergrid_hop_issue_no_export">내보내기 권한 없음</string>
     <string name="hypergrid_hop_issue_outside_suitcase">내 여행가방 밖</string>
+    <string name="hypergrid_hop_issue_unresolved_link">확인되지 않은 의상 링크(대상이 로드되지 않음)</string>
     <string name="hypergrid_hop_more_items">추가 표시 항목: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">내 여행가방으로 이동할 수 없는 항목: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">%1$s개를 내 여행가방으로 이동했습니다(%2$s개 실패 또는 잠김)</string>
     <string name="hypergrid_hop_teleport_anyway">그대로 텔레포트</string>
     <string name="hypergrid_hop_warning_body">착용 중인 일부 항목이 내 여행가방 밖에 있거나 내보내기 권한이 없어 %1$s 그리드로 이동하지 못할 수 있습니다.</string>
     <string name="hypergrid_hop_warning_title">Hypergrid 의상 확인</string>
