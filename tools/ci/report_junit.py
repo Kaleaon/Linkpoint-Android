@@ -2089,6 +2089,30 @@ def main(argv=None):
             include_log = True
             log_tail = read_log_tail(args.log_file)
 
+    normalized_outcome = (args.step_outcome or "").strip().lower()
+    if (
+        totals["files"] == 0
+        and normalized_outcome
+        and normalized_outcome not in ("success", "skipped")
+        and args.log_file
+    ):
+        ann_title = escape_annotation_property(args.title)
+        if log_tail:
+            tail_lines = [ln.strip() for ln in log_tail.splitlines() if ln.strip()][-5:]
+            tail_excerpt = " | ".join(tail_lines)
+            if len(tail_excerpt) > 500:
+                tail_excerpt = "..." + tail_excerpt[-500:]
+            ann_body = escape_annotation_value(
+                f"No JUnit XML reports found after step outcome '{normalized_outcome}'. "
+                f"See {args.log_file} (tail: {tail_excerpt})"
+            )
+        else:
+            ann_body = escape_annotation_value(
+                f"No JUnit XML reports found after step outcome '{normalized_outcome}' "
+                f"and log file '{args.log_file}' was not found."
+            )
+        print(f"::error title={ann_title}::{ann_body}")
+
     markdown = render_markdown(
         totals,
         failures,

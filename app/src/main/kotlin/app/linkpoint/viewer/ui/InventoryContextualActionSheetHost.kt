@@ -47,6 +47,10 @@ internal fun InventoryContextualActionSheetHost(
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    onMoveTargetToOtherPane: ((InventoryTarget, InventoryOtherPaneTarget) -> Unit)? = null,
+    onCopyItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
+    onPasteLinkItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     with(uiState) {
         if (showFilterSheet) {
@@ -131,6 +135,25 @@ internal fun InventoryContextualActionSheetHost(
                 inv = inv,
                 host = host,
                 mutationBusy = mutationBusy,
+                otherPaneTarget = otherPaneTarget,
+                onMoveToOtherPane = onMoveTargetToOtherPane?.let { handler ->
+                    { targetToMove, dest ->
+                        activeSheetTarget = null
+                        handler(targetToMove, dest)
+                    }
+                },
+                onCopyToOtherPane = onCopyItemToOtherPane?.let { handler ->
+                    { itemToCopy, dest ->
+                        activeSheetTarget = null
+                        handler(itemToCopy, dest)
+                    }
+                },
+                onPasteLinkToOtherPane = onPasteLinkItemToOtherPane?.let { handler ->
+                    { itemToLink, dest ->
+                        activeSheetTarget = null
+                        handler(itemToLink, dest)
+                    }
+                },
                 onDismiss = { activeSheetTarget = null },
                 onPrimaryLandmarkTeleport = { item ->
                     activeSheetTarget = null
@@ -257,6 +280,9 @@ internal fun InventoryContextualActionSheetHost(
                     val isLibraryFolder = inv.isLibraryFolder(folder.id)
                     uiScope.launch {
                         val result = host.session.wearOutfitFolderResult(folder.id, replace = replace)
+                        if (result.isSuccess) {
+                            host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                        }
                         val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                             val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                             if (libraryDetail != null) {
