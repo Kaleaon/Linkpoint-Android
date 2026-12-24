@@ -134,7 +134,7 @@ class AssetUploadFlowTest {
     }
 
     @Test
-    fun twoStepMeshQuoteAndConfirmUpdatesInventoryAndRefreshesBalance() = runBlocking {
+    fun twoStepMeshQuoteAndConfirmUpdatesInventoryAndRefreshesBalance(): Unit = runBlocking {
         val objectsFolderId = UUID.randomUUID()
         val rootFolderId = UUID.randomUUID()
         val mintedAssetId = UUID.randomUUID()
