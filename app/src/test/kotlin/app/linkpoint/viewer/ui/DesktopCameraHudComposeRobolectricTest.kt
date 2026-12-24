@@ -336,10 +336,14 @@ class DesktopCameraHudComposeRobolectricTest {
             scrim = win95Cs.scrim,
         )
 
-        // Contract: ShadowPolicy.BEVEL omits flat BorderStroke; non-bevel packs retain it.
+        // Contract: ShadowPolicy.BEVEL and borderless CardStyle.TONAL omit flat BorderStroke; other non-bevel packs retain it.
         assertNull(
             "WIN95 ShadowPolicy.BEVEL must omit flat BorderStroke on DesktopCameraHud",
             resolveDesktopCameraHudBorder(LayoutPacks.WIN95.cameraHud, LayoutPacks.WIN95, win95Cs.outlineVariant),
+        )
+        assertNull(
+            "M3_EXPRESSIVE borderless CardStyle.TONAL must omit flat BorderStroke on DesktopCameraHud",
+            resolveDesktopCameraHudBorder(LayoutPacks.M3_EXPRESSIVE.cameraHud, LayoutPacks.M3_EXPRESSIVE, win95Cs.outlineVariant),
         )
         for (pack in listOf(LayoutPacks.POLISHED, LayoutPacks.SWISS, LayoutPacks.CYBERPUNK)) {
             assertNotNull(

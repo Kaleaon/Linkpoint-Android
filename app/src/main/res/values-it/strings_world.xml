@@ -3036,6 +3036,9 @@
     <string name="world_map_jump_go">Vai</string>
     <string name="world_map_jump_grid_x">Grid X (0–65535)</string>
     <string name="world_map_jump_grid_y">Grid Y (0–65535)</string>
+    <string name="world_map_jump_to_coordinates">Vai alle coordinate &lt;%1$d, %2$d, %3$d&gt;</string>
+    <string name="world_map_jump_to_coordinates_current_region">Regione attuale · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">Regione selezionata · %1$s</string>
     <string name="world_map_landmark_create_failed">Impossibile creare il segnaposto</string>
     <string name="world_map_landmark_created_inventory">Segnaposto creato nell\'Inventario</string>
     <string name="world_map_landmark_saved_pinned">Segnaposto salvato e fissato nei Preferiti</string>
