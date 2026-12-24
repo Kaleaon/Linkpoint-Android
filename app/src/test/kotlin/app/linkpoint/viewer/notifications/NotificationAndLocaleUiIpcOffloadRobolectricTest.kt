@@ -155,6 +155,20 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
         val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "notif-settings-io-test") }
         val ioDispatcher = executor.asCoroutineDispatcher()
 
+        fun awaitOsCheck(expectedCount: Int, phase: String) {
+            // Lifecycle/permission key changes must reach Compose recomposition
+            // before produceState can dispatch its checker. A blocking latch
+            // wait on the Robolectric/UI scheduler can starve that dispatch.
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                ShadowLooper.idleMainLooper()
+                checkEntered.get().count == 0L
+            }
+            assertEquals("$phase must start exactly one OS check", expectedCount, checkCount.get())
+            assertNotEquals("$phase check must not run on Main thread", mainThread, checkThreads.last())
+            assertTrue("$phase check must use injected IO executor", checkThreads.last().name.startsWith("notif-settings-io-test"))
+            assertEquals("$phase check must use applicationContext", app, checkContexts.last())
+        }
+
         val testLifecycleOwner = object : LifecycleOwner {
             val registry = LifecycleRegistry.createUnsafe(this).apply {
                 currentState = Lifecycle.State.STARTED
@@ -190,11 +204,7 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             // Before IO finishes, initialEnabled defaults to POST_NOTIFICATIONS granted (true),
             // so the blocked banner does not falsely flash.
             composeRule.onNodeWithTag("settings_notifications_blocked_banner").assertDoesNotExist()
-            assertTrue("Initial OS check must start on IO dispatcher", checkEntered.get().await(5, TimeUnit.SECONDS))
-            assertEquals(1, checkCount.get())
-            assertNotEquals("OS check must not run on Main thread", mainThread, checkThreads.last())
-            assertTrue(checkThreads.last().name.startsWith("notif-settings-io-test"))
-            assertEquals("OS check must use applicationContext", app, checkContexts.last())
+            awaitOsCheck(expectedCount = 1, phase = "Initial composition")
 
             // Release initial check returning false -> blocked banner appears.
             composeRule.mainClock.autoAdvance = false
@@ -217,12 +227,8 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             composeRule.runOnUiThread {
                 testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
             }
-            ShadowLooper.idleMainLooper()
-            composeRule.mainClock.advanceTimeByFrame()
-            ShadowLooper.idleMainLooper()
-            assertTrue("ON_RESUME check must start on IO dispatcher", checkEntered.get().await(5, TimeUnit.SECONDS))
-            assertEquals(2, checkCount.get())
-            assertNotEquals(mainThread, checkThreads.last())
+            assertEquals(Lifecycle.State.RESUMED, testLifecycleOwner.lifecycle.currentState)
+            awaitOsCheck(expectedCount = 2, phase = "ON_RESUME")
 
             composeRule.mainClock.autoAdvance = false
             try {
@@ -244,12 +250,7 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             composeRule.runOnUiThread {
                 host.onNotificationPermissionResult(false)
             }
-            ShadowLooper.idleMainLooper()
-            composeRule.mainClock.advanceTimeByFrame()
-            ShadowLooper.idleMainLooper()
-            assertTrue("Permission result check must start on IO dispatcher", checkEntered.get().await(5, TimeUnit.SECONDS))
-            assertEquals(3, checkCount.get())
-            assertNotEquals(mainThread, checkThreads.last())
+            awaitOsCheck(expectedCount = 3, phase = "Permission result")
 
             composeRule.mainClock.autoAdvance = false
             try {
