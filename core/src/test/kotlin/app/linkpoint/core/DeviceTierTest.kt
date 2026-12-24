@@ -817,6 +817,21 @@ class DeviceTierTest {
         assertEquals(DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_MAX_BYTES, standard.offlineOutboxMaxBytes)
         assertEquals(DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_MAX_BYTES, highEnd.offlineOutboxMaxBytes)
         assertTrue(constrained.offlineOutboxMaxBytes < standard.offlineOutboxMaxBytes)
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            constrained.offlineOutboxStagedBuildsMaxBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            standard.offlineOutboxStagedBuildsMaxBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            highEnd.offlineOutboxStagedBuildsMaxBytes,
+        )
+        assertTrue(constrained.offlineOutboxStagedBuildsMaxBytes < standard.offlineOutboxStagedBuildsMaxBytes)
+        assertTrue(constrained.offlineOutboxStagedBuildsMaxBytes > constrained.offlineOutboxMaxBytes)
     }
 
     @Test
