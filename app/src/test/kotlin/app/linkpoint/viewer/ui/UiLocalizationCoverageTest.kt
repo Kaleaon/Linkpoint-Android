@@ -2712,16 +2712,15 @@ class UiLocalizationCoverageTest {
         val hint = "lsl_bridge_no_bridge_hint"
         val baseGuide = "Wear Firestorm LSL Bridge or name the prim #Linkpoint LSL Bridge v1.0."
         val baseHint = "Wear an existing Firestorm LSL Bridge."
-        fun check(key: String, localized: String, base: String = baseGuide): List<String> =
-            findSemanticQualityViolations(
-                localeDirName = "values-ru",
-                fileName = "strings.xml",
-                localizedStrings = mapOf(key to localized),
-                localizedPlurals = emptyMap(),
-                baseStrings = mapOf(key to base),
-                basePlurals = emptyMap(),
-                allowlist = emptyMap(),
-            )
+        fun check(key: String, localized: String, base: String = baseGuide): List<String> = findSemanticQualityViolations(
+            localeDirName = "values-ru",
+            fileName = "strings.xml",
+            localizedStrings = mapOf(key to localized),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(key to base),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
 
         val localizedGuide = "Наденьте Firestorm LSL Bridge или назовите прим «#Linkpoint LSL Bridge v1.0»."
         assertEquals(emptyList<String>(), check(guide, localizedGuide))
