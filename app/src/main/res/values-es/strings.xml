@@ -27,8 +27,11 @@
     <string name="auto_media_commute_briefing_reading_im">Leyendo resumen de MI sin leer</string>
     <string name="auto_media_commute_briefing_reading_local">Leyendo resumen de chat local sin leer</string>
     <string name="auto_media_commute_briefing_reading_redacted">Escudo de privacidad activo · Resumen censurado</string>
-    <string name="auto_media_commute_briefing_ready_many">%1$d resúmenes sin leer listos</string>
-    <string name="auto_media_commute_briefing_ready_one">1 resumen sin leer listo</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="one">%1$d resumen sin leer listo</item>
+        <item quantity="many">%1$d resúmenes sin leer listos</item>
+        <item quantity="other">%1$d resúmenes sin leer listos</item>
+    </plurals>
     <string name="auto_media_current_parcel">Parcela actual</string>
     <string name="auto_media_custom_stream">Transmisión personalizada</string>
     <string name="auto_media_custom_stream_empty">No hay transmisión personalizada</string>

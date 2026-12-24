@@ -27,8 +27,12 @@
     <string name="auto_media_commute_briefing_reading_im">Чтение сводки личных сообщений</string>
     <string name="auto_media_commute_briefing_reading_local">Чтение сводки локального чата</string>
     <string name="auto_media_commute_briefing_reading_redacted">Щит приватности активен · Скрытая сводка</string>
-    <string name="auto_media_commute_briefing_ready_many">Готово непрочитанных сводок: %1$d</string>
-    <string name="auto_media_commute_briefing_ready_one">Готова 1 непрочитанная сводка</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="one">%1$d непрочитанная сводка готова</item>
+        <item quantity="few">%1$d непрочитанные сводки готовы</item>
+        <item quantity="many">%1$d непрочитанных сводок готово</item>
+        <item quantity="other">%1$d непрочитанной сводки готово</item>
+    </plurals>
     <string name="auto_media_current_parcel">Текущий участок</string>
     <string name="auto_media_custom_stream">Пользовательский поток</string>
     <string name="auto_media_custom_stream_empty">Пользовательский поток не задан</string>

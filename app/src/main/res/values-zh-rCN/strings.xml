@@ -27,8 +27,9 @@
     <string name="auto_media_commute_briefing_reading_im">正在朗读未读私聊摘要</string>
     <string name="auto_media_commute_briefing_reading_local">正在朗读未读本地聊天摘要</string>
     <string name="auto_media_commute_briefing_reading_redacted">隐私护盾已开启 · 已隐藏敏感内容</string>
-    <string name="auto_media_commute_briefing_ready_many">%1$d 条未读摘要就绪</string>
-    <string name="auto_media_commute_briefing_ready_one">1 条未读摘要就绪</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="other">%1$d 条未读摘要就绪</item>
+    </plurals>
     <string name="auto_media_current_parcel">当前地块</string>
     <string name="auto_media_custom_stream">自定义音频流</string>
     <string name="auto_media_custom_stream_empty">未设置自定义音频流</string>
