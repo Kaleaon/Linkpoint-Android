@@ -86,6 +86,20 @@ class BoundedRenderCachesTest {
                 File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
             )
 
+            "WorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldRendererPolicies.kt"),
+                File(file.parentFile, "WorldRendererHelpers.kt"),
+                File(file.parentFile, "WorldRendererHudDelegate.kt"),
+                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
             else -> listOf(file)
         }
         return files.joinToString("\n") { it.readText() }
@@ -662,7 +676,7 @@ class BoundedRenderCachesTest {
         assertTrue("WorldRenderer uses BoundedGpuGeometryCache", worldRenderer.contains("BoundedGpuGeometryCache<PrimCacheKey, GpuFace>"))
         assertTrue("WorldRenderer sweeps active HUD faces", worldRenderer.contains("hudRenderer.collectActiveFaces(active)"))
         assertTrue("HudRenderer exposes collectActiveFaces", hud.contains("fun collectActiveFaces("))
-        assertTrue("WorldRenderer uses PendingTrimSignal", worldRenderer.contains("private val pendingTrim = PendingTrimSignal()"))
+        assertTrue("WorldRenderer uses PendingTrimSignal", worldRenderer.contains("internal val pendingTrim = PendingTrimSignal()"))
         assertTrue("WorldRenderer evicts inactive caches on region change", worldRenderer.contains("evictInactiveCachesOnRegionChange()"))
         assertTrue("WorldRenderer clears shared sculptFaceCache on trim/region change", worldRenderer.contains("pickingSupport.clearSculptFaceCache()"))
 
@@ -691,7 +705,7 @@ class BoundedRenderCachesTest {
         )
         assertTrue(
             "WorldRenderer uses PendingGpuCacheFlushSignal and drains it on the render thread",
-            worldRenderer.contains("private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
+            worldRenderer.contains("internal val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
                 worldRenderer.contains("drainPendingGpuCacheFlush()") &&
                 worldRenderer.contains("gpuTextures.flushCachedTextures()") &&
                 "gpuTextures.clearMediaTextures()" in worldRenderer,
@@ -1001,5 +1015,42 @@ class BoundedRenderCachesTest {
         assertEquals(0, dispatcher.retryAttemptCount)
         assertFalse(pendingTrim.isPending)
         assertFalse(dispatcher.scheduleRetry(app.linkpoint.core.MemoryTrimTier.NORMAL))
+    }
+
+    @Test
+    fun `renderThreadTrimDispatcher hands off queued trim when onStopped fires after pause`() {
+        val pendingTrim = PendingTrimSignal()
+        val immediateQueue = ArrayList<Runnable>()
+        var started = true
+        var paused = false
+        var frameScheduled = true
+        val drainedTiers = ArrayList<app.linkpoint.core.MemoryTrimTier>()
+
+        val dispatcher = RenderThreadTrimDispatcher(
+            pendingTrim = pendingTrim,
+            postToMain = { runnable -> val _ = immediateQueue.add(runnable) },
+            removeFromMain = { runnable -> val _ = immediateQueue.removeAll { it === runnable } },
+            isStarted = { started && !paused && frameScheduled },
+            isDestroyed = { false },
+            onDrainStopped = {
+                val tier = pendingTrim.consumeTier() ?: return@RenderThreadTrimDispatcher
+                val _ = drainedTiers.add(tier)
+            },
+        )
+
+        // Queued while active: waits for Choreographer doFrame rather than posting to mainHandler.
+        dispatcher.requestTrim(app.linkpoint.core.MemoryTrimTier.NORMAL)
+        assertTrue(immediateQueue.isEmpty())
+        assertTrue(pendingTrim.isPending)
+
+        // Renderer pauses before doFrame runs: onStopped() posts the stopped-state drain immediately.
+        paused = true
+        frameScheduled = false
+        dispatcher.onStopped()
+        assertEquals(1, immediateQueue.size)
+
+        immediateQueue.removeAt(0).run()
+        assertEquals(listOf(app.linkpoint.core.MemoryTrimTier.NORMAL), drainedTiers)
+        assertFalse(pendingTrim.isPending)
     }
 }

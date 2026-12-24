@@ -5,6 +5,7 @@ import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.TrustedGridDomains
+import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.viewer.ui.selectHttpsSplashUrl
 import app.linkpoint.viewer.ui.shouldBlockSplashNavigation
 import app.linkpoint.viewer.ui.shouldBlockSplashSubresource
@@ -40,6 +41,7 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.net.SocketFactory
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLHandshakeException
 import javax.xml.parsers.DocumentBuilderFactory
 
 class OkHttpViewerHttpSecurityTest {
@@ -972,6 +974,88 @@ class OkHttpViewerHttpSecurityTest {
                     socketAttempts.get(),
                 )
             }
+        }
+    }
+
+    @Test
+    fun okHttpViewerHttpVerifiesPinnedSelfSignedTlsFingerprintAndRejectsMismatchAndUnpinned(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-okhttp-pinned-tls").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            requireTls = true,
+        ).start()
+        try {
+            val fp = server.endpoint.tlsCertSha256Fingerprint!!
+            val infoUrl = "https://127.0.0.1:${server.endpoint.httpPort}/get_grid_info"
+
+            // 1. Matching SHA-256 fingerprint succeeds without allowInsecureTls.
+            val pinnedPolicy = EndpointPolicy.forGrid(
+                allowsLocal = true,
+                allowCleartextCaps = false,
+                allowInsecureTls = false,
+                tlsFingerprintSha256 = fp,
+            )
+            val pinnedHttp = OkHttpViewerHttp(endpointPolicy = pinnedPolicy)
+            val resp = pinnedHttp.get(infoUrl)
+            assertEquals(200, resp.status)
+            assertTrue(resp.text.contains("<login>https://127.0.0.1:${server.endpoint.httpPort}/login</login>"))
+
+            // 2. Mismatched SHA-256 fingerprint is rejected during TLS handshake.
+            val wrongFp = "00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF"
+            val mismatchPolicy = EndpointPolicy.forGrid(
+                allowsLocal = true,
+                allowCleartextCaps = false,
+                allowInsecureTls = false,
+                tlsFingerprintSha256 = wrongFp,
+            )
+            val mismatchHttp = OkHttpViewerHttp(endpointPolicy = mismatchPolicy)
+            assertThrows(SSLHandshakeException::class.java) {
+                runBlocking { mismatchHttp.get(infoUrl) }
+            }
+
+            // 3. Null tlsFingerprintSha256 never uses the pinned trust manager and rejects self-signed certs.
+            val unpinnedPolicy = EndpointPolicy.forGrid(
+                allowsLocal = true,
+                allowCleartextCaps = false,
+                allowInsecureTls = false,
+                tlsFingerprintSha256 = null,
+            )
+            val unpinnedHttp = OkHttpViewerHttp(endpointPolicy = unpinnedPolicy)
+            assertThrows(SSLHandshakeException::class.java) {
+                runBlocking { unpinnedHttp.get(infoUrl) }
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun okHttpViewerHttpLoopbackPlainHttpRemainsCompatibleWithoutPinning(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-okhttp-loopback-http").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+        ).start()
+        try {
+            val policy = EndpointPolicy.forGrid(
+                allowsLocal = true,
+                allowCleartextCaps = true,
+                allowInsecureTls = false,
+                tlsFingerprintSha256 = null,
+            )
+            val http = OkHttpViewerHttp(endpointPolicy = policy)
+            val resp = http.get("http://127.0.0.1:${server.endpoint.httpPort}/get_grid_info")
+            assertEquals(200, resp.status)
+            assertTrue(resp.text.contains("<login>http://127.0.0.1:${server.endpoint.httpPort}/login</login>"))
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
         }
     }
 }

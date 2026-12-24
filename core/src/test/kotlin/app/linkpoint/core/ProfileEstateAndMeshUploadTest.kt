@@ -308,11 +308,15 @@ class ProfileEstateAndMeshUploadTest {
         assertEquals(invisible, kept.flImageId)
 
         val update = Messages.avatarPropertiesUpdate(
-            agentId = agentId, sessionId = sessionId,
-            imageId = bomUpper, flImageId = invisible, aboutText = "",
+            agentId = agentId,
+            sessionId = sessionId,
+            imageId = bomUpper,
+            flImageId = invisible,
+            aboutText = "",
         )
         val ur = WireReader(update.body)
-        assertEquals(agentId, ur.uuid()); assertEquals(sessionId, ur.uuid())
+        assertEquals(agentId, ur.uuid())
+        assertEquals(sessionId, ur.uuid())
         assertEquals(Messages.NULL_UUID, ur.uuid())
         assertEquals(invisible, ur.uuid())
     }
@@ -343,6 +347,48 @@ class ProfileEstateAndMeshUploadTest {
         }
         assertEquals(Messages.NULL_UUID, blocks(bomUpper).blocks.single().mapImageId)
         assertEquals(invisible, blocks(invisible).blocks.single().mapImageId)
+    }
+
+    @Test
+    fun parcelMediaBomSentinelIdMaskedLikeNull() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+
+        fun update(media: UUID): Incoming.ParcelMediaUpdate {
+            val body = WireWriter()
+                .str1("https://example.org/media").uuid(media).u8(1)
+                .str1("text/html").str1("").s32(512).s32(512).u8(0)
+                .toByteArray()
+            return Messages.parse(Msg.ParcelMediaUpdate, body) as Incoming.ParcelMediaUpdate
+        }
+        // BoM sentinel names no parcel media texture: masked like null. Blank/invisible stay real.
+        assertEquals(Messages.NULL_UUID, update(bomUpper).mediaId)
+        assertEquals(invisible, update(invisible).mediaId)
+
+        fun encodedMedia(media: UUID): UUID {
+            val msg = Messages.parcelPropertiesUpdate(
+                agentId = agentId, sessionId = sessionId, localId = 7,
+                updateFlags = 0L, parcelFlags = 0L, salePrice = 0,
+                name = "Parcel", description = "", musicUrl = "",
+                mediaUrl = "https://example.org/media", mediaId = media,
+            )
+            val r = WireReader(msg.body)
+            assertEquals(agentId, r.uuid())
+            assertEquals(sessionId, r.uuid())
+            r.s32()
+            r.u32()
+            r.u32()
+            r.s32()
+            r.str1()
+            r.str1()
+            r.str1()
+            r.str1()
+            return r.uuid()
+        }
+        assertEquals(Messages.NULL_UUID, encodedMedia(bomUpper))
+        assertEquals(invisible, encodedMedia(invisible))
     }
 
     @Test

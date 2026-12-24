@@ -4,6 +4,8 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.XmlRpc
+import app.linkpoint.core.mcp.McpSelfSignedTls
+import app.linkpoint.core.mcp.McpTlsServerIdentity
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.SimStatId
@@ -57,6 +59,7 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.SSLSocket
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -97,9 +100,17 @@ class LocalGridServer(
     private val inviteCode: String? = null,
     private val clock: () -> Long = { System.currentTimeMillis() },
     val config: LocalGridServerConfig = LocalGridServerConfig(),
+    private val requireTls: Boolean = false,
 ) : AutoCloseable {
-    data class Endpoint(val host: String, val httpPort: Int, val udpPort: Int) {
-        val loginUrl: String get() = "http://$host:$httpPort/login"
+    data class Endpoint(
+        val host: String,
+        val httpPort: Int,
+        val udpPort: Int,
+        val tlsEnabled: Boolean = false,
+        val tlsCertSha256Fingerprint: String? = null,
+    ) {
+        val httpScheme: String get() = if (tlsEnabled) "https" else "http"
+        val loginUrl: String get() = "$httpScheme://$host:$httpPort/login"
     }
 
     private class AccountInventory(ownerId: UUID, rootId: UUID, isLibrary: Boolean = false) {
@@ -208,10 +219,15 @@ class LocalGridServer(
         val lastFailureAtMs: Long,
     )
 
+    private data class CapabilityOwner(
+        val account: Account,
+        val clientIp: String,
+    )
+
     private val accountByName = ConcurrentHashMap<String, Account>()
     private val peerByCircuit = ConcurrentHashMap<Int, Peer>()
     private val peerByAgent = ConcurrentHashMap<UUID, Peer>()
-    private val capabilityOwners = ConcurrentHashMap<String, Account>()
+    private val capabilityOwners = ConcurrentHashMap<String, CapabilityOwner>()
     private val loginFailures = ConcurrentHashMap<String, AuthFailureBucket>()
     private val libraryInventory = AccountInventory(LIBRARY_OWNER_ID, LIBRARY_ROOT_ID, isLibrary = true)
     private val importedAssets = ConcurrentHashMap<UUID, ByteArray>()
@@ -251,12 +267,21 @@ class LocalGridServer(
     private var physicsTask: ScheduledFuture<*>? = null
 
     @Volatile private var running = false
+
+    @Volatile private var activeTlsIdentity: McpTlsServerIdentity? = null
     private var http: ServerSocket? = null
     private var udp: DatagramSocket? = null
     private var acceptThread: Thread? = null
     private var udpThread: Thread? = null
 
-    val endpoint: Endpoint get() = Endpoint(advertisedHost, http?.localPort ?: httpPort, udp?.localPort ?: udpPort)
+    val endpoint: Endpoint
+        get() = Endpoint(
+            host = advertisedHost,
+            httpPort = http?.localPort ?: httpPort,
+            udpPort = udp?.localPort ?: udpPort,
+            tlsEnabled = activeTlsIdentity != null,
+            tlsCertSha256Fingerprint = activeTlsIdentity?.sha256Fingerprint,
+        )
     val connectedPeerCount: Int get() = peerByAgent.size
     val sceneRevision: Long get() = sceneRevisionCounter.get()
     internal val httpWorkerMaxPoolSize: Int get() = workers.maximumPoolSize
@@ -276,11 +301,23 @@ class LocalGridServer(
         check(!running) { "Local simulator is already running" }
         loadAccounts()
         val address = InetAddress.getByName(bindAddress)
-        val httpSocket = ServerSocket()
+        val useTls = requireTls || !address.isLoopbackAddress
+        val tlsIdentity = if (useTls) {
+            McpSelfSignedTls.create(address, commonName = "Linkpoint Local Region")
+        } else {
+            null
+        }
+        val httpSocket: ServerSocket = if (tlsIdentity != null) {
+            tlsIdentity.createServerSocket(httpPort, 32, address)
+        } else {
+            ServerSocket()
+        }
         val udpSocket = DatagramSocket(null)
         try {
-            httpSocket.reuseAddress = true
-            httpSocket.bind(InetSocketAddress(address, httpPort), 32)
+            if (tlsIdentity == null) {
+                httpSocket.reuseAddress = true
+                httpSocket.bind(InetSocketAddress(address, httpPort), 32)
+            }
             udpSocket.reuseAddress = true
             val targetUdpBuffer = config.udpSocketBufferBytes
             val _ = runCatching {
@@ -293,6 +330,7 @@ class LocalGridServer(
             udpSocket.close()
             throw e
         }
+        activeTlsIdentity = tlsIdentity
         http = httpSocket
         udp = udpSocket
         lastActivityAtMs = clock()
@@ -810,7 +848,7 @@ class LocalGridServer(
                 } catch (_: RejectedExecutionException) {
                     activeHttpSockets.remove(client)
                     client.use { rejected ->
-                        if (running) {
+                        if (running && rejected !is SSLSocket) {
                             try {
                                 rejected.soTimeout = 1_000
                                 writeHttp(
@@ -845,6 +883,9 @@ class LocalGridServer(
 
     private fun handleHttp(socket: Socket) {
         socket.soTimeout = 12_000
+        if (socket is SSLSocket) {
+            socket.startHandshake()
+        }
         val input = BufferedInputStream(socket.getInputStream())
         val requestLine = readLine(input, MAX_HEADER_BYTES) ?: return
         val requestParts = requestLine.split(' ', limit = 3)
@@ -894,11 +935,12 @@ class LocalGridServer(
     )
 
     private fun route(request: HttpRequest, remoteAddress: InetAddress): HttpResponse {
+        val scheme = endpoint.httpScheme
         if (request.method == "GET" && request.path == "/get_grid_info") {
             return HttpResponse(
                 200,
                 "application/xml",
-                """<?xml version="1.0"?><gridinfo><gridnick>linkpointlocal</gridnick><gridname>$REGION_NAME</gridname><login>http://$advertisedHost:${endpoint.httpPort}/login</login><welcome></welcome><economy></economy><help></help><register></register></gridinfo>"""
+                """<?xml version="1.0"?><gridinfo><gridnick>linkpointlocal</gridnick><gridname>$REGION_NAME</gridname><login>$scheme://$advertisedHost:${endpoint.httpPort}/login</login><welcome></welcome><economy></economy><help></help><register></register></gridinfo>"""
                     .toByteArray(Charsets.UTF_8),
             )
         }
@@ -906,26 +948,27 @@ class LocalGridServer(
             return serveMapTile(request.path.removePrefix("/map/"))
         }
         if (request.method == "GET" && request.path.startsWith("/asset/")) {
-            return serveAsset(request)
+            return serveAsset(request, remoteAddress)
         }
         if (request.method != "POST") return HttpResponse(405, "text/plain", ByteArray(0))
         if (request.path == "/login") return login(request.body, remoteAddress)
         val token = request.path.substringAfterLast('/')
-        val owner = capabilityOwners[token]
+        val remoteIp = remoteAddress.hostAddress ?: "unknown"
+        val owner = capabilityOwners[token]?.takeIf { it.clientIp == remoteIp }?.account
         return when {
             request.path.startsWith("/seed/") -> {
                 if (owner == null) {
                     HttpResponse(403, "text/plain", ByteArray(0))
                 } else {
-                    val assetCapUrl = "http://$advertisedHost:${endpoint.httpPort}/asset/$token"
+                    val assetCapUrl = "$scheme://$advertisedHost:${endpoint.httpPort}/asset/$token"
                     xml(
                         Llsd.toXml(
                             mapOf(
-                                "EventQueueGet" to "http://$advertisedHost:${endpoint.httpPort}/eq/$token",
-                                "FetchInventoryDescendents2" to "http://$advertisedHost:${endpoint.httpPort}/inv/$token",
-                                "FetchInventory2" to "http://$advertisedHost:${endpoint.httpPort}/invitems/$token",
-                                "FetchLibDescendents2" to "http://$advertisedHost:${endpoint.httpPort}/libinv/$token",
-                                "FetchLib2" to "http://$advertisedHost:${endpoint.httpPort}/libitems/$token",
+                                "EventQueueGet" to "$scheme://$advertisedHost:${endpoint.httpPort}/eq/$token",
+                                "FetchInventoryDescendents2" to "$scheme://$advertisedHost:${endpoint.httpPort}/inv/$token",
+                                "FetchInventory2" to "$scheme://$advertisedHost:${endpoint.httpPort}/invitems/$token",
+                                "FetchLibDescendents2" to "$scheme://$advertisedHost:${endpoint.httpPort}/libinv/$token",
+                                "FetchLib2" to "$scheme://$advertisedHost:${endpoint.httpPort}/libitems/$token",
                                 "ViewerAsset" to assetCapUrl,
                                 "GetTexture" to assetCapUrl,
                                 "GetMesh" to assetCapUrl,
@@ -1039,11 +1082,12 @@ class LocalGridServer(
         }
         val session = UUID.randomUUID()
         val capabilityToken = UUID.randomUUID().toString().replace("-", "")
-        capabilityOwners[capabilityToken] = user
+        capabilityOwners[capabilityToken] = CapabilityOwner(user, remoteIp)
         var code = java.security.SecureRandom().nextInt().let { if (it == 0) 1 else it }
         while (peerByCircuit.containsKey(code)) code++
         val peer = Peer(user, session, code, capabilityToken, InetSocketAddress(remoteAddress, 0))
         peerByCircuit[code] = peer
+        val scheme = endpoint.httpScheme
         val response = linkedMapOf<String, Any?>(
             "login" to "true",
             "agent_id" to user.id.toString(),
@@ -1052,12 +1096,12 @@ class LocalGridServer(
             "circuit_code" to code,
             "sim_ip" to advertisedHost,
             "sim_port" to endpoint.udpPort,
-            "seed_capability" to "http://$advertisedHost:${endpoint.httpPort}/seed/$capabilityToken",
+            "seed_capability" to "$scheme://$advertisedHost:${endpoint.httpPort}/seed/$capabilityToken",
             "first_name" to first,
             "last_name" to last,
             "region_x" to REGION_X * 256,
             "region_y" to REGION_Y * 256,
-            "map-server-url" to "http://$advertisedHost:${endpoint.httpPort}/map",
+            "map-server-url" to "$scheme://$advertisedHost:${endpoint.httpPort}/map",
             "message" to "Welcome to Linkpoint Local Region",
             "inventory-root" to listOf(mapOf("folder_id" to user.root.toString())),
             "inventory-skeleton" to inventorySkeleton(user.inventory),
@@ -1147,9 +1191,10 @@ class LocalGridServer(
         ),
     )
 
-    private fun serveAsset(request: HttpRequest): HttpResponse {
+    private fun serveAsset(request: HttpRequest, remoteAddress: InetAddress): HttpResponse {
         val token = request.path.removePrefix("/asset/")
-        if (token.isEmpty() || '/' in token || capabilityOwners[token] == null) {
+        val remoteIp = remoteAddress.hostAddress ?: "unknown"
+        if (token.isEmpty() || '/' in token || capabilityOwners[token]?.clientIp != remoteIp) {
             return HttpResponse(403, "text/plain", ByteArray(0))
         }
         val params = parseQueryParams(request.query)
@@ -2539,6 +2584,7 @@ class LocalGridServer(
             }
             httpSocket = http
             http = null
+            activeTlsIdentity = null
             udpSocket = udp
             udp = null
             accept = acceptThread

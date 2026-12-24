@@ -135,6 +135,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.localizedShortLabel
+import app.linkpoint.viewer.security.BiometricAuthResult
+import app.linkpoint.viewer.security.BiometricGate
+import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -2687,7 +2691,11 @@ private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
             host.dismissLocalRegionPairing()
             scope.launch {
                 try {
-                    val _ = host.addCustomGrid(payload.loginUrl, payload.label ?: defaultLocalRegionName)
+                    val _ = host.addCustomGrid(
+                        rawUri = payload.loginUrl,
+                        customLabel = payload.label ?: defaultLocalRegionName,
+                        tlsFingerprintSha256 = payload.tlsFingerprintSha256,
+                    )
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -2762,20 +2770,26 @@ internal fun shouldCollapseHeaderActions(
 
 internal fun shouldFoldBalanceIntoOverflow(
     windowClass: LinkpointWindowClass,
-): Boolean = windowClass.widthDp < 360f ||
-    (windowClass.isCompactPhone && windowClass.effectiveFontScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD)
+    reservedLeadingWidthDp: Float = 0f,
+): Boolean {
+    val effectiveWidthDp = (windowClass.widthDp - reservedLeadingWidthDp.coerceAtLeast(0f)).coerceAtLeast(0f)
+    return effectiveWidthDp < 360f ||
+        (windowClass.isCompactPhone && windowClass.effectiveFontScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD)
+}
 
 internal fun shouldFoldBalanceIntoOverflow(
     screenWidthDp: Int,
     fontScale: Float = 1.0f,
     largeTypeEnabled: Boolean = false,
+    reservedLeadingWidthDp: Float = 0f,
 ): Boolean = shouldFoldBalanceIntoOverflow(
-    classifyLinkpointWindowClass(
+    windowClass = classifyLinkpointWindowClass(
         widthDp = screenWidthDp.toFloat(),
         heightDp = 0f,
         fontScale = fontScale,
         largeTypeEnabled = largeTypeEnabled,
     ),
+    reservedLeadingWidthDp = reservedLeadingWidthDp,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2793,6 +2807,7 @@ internal fun HeaderActionIcons(
     showBalance: Boolean = true,
     showAppearance: Boolean = true,
     compactDesktop: Boolean = false,
+    reservedLeadingWidthDp: Dp = 0.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -2801,7 +2816,10 @@ internal fun HeaderActionIcons(
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val windowClass = currentLinkpointWindowClass()
     val foldBalanceIntoOverflow =
-        isUltraCompactWidth || shouldFoldBalanceIntoOverflow(windowClass)
+        isUltraCompactWidth || shouldFoldBalanceIntoOverflow(
+            windowClass = windowClass,
+            reservedLeadingWidthDp = reservedLeadingWidthDp.value,
+        )
     val collapseSecondary =
         forceCollapseSecondary ||
             shouldCollapseHeaderActions(windowClass) ||
@@ -2841,6 +2859,20 @@ internal fun HeaderActionIcons(
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
     var showVoiceControls by rememberSaveable { mutableStateOf(false) }
+    val companionAlts =
+        if (host != null) {
+            host.companionAlts.collectAsStateWithLifecycle().value
+        } else {
+            emptyList()
+        }
+    val companionUnreadCount = companionAlts.sumOf { it.unreadCount }
+    val showAltMonitor =
+        if (host != null) {
+            host.altMonitorSheetOpen.collectAsStateWithLifecycle().value
+        } else {
+            false
+        }
+    val rootContext = LocalContext.current
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
         // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
@@ -3030,6 +3062,15 @@ internal fun HeaderActionIcons(
             }
         }
 
+        // Anchor 1a: Active Companion Alts badge (visible when 1-2 headless alts are online)
+        if (host != null && companionAlts.isNotEmpty() && !collapseSecondary) {
+            CompanionAltMonitorBadge(
+                activeCount = companionAlts.size,
+                unreadCount = companionUnreadCount,
+                onOpen = { host.openAltMonitorSheet() },
+            )
+        }
+
         if (collapseSecondary) {
             val unreadCount =
                 if (host != null) {
@@ -3066,6 +3107,16 @@ internal fun HeaderActionIcons(
                                 icon = voiceIcon,
                                 onClick = { showVoiceControls = true },
                                 testTag = "topbar_voice_status_menu_item",
+                            ),
+                        )
+                    }
+                    if (host != null && companionAlts.isNotEmpty()) {
+                        add(
+                            OverflowMenuAction(
+                                label = stringResource(R.string.alt_monitor_topbar_badge, companionAlts.size),
+                                icon = LinkpointIcons.Nav.FriendsGroups,
+                                onClick = { host.openAltMonitorSheet() },
+                                testTag = "topbar_alt_monitor_menu_item",
                             ),
                         )
                     }
@@ -3462,6 +3513,30 @@ internal fun HeaderActionIcons(
                                         showAltSwitcher = true
                                     }.testTag("topbar_alt_switcher_button"),
                             )
+                            if (companionAlts.isNotEmpty()) {
+                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                SafeListItem(
+                                    leadingContent = {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.FriendsGroups,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                        )
+                                    },
+                                    headlineContent = { Text(stringResource(R.string.alt_monitor_title)) },
+                                    supportingContent = {
+                                        Text(
+                                            stringResource(R.string.alt_monitor_topbar_badge_cd),
+                                        )
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .audioClickable(role = Role.Button) {
+                                            showAccountHub = false
+                                            host.openAltMonitorSheet()
+                                        }.testTag("account_hub_alt_monitor_button"),
+                                )
+                            }
                         }
                     }
                 }
@@ -3510,6 +3585,48 @@ internal fun HeaderActionIcons(
             host = host,
             onOpenPresenceSettings = { showPresenceDialog = true },
             onDismiss = { showAltSwitcher = false },
+        )
+    }
+    if (host != null && showAltMonitor) {
+        val biometricUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
+        AltMonitorBottomSheet(
+            host = host,
+            onManageAlts = { showAltSwitcher = true },
+            onPromoteAlt = { profile ->
+                val hasSavedPwd = host.prefs.hasSavedPassword(profile.gridKey, profile.residentName)
+                val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+                    enabled = biometricUnlockEnabled,
+                    hasSavedCredential = hasSavedPwd,
+                    capability = BiometricGate.capability(rootContext),
+                )
+                when (decision) {
+                    GateDecision.AllowDirectly,
+                    is GateDecision.FallbackUnavailable,
+                    -> host.promoteCompanionToPrimary(profile)
+
+                    GateDecision.RequirePrompt -> {
+                        BiometricGate.authenticate(
+                            context = rootContext,
+                            title = rootContext.getString(R.string.social_alt_switch_biometric_title),
+                            subtitle = rootContext.getString(
+                                R.string.social_alt_switch_biometric_subtitle,
+                                profile.residentName,
+                            ),
+                        ) { authResult ->
+                            when (authResult) {
+                                BiometricAuthResult.Succeeded,
+                                is BiometricAuthResult.NotAvailable,
+                                -> host.promoteCompanionToPrimary(profile)
+
+                                BiometricAuthResult.Cancelled,
+                                is BiometricAuthResult.Failed,
+                                -> Unit
+                            }
+                        }
+                    }
+                }
+            },
+            onDismiss = host::closeAltMonitorSheet,
         )
     }
     if (host != null && showPresenceDialog) {
@@ -3580,6 +3697,7 @@ internal fun HeaderActionIcons(
     showBalance: Boolean = true,
     showAppearance: Boolean = true,
     compactDesktop: Boolean = false,
+    reservedLeadingWidthDp: Dp = 0.dp,
 ) {
     HeaderActionIcons(
         balance = state.balance,
@@ -3594,6 +3712,7 @@ internal fun HeaderActionIcons(
         showBalance = showBalance,
         showAppearance = showAppearance,
         compactDesktop = compactDesktop,
+        reservedLeadingWidthDp = reservedLeadingWidthDp,
     )
 }
 
@@ -4154,7 +4273,9 @@ private fun PolishedGlassShell(
                             }
                         },
                         minHeight = packGeometry.toolbarHeightDp.dp,
-                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
+                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine ||
+                            currentEffectiveFontScale() >= 1.5f ||
+                            state.isUltraCompactWidth,
                         modifier = Modifier.padding(
                             start = if (subscreenHeader != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
                             end = 4.dp,
@@ -4806,6 +4927,12 @@ private fun LcarsSplitFrameShell(
                                 )
                             }
                         } else {
+                            val showLeadingElbow = !isWorldMode && !state.isUltraCompactWidth
+                            val lcarsLeadingReservedWidth = if (showLeadingElbow) {
+                                lcars.compactSpineWidth + lcars.compactElbowInnerRadius + panelGap
+                            } else {
+                                0.dp
+                            }
                             val compactHeaderContent: @Composable () -> Unit = {
                                 ShellHeaderRow(
                                     state = state,
@@ -4831,6 +4958,12 @@ private fun LcarsSplitFrameShell(
                                     } else {
                                         null
                                     },
+                                    trailingActions = {
+                                        HeaderActionIcons(
+                                            state = state,
+                                            reservedLeadingWidthDp = lcarsLeadingReservedWidth,
+                                        )
+                                    },
                                 )
                             }
                             if (isWorldMode) {
@@ -4855,7 +4988,7 @@ private fun LcarsSplitFrameShell(
                                     accentBlockWidth = lcars.sweepAccentBlockWidth,
                                     endCapWidth = lcars.sweepEndCapWidth,
                                     endCapShape = look.navIndicatorShape,
-                                    showLeadingElbow = !state.isUltraCompactWidth,
+                                    showLeadingElbow = showLeadingElbow,
                                     modifier = Modifier
                                         .padding(
                                             horizontal = frameHorizontalPadding,
@@ -6059,6 +6192,58 @@ private fun RuleAndRailShell(
     }
 }
 
+private val PRESS_RAIL_BASE_HEADER_HEIGHT = 32.dp
+private val PRESS_RAIL_BASE_EXTRA_FIXED_HEIGHT = 12.dp
+
+/**
+ * Resolved vertical chrome budget for [PressEditorialShell]'s start rail.
+ *
+ * Scales the `Contents` header block for [fontScale] while preserving the unmerged `1.0x` baseline
+ * (`32.dp` base, `28.dp` min, `12.dp` extra fixed height). When `mergeHeaderIntoRail` is active,
+ * expands the header budget by the `48.dp` compact rail overflow trigger plus the merged divider
+ * and two extra `Column` gaps.
+ */
+@Immutable
+internal data class PressRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolvePressRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+    fontScale: Float = 1f,
+): PressRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val contentsRuleThickness = (safeDivider * 1.5f).coerceAtLeast(1.5.dp)
+    val contentsLabelHeight = 16.dp * safeFontScale
+    val contentsBaseHeaderHeight = maxOf(
+        PRESS_RAIL_BASE_HEADER_HEIGHT,
+        contentsLabelHeight + contentsRuleThickness + 12.dp,
+    )
+    val contentsMinHeaderHeight = maxOf(
+        SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+        contentsLabelHeight + contentsRuleThickness + 4.dp,
+    )
+    return if (mergeHeaderIntoRail) {
+        PressRailChromeBudget(
+            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + contentsBaseHeaderHeight,
+            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + contentsMinHeaderHeight,
+            extraFixedHeight = PRESS_RAIL_BASE_EXTRA_FIXED_HEIGHT + safeDivider + safeGap * 2,
+        )
+    } else {
+        PressRailChromeBudget(
+            baseHeaderHeight = contentsBaseHeaderHeight,
+            minHeaderHeight = contentsMinHeaderHeight,
+            extraFixedHeight = PRESS_RAIL_BASE_EXTRA_FIXED_HEIGHT,
+        )
+    }
+}
+
 /** 6. Press: editorial serif masthead framed by ink rules + clean ruled index strip. */
 @Composable
 private fun PressEditorialShell(
@@ -6077,6 +6262,13 @@ private fun PressEditorialShell(
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
+            val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
+            val railBudget = resolvePressRailChromeBudget(
+                baseGap = railBaseGap,
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                dividerThickness = chromeRuleWidth,
+                fontScale = currentEffectiveFontScale(),
+            )
             ScrollableShellRail(
                 baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
                 maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
@@ -6091,10 +6283,11 @@ private fun PressEditorialShell(
                     horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
                     vertical = spacingUnit.coerceIn(8.dp, 14.dp),
                 ),
-                baseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 48.dp,
-                baseHeaderHeight = 32.dp,
-                extraFixedHeight = 12.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.background,
             ) {
                 if (compactPolicy.mergeHeaderIntoRail) {

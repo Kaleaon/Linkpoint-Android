@@ -24,14 +24,17 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
-import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
+import app.linkpoint.core.scene.FilamentLightSpec
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LIGHT_FAR_CLIP
+import app.linkpoint.core.scene.LightCandidate
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
@@ -39,12 +42,16 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Sculpt
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.scene.composeTrsMatrix
+import app.linkpoint.core.scene.resolveFilamentLights
+import app.linkpoint.core.scene.selectNearbyLights
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
@@ -61,6 +68,7 @@ import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
+import com.google.android.filament.LightManager
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
@@ -1010,6 +1018,114 @@ private fun decodeAndroidPngOrWebpToTopDown(
 }
 
 /**
+ * Builds CPU [MeshFace] geometry for a single offline Build Studio prim using pre-resolved
+ * in-memory meshes ([peekMesh]), pre-resolved sculpt maps ([peekSculpt] + [Sculpt.build]), or
+ * fallback [PrimVolume.build]. When [SimObject.flexible] is present, applies a static rest-pose
+ * deformation at `timeSeconds = 0f` via [app.linkpoint.core.scene.FlexibleParams.deformFaceInto].
+ */
+internal fun buildOfflineStudioPrimFaces(
+    obj: SimObject,
+    worldRot: Quat,
+    peekMesh: (UUID, String?) -> LlMesh.Decoded? = { _, _ -> null },
+    peekSculpt: (UUID) -> J2kImage? = { null },
+    sculptGridSize: Int = Sculpt.DEFAULT_MAX_GRID,
+): List<MeshFace> {
+    val baseFaces: List<MeshFace> = when (val sculpt = obj.sculpt) {
+        null -> PrimVolume.build(obj.params).faces
+
+        else -> when (sculpt.kind) {
+            SculptKind.MESH -> {
+                val decoded = peekMesh(sculpt.assetId, "high_lod")
+                if (decoded != null && decoded.faces.isNotEmpty()) {
+                    decoded.faces
+                } else {
+                    PrimVolume.build(obj.params).faces
+                }
+            }
+
+            SculptKind.SCULPT -> {
+                val image = peekSculpt(sculpt.assetId)
+                if (image != null) {
+                    listOf(Sculpt.build(image, sculpt.type, maxGrid = sculptGridSize))
+                } else {
+                    PrimVolume.build(obj.params).faces
+                }
+            }
+
+            SculptKind.NONE -> PrimVolume.build(obj.params).faces
+        }
+    }
+    val flex = obj.flexible ?: return baseFaces
+    if (baseFaces.isEmpty()) return baseFaces
+    return baseFaces.map { face ->
+        val vertexCount = face.vertexCount
+        if (vertexCount == 0) {
+            face
+        } else {
+            val outPos = FloatArray(vertexCount * 3)
+            val outNormals = FloatArray(vertexCount * 3)
+            val _ = flex.deformFaceInto(
+                face = face,
+                timeSeconds = 0f,
+                outPositions = outPos,
+                outNormals = outNormals,
+                worldRot = worldRot,
+            )
+            MeshFace(
+                faceIndex = face.faceIndex,
+                positions = outPos,
+                normals = outNormals,
+                uvs = face.uvs,
+                indices = face.indices,
+                skinJoints = face.skinJoints,
+                skinWeights = face.skinWeights,
+            )
+        }
+    }
+}
+
+/**
+ * Resolves offline Build Studio prim lights (`obj.light` and optional `obj.lightImage`) into
+ * capped [FilamentLightSpec]s for Filament `POINT` and `SPOT` entity creation.
+ */
+internal fun resolveOfflineStudioLights(
+    scene: SceneStore,
+    objects: Iterable<SimObject>,
+    selectedLocalIds: Set<Long>,
+    cameraPos: Vec3,
+    deviceTier: DeviceTier,
+): List<FilamentLightSpec> {
+    val maxLights = DeviceTierDefaults.forTier(deviceTier).maxFilamentLocalLights
+    if (maxLights <= 0) return emptyList()
+    val candidates = ArrayList<LightCandidate>()
+    for (obj in objects) {
+        if (obj.isAvatar || obj.pcode != PCode.PRIM) continue
+        val light = obj.light ?: continue
+        val (worldPos, worldRot) = scene.worldTransform(obj) ?: (obj.position to obj.rotation)
+        val _ = candidates.add(
+            LightCandidate(
+                localId = obj.localId,
+                position = worldPos,
+                params = light,
+                isMoving = false,
+                isSelected = obj.localId in selectedLocalIds,
+                rotation = worldRot,
+                lightImage = obj.lightImage,
+            ),
+        )
+    }
+    if (candidates.isEmpty()) return emptyList()
+    val nearby = selectNearbyLights(
+        candidates = candidates,
+        cameraPos = cameraPos,
+        farClip = LIGHT_FAR_CLIP,
+        deferred = true,
+        localLightCount = maxLights,
+    ).take(maxLights)
+    return resolveFilamentLights(nearby)
+}
+
+/**
  * Pure-Kotlin offline Build Studio scene, ray-picking, and transform-gizmo session.
  *
  * Completely decoupled from `ViewerSession`, network fetchers, and native Filament JNI so
@@ -1042,7 +1158,7 @@ class OfflineBuildStudioSession(
         lodFactorProvider = { DEFAULT_LOD_FACTOR },
         peekMesh = localMeshResolver,
         requestMesh = { _ -> },
-        requestSculpt = { _ -> false },
+        requestSculpt = { id -> localSculptResolver(id) != null },
         peekSculpt = localSculptResolver,
         peekMeshCached = localMeshResolver,
         requestMeshForLod = { _, _ -> },
@@ -1291,6 +1407,10 @@ class OfflineBuildStudioRenderer(
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     private val gridCacheKeyResolver: (String) -> String = GridCacheKey::sanitize,
     val session: OfflineBuildStudioSession = OfflineBuildStudioSession(),
+    private val projectBaseMaterialProvider: (UUID) -> GltfMaterial? = { null },
+    private val projectMeshBytesProvider: (UUID) -> ByteArray? = { null },
+    private val projectSculptBytesProvider: (UUID) -> ByteArray? = { null },
+    assetResolver: BuildStudioAsyncAssetResolver? = null,
 ) : SurfaceHolder.Callback,
     Choreographer.FrameCallback,
     BuildStudioViewportRenderer {
@@ -1300,6 +1420,7 @@ class OfflineBuildStudioRenderer(
 
     @Volatile
     private var deviceTier: DeviceTier = deviceTier
+    private var lastResolvedBudget: MemoryBudgetProfile = memoryBudgetProfile
 
     @Volatile
     private var started = false
@@ -1421,8 +1542,17 @@ class OfflineBuildStudioRenderer(
     private val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
     private val textureLoadQueue = BuildStudioTextureLoadQueue()
     private val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
+    private val assetResolver: BuildStudioAsyncAssetResolver = assetResolver ?: BuildStudioAsyncAssetResolver(
+        projectBaseMaterialProvider = projectBaseMaterialProvider,
+        projectMeshBytesProvider = projectMeshBytesProvider,
+        projectSculptBytesProvider = projectSculptBytesProvider,
+        assetCacheManager = assetCacheManager,
+        effectiveGridKeyProvider = ::effectiveGridKey,
+        deviceTierProvider = { this.deviceTier },
+        memoryBudgetProfile = memoryBudgetProfile,
+    )
     private var textureLoadJob: Job? = null
-    private val cachedBaseMaterials = LinkedHashMap<UUID, GltfMaterial?>()
+    private var assetResolutionJob: Job? = null
     private var activeRequiredColorSpaces: Map<UUID, Set<TextureColorSpace>> = emptyMap()
 
     private val gridEntities = ArrayList<Int>()
@@ -1431,6 +1561,8 @@ class OfflineBuildStudioRenderer(
     private val primEntitiesByLocalId = LinkedHashMap<Long, List<Int>>()
     private val primEntities = ArrayList<Int>()
     private val primFaces = ArrayList<GpuFace>()
+    private val primLightEntitiesByLocalId = LinkedHashMap<Long, Int>()
+    private val primLightEntities = ArrayList<Int>()
 
     @Volatile
     private var attachedSurface: SurfaceView? = null
@@ -1539,7 +1671,9 @@ class OfflineBuildStudioRenderer(
     /** Marks prim geometry/materials/linkset membership dirty (triggers a prim scene rebuild on next frame). */
     override fun markSceneGeometryDirty() {
         sceneGeometryDirty = true
+        assetResolver.clearMisses()
         framePacer.markDirty(started = started, destroyed = destroyed)
+        scheduleAsyncAssetResolution()
         scheduleCachedTextureLoads()
     }
 
@@ -1632,6 +1766,9 @@ class OfflineBuildStudioRenderer(
         if (nextTier == deviceTier) return
         val previousTier = deviceTier
         deviceTier = nextTier
+        val updatedBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
+        lastResolvedBudget = updatedBudget
+        assetResolver.updateBudget(nextTier, updatedBudget)
         val previousCoreLitGeneration = materials?.coreLitMaterialGeneration
         materials?.updateDeviceTier(nextTier)
         val coreLitSwapped = materials?.let { mats ->
@@ -1692,6 +1829,8 @@ class OfflineBuildStudioRenderer(
                 textureLoadQueue.clearPendingAndInFlight()
                 textureLoadJob?.cancel()
                 textureLoadJob = null
+                assetResolutionJob?.cancel()
+                assetResolutionJob = null
             },
             clearPrimScene = ::clearPrimScene,
             flushAndWait = {
@@ -1723,7 +1862,7 @@ class OfflineBuildStudioRenderer(
             },
             clearSessionCaches = {
                 session.clearCaches()
-                cachedBaseMaterials.clear()
+                assetResolver.onTrimMemory(tier)
             },
             releaseScratchBuffers = {
                 Geometry.releaseScratchBuffers()
@@ -1876,7 +2015,10 @@ class OfflineBuildStudioRenderer(
             val _ = trimCoordinator.reloadEvictedTexturesIfNeeded(
                 hasValidSwapChain = true,
                 isLoadRunning = textureLoadJob?.isActive == true || textureLoadQueue.isBatchRunning,
-                startTextureLoad = ::scheduleCachedTextureLoads,
+                startTextureLoad = {
+                    scheduleAsyncAssetResolution()
+                    scheduleCachedTextureLoads()
+                },
             )
         }
         val _ = framePacer.onDoFrame(
@@ -2055,6 +2197,15 @@ class OfflineBuildStudioRenderer(
             face.destroy(engine)
         }
         primFaces.clear()
+        val lm = engine.lightManager
+        for (lightEntity in primLightEntities) {
+            sc?.remove(lightEntity)
+            lm.destroy(lightEntity)
+            engine.destroyEntity(lightEntity)
+            em.destroy(lightEntity)
+        }
+        primLightEntities.clear()
+        primLightEntitiesByLocalId.clear()
     }
 
     private fun currentLighting(): Lighting = Lighting(
@@ -2073,18 +2224,28 @@ class OfflineBuildStudioRenderer(
         gridCacheKeyResolver = gridCacheKeyResolver,
     )
 
-    private fun lookupCachedBaseMaterial(materialId: UUID): GltfMaterial? {
-        if (materialId == FaceAppearance.NULL_ID || materialId == BLANK_MATERIAL_ASSET_ID) {
-            return null
+    private fun lookupCachedBaseMaterial(materialId: UUID): GltfMaterial? = assetResolver.peekBaseMaterial(materialId)
+
+    private fun scheduleAsyncAssetResolution() {
+        if (destroyed) return
+        val job = assetResolver.scheduleResolution(
+            scope = loadScope,
+            objects = session.scene.snapshot(),
+            onResolved = { summary ->
+                if (destroyed) return@scheduleResolution
+                if (summary.sculptsResolved > 0) {
+                    session.pickingSupport.clearSculptFaceCache()
+                }
+                sceneGeometryDirty = true
+                framePacer.markDirty(started = started, destroyed = destroyed)
+                if (summary.materialsResolved > 0) {
+                    scheduleCachedTextureLoads()
+                }
+            },
+        )
+        if (job != null) {
+            assetResolutionJob = job
         }
-        if (materialId in cachedBaseMaterials) {
-            return cachedBaseMaterials[materialId]
-        }
-        val cache = assetCacheManager ?: return null
-        val bytes = cache.readCachedBytesForGrid(effectiveGridKey(), CacheBucket.GLTF_ASSETS, "mat_$materialId")
-        val parsed = bytes?.let { runCatching { GltfMaterial.parseAsset(it) }.getOrNull() }
-        cachedBaseMaterials[materialId] = parsed
-        return parsed
     }
 
     private fun resolveOfflinePbr(obj: SimObject, faceIdx: Int): ResolvedPbr? {
@@ -2111,11 +2272,17 @@ class OfflineBuildStudioRenderer(
         for (obj in objects) {
             val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)
             val transform = composeTrsMatrix(worldPos, worldRot, obj.scale.x, obj.scale.y, obj.scale.z)
-            val primMesh = PrimVolume.build(obj.params)
-            if (primMesh.faces.isEmpty()) continue
+            val faces = buildOfflineStudioPrimFaces(
+                obj = obj,
+                worldRot = worldRot,
+                peekMesh = assetResolver::peekMesh,
+                peekSculpt = assetResolver::peekSculpt,
+            )
+            if (faces.isEmpty()) continue
 
-            val entitiesForObj = ArrayList<Int>(primMesh.faces.size)
-            primMesh.faces.forEachIndexed { faceIdx, meshFace ->
+            val entitiesForObj = ArrayList<Int>(faces.size)
+            faces.forEachIndexed { idx, meshFace ->
+                val faceIdx = if (meshFace.faceIndex >= 0) meshFace.faceIndex else idx
                 val faceApp = obj.textures?.face(faceIdx) ?: DEFAULT_FACE_APPEARANCE
                 val pbr = resolveOfflinePbr(obj, faceIdx)
                 val baseTexId = pbr?.textures?.get(TextureSlot.BASE_COLOR)?.takeUnless { it == FaceAppearance.NULL_ID }
@@ -2195,7 +2362,42 @@ class OfflineBuildStudioRenderer(
                 primEntitiesByLocalId[obj.localId] = entitiesForObj
             }
         }
+        rebuildPrimLights(sc, objects)
         reclaimUnusedRetiredMaterials()
+    }
+
+    private fun rebuildPrimLights(sc: Scene, objects: List<SimObject>) {
+        val specs = resolveOfflineStudioLights(
+            scene = session.scene,
+            objects = objects,
+            selectedLocalIds = session.selectedLocalIds,
+            cameraPos = cameraState.eyePosition(),
+            deviceTier = deviceTier,
+        )
+        if (specs.isEmpty()) return
+        val em = EntityManager.get()
+        for (spec in specs) {
+            val entity = em.create()
+            val builder = if (spec.isSpot) {
+                LightManager.Builder(LightManager.Type.SPOT)
+            } else {
+                LightManager.Builder(LightManager.Type.POINT)
+            }
+            builder.position(spec.position.x, spec.position.y, spec.position.z)
+                .color(spec.colorR, spec.colorG, spec.colorB)
+                .intensityCandela(spec.intensityCandela)
+                .falloff(spec.falloff)
+                .castShadows(false)
+            if (spec.isSpot) {
+                val dir = spec.direction ?: Vec3(0f, 0f, -1f)
+                builder.direction(dir.x, dir.y, dir.z)
+                    .spotLightCone(spec.spotInner, spec.spotOuter)
+            }
+            builder.build(engine, entity)
+            sc.addEntity(entity)
+            primLightEntitiesByLocalId[spec.localId] = entity
+            val _ = primLightEntities.add(entity)
+        }
     }
 
     private fun reclaimUnusedRetiredMaterials() {
@@ -2221,6 +2423,7 @@ class OfflineBuildStudioRenderer(
 
     private fun syncPrimTransformsInPlace() {
         val tm = engine.transformManager
+        val lm = engine.lightManager
         for ((localId, entities) in primEntitiesByLocalId) {
             val obj = session.scene.get(localId) ?: continue
             val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)
@@ -2229,6 +2432,18 @@ class OfflineBuildStudioRenderer(
                 val ti = tm.getInstance(entity)
                 if (ti != 0) {
                     tm.setTransform(ti, transform)
+                }
+            }
+        }
+        for ((localId, lightEntity) in primLightEntitiesByLocalId) {
+            val obj = session.scene.get(localId) ?: continue
+            val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)
+            val li = lm.getInstance(lightEntity)
+            if (li != 0) {
+                lm.setPosition(li, worldPos.x, worldPos.y, worldPos.z)
+                if (obj.lightImage?.isSpotlight == true) {
+                    val dir = worldRot.rotate(Vec3(0f, 0f, -1f)).normalized()
+                    lm.setDirection(li, dir.x, dir.y, dir.z)
                 }
             }
         }
@@ -2588,6 +2803,8 @@ class OfflineBuildStudioRenderer(
         textureLoadQueue.clear()
         textureLoadJob?.cancel()
         textureLoadJob = null
+        assetResolutionJob?.cancel()
+        assetResolutionJob = null
         loadScope.cancel()
         stagingBufferPool.close()
         framePacer.cancelAll()
@@ -2621,7 +2838,7 @@ class OfflineBuildStudioRenderer(
                     onBeforeDestroyTexture = {},
                     destroyTexture = { tex -> engine.destroyTexture(tex) },
                 )
-                cachedBaseMaterials.clear()
+                assetResolver.clearAll()
                 activeRequiredColorSpaces = emptyMap()
             },
             abandonResourcesCpuOnly = {
@@ -2667,11 +2884,13 @@ class OfflineBuildStudioRenderer(
         primEntities.clear()
         primEntitiesByLocalId.clear()
         primFaces.clear()
+        primLightEntities.clear()
+        primLightEntitiesByLocalId.clear()
         gridEntities.clear()
         gridFaces.clear()
         textureLoadQueue.clear()
         textureBudgetController.clearCpuOnly()
-        cachedBaseMaterials.clear()
+        assetResolver.clearAll()
         activeRequiredColorSpaces = emptyMap()
         shadowCatcherFloor.abandonCpuOnly()
         lightingRig.abandonCpuOnly()

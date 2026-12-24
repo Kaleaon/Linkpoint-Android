@@ -351,6 +351,77 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
+    fun importPfsAndEnsureLoadedExposeReadOnlyRetainedPbrMaterialsAndNonTextureAssets() = runTest {
+        val matId = java.util.UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+        val meshId = java.util.UUID.fromString("bbbbbbbb-cccc-4ddd-8eee-ffffffffffff")
+        val sculptId = java.util.UUID.fromString("cccccccc-dddd-4eee-8fff-111111111111")
+        val meshBytes = byteArrayOf(0x11, 0x22, 0x33)
+        val sculptBytes = byteArrayOf(0x44, 0x55, 0x66)
+        val project = app.linkpoint.core.sim.PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(
+                projectId = "proj-lookup",
+                projectName = "Lookup Test",
+            ),
+            regionName = "Lookup Test",
+            prims = listOf(
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = 1L,
+                    name = "MeshPrim",
+                    x = 128f,
+                    y = 128f,
+                    z = 26f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(matId),
+                ),
+            ),
+            pbrMaterials = mapOf(
+                matId to app.linkpoint.core.scene.GltfMaterial(
+                    metallicFactor = 0.75f,
+                    roughnessFactor = 0.25f,
+                ),
+            ),
+            assets = mapOf(
+                meshId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = meshId,
+                    extension = "llmesh",
+                    bytes = meshBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.MESH,
+                ),
+                sculptId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = sculptId,
+                    extension = "sculpt",
+                    bytes = sculptBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.SCULPT,
+                ),
+            ),
+        )
+        val pfsBytes = ByteArrayOutputStream().also {
+            app.linkpoint.core.sim.PrimforgeProjectCodec.write(project, it)
+        }.toByteArray()
+
+        val controller1 = newController(debounceMs = 60_000L)
+        assertEquals(0, controller1.retainedAssetsVersion.value)
+        val _ = controller1.importPfs(ByteArrayInputStream(pfsBytes))
+
+        assertTrue(controller1.retainedAssetsVersion.value > 0)
+        assertEquals(0.75f, controller1.retainedPbrMaterial(matId)?.metallicFactor)
+        assertEquals(0.75f, controller1.retainedPbrMaterialsSnapshot()[matId]?.metallicFactor)
+        assertArrayEquals(meshBytes, controller1.retainedNonTextureAsset(meshId)?.bytes)
+        assertArrayEquals(sculptBytes, controller1.retainedNonTextureAsset(sculptId)?.bytes)
+        assertTrue(meshId in controller1.retainedNonTextureAssetsSnapshot())
+        assertTrue(sculptId in controller1.retainedNonTextureAssetsSnapshot())
+
+        // Fresh controller restores retained metadata on ensureLoaded().
+        val controller2 = newController(debounceMs = 60_000L)
+        controller2.ensureLoaded()
+        assertEquals(0.75f, controller2.retainedPbrMaterial(matId)?.metallicFactor)
+        assertArrayEquals(meshBytes, controller2.retainedNonTextureAsset(meshId)?.bytes)
+        assertArrayEquals(sculptBytes, controller2.retainedNonTextureAsset(sculptId)?.bytes)
+    }
+
+    @Test
     fun editsRecordJournalDeltasBeforeDebouncedFlushAndReplayOnEnsureLoadedAndRecoverFromStore() = runTest {
         val controller1 = newController(debounceMs = 60_000L)
         controller1.ensureLoaded()

@@ -92,14 +92,18 @@ material {
         { type : sampler2d, name : uPlanarReflectionMap },
         { type : float,  name : uUsePlanarReflection, default : 0.0 },
         { type : float,  name : uPlanarReflectionMaxLod, default : 0.0 },
-        { type : mat4,   name : uPlanarReflectionMatrix, precision : high }
+        { type : mat4,   name : uPlanarReflectionMatrix, precision : high },
+        { type : float,  name : uWaveDisplacementScale, default : 0.0 },
+        { type : float,  name : uWaterCameraFollow, default : 0.0 }
     ]
 }
 
 vertex {
+//!include water_vertex_waves.glsl
     void materialVertex(inout MaterialVertexInputs material) {
-        material.worldPosition = vec4(getPosition().xy, materialParams.uWaterHeight, 1.0);
-        material.world = vec4(material.worldPosition.xyz, 0.0);
+        vec3 worldPos = computeWaterVertexWorldPosition(getPosition().xy);
+        material.worldPosition = vec4(worldPos, 1.0);
+        material.world = vec4(worldPos, 0.0);
     }
 }
 

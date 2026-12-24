@@ -854,9 +854,8 @@ data class MapItemInfo(
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
 
-    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no display texture (snapshot/insignia/profile/map/dialog): mask like the null UUID. Blank/invisible stay real. */
-    private fun textureIdOrNull(id: UUID): UUID =
-        if (AvatarTextureSlots.isBomSentinel(id)) NULL_UUID else id
+    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no display texture (snapshot/insignia/profile/map/dialog/parcel media/terrain): mask like the null UUID. Blank/invisible stay real. */
+    private fun textureIdOrNull(id: UUID): UUID = if (AvatarTextureSlots.isBomSentinel(id)) NULL_UUID else id
 
     /** `ELLPath::LL_PATH_NONE` (`lldir.h`), used by `RequestXfer` for simulator RAW terrain downloads. */
     const val XFER_FILE_PATH_NONE = 0
@@ -2846,7 +2845,7 @@ object Messages {
             .str1(description.take(254))
             .str1(musicUrl.take(254))
             .str1(mediaUrl.take(254))
-            .uuid(mediaId)
+            .uuid(textureIdOrNull(mediaId)) // MediaID
             .u8(if (mediaAutoScale) 1 else 0)
             .uuid(groupId)
             .s32(passPrice)
@@ -4630,7 +4629,7 @@ object Messages {
                     val _ = r.f32()
                     val _ = r.uuid() // billable factor, cache id
                     repeat(4) { val _ = r.uuid() } // terrain base textures (unused)
-                    val detail = List(4) { r.uuid() }
+                    val detail = List(4) { textureIdOrNull(r.uuid()) }
                     val starts = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     val ranges = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     var regionId: UUID? = null
@@ -4663,7 +4662,7 @@ object Messages {
                             // Optional trailing PBR terrain block (Variable): 4 material UUIDs + optional 4 TextureTransforms.
                             val pbrCount = r.u8()
                             if (pbrCount > 0 && r.remaining >= 64) {
-                                materialIds = List(4) { r.uuid().takeIf { id -> id != NULL_UUID } }
+                                materialIds = List(4) { r.uuid().takeIf { id -> id != NULL_UUID && !AvatarTextureSlots.isBomSentinel(id) } }
                                 if (r.remaining >= 80) {
                                     materialTransforms = List(4) {
                                         val offsetU = r.f32().takeIf { it.isFinite() } ?: 0f
@@ -5004,7 +5003,7 @@ object Messages {
 
             Msg.ParcelMediaUpdate -> {
                 val url = r.str1()
-                val id = r.uuid()
+                val id = textureIdOrNull(r.uuid())
                 val auto = r.u8() != 0
                 // The extended block is missing from older simulators.
                 if (r.remaining >= 2) {

@@ -1,3 +1,4 @@
+asset_upload|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|tag='quote_fee_summary'
 asset_upload|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|tag='upload_desc_input'
 asset_upload|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|tag='upload_kind_animation'
 asset_upload|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|tag='upload_kind_image'
@@ -39,7 +40,6 @@ asset_upload|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|tex
 asset_upload|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|text='glTF 2.0 .glb'
 asset_upload|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|text='glTF 2.0 Mesh Pipeline'
 asset_upload|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|text='glTF Source'
-asset_upload|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_visual_overflow|tag='quote_fee_summary'
 asset_upload|flip_phone_sc3218_320dp_light|collapsed_node|tag='upload_desc_input'
 asset_upload|flip_phone_sc3218_320dp_light|collapsed_node|tag='upload_kind_animation'
 asset_upload|flip_phone_sc3218_320dp_light|collapsed_node|tag='upload_kind_image'

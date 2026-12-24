@@ -37,6 +37,8 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
@@ -87,6 +89,7 @@ enum class NotificationDestination(val wireValue: String) {
     LOCAL_CHAT("local_chat"),
     WORLD_ALERTS("world_alerts"),
     MCP_CONTROL_CENTER("mcp_control_center"),
+    ALT_MONITOR("alt_monitor"),
     ;
 
     companion object {
@@ -2403,6 +2406,222 @@ class BackgroundNotificationManager internal constructor(
         syncSummary()
     }
 
+    internal fun onCompanionIncomingIm(
+        accountScope: String,
+        companionResidentName: String,
+        entry: ChatEntry,
+    ) {
+        if (appInForeground.value || entry.isHistorical) return
+        val senderId = entry.fromId
+        val isVipIm = entry.kind == ChatKind.IM && senderId != null && isVipFriend(senderId)
+        if (session.doNotDisturb.value && !isVipIm) return
+        if (senderId != null && senderId in mutedIdsProvider()) return
+        val classification = AlertEventClassifier.classifyChat(
+            entry,
+            keywordMatcher = keywordMatcherProvider(),
+            isVipFriend = isVipFriend,
+        ) ?: return
+        val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
+        if (isVipIm) {
+            if (!isKeywordMatch && !notifyVipFriendIm.value) return
+        } else {
+            if (!isKeywordMatch && !notifyPrivateIm.value) return
+        }
+        val deliveryChannel = classification.backgroundChannel.toNotificationChannel()
+        val effectiveDeliveryChannel = if (isVipIm) {
+            BackgroundNotificationChannel.VIP_FRIEND_IM
+        } else {
+            deliveryChannel
+        }
+        val baseChannel = if (isVipIm) {
+            BackgroundNotificationChannel.VIP_FRIEND_IM
+        } else {
+            BackgroundNotificationChannel.PRIVATE_IM
+        }
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val showNames = canShowNames()
+        val targetId = entry.fromId ?: entry.sessionId
+        val rawSender = entry.fromName.ifBlank { strings.fallbackResident }
+        val visibleSender = when {
+            privacyShieldActive -> strings.redactedChatSender
+            showNames -> rawSender
+            else -> strings.fallbackResident
+        }
+        val visibleText = if (privacyShieldActive) strings.redactedChatBody else entry.text
+        val title = if (privacyShieldActive) {
+            strings.redactedNotificationTitle
+        } else {
+            prefixCompanionTitle(companionResidentName, visibleSender)
+        }
+        val convoKey = targetId?.let { companionImKey(accountScope, it) }
+            ?: companionImNameKey(accountScope, rawSender)
+        val snapshot = store.appendMessage(
+            conversationKey = convoKey,
+            baseChannel = baseChannel,
+            deliveryChannel = effectiveDeliveryChannel,
+            title = title,
+            lineText = visibleText,
+            timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.ALT_MONITOR,
+                targetId = targetId,
+                displayName = companionResidentName,
+            ),
+            senderName = visibleSender,
+        ) ?: return
+        postIncomingConversation(
+            snapshot = snapshot.copy(allowReply = false),
+            bypassCooldown = isKeywordMatch || isVipIm,
+        )
+        syncSummary()
+    }
+
+    internal fun onCompanionGroupNotice(
+        accountScope: String,
+        companionResidentName: String,
+        notice: GroupNotice,
+    ) {
+        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
+        if (isGroupMuted(notice.groupId)) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val showNames = canShowNames()
+        val rawGroup = notice.groupName.trim().takeIf { it.isNotEmpty() && it != "—" } ?: strings.fallbackGroup
+        val title = if (privacyShieldActive) {
+            strings.redactedNotificationTitle
+        } else {
+            prefixCompanionTitle(companionResidentName, rawGroup)
+        }
+        val sender = when {
+            privacyShieldActive -> strings.redactedNotificationTitle
+            showNames -> notice.senderName.trim().ifBlank { rawGroup }
+            else -> strings.fallbackMember
+        }
+        val noticeBody = if (privacyShieldActive) {
+            strings.redactedNotificationBody
+        } else {
+            formatGroupNoticeLine(notice, strings)
+        }
+        val convoKey = companionGroupNoticeKey(accountScope, notice.groupId)
+        val snapshot = store.appendMessage(
+            conversationKey = convoKey,
+            baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
+            deliveryChannel = BackgroundNotificationChannel.GROUP_CHAT,
+            title = title,
+            lineText = if (privacyShieldActive) noticeBody else "$sender: $noticeBody",
+            timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.ALT_MONITOR,
+                targetId = notice.groupId,
+                displayName = companionResidentName,
+                showNotices = true,
+            ),
+            entryKey = "companion:$accountScope:${groupNoticeKey(notice)}",
+        ) ?: return
+        postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+        syncSummary()
+    }
+
+    internal fun onCompanionInventoryOffer(
+        accountScope: String,
+        companionResidentName: String,
+        offer: PendingOffer.InventoryOffer,
+        timestampMs: Long = clock(),
+    ) {
+        val alertKey = "companion:$accountScope:${offerAlertKey(offer)}"
+        val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
+        if (!newlySeen) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyInventoryOffers.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val title = if (privacyShieldActive) {
+            strings.redactedNotificationTitle
+        } else {
+            prefixCompanionTitle(companionResidentName, strings.inventoryOffersTitle)
+        }
+        val line = if (privacyShieldActive) {
+            strings.redactedNotificationBody
+        } else {
+            formatOfferLine(offer, strings = strings, canShowNames = canShowNames())
+        }
+        val snapshot = store.appendMessage(
+            conversationKey = companionInventoryOfferKey(accountScope),
+            baseChannel = BackgroundNotificationChannel.INVENTORY_OFFERS,
+            title = title,
+            lineText = line,
+            timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.ALT_MONITOR,
+                displayName = companionResidentName,
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+        syncSummary()
+    }
+
+    internal fun onCompanionPaymentNotice(
+        accountScope: String,
+        companionResidentName: String,
+        notice: PaymentNotice,
+    ) {
+        val alertKey = "companion:$accountScope:payment:${notice.id}"
+        val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
+        if (!newlySeen) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyWorldAlerts.value) return
+        val strings = stringsProvider()
+        val privacyShieldActive = isPrivacyShieldActive()
+        val title = if (privacyShieldActive) {
+            strings.redactedNotificationTitle
+        } else {
+            prefixCompanionTitle(companionResidentName, strings.worldAlertsTitle)
+        }
+        val summaryLine = if (privacyShieldActive) {
+            strings.redactedNotificationBody
+        } else {
+            val formattedAmount = "L$${notice.amount}"
+            val verb = if (notice.direction == PaymentDirection.INCOMING) "received from" else "paid to"
+            val counterparty = notice.targetName.ifBlank { strings.fallbackResident }
+            val detail = notice.description.ifBlank { notice.simulatorMessage }.trim()
+            if (detail.isNotEmpty()) {
+                "$formattedAmount $verb $counterparty — $detail"
+            } else {
+                "$formattedAmount $verb $counterparty"
+            }
+        }
+        val snapshot = store.appendMessage(
+            conversationKey = companionPaymentKey(accountScope),
+            baseChannel = BackgroundNotificationChannel.WORLD_ALERTS,
+            title = title,
+            lineText = summaryLine,
+            timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.ALT_MONITOR,
+                displayName = companionResidentName,
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+        syncSummary()
+    }
+
+    internal fun clearCompanionNotifications(accountScope: String) {
+        val prefix = companionPrefix(accountScope)
+        val idsToCancel = store.clearConversationsWithPrefix(prefix)
+        synchronized(seenWorldAlertKeys) {
+            val _ = seenWorldAlertKeys.removeAll { it.startsWith(prefix) }
+        }
+        notificationIpcQueue.enqueue {
+            for (id in idsToCancel) {
+                if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                    poster.cancel(id)
+                }
+            }
+            syncSummaryNow()
+        }
+    }
+
     internal fun onWorldAlertResolved(alertKey: String) {
         val _ = synchronized(seenWorldAlertKeys) {
             seenWorldAlertKeys.remove(alertKey)
@@ -2844,6 +3063,18 @@ class BackgroundNotificationManager internal constructor(
         fun privateImKey(targetId: UUID): String = "im:$targetId"
         fun conferenceChatKey(sessionId: UUID): String = "conference:$sessionId"
         fun groupChatKey(groupId: UUID): String = "group:$groupId"
+        fun companionPrefix(accountScope: String): String = "companion:$accountScope:"
+        fun companionImKey(accountScope: String, targetId: UUID): String = "companion:$accountScope:im:$targetId"
+        fun companionImNameKey(accountScope: String, senderName: String): String = "companion:$accountScope:im:name:${senderName.lowercase(Locale.ROOT)}"
+        fun companionGroupNoticeKey(accountScope: String, groupId: UUID): String = "companion:$accountScope:group:$groupId"
+        fun companionInventoryOfferKey(accountScope: String): String = "companion:$accountScope:inventory_offers"
+        fun companionPaymentKey(accountScope: String): String = "companion:$accountScope:payments"
+
+        fun prefixCompanionTitle(companionResidentName: String, title: String): String {
+            val cleanResident = companionResidentName.trim()
+            if (cleanResident.isEmpty()) return title
+            return "[$cleanResident] $title"
+        }
         fun conversationKeyFor(deepLink: NotificationDeepLink?): String? {
             val targetId = deepLink?.targetId ?: return null
             return when (deepLink.destination) {

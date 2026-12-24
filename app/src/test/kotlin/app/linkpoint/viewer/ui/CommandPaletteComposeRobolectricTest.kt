@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.CommandPaletteCategory
 import app.linkpoint.core.mcp.CommandPaletteRegistry
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpAuditDecision
@@ -1125,5 +1126,70 @@ class CommandPaletteComposeRobolectricTest {
                 slotViolations.joinToString("\n") { it.detail },
             slotViolations.isEmpty(),
         )
+    }
+
+    @Test
+    fun categoryTabsAreGroupedInsideSelectableGroupWithTabSemantics() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = killed,
+                    pendingApprovals = pending,
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                    onStartRoutine = {},
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hasSelectableGroupAncestor: (SemanticsNode) -> Boolean = { node ->
+            var current = node.parent
+            var found = false
+            while (current != null) {
+                if (SemanticsProperties.SelectableGroup in current.config) {
+                    found = true
+                    break
+                }
+                current = current.parent
+            }
+            found
+        }
+
+        for (category in CommandPaletteCategory.entries) {
+            val tag = "command_palette_category_${category.name.lowercase()}"
+            val node = composeRule.onNodeWithTag(tag)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                .fetchSemanticsNode()
+            assertTrue(
+                "Category tab $tag must expose Selected semantics",
+                SemanticsProperties.Selected in node.config,
+            )
+            assertTrue(
+                "Category tab $tag must be nested inside a selectableGroup()",
+                hasSelectableGroupAncestor(node),
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("command_palette_category_all").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("command_palette_category_navigation").assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_category_navigation").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("command_palette_category_all").assertIsNotSelected()
     }
 }

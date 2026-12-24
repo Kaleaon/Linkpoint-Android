@@ -1532,10 +1532,32 @@ class UiLocalizationCoverageTest {
         return false
     }
 
-    private fun hasEmbeddedEnglishRun(text: String): Boolean {
+    // These exact protocol/product identifiers occur in the two bridge-help resources.
+    // The prim name must stay byte-for-byte intact for setup; the prose is still localized.
+    private val lslBridgeObjectNameRegex = Regex("""(?<![A-Za-z0-9_])#Linkpoint LSL Bridge v1\.0(?![A-Za-z0-9_]|\.[0-9])""")
+    private val lslBridgeProductNames = listOf(
+        Regex("""(?<![A-Za-z0-9_#])Firestorm LSL Bridge(?![A-Za-z0-9_])"""),
+        Regex("""(?<![A-Za-z0-9_#])Linkpoint LSL Bridge(?![A-Za-z0-9_])"""),
+    )
+
+    private fun hasEmbeddedEnglishRun(text: String, resourceLabel: String, baseText: String): Boolean {
         val withoutPlaceholders = formatPlaceholderStripRegex.replace(text, " ")
         val withoutUris = uriStripRegex.replace(withoutPlaceholders, " ")
-        val withoutExempt = exemptEnglishPhrasesRegex.replace(withoutUris, " ")
+        var withoutExempt = exemptEnglishPhrasesRegex.replace(withoutUris, " ")
+        if (resourceLabel == "string:lsl_bridge_setup_guide_body" ||
+            resourceLabel == "string:lsl_bridge_no_bridge_hint"
+        ) {
+            if (resourceLabel == "string:lsl_bridge_setup_guide_body" &&
+                lslBridgeObjectNameRegex.find(baseText) != null
+            ) {
+                withoutExempt = lslBridgeObjectNameRegex.replace(withoutExempt, " ")
+            }
+            for (product in lslBridgeProductNames) {
+                if (product.find(baseText) != null) {
+                    withoutExempt = product.replace(withoutExempt, " ")
+                }
+            }
+        }
         return embeddedEnglishRunRegex.find(withoutExempt) != null
     }
 
@@ -1611,9 +1633,16 @@ class UiLocalizationCoverageTest {
         // 7. Embedded English prose run (3+ consecutive ASCII words) in non-Latin locales
         if (scriptRegex != null &&
             !isAllowlisted &&
-            hasEmbeddedEnglishRun(localizedText)
+            hasEmbeddedEnglishRun(localizedText, resourceLabel, baseText)
         ) {
             violations += "$localeDirName/$fileName:$resourceLabel [embedded_english] (\"$localizedText\")"
+        }
+
+        if (resourceLabel == "string:lsl_bridge_setup_guide_body" &&
+            lslBridgeObjectNameRegex.find(baseText) != null &&
+            lslBridgeObjectNameRegex.find(localizedText) == null
+        ) {
+            violations += "$localeDirName/$fileName:$resourceLabel [lsl_bridge_object_identifier_changed] (\"$localizedText\")"
         }
 
         // 8. Arabic RTL directional arrow must flip LTR → / ASCII -> to RTL ←
@@ -2675,6 +2704,32 @@ class UiLocalizationCoverageTest {
             allowlist = emptyMap(),
         )
         assertEquals(emptyList<String>(), jaDakutenViolations)
+    }
+
+    @Test
+    fun bridgeIdentifiersAllowOnlyExactNamesInLocalizedSetupProse() {
+        val guide = "lsl_bridge_setup_guide_body"
+        val hint = "lsl_bridge_no_bridge_hint"
+        val baseGuide = "Wear Firestorm LSL Bridge or name the prim #Linkpoint LSL Bridge v1.0."
+        val baseHint = "Wear an existing Firestorm LSL Bridge."
+        fun check(key: String, localized: String, base: String = baseGuide): List<String> = findSemanticQualityViolations(
+            localeDirName = "values-ru",
+            fileName = "strings.xml",
+            localizedStrings = mapOf(key to localized),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(key to base),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+
+        val localizedGuide = "Наденьте Firestorm LSL Bridge или назовите прим «#Linkpoint LSL Bridge v1.0»."
+        assertEquals(emptyList<String>(), check(guide, localizedGuide))
+        assertEquals(emptyList<String>(), check(hint, "Наденьте существующий Firestorm LSL Bridge.", baseHint))
+        assertTrue(check(guide, "$localizedGuide Tap reconnect bridge now.").any { "[embedded_english]" in it })
+        assertTrue(check(guide, localizedGuide.replace("v1.0", "v1.1")).any { "[lsl_bridge_object_identifier_changed]" in it })
+        assertTrue(check(guide, localizedGuide.replace("v1.0", "v1.01")).any { "[lsl_bridge_object_identifier_changed]" in it })
+        assertTrue(check(guide, baseGuide).any { "[missing_target_script]" in it })
+        assertTrue(check("unrelated_help", localizedGuide).any { "[embedded_english]" in it })
     }
 
     @Test

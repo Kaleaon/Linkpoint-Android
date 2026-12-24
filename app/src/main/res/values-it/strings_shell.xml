@@ -530,13 +530,9 @@
     <string name="offline_build_shape_prism">Prisma</string>
     <string name="offline_build_shape_sphere">Sfera</string>
     <string name="offline_build_shape_torus">Toro</string>
-    <string name="offline_build_studio_alpha">Alfa</string>
-    <string name="offline_build_studio_blank_texture">Vuota</string>
-    <string name="offline_build_studio_clear_texture">Cancella</string>
     <string name="offline_build_studio_create_prim">Crea prim</string>
     <string name="offline_build_studio_delete">Elimina</string>
     <string name="offline_build_studio_empty_scene">Nessun prim nella scena locale. Tocca Crea prim per iniziare.</string>
-    <string name="offline_build_studio_position_section">Posizione (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d prim · %2$d selezionato</item>
         <item quantity="many">%1$d prim · %2$d selezionati</item>
@@ -544,7 +540,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">Seleziona tutto</string>
     <string name="offline_build_studio_subtitle">Area di lavoro prim locale · Nessun account o rete richiesta</string>
-    <string name="offline_build_studio_texture_label">Trama: %1$s</string>
     <string name="offline_build_studio_title">Studio costruzione offline</string>
     <string name="offline_build_studio_viewport_cd">Vista 3D dello Studio di costruzione offline</string>
     <string name="offline_build_studio_viewport_fallback_body">L\'anteprima 3D è in pausa o non disponibile su questo dispositivo. I controlli numerici di Oggetto, Texture e Allinea restano pienamente attivi.</string>
@@ -1009,6 +1004,11 @@
     <string name="service_live_update_rally_content_short">Raduno · %1$d/%2$d arrivati</string>
     <string name="service_region_restart_content">Riavvio della regione</string>
     <string name="service_status_audio_muted">Audio del mondo silenziato</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="one">%1$d alt online</item>
+        <item quantity="many">%1$d alt online</item>
+        <item quantity="other">%1$d alt online</item>
+    </plurals>
     <string name="service_status_connected">Connesso</string>
     <string name="service_status_connecting_grid">Connessione alla grid…</string>
     <string name="service_status_connecting_region">Connessione a %1$s…</string>
@@ -1348,6 +1348,16 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Caricamento</string>
     <string name="shell_crystal_logo_content_description">Logo di cristallo Linkpoint</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d fot/s</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Non connesso</string>
+    <string name="shell_cyberpunk_telemetry_status_online">Connesso</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Riconnessione in corso</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Simulatore rallentato</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Simulatore stabile</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Avviso del simulatore</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Connessione in corso</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Frequenza fotogrammi: %1$s, Stato: %2$s, Regione: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Non disponibile</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // BLOCCATO</string>
     <string name="shell_design_pack_link">LINK</string>

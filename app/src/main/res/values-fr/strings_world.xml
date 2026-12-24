@@ -549,6 +549,8 @@
     <string name="outfits_avatar_health_open_button">Ouvrir</string>
     <string name="outfits_remove_folder_failed_fallback">Impossible de retirer %1$s</string>
     <string name="outfits_remove_folder_success_fallback">%1$s retiré</string>
+    <string name="phototools_action_stage_avatars">Placer les avatars</string>
+    <string name="phototools_action_stage_avatars_count">Placer les avatars (%1$d)</string>
     <string name="phototools_camera_rail_default_name">Rail %1$d (%2$d s)</string>
     <string name="phototools_clear_reference_a">Effacer A</string>
     <string name="phototools_clear_reference_a_cd">Effacer la référence A épinglée</string>
@@ -1549,7 +1551,11 @@
     <string name="world_build_rez_studio_plan_error_open_file">Impossible d\'ouvrir le fichier sélectionné.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Le fichier de plan Studio dépasse la limite de %1$d Mo.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Le rez du prim « %1$s » a été bloqué par la session du viewer.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Le rez s’est arrêté avant tout envoi ou prim : %1$d données d’assets intégrés référencés sont manquantes. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">Le rez s’est arrêté avant tout envoi ou prim : %1$d fichier de données d’asset intégré référencé est manquant. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</item>
+        <item quantity="many">Le rez s’est arrêté avant tout envoi ou prim : %1$d fichiers de données d’assets intégrés référencés sont manquants. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</item>
+        <item quantity="other">Le rez s’est arrêté avant tout envoi ou prim : %1$d fichiers de données d’assets intégrés référencés sont manquants. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Délai dépassé en attendant ObjectUpdate du simulateur pour « %1$s ».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Échec du rez (%2$s). %1$d prim a déjà été rezzé dans le monde.</item>
@@ -1675,7 +1681,6 @@
     <string name="world_build_studio_alpha_mode_mask">Masquage alpha</string>
     <string name="world_build_studio_alpha_mode_none">Aucun</string>
     <string name="world_build_studio_apply_shape_parameters">Appliquer les paramètres de forme</string>
-    <string name="world_build_studio_apply_texture_color">Appliquer la texture et la couleur</string>
     <string name="world_build_studio_apply_texture_material">Appliquer texture et matériau</string>
     <string name="world_build_studio_apply_transform">Appliquer Transformer</string>
     <string name="world_build_studio_base_material_load_failed">Échec du chargement de la ressource de matériau de base.</string>
@@ -2370,7 +2375,6 @@
     <string name="world_command_palette_category_routines">Routines</string>
     <string name="world_command_palette_category_settings">Paramètres</string>
     <string name="world_command_palette_category_social">Social</string>
-    <string name="world_command_palette_chip_cd">Ouvrir la palette de commandes</string>
     <string name="world_command_palette_chip_label">Commandes</string>
     <string name="world_command_palette_clear_cd">Effacer la recherche</string>
     <string name="world_command_palette_confirm_title">Confirmation requise : %1$s</string>
@@ -2379,7 +2383,11 @@
     <string name="world_command_palette_kill_switch_banner">L\'arrêt d\'urgence est activé. Toute exécution de commande est désactivée jusqu\'à sa réactivation dans le Centre de contrôle des agents.</string>
     <string name="world_command_palette_listening">Écoute… prononcez une commande</string>
     <string name="world_command_palette_listening_muted_voice">Écoute… voix spatiale temporairement coupée</string>
-    <string name="world_command_palette_matches_announcement">%1$d résultats. Meilleur résultat : %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d résultat. Meilleur résultat : %2$s</item>
+        <item quantity="many">%1$d résultats. Meilleur résultat : %2$s</item>
+        <item quantity="other">%1$d résultats. Meilleur résultat : %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Aucune commande correspondante</string>
     <string name="world_command_palette_routine_started">Routine lancée : %1$s</string>
     <string name="world_command_palette_run">Exécuter</string>
@@ -3522,7 +3530,17 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Type de ressource non pris en charge pour .oxp</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Exportation arrêtée : %1$s dépasse la limite de %2$d Mo par ressource de cet appareil.</string>
     <string name="world_oxp_backup_export_button">Exporter .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">%1$d ressources et %2$d éléments de contenu n\'ont pas pu être téléchargés.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">%1$d ressource n’a pas pu être téléchargée</item>
+        <item quantity="many">%1$d ressources n’ont pas pu être téléchargées</item>
+        <item quantity="other">%1$d ressources n’ont pas pu être téléchargées</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">%1$d élément de contenu n’a pas pu être téléchargé</item>
+        <item quantity="many">%1$d éléments de contenu n’ont pas pu être téléchargés</item>
+        <item quantity="other">%1$d éléments de contenu n’ont pas pu être téléchargés</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s ; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Échec de l\'exportation (%1$d sur %2$d ressources téléchargées) : %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Inclure les scripts, notes, sons et animations autorisés</string>
     <string name="world_oxp_backup_include_contents_title">Inclure le contenu de l\'objet</string>
@@ -3877,6 +3895,8 @@
     <string name="world_pose_stand_stance_neutral_stand">Debout</string>
     <string name="world_pose_stand_stance_t_pose">Pose en T</string>
     <string name="world_pose_stand_title">Support de pose</string>
+    <string name="world_poser_align_face_target">Faire face</string>
+    <string name="world_poser_align_match_height">Aligner hauteur</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">%1$d os posé localement</item>
         <item quantity="many">%1$d os posés localement</item>
@@ -3936,8 +3956,11 @@
         <item quantity="many">%1$d articulations appliquées depuis la capture de pose (appuyez sur Annuler pour rétablir).</item>
         <item quantity="other">%1$d articulations appliquées depuis la capture de pose (appuyez sur Annuler pour rétablir).</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">Supprimer « %1$s » des préréglages de scène de groupe ?</string>
+    <string name="world_poser_confirm_delete_group_preset_title">Supprimer le préréglage de groupe ?</string>
     <string name="world_poser_confirm_delete_preset_message">Supprime définitivement la pose personnalisée sauvegardée préréglée \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Supprimer le préréglage de la position?</string>
+    <string name="world_poser_delete_group_preset_cd">Supprimer le préréglage de groupe %1$s</string>
     <string name="world_poser_delete_preset_cd">Supprimer le préréglage %1$s</string>
     <string name="world_poser_enable_local_title">Activer le poseur local</string>
     <string name="world_poser_export_anim_action">Exporter .anim</string>
@@ -3949,6 +3972,7 @@
         <item quantity="many">Fichier .anim v1.0 validé exporté (%1$d articulations).</item>
         <item quantity="other">Fichier .anim v1.0 validé exporté (%1$d articulations).</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">Applique les rôles localement à vous et aux avatars proches</string>
     <string name="world_poser_invalid_pose">Pose invalide</string>
     <string name="world_poser_joint_pitch">%1$s Tangage</string>
     <string name="world_poser_joint_roll">%1$s Roulis</string>
@@ -3962,6 +3986,11 @@
         <item quantity="other">%1$d os actifs · Aperçu local</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">Ajustements d\'articulations et préréglages en direct</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="one">%1$d avatar placé</item>
+        <item quantity="many">%1$d avatars placés</item>
+        <item quantity="other">%1$d avatars placés</item>
+    </plurals>
     <string name="world_poser_panel_title">Studio de pose d\'avatar</string>
     <string name="world_poser_publish_anim_action">Publier l\'animation</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -4010,13 +4039,30 @@
     <string name="world_poser_publish_success">\"%1$s\" téléversé dans l\'inventaire Animations.</string>
     <string name="world_poser_publish_success_playing">\"%1$s\" téléversé dans Animations et lecture démarrée dans le monde.</string>
     <string name="world_poser_publish_uploading">Téléversement du fichier .anim dans Animations…</string>
+    <string name="world_poser_reset_all_avatars">Tout réinitialiser</string>
+    <string name="world_poser_reset_all_avatars_undo">Toutes les poses et décalages d\'avatars ont été effacés</string>
     <string name="world_poser_reset_all_undo">Réinitialisez tous les os d\'avatar posés</string>
     <string name="world_poser_reset_joint_chip">Réinitialiser l\'articulation</string>
+    <string name="world_poser_reset_target">Réinitialiser la cible</string>
     <string name="world_poser_save">Enregistrer</string>
+    <string name="world_poser_save_group_preset_name">Nom du préréglage de groupe</string>
     <string name="world_poser_save_pose_name">Enregistrer le nom du pot</string>
     <string name="world_poser_section_body_group_joint">Groupe corporel et articulation</string>
+    <string name="world_poser_section_group_presets">Préréglages de scène de groupe</string>
     <string name="world_poser_section_publish_capture">Publier, exporter et capturer</string>
     <string name="world_poser_section_quick_presets">Préréglages de pose rapides</string>
+    <string name="world_poser_section_spatial_alignment">Alignement spatial (Local)</string>
+    <string name="world_poser_section_target_avatar">Avatar cible</string>
+    <string name="world_poser_spatial_dec_cd">Diminuer %1$s</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">Augmenter %1$s</string>
+    <string name="world_poser_spatial_offset_x">Décalage X</string>
+    <string name="world_poser_spatial_offset_y">Décalage Y</string>
+    <string name="world_poser_spatial_offset_yaw">Rotation</string>
+    <string name="world_poser_spatial_offset_z">Hauteur Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s (Simplifié)</string>
+    <string name="world_poser_target_jellydoll_notice">Cet avatar est actuellement simplifié (JellyDoll). L\'alignement spatial local reste actif ; augmentez la complexité ou rendez-le toujours visible pour voir les poses.</string>
+    <string name="world_poser_target_self">Moi (Soi)</string>
     <string name="world_poser_timeline_add_keyframe">Ajouter une image clé</string>
     <string name="world_poser_timeline_delete_keyframe">Supprimer</string>
     <string name="world_poser_timeline_duplicate_keyframe">Dupliquer</string>

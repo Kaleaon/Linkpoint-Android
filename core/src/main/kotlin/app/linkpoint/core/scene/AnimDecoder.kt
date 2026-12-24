@@ -692,14 +692,16 @@ class AnimFetcher(
         }
     }
 
-    // The null UUID and the blank/invisible/BoM texture sentinels can never
-    // name an animation (CapabilityAssetCache already fails closed on the
+    // The null UUID and the blank/invisible/default-avatar/BoM texture
+    // sentinels can never name an animation (CapabilityAssetCache already
+    // fails closed on the
     // null UUID alone): an animation slot carrying one (corrupt or
     // hand-edited data) has no asset to fetch, so never download, cache, or
     // record a failure for it, and never serve a poisoned entry.
     private fun isSentinelAnimId(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
         id == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(id)
 
     fun peek(id: UUID): KeyframeAnim? = if (isSentinelAnimId(id)) null else resolveBundled(id) ?: cache.peek(id)

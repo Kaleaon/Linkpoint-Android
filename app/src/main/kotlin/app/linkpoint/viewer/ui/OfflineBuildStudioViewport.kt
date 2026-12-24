@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,10 +43,12 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.world.BuildStudioAsyncAssetResolver
 import app.linkpoint.viewer.world.BuildStudioCameraState
 import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
 import app.linkpoint.viewer.world.BuildStudioViewportRenderer
@@ -61,6 +64,7 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
+import java.util.UUID
 import kotlin.math.hypot
 
 internal val ViewerHost.buildStudioTrimEvent: StateFlow<ViewerHost.MemoryTrimEvent>
@@ -104,9 +108,14 @@ internal fun OfflineBuildStudioViewport(
     assetCacheManager: AssetCacheManager? = null,
     localAssetStore: StudioLocalAssetStore? = null,
     gridKey: String = GridCacheKey.DEFAULT,
+    projectBaseMaterialProvider: ((UUID) -> GltfMaterial?)? = null,
+    projectMeshBytesProvider: ((UUID) -> ByteArray?)? = null,
+    projectSculptBytesProvider: ((UUID) -> ByteArray?)? = null,
+    assetResolver: BuildStudioAsyncAssetResolver? = null,
     lightingPreset: DressingRoomLightingPreset = DressingRoomLightingPreset.SOFT_STUDIO,
     sceneGeometryVersion: Int = 0,
     sceneTransformVersion: Int = 0,
+    projectAssetsVersion: Int = 0,
     paused: Boolean = false,
     forceFallback: Boolean = false,
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
@@ -139,6 +148,10 @@ internal fun OfflineBuildStudioViewport(
         assetCacheManager,
         localAssetStore,
         gridKey,
+        projectBaseMaterialProvider,
+        projectMeshBytesProvider,
+        projectSculptBytesProvider,
+        assetResolver,
         preFlight,
         filamentApiPreference,
         forceFallback,
@@ -162,6 +175,10 @@ internal fun OfflineBuildStudioViewport(
                         requestedFilamentApi = preFlight.activeFilamentApi,
                         filamentApiPreference = filamentApiPreference,
                         session = session,
+                        projectBaseMaterialProvider = projectBaseMaterialProvider ?: { null },
+                        projectMeshBytesProvider = projectMeshBytesProvider ?: { null },
+                        projectSculptBytesProvider = projectSculptBytesProvider ?: { null },
+                        assetResolver = assetResolver,
                     )
                 }
                 created to false
@@ -240,7 +257,13 @@ internal fun OfflineBuildStudioViewport(
     LaunchedEffect(activeRenderer, gizmoCallbacks) {
         activeRenderer?.setGizmoCallbacks(gizmoCallbacks)
     }
-    LaunchedEffect(activeRenderer, sceneGeometryVersion) {
+    var lastClearedProjectAssetsVersion by remember(assetResolver, session) { mutableIntStateOf(0) }
+    LaunchedEffect(activeRenderer, sceneGeometryVersion, projectAssetsVersion) {
+        if (projectAssetsVersion > 0 && lastClearedProjectAssetsVersion != projectAssetsVersion) {
+            lastClearedProjectAssetsVersion = projectAssetsVersion
+            assetResolver?.clearAll()
+            session.clearCaches()
+        }
         activeRenderer?.markSceneGeometryDirty()
     }
     LaunchedEffect(activeRenderer, sceneTransformVersion) {

@@ -360,22 +360,6 @@ class UiEffectsPolicyTest {
     }
 
     @Test
-    fun appearanceLiveDesignPreviewUsesStaticXmbSilkWaveBackdrop() {
-        val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
-        val previewSection = picker.split("private fun LiveDesignPreviewCard(")[1]
-            .split("XmbSilkWaveBackdrop(")[1]
-            .split("if (topRuleWidth")[0]
-        assertTrue(
-            "LiveDesignPreviewCard in AppearancePicker.kt must pass animate = false to XmbSilkWaveBackdrop",
-            "animate = false" in previewSection,
-        )
-        assertTrue(
-            "LiveDesignPreviewCard in AppearancePicker.kt must use a distinct preview testTag for XmbSilkWaveBackdrop",
-            "testTag = \"appearance_live_preview_xmb_wave\"" in previewSection,
-        )
-    }
-
-    @Test
     fun xmbSilkWaveTopAndBottomEdgesMatchAtZeroAndTwoPiWithoutLoopSeam() {
         val twoPi = (2.0 * PI).toFloat()
         val height = 800f

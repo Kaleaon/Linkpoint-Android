@@ -71,13 +71,8 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
-import app.linkpoint.core.scene.LiveSplitWipeAvailability
-import app.linkpoint.core.scene.PhotoLookFilter
-import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
-import app.linkpoint.core.scene.StudioLightState
-import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
@@ -117,9 +112,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.world.AntiAliasingMode
-import app.linkpoint.viewer.world.CameraPassthroughLens
-import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -128,7 +120,6 @@ import app.linkpoint.viewer.world.SavedVideoClip
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
-import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoResolution
@@ -304,8 +295,12 @@ fun PhototoolsDrawer(
     onRecenterCameraPassthrough: () -> Unit = {},
     onToggleLiveLightMatch: () -> Unit = {},
     onResetArCoreAnchor: () -> Unit = {},
+    onOpenPoser: () -> Unit = {},
 ) {
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val multiAvatarPoseState by host.multiAvatarPoseState.collectAsStateWithLifecycle()
+    val selfAvatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
+    val stagedAvatarCount = multiAvatarPoseState.stagedAvatarCountIncludingSelf(host.session.selfId, selfAvatarPoseState)
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val allowedSnapshotResolutions = remember(deviceTier) {
         SnapshotCapture.allowedResolutions(deviceTier)
@@ -588,6 +583,25 @@ fun PhototoolsDrawer(
                     onHideHud = onHideHud,
                 )
             }
+            ThemedHudChip(
+                label =
+                if (stagedAvatarCount > 0) {
+                    stringResource(
+                        R.string.phototools_action_stage_avatars_count,
+                        stagedAvatarCount,
+                    )
+                } else {
+                    stringResource(R.string.phototools_action_stage_avatars)
+                },
+                icon = LinkpointIcons.Avatar.NearbyGroup,
+                checked = stagedAvatarCount > 0,
+                accent = cs.secondary,
+                onClick = onOpenPoser,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("phototools_stage_avatars"),
+            )
             when (captureMode) {
                 PhototoolsCaptureMode.PHOTO -> {
                     ThemedFlowActionRow(
