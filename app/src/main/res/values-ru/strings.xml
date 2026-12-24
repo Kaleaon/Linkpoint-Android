@@ -2742,7 +2742,7 @@
     <string name="experiences_refresh_cd">Обновить список впечатлений</string>
     <string name="experiences_retry">Повторить</string>
     <string name="experiences_search_label">Поиск по названию, владельцу или UUID</string>
-    <string name="experiences_unsupported_body">Эта сеть не предоставляет AgentExperiences или UpdateAgentExperiences. Впечатления Second Life недоступны в OpenSim и локальных сетях.</string>
+    <string name="experiences_unsupported_body">Эта сеть не предоставляет GetExperiences или ExperiencePreferences. Впечатления Second Life недоступны в OpenSim и локальных сетях.</string>
     <string name="experiences_unsupported_title">Впечатления не поддерживаются в этой сети</string>
     <string name="experiences_view_allowed">Показать разрешённые</string>
     <string name="experiences_view_blocked">Показать заблокированные</string>
@@ -4627,6 +4627,7 @@
     <string name="offline_grid_iar_malformed_path">Архив содержит небезопасный или некорректный путь.</string>
     <string name="offline_grid_iar_open_failed">Не удалось открыть выбранный архив .iar.</string>
     <string name="offline_grid_iar_select_folders">Выберите папки для импорта</string>
+    <string name="offline_grid_iar_server_required">Запустите локальный сервер грида перед импортом архива .iar.</string>
     <string name="offline_grid_iar_summary">Версия %1$s · Папки: %2$s · Предметы: %3$s · Ассеты: %4$s</string>
     <string name="offline_grid_iar_working">Чтение архива .iar…</string>
     <string name="offline_grid_last_name">Фамилия</string>
@@ -7668,6 +7669,8 @@
     <string name="settings_parcel_admin_subtitle">Регион: %1$s · %2$d м² · Примы %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Управление участком</string>
     <string name="settings_parcel_admin_unban">Разблокировать</string>
+    <string name="settings_parcel_admin_undo_terrain">Отменить последнюю правку рельефа</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">Запрошена отмена последней правки рельефа.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Использует приватный голосовой канал участка вместо голосового канала владения</string>
     <string name="settings_parcel_admin_voice_restrict_title">Ограничить голос этим участком</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Ожидание данных участка от региона…</string>
@@ -12618,6 +12621,14 @@
     <string name="world_build_studio_features_section_physics">Физика</string>
     <string name="world_build_studio_features_section_projector">Проектор света</string>
     <string name="world_build_studio_features_section_reflection_probe">Зонд отражений</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">Макс. дистанция</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">Лимит: %1$sм</string>
+    <string name="world_build_studio_filter_movable_chip">Перемещаемые</string>
+    <string name="world_build_studio_filter_my_objects_chip">Мои объекты</string>
+    <string name="world_build_studio_filter_rejected_generic">Пропущено активными фильтрами выбора</string>
+    <string name="world_build_studio_filter_rejected_not_movable">Пропущено: объект заблокирован или неперемещаем</string>
+    <string name="world_build_studio_filter_rejected_not_owned">Пропущено: объект вам не принадлежит</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">Пропущено: объект дальше лимита выбора (%1$sм)</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Исправьте недопустимые числовые поля перед применением</string>
     <string name="world_build_studio_flag_locked">Заблокирован</string>
     <string name="world_build_studio_flag_phantom">Фантомный</string>
@@ -12634,13 +12645,14 @@
     <string name="world_build_studio_grid_frame_world">Мир</string>
     <string name="world_build_studio_grid_options">Параметры сетки</string>
     <string name="world_build_studio_grid_options_saved_status">Параметры сетки сохранены</string>
-    <string name="world_build_studio_grid_options_title">Параметры сетки</string>
+    <string name="world_build_studio_grid_options_title">Параметры сетки и выбора</string>
     <string name="world_build_studio_grid_precision_dec_cd">Уменьшить точность</string>
     <string name="world_build_studio_grid_precision_inc_cd">Увеличить точность</string>
     <string name="world_build_studio_grid_reference_label">Опорный объект</string>
     <string name="world_build_studio_grid_reference_none">Выберите прим в качестве опорного</string>
     <string name="world_build_studio_grid_rotation_step_label">Шаг вращения (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">Введите значение от 0,01 до 359,99</string>
+    <string name="world_build_studio_grid_section_title">Сетка</string>
     <string name="world_build_studio_grid_snap_off">Привязка</string>
     <string name="world_build_studio_grid_snap_on">Привязка: %1$sм</string>
     <string name="world_build_studio_grid_sub_units_label">Привязка к долям</string>
@@ -12652,6 +12664,7 @@
     <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
     <string name="world_build_studio_legacy_tint_color">Цвет оттенка</string>
+    <string name="world_build_studio_limit_select_distance_label">Ограничить дистанцию выбора</string>
     <string name="world_build_studio_link">Связать</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">Связано %1$d прим (корень #%2$d)</item>
@@ -12689,6 +12702,9 @@
     <string name="world_build_studio_mapping">Проекция</string>
     <string name="world_build_studio_mapping_default">По умолчанию</string>
     <string name="world_build_studio_mapping_planar">Планарная</string>
+    <string name="world_build_studio_max_select_distance_label">Макс. дистанция выбора (м)</string>
+    <string name="world_build_studio_max_select_distance_range_error">Введите значение от 1 до 256</string>
+    <string name="world_build_studio_max_select_distance_range_hint">Диапазон: от 1 до 256 м от аватара</string>
     <string name="world_build_studio_media_active_title">Активное медиа · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Активное медиа · Авторазмер</string>
     <string name="world_build_studio_media_align_uv">Выровнять UV</string>
@@ -12956,6 +12972,11 @@
         <item quantity="many">Остановлены скрипты (%1$d) в %2$s</item>
         <item quantity="other">Остановлены скрипты (%1$d) в %2$s</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">Выбирать только перемещаемые объекты</string>
+    <string name="world_build_studio_select_movable_only_summary">Пропускать заблокированные и неперемещаемые объекты</string>
+    <string name="world_build_studio_select_owned_only_label">Выбирать только мои объекты</string>
+    <string name="world_build_studio_select_owned_only_summary">Игнорировать примы других жителей</string>
+    <string name="world_build_studio_selection_filters_section_title">Фильтры выбора</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">Выбран %1$d прим · #%2$d</item>
         <item quantity="few">Выбраны %1$d прима · Корень #%2$d</item>

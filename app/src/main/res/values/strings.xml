@@ -184,6 +184,7 @@
     <string name="automation_match_parcel_label">Parcel name filter (blank for any)</string>
     <string name="automation_match_region_label">Region name filter (blank for any)</string>
     <string name="automation_maturity_adult">Adult</string>
+    <string name="automation_maturity_any">Any maturity</string>
     <string name="automation_maturity_general">General</string>
     <string name="automation_maturity_moderate">Moderate</string>
     <string name="automation_maturity_tiers_label">Region maturity tiers</string>
@@ -2675,7 +2676,7 @@
     <string name="experiences_refresh_cd">Refresh Experiences list</string>
     <string name="experiences_retry">Retry</string>
     <string name="experiences_search_label">Search by name, owner, or UUID</string>
-    <string name="experiences_unsupported_body">This grid does not advertise AgentExperiences or UpdateAgentExperiences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
+    <string name="experiences_unsupported_body">This grid does not advertise GetExperiences or ExperiencePreferences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
     <string name="experiences_unsupported_title">Experiences not supported on this grid</string>
     <string name="experiences_view_allowed">Show allowed</string>
     <string name="experiences_view_blocked">Show blocked</string>
@@ -4468,6 +4469,7 @@
     <string name="offline_grid_iar_malformed_path">Archive contains an unsafe or malformed path.</string>
     <string name="offline_grid_iar_open_failed">Unable to open the selected .iar archive.</string>
     <string name="offline_grid_iar_select_folders">Select folders to import</string>
+    <string name="offline_grid_iar_server_required">Start the local grid server before importing an .iar archive.</string>
     <string name="offline_grid_iar_summary">Version %1$s · Folders: %2$s · Items: %3$s · Assets: %4$s</string>
     <string name="offline_grid_iar_working">Reading .iar archive…</string>
     <string name="offline_grid_last_name">Last Name</string>
@@ -7364,6 +7366,8 @@
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Parcel Admin</string>
     <string name="settings_parcel_admin_unban">Unban</string>
+    <string name="settings_parcel_admin_undo_terrain">Undo Last Terrain Edit</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">Requested undo for last terrain edit.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Uses a private parcel voice channel instead of estate voice</string>
     <string name="settings_parcel_admin_voice_restrict_title">Restrict voice to this parcel</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Waiting for parcel data from the region…</string>
@@ -11997,6 +12001,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_features_section_physics">Physics</string>
     <string name="world_build_studio_features_section_projector">Light Projector</string>
     <string name="world_build_studio_features_section_reflection_probe">Reflection Probe</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">Max Distance</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">Limit: %1$sm</string>
+    <string name="world_build_studio_filter_movable_chip">Movable</string>
+    <string name="world_build_studio_filter_my_objects_chip">My Objects</string>
+    <string name="world_build_studio_filter_rejected_generic">Skipped by active selection filters</string>
+    <string name="world_build_studio_filter_rejected_not_movable">Skipped: object is locked or not movable</string>
+    <string name="world_build_studio_filter_rejected_not_owned">Skipped: object is not owned by you</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">Skipped: object is beyond %1$sm select limit</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Fix invalid number fields before applying</string>
     <string name="world_build_studio_flag_locked">Locked</string>
     <string name="world_build_studio_flag_phantom">Phantom</string>
@@ -12013,13 +12025,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_grid_frame_world">World</string>
     <string name="world_build_studio_grid_options">Grid Options</string>
     <string name="world_build_studio_grid_options_saved_status">Saved grid options</string>
-    <string name="world_build_studio_grid_options_title">Grid Options</string>
+    <string name="world_build_studio_grid_options_title">Grid &amp; Selection Options</string>
     <string name="world_build_studio_grid_precision_dec_cd">Decrease decimal precision</string>
     <string name="world_build_studio_grid_precision_inc_cd">Increase decimal precision</string>
     <string name="world_build_studio_grid_reference_label">Reference object</string>
     <string name="world_build_studio_grid_reference_none">Select a prim to use as reference</string>
     <string name="world_build_studio_grid_rotation_step_label">Rotation step (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">Enter a value between 0.01 and 359.99</string>
+    <string name="world_build_studio_grid_section_title">Grid</string>
     <string name="world_build_studio_grid_snap_off">Snap</string>
     <string name="world_build_studio_grid_snap_on">Snap: %1$sm</string>
     <string name="world_build_studio_grid_sub_units_label">Snap to sub-units</string>
@@ -12031,6 +12044,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_invalid_number_error">Invalid number</string>
     <string name="world_build_studio_invalid_uuid_error">Enter a valid 36-character UUID or pick from Inventory.</string>
     <string name="world_build_studio_legacy_tint_color">Tint Color</string>
+    <string name="world_build_studio_limit_select_distance_label">Limit Select Distance</string>
     <string name="world_build_studio_link">Link</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">Linked %1$d prim (root #%2$d)</item>
@@ -12066,6 +12080,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_mapping">Mapping</string>
     <string name="world_build_studio_mapping_default">Default</string>
     <string name="world_build_studio_mapping_planar">Planar</string>
+    <string name="world_build_studio_max_select_distance_label">Max select distance (m)</string>
+    <string name="world_build_studio_max_select_distance_range_error">Enter a value between 1 and 256</string>
+    <string name="world_build_studio_max_select_distance_range_hint">Range: 1 to 256 m from avatar</string>
     <string name="world_build_studio_media_active_title">Active Media · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Active Media · Auto size</string>
     <string name="world_build_studio_media_align_uv">Align UV</string>
@@ -12317,6 +12334,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Stopped %1$d script in %2$s</item>
         <item quantity="other">Stopped %1$d scripts in %2$s</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">Select Only Movable Objects</string>
+    <string name="world_build_studio_select_movable_only_summary">Skip locked or non-movable objects</string>
+    <string name="world_build_studio_select_owned_only_label">Select Only My Objects</string>
+    <string name="world_build_studio_select_owned_only_summary">Ignore prims owned by other residents</string>
+    <string name="world_build_studio_selection_filters_section_title">Selection Filters</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim selected · #%2$d</item>
         <item quantity="other">%1$d prims selected · Root #%2$d</item>

@@ -651,6 +651,10 @@ class GlesWorldRenderer(
     @Volatile override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    @Volatile override var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)? = null
+
+    @Volatile override var onBuildPickFilteredOut: ((PickHit) -> Unit)? = null
+
     @Volatile override var onStylusContextMenu: ((PickHit) -> Unit)? = null
 
     @Volatile override var doubleTapLandEnabled: Boolean = false
@@ -1161,6 +1165,8 @@ class GlesWorldRenderer(
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
+        buildPickCandidateFilterProvider = { buildPickCandidateFilter },
+        onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
     )
 
     @Volatile private var mouselookSelfVisibilitySnapshot: MouselookSelfVisibilitySnapshot =
@@ -2250,9 +2256,11 @@ class GlesWorldRenderer(
             textureFetcher = textureFetcher,
             previewMipCount = tex?.previewMipCount ?: 0,
             upgradedOnGpuCount = tex?.upgradedOnGpuCount ?: 0,
-            texBytesUsed = (tex?.textureBytesUsed ?: 0L) +
+            texBytesUsed =
+            (tex?.textureBytesUsed ?: 0L) +
                 (tex?.mediaTextureBytesUsed ?: 0L) +
-                splitSpecularGpuCache.estimatedGpuBytes,
+                splitSpecularGpuCache.estimatedGpuBytes +
+                (envPasses?.estimatedGpuTextureBytes ?: 0L),
             gpuTextureEvictions = tex?.gpuTextureEvictions ?: 0L,
             gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: 0L,
             skipFrameIdleCount = skipFrameStats.idleCount,
@@ -2279,6 +2287,7 @@ class GlesWorldRenderer(
             legacyBumpTextureBytes = legacyBumpCache.estimatedGpuBytes,
             skyIblTextureBytes = skyIblManager?.estimatedGpuBytes ?: 0L,
             splitSpecularTextureBytes = splitSpecularGpuCache.estimatedGpuBytes,
+            environmentTextureBytes = envPasses?.estimatedGpuTextureBytes ?: 0L,
             sharedGeometryCacheBytes = sharedGeometryBytes,
             ownedDrawnGeometryBytes = ownedDrawnGeometryTracker.totalBytes,
             environmentGeometryBytes = envPasses?.estimatedGeometryBytes ?: 0L,

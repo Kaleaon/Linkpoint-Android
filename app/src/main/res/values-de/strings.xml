@@ -2628,7 +2628,7 @@
     <string name="experiences_refresh_cd">Erlebnisliste aktualisieren</string>
     <string name="experiences_retry">Erneut versuchen</string>
     <string name="experiences_search_label">Nach Name, Eigentümer oder UUID suchen</string>
-    <string name="experiences_unsupported_body">Dieses Grid bietet weder AgentExperiences noch UpdateAgentExperiences an. Second Life-Erlebnisse sind auf OpenSim- und lokalen Grids nicht verfügbar.</string>
+    <string name="experiences_unsupported_body">Dieses Grid bietet weder GetExperiences noch ExperiencePreferences an. Second Life-Erlebnisse sind auf OpenSim- und lokalen Grids nicht verfügbar.</string>
     <string name="experiences_unsupported_title">Erlebnisse werden in diesem Grid nicht unterstützt</string>
     <string name="experiences_view_allowed">Erlaubte anzeigen</string>
     <string name="experiences_view_blocked">Blockierte anzeigen</string>
@@ -4381,6 +4381,7 @@
     <string name="offline_grid_iar_malformed_path">Archiv enthält einen unsicheren oder ungültigen Pfad.</string>
     <string name="offline_grid_iar_open_failed">Das ausgewählte .iar-Archiv konnte nicht geöffnet werden.</string>
     <string name="offline_grid_iar_select_folders">Ordner für den Import auswählen</string>
+    <string name="offline_grid_iar_server_required">Starte den lokalen Grid-Server, bevor du ein .iar-Archiv importierst.</string>
     <string name="offline_grid_iar_summary">Version %1$s · Ordner: %2$s · Objekte: %3$s · Assets: %4$s</string>
     <string name="offline_grid_iar_working">.iar-Archiv wird gelesen…</string>
     <string name="offline_grid_last_name">Nachname</string>
@@ -7270,6 +7271,8 @@
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Parzellenverwaltung</string>
     <string name="settings_parcel_admin_unban">Entbannen</string>
+    <string name="settings_parcel_admin_undo_terrain">Letzte Geländebearbeitung rückgängig machen</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">Rückgängigmachen der letzten Geländebearbeitung angefordert.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Verwendet einen privaten Parzellen-Sprachkanal statt des Estate-Sprachchats</string>
     <string name="settings_parcel_admin_voice_restrict_title">Sprachchat auf diese Parzelle beschränken</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Warten auf Paketdaten aus der Region…</string>
@@ -11884,6 +11887,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_features_section_physics">Physik</string>
     <string name="world_build_studio_features_section_projector">Lichtprojektor</string>
     <string name="world_build_studio_features_section_reflection_probe">Reflexionssonde</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">Max. Distanz</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">Limit: %1$sm</string>
+    <string name="world_build_studio_filter_movable_chip">Beweglich</string>
+    <string name="world_build_studio_filter_my_objects_chip">Meine Objekte</string>
+    <string name="world_build_studio_filter_rejected_generic">Durch aktive Auswahlfilter übersprungen</string>
+    <string name="world_build_studio_filter_rejected_not_movable">Übersprungen: Objekt ist gesperrt oder unbeweglich</string>
+    <string name="world_build_studio_filter_rejected_not_owned">Übersprungen: Objekt gehört dir nicht</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">Übersprungen: Objekt liegt außerhalb des %1$sm-Auswahllimits</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Ungültige Zahlenfelder vor dem Anwenden korrigieren</string>
     <string name="world_build_studio_flag_locked">Gesperrt</string>
     <string name="world_build_studio_flag_phantom">Phantom</string>
@@ -11900,13 +11911,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_grid_frame_world">Welt</string>
     <string name="world_build_studio_grid_options">Rasteroptionen</string>
     <string name="world_build_studio_grid_options_saved_status">Rasteroptionen gespeichert</string>
-    <string name="world_build_studio_grid_options_title">Rasteroptionen</string>
+    <string name="world_build_studio_grid_options_title">Raster- &amp; Auswahloptionen</string>
     <string name="world_build_studio_grid_precision_dec_cd">Dezimalstellen verringern</string>
     <string name="world_build_studio_grid_precision_inc_cd">Dezimalstellen erhöhen</string>
     <string name="world_build_studio_grid_reference_label">Referenzobjekt</string>
     <string name="world_build_studio_grid_reference_none">Prim als Referenz auswählen</string>
     <string name="world_build_studio_grid_rotation_step_label">Drehschritt (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">Wert zwischen 0,01 und 359,99 eingeben</string>
+    <string name="world_build_studio_grid_section_title">Raster</string>
     <string name="world_build_studio_grid_snap_off">Einrasten</string>
     <string name="world_build_studio_grid_snap_on">Raster: %1$sm</string>
     <string name="world_build_studio_grid_sub_units_label">An Untereinheiten ausrichten</string>
@@ -11918,6 +11930,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_invalid_number_error">Ungültige Zahl</string>
     <string name="world_build_studio_invalid_uuid_error">Geben Sie einen gültigen 36-stelligen UUID ein oder wählen Sie aus dem Inventar.</string>
     <string name="world_build_studio_legacy_tint_color">Farbton</string>
+    <string name="world_build_studio_limit_select_distance_label">Auswahlentfernung begrenzen</string>
     <string name="world_build_studio_link">Verknüpfen</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">%1$d Prim verknüpft (Wurzel #%2$d)</item>
@@ -11953,6 +11966,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_mapping">Texturzuordnung</string>
     <string name="world_build_studio_mapping_default">Standard</string>
     <string name="world_build_studio_mapping_planar">Eben</string>
+    <string name="world_build_studio_max_select_distance_label">Max. Auswahlentfernung (m)</string>
+    <string name="world_build_studio_max_select_distance_range_error">Wert zwischen 1 und 256 eingeben</string>
+    <string name="world_build_studio_max_select_distance_range_hint">Bereich: 1 bis 256 m vom Avatar</string>
     <string name="world_build_studio_media_active_title">Aktive Medien · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Aktive Medien · Automatische Größe</string>
     <string name="world_build_studio_media_align_uv">UV ausrichten</string>
@@ -12204,6 +12220,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d Skript in %2$s gestoppt</item>
         <item quantity="other">%1$d Skripte in %2$s gestoppt</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">Nur bewegliche Objekte auswählen</string>
+    <string name="world_build_studio_select_movable_only_summary">Gesperrte oder unbewegliche Objekte überspringen</string>
+    <string name="world_build_studio_select_owned_only_label">Nur eigene Objekte auswählen</string>
+    <string name="world_build_studio_select_owned_only_summary">Prims anderer Einwohner ignorieren</string>
+    <string name="world_build_studio_selection_filters_section_title">Auswahlfilter</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim ausgewählt · #%2$d</item>
         <item quantity="other">%1$d Prims ausgewählt · Wurzel #%2$d</item>

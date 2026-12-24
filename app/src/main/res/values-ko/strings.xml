@@ -2571,7 +2571,7 @@
     <string name="experiences_refresh_cd">익스피리언스 목록 새로고침</string>
     <string name="experiences_retry">다시 시도</string>
     <string name="experiences_search_label">이름, 소유자 또는 UUID로 검색</string>
-    <string name="experiences_unsupported_body">이 그리드는 AgentExperiences 또는 UpdateAgentExperiences를 제공하지 않습니다. Second Life 익스피리언스는 OpenSim 및 로컬 그리드에서 사용할 수 없습니다.</string>
+    <string name="experiences_unsupported_body">이 그리드는 GetExperiences 또는 ExperiencePreferences를 제공하지 않습니다. Second Life 익스피리언스는 OpenSim 및 로컬 그리드에서 사용할 수 없습니다.</string>
     <string name="experiences_unsupported_title">이 그리드에서는 익스피리언스를 지원하지 않습니다</string>
     <string name="experiences_view_allowed">허용됨 표시</string>
     <string name="experiences_view_blocked">차단됨 표시</string>
@@ -4258,6 +4258,7 @@
     <string name="offline_grid_iar_malformed_path">아카이브에 안전하지 않거나 잘못된 경로가 포함되어 있습니다.</string>
     <string name="offline_grid_iar_open_failed">선택한 .iar 아카이브를 열 수 없습니다.</string>
     <string name="offline_grid_iar_select_folders">가져올 폴더 선택</string>
+    <string name="offline_grid_iar_server_required">.iar 아카이브를 가져오기 전에 로컬 그리드 서버를 시작하세요.</string>
     <string name="offline_grid_iar_summary">버전 %1$s · 폴더: %2$s · 항목: %3$s · 에셋: %4$s</string>
     <string name="offline_grid_iar_working">.iar 아카이브 읽는 중…</string>
     <string name="offline_grid_last_name">성</string>
@@ -7071,6 +7072,8 @@
     <string name="settings_parcel_admin_subtitle">지역: %1$s · %2$d m² · 프림 %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">구획 관리</string>
     <string name="settings_parcel_admin_unban">차단 해제</string>
+    <string name="settings_parcel_admin_undo_terrain">마지막 지형 편집 실행 취소</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">마지막 지형 편집 실행 취소를 요청했습니다.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">에스테이트 음성 대신 비공개 토지 음성 채널을 사용합니다</string>
     <string name="settings_parcel_admin_voice_restrict_title">이 토지로 음성 제한</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">지역에서 소포 데이터를 기다리고 …</string>
@@ -11517,6 +11520,14 @@
     <string name="world_build_studio_features_section_physics">물리</string>
     <string name="world_build_studio_features_section_projector">라이트 프로젝터</string>
     <string name="world_build_studio_features_section_reflection_probe">반사 프로브</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">최대 거리</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">제한: %1$sm</string>
+    <string name="world_build_studio_filter_movable_chip">이동 가능</string>
+    <string name="world_build_studio_filter_my_objects_chip">내 오브젝트</string>
+    <string name="world_build_studio_filter_rejected_generic">활성 선택 필터에 의해 건너뛰었습니다</string>
+    <string name="world_build_studio_filter_rejected_not_movable">건너뜀: 잠겼거나 이동할 수 없는 오브젝트입니다</string>
+    <string name="world_build_studio_filter_rejected_not_owned">건너뜀: 소유하지 않은 오브젝트입니다</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">건너뜀: 선택 거리 제한(%1$sm)을 초과했습니다</string>
     <string name="world_build_studio_fix_invalid_numbers_status">적용하기 전에 잘못된 숫자 필드를 수정하세요</string>
     <string name="world_build_studio_flag_locked">잠김</string>
     <string name="world_build_studio_flag_phantom">팬텀</string>
@@ -11533,13 +11544,14 @@
     <string name="world_build_studio_grid_frame_world">월드</string>
     <string name="world_build_studio_grid_options">그리드 옵션</string>
     <string name="world_build_studio_grid_options_saved_status">그리드 옵션을 저장했습니다</string>
-    <string name="world_build_studio_grid_options_title">그리드 옵션</string>
+    <string name="world_build_studio_grid_options_title">그리드 및 선택 옵션</string>
     <string name="world_build_studio_grid_precision_dec_cd">소수 자릿수 줄이기</string>
     <string name="world_build_studio_grid_precision_inc_cd">소수 자릿수 늘리기</string>
     <string name="world_build_studio_grid_reference_label">참조 오브젝트</string>
     <string name="world_build_studio_grid_reference_none">참조로 사용할 프림을 선택하세요</string>
     <string name="world_build_studio_grid_rotation_step_label">회전 단계 (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">0.01에서 359.99 사이의 값을 입력하세요</string>
+    <string name="world_build_studio_grid_section_title">그리드</string>
     <string name="world_build_studio_grid_snap_off">스냅</string>
     <string name="world_build_studio_grid_snap_on">스냅: %1$sm</string>
     <string name="world_build_studio_grid_sub_units_label">하위 단위에 스냅</string>
@@ -11551,6 +11563,7 @@
     <string name="world_build_studio_invalid_number_error">잘못된 숫자</string>
     <string name="world_build_studio_invalid_uuid_error">유효한 36-character UUID를 입력하거나 Inventory에서 선택하십시오.</string>
     <string name="world_build_studio_legacy_tint_color">틴트 색상</string>
+    <string name="world_build_studio_limit_select_distance_label">선택 거리 제한</string>
     <string name="world_build_studio_link">팟캐스트</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="other">프림 %1$d개 연결됨(루트 #%2$d)</item>
@@ -11585,6 +11598,9 @@
     <string name="world_build_studio_mapping">매핑</string>
     <string name="world_build_studio_mapping_default">기본값</string>
     <string name="world_build_studio_mapping_planar">평면</string>
+    <string name="world_build_studio_max_select_distance_label">최대 선택 거리 (m)</string>
+    <string name="world_build_studio_max_select_distance_range_error">1에서 256 사이의 값을 입력하세요</string>
+    <string name="world_build_studio_max_select_distance_range_hint">범위: 아바타로부터 1~256m</string>
     <string name="world_build_studio_media_active_title">활성 미디어 · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">활성 미디어 · 자동 크기</string>
     <string name="world_build_studio_media_align_uv">UV 정렬</string>
@@ -11828,6 +11844,11 @@
     <plurals name="world_build_studio_scripts_stop_all_status">
         <item quantity="other">%2$s의 스크립트 %1$d개를 중지했습니다</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">이동 가능한 오브젝트만 선택</string>
+    <string name="world_build_studio_select_movable_only_summary">잠겼거나 이동할 수 없는 오브젝트 건너뛰기</string>
+    <string name="world_build_studio_select_owned_only_label">내 오브젝트만 선택</string>
+    <string name="world_build_studio_select_owned_only_summary">다른 거주자가 소유한 프림 무시</string>
+    <string name="world_build_studio_selection_filters_section_title">선택 필터</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="other">%1$d prims 선택 · 루트 #%2$d</item>
     </plurals>

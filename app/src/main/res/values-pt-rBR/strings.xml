@@ -2685,7 +2685,7 @@
     <string name="experiences_refresh_cd">Atualizar lista de Experiências</string>
     <string name="experiences_retry">Tentar novamente</string>
     <string name="experiences_search_label">Pesquisar por nome, proprietário ou UUID</string>
-    <string name="experiences_unsupported_body">Esta grade não anuncia AgentExperiences nem UpdateAgentExperiences. As Experiências do Second Life não estão disponíveis no OpenSim e em grades locais.</string>
+    <string name="experiences_unsupported_body">Esta grade não anuncia GetExperiences nem ExperiencePreferences. As Experiências do Second Life não estão disponíveis no OpenSim e em grades locais.</string>
     <string name="experiences_unsupported_title">Experiências não compatíveis nesta grade</string>
     <string name="experiences_view_allowed">Mostrar permitidas</string>
     <string name="experiences_view_blocked">Mostrar bloqueadas</string>
@@ -4504,6 +4504,7 @@
     <string name="offline_grid_iar_malformed_path">O arquivo contém um caminho inseguro ou inválido.</string>
     <string name="offline_grid_iar_open_failed">Não foi possível abrir o arquivo .iar selecionado.</string>
     <string name="offline_grid_iar_select_folders">Selecione pastas para importar</string>
+    <string name="offline_grid_iar_server_required">Inicie o servidor de grid local antes de importar um arquivo .iar.</string>
     <string name="offline_grid_iar_summary">Versão %1$s · Pastas: %2$s · Itens: %3$s · Recursos: %4$s</string>
     <string name="offline_grid_iar_working">Lendo arquivo .iar…</string>
     <string name="offline_grid_last_name">Sobrenome</string>
@@ -7469,6 +7470,8 @@
     <string name="settings_parcel_admin_subtitle">Região: %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Admin. da parcela</string>
     <string name="settings_parcel_admin_unban">Desbanir</string>
+    <string name="settings_parcel_admin_undo_terrain">Desfazer última edição de terreno</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">Solicitado desfazer a última edição de terreno.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Usa um canal de voz privado da parcela em vez da voz da propriedade</string>
     <string name="settings_parcel_admin_voice_restrict_title">Restringir voz a esta parcela</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Esperando os dados da região…</string>
@@ -12251,6 +12254,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_features_section_physics">Física</string>
     <string name="world_build_studio_features_section_projector">Projetor de luz</string>
     <string name="world_build_studio_features_section_reflection_probe">Sonda de reflexão</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">Distância máx.</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">Limite: %1$sm</string>
+    <string name="world_build_studio_filter_movable_chip">Móveis</string>
+    <string name="world_build_studio_filter_my_objects_chip">Meus objetos</string>
+    <string name="world_build_studio_filter_rejected_generic">Ignorado pelos filtros de seleção ativos</string>
+    <string name="world_build_studio_filter_rejected_not_movable">Ignorado: objeto bloqueado ou não móvel</string>
+    <string name="world_build_studio_filter_rejected_not_owned">Ignorado: o objeto não pertence a você</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">Ignorado: objeto além do limite de seleção de %1$sm</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Corrija os campos numéricos inválidos antes de aplicar</string>
     <string name="world_build_studio_flag_locked">Bloqueado</string>
     <string name="world_build_studio_flag_phantom">Fantasma</string>
@@ -12267,13 +12278,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_grid_frame_world">Mundo</string>
     <string name="world_build_studio_grid_options">Opções de grade</string>
     <string name="world_build_studio_grid_options_saved_status">Opções de grade salvas</string>
-    <string name="world_build_studio_grid_options_title">Opções de grade</string>
+    <string name="world_build_studio_grid_options_title">Opções de grade e seleção</string>
     <string name="world_build_studio_grid_precision_dec_cd">Diminuir precisão decimal</string>
     <string name="world_build_studio_grid_precision_inc_cd">Aumentar precisão decimal</string>
     <string name="world_build_studio_grid_reference_label">Objeto de referência</string>
     <string name="world_build_studio_grid_reference_none">Selecione um prim como referência</string>
     <string name="world_build_studio_grid_rotation_step_label">Passo de rotação (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">Informe um valor entre 0,01 e 359,99</string>
+    <string name="world_build_studio_grid_section_title">Grade</string>
     <string name="world_build_studio_grid_snap_off">Ajustar</string>
     <string name="world_build_studio_grid_snap_on">Ajustar: %1$sm</string>
     <string name="world_build_studio_grid_sub_units_label">Ajustar a subunidades</string>
@@ -12285,6 +12297,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_invalid_number_error">Número inválido</string>
     <string name="world_build_studio_invalid_uuid_error">Introduza um válido 36 caracteres UUID ou escolha no Inventário.</string>
     <string name="world_build_studio_legacy_tint_color">Cor de tonalidade</string>
+    <string name="world_build_studio_limit_select_distance_label">Limitar distância de seleção</string>
     <string name="world_build_studio_link">Vincular</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">%1$d prim vinculado (raiz #%2$d)</item>
@@ -12321,6 +12334,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_mapping">Mapeamento</string>
     <string name="world_build_studio_mapping_default">Padrão</string>
     <string name="world_build_studio_mapping_planar">Plano</string>
+    <string name="world_build_studio_max_select_distance_label">Distância máx. de seleção (m)</string>
+    <string name="world_build_studio_max_select_distance_range_error">Digite um valor entre 1 e 256</string>
+    <string name="world_build_studio_max_select_distance_range_hint">Faixa: 1 a 256 m do avatar</string>
     <string name="world_build_studio_media_active_title">Mídia ativa · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Mídia ativa · Tamanho automático</string>
     <string name="world_build_studio_media_align_uv">Alinhar UV</string>
@@ -12580,6 +12596,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d scripts parados em %2$s</item>
         <item quantity="other">%1$d scripts parados em %2$s</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">Selecionar apenas objetos móveis</string>
+    <string name="world_build_studio_select_movable_only_summary">Ignorar objetos bloqueados ou não móveis</string>
+    <string name="world_build_studio_select_owned_only_label">Selecionar apenas meus objetos</string>
+    <string name="world_build_studio_select_owned_only_summary">Ignorar prims de outros residentes</string>
+    <string name="world_build_studio_selection_filters_section_title">Filtros de seleção</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim selecionado · #%2$d</item>
         <item quantity="many">%1$d prims selecionados · Raiz #%2$d</item>
