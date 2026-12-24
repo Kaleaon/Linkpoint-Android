@@ -348,7 +348,7 @@ class AttachmentProtocolAndNameValueTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsBatchesAttachmentsWithStackingBit() = runBlocking {
+    fun wearFolderOutfitItemsResultBatchesAttachmentsWithStackingBit() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val folderId = UUID.randomUUID()
@@ -363,8 +363,9 @@ class AttachmentProtocolAndNameValueTest {
                 session.connect(loginResult(sim, rootId, cofId))
                 setInventoryItems(session, mapOf(cofId to emptyList(), folderId to listOf(att1, att2, att3)))
 
-                val count = session.wearFolderOutfitItems(folderId)
-                assertEquals(3, count)
+                val result = session.wearFolderOutfitItemsResult(folderId)
+                assertTrue("Expected Success wearing folder attachments, got $result", result is OutfitActionResult.Success)
+                assertEquals(3, (result as OutfitActionResult.Success).itemCount)
                 sim.activitySignal.awaitCondition(what = "multi-rez batch") {
                     sim.multiRezzedBatches.isNotEmpty()
                 }

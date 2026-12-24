@@ -1161,6 +1161,53 @@ class LocalGridServerTest {
     }
 
     @Test
+    fun startingCrouchWhileStrafingAlongYBlocksLowObstacleClipping() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val lowObstacle = LocalSimPhysics.PrimCollider(
+            localId = 203L,
+            x = 130f,
+            y = 128f,
+            z = terrain + 0.175f,
+            sx = 2f,
+            sy = 2f,
+            sz = 0.35f,
+        )
+        val lowColliders = listOf(lowObstacle)
+        val standingSouthOfCurb = LocalSimPhysics.AvatarPhysicsState(
+            x = lowObstacle.x,
+            y = lowObstacle.minY - LocalSimPhysics.AVATAR_RADIUS - 0.02f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = false,
+            supportHeight = terrain,
+        )
+
+        val crouchedIntoY = LocalSimPhysics.step(
+            standingSouthOfCurb,
+            LocalSimPhysics.AvatarControlInput(
+                app.linkpoint.core.net.AgentControl.UP_NEG or app.linkpoint.core.net.AgentControl.LEFT_POS,
+            ),
+            lowColliders,
+            terrain,
+        )
+
+        assertTrue("Avatar should enter crouch", crouchedIntoY.crouching)
+        assertEquals(lowObstacle.minY - LocalSimPhysics.AVATAR_RADIUS, crouchedIntoY.y, 1e-4f)
+        assertEquals(0f, crouchedIntoY.vy, 1e-4f)
+        org.junit.Assert.assertFalse(
+            "Starting crouch must not clip into low obstacle along Y",
+            LocalSimPhysics.intersectsAnyCollider(
+                crouchedIntoY.x,
+                crouchedIntoY.y,
+                crouchedIntoY.z,
+                crouchedIntoY.halfHeight,
+                lowColliders,
+            ),
+        )
+    }
+
+    @Test
     fun sitOnPrimSitOnGroundAndStandUpUpdatePoseAndLockLocomotion() {
         val colliders = LocalGridServer.SCENE_COLLIDERS
         val start = LocalSimPhysics.AvatarPhysicsState(x = LocalGridServer.SPAWN_X, y = LocalGridServer.SPAWN_Y, z = LocalGridServer.SPAWN_Z)
