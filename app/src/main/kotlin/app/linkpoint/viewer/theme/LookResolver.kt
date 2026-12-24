@@ -1062,11 +1062,13 @@ object LookResolver {
         0.dp
     }
 
+    private val PILL_CORNER_SHAPE: Shape = RoundedCornerShape(999.dp)
+
     /** Resolves semantic button shape purely from a [LayoutPack] and its [LayoutLook]. */
     fun buttonShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
 
-        CardStyle.CAP -> RoundedCornerShape(999.dp)
+        CardStyle.CAP -> PILL_CORNER_SHAPE
 
         CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
 
@@ -1093,7 +1095,7 @@ object LookResolver {
     fun badgeShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
 
-        CardStyle.CAP, CardStyle.TONAL, CardStyle.GLOSS, CardStyle.FROSTED -> RoundedCornerShape(999.dp)
+        CardStyle.CAP, CardStyle.TONAL, CardStyle.GLOSS, CardStyle.FROSTED -> PILL_CORNER_SHAPE
 
         CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
 
@@ -1404,7 +1406,7 @@ object LookResolver {
     fun trackShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
         CardStyle.FLAT -> RectangleShape
 
-        CardStyle.CAP, CardStyle.TONAL -> RoundedCornerShape(999.dp)
+        CardStyle.CAP, CardStyle.TONAL -> PILL_CORNER_SHAPE
 
         CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
 
@@ -1538,7 +1540,7 @@ object LookResolver {
         NavChrome.BOTTOM_DOCK,
         NavChrome.ORBITAL_HUD,
         NavChrome.M3_EXPRESSIVE,
-        -> RoundedCornerShape(999.dp)
+        -> PILL_CORNER_SHAPE
     }
 
     /** Resolves semantic switch/slider thumb shape for a [LayoutPack]. */
@@ -1594,7 +1596,7 @@ object LookResolver {
         NavChrome.BOTTOM_EDITORIAL,
         -> RoundedCornerShape(2.dp)
 
-        NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(999.dp)
+        NavChrome.LCARS_SPLIT_FRAME -> PILL_CORNER_SHAPE
 
         NavChrome.COMPACT_DOCK -> RoundedCornerShape(4.dp)
 
@@ -1622,7 +1624,7 @@ object LookResolver {
         NavChrome.STARGATE_COMMAND,
         -> CutCornerShape(5.dp)
 
-        NavChrome.LCARS_SPLIT_FRAME -> RoundedCornerShape(999.dp)
+        NavChrome.LCARS_SPLIT_FRAME -> PILL_CORNER_SHAPE
 
         NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
 
@@ -2543,7 +2545,13 @@ object LookResolver {
             !isTitlebarChrome &&
             !isStargateTacticalFrame &&
             (layout.navChrome == NavChrome.MAC_AQUA || isAquaPorcelainTreatment)
-        val windowSurface = if (isMacAquaChrome) colorScheme.surfaceContainerLowest else colorScheme.surface
+        val isTonalCard = layout.look.card == CardStyle.TONAL
+        val isBorderlessTonal = isTonalCard && wc.borderWidth <= 0.dp
+        val windowSurface = when {
+            isMacAquaChrome -> colorScheme.surfaceContainerLowest
+            isTonalCard -> colorScheme.surfaceContainerHigh
+            else -> colorScheme.surface
+        }
         val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
         val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
         val isGeometricStepped = !isEditorialPress &&
@@ -2585,9 +2593,26 @@ object LookResolver {
                 if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
             }
 
-            isSweepDesk || cornerStyle == DesktopCornerStyle.PILL -> {
-                val topRadius = wc.panelRadius.coerceAtLeast(if (isSweepDesk) 22.dp else 16.dp)
-                val bottomRadius = (topRadius - 8.dp).coerceAtLeast(if (isSweepDesk) 14.dp else 8.dp)
+            isSweepDesk -> {
+                val topRadius = wc.panelRadius.coerceAtLeast(0.dp)
+                val bottomRadius = (topRadius - 8.dp).coerceAtLeast(0.dp)
+                if (topRadius <= 0.dp) {
+                    RectangleShape
+                } else if (isShaded) {
+                    RoundedCornerShape(topRadius)
+                } else {
+                    RoundedCornerShape(
+                        topStart = topRadius,
+                        topEnd = topRadius,
+                        bottomEnd = bottomRadius,
+                        bottomStart = bottomRadius,
+                    )
+                }
+            }
+
+            cornerStyle == DesktopCornerStyle.PILL -> {
+                val topRadius = wc.panelRadius.coerceAtLeast(16.dp)
+                val bottomRadius = (topRadius - 8.dp).coerceAtLeast(8.dp)
                 if (isShaded) {
                     RoundedCornerShape(topRadius)
                 } else {
@@ -2619,11 +2644,12 @@ object LookResolver {
 
         val borderWidth: Dp = when {
             isBevelFrame -> wc.borderWidth.coerceAtLeast(2.dp)
-            isSweepDesk -> wc.borderWidth.coerceAtLeast(2.dp)
+            isSweepDesk -> wc.borderWidth.coerceAtLeast(0.dp)
             isChamferFrame -> wc.borderWidth.coerceAtLeast(1.25.dp)
+            isBorderlessTonal -> 0.dp
             else -> wc.borderWidth.coerceAtLeast(1.dp)
         }
-        val border: BorderStroke? = if (isBevelFrame) {
+        val border: BorderStroke? = if (isBevelFrame || borderWidth <= 0.dp) {
             null
         } else {
             val rawBorderColor = if (isActive) colorScheme.primary else colorScheme.outlineVariant
@@ -2903,7 +2929,7 @@ object LookResolver {
         } else {
             titleBarForeground
         }
-        val actionButtonBorderWidth = if (isTitlebarChrome) 0.dp else 1.dp
+        val actionButtonBorderWidth = if (isTitlebarChrome || isBorderlessTonal) 0.dp else 1.dp
         val actionButtonUseBevel = isTitlebarChrome
         val actionButtonAlpha = if (isTitlebarChrome) {
             1f

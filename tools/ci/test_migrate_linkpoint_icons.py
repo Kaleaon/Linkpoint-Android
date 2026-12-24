@@ -11,6 +11,7 @@ _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
+from check_kotlin_source_invariants import raw_material_icons_allowlist_shard_name
 from migrate_linkpoint_icons import (
     LINKPOINT_ICONS_REL_PATH,
     RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
@@ -19,7 +20,7 @@ from migrate_linkpoint_icons import (
     main,
     migrate_kotlin_source,
     parse_linkpoint_icons_catalog,
-    render_ratcheted_allowlist,
+    render_ratcheted_allowlist_shards,
     scan_ui_icon_counts,
 )
 
@@ -174,34 +175,32 @@ class MigrateLinkpointIconsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            allowlist_path = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-            allowlist_path.parent.mkdir(parents=True)
-            allowlist_path.write_text(
-                "# Header\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/CleanAfterMigration.kt 1\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Mixed.kt 5\n",
-                encoding="utf-8",
-            )
+            allowlist_dir = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            allowlist_dir.mkdir(parents=True)
+            clean_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/CleanAfterMigration.kt"
+            mixed_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/Mixed.kt"
+            clean_shard = allowlist_dir / raw_material_icons_allowlist_shard_name(clean_rel)
+            mixed_shard = allowlist_dir / raw_material_icons_allowlist_shard_name(mixed_rel)
+            clean_shard.write_text(f"{clean_rel} 1\n", encoding="utf-8")
+            mixed_shard.write_text(f"{mixed_rel} 5\n", encoding="utf-8")
 
             # Before ratcheting, Mixed.kt has slack (5 vs 2).
             observed_before, _ = scan_ui_icon_counts(root)
             self.assertEqual(len(find_allowlist_slack(observed_before, {
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/CleanAfterMigration.kt": 1,
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Mixed.kt": 5,
+                clean_rel: 1,
+                mixed_rel: 5,
             })), 1)
 
             rc = main(["--repo-root", str(root), "--migrate", "--ratchet-allowlist", "--check-slack"])
             self.assertEqual(rc, 0)
 
-            rendered = allowlist_path.read_text(encoding="utf-8")
-            self.assertIn("# Header\n", rendered)
-            self.assertNotIn("CleanAfterMigration.kt", rendered)
-            self.assertIn("app/src/main/kotlin/app/linkpoint/viewer/ui/Mixed.kt 1\n", rendered)
+            self.assertFalse(clean_shard.exists())
+            self.assertEqual(mixed_shard.read_text(encoding="utf-8"), f"{mixed_rel} 1\n")
 
-            # Verify render_ratcheted_allowlist preserves exact header.
+            # Verify render_ratcheted_allowlist_shards omits zero-count entries.
             self.assertEqual(
-                render_ratcheted_allowlist(allowlist_path, {"a.kt": 2, "b.kt": 0}),
-                "# Header\na.kt 2\n",
+                render_ratcheted_allowlist_shards({mixed_rel: 2, clean_rel: 0}),
+                {raw_material_icons_allowlist_shard_name(mixed_rel): f"{mixed_rel} 2\n"},
             )
 
 

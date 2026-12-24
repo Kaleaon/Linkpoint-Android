@@ -2,7 +2,7 @@
 
 This document catalogs Android Material icon names currently used under `app/src/main/kotlin/app/linkpoint/viewer/ui/` that sit outside `app/src/main/design-tokens/icon-registry.v1.json` (163 canonical semantic keys).
 
-Before migrating a screen from the shrinking `tools/ci/raw_material_icons_allowlist.txt` to `LinkpointIcons`, triage any out-of-registry icon it uses into one of three buckets:
+Before migrating a screen from the shrinking `tools/ci/raw_material_icons_allowlist/` shards to `LinkpointIcons`, triage any out-of-registry icon it uses into one of three buckets:
 
 1. **Consolidate to an existing canonical `LinkpointIcons` key** (synonyms or non-Filled variants).
 2. **Keep LTR-locked spatial controls** (`LayoutDirection.Ltr` strafe/axis controls that must never mirror in RTL).

@@ -680,6 +680,15 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_UI_SOUNDS ->
         stringResource(R.string.settings_cache_shared_ui_sounds_label)
 
+    AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES ->
+        stringResource(R.string.settings_cache_shared_inbound_shares_label)
+
+    AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL ->
+        stringResource(R.string.settings_cache_shared_bulk_upload_spool_label)
+
+    AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP ->
+        stringResource(R.string.settings_cache_shared_video_clip_temp_label)
+
     else ->
         contributorId
             .split('_', '-')
