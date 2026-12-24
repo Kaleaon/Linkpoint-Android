@@ -1454,6 +1454,27 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_msg, result.stderr)
 
+    def test_fails_when_ci_cancels_main_push_runs_or_publish_drops_verified_target_sha(self) -> None:
+        fixture_ci = self._create_repo_fixture(writable_dirs=(".github",))
+        ci_path = fixture_ci / ".github/workflows/ci.yml"
+        ci_content = ci_path.read_text(encoding="utf-8")
+        target_ci = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+        self.assertIn(target_ci, ci_content)
+        ci_path.write_text(ci_content.replace(target_ci, "cancel-in-progress: true", 1), encoding="utf-8")
+        res_ci = self._run_guardrails(fixture_ci)
+        self.assertNotEqual(res_ci.returncode, 0)
+        self.assertIn("ci.yml: concurrency.cancel-in-progress", res_ci.stderr)
+
+        fixture_pub = self._create_repo_fixture(writable_dirs=(".github",))
+        pub_path = fixture_pub / ".github/workflows/publish.yml"
+        pub_content = pub_path.read_text(encoding="utf-8")
+        target_ref = "          ref: ${{ needs.verify.outputs.target_sha }}\n"
+        self.assertIn(target_ref, pub_content)
+        pub_path.write_text(pub_content.replace(target_ref, "          ref: main\n", 1), encoding="utf-8")
+        res_pub = self._run_guardrails(fixture_pub)
+        self.assertNotEqual(res_pub.returncode, 0)
+        self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
