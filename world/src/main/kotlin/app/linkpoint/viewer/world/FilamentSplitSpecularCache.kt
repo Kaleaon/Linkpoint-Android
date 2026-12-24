@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.shared.PackedSpecularResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
+import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.nio.ByteBuffer
@@ -50,6 +51,7 @@ internal open class FilamentSplitSpecularCacheBase<T>(
     val estimatedGpuBytes: Long get() = currentBytes
 
     fun getOrUpload(key: SplitSpecularKey, packed: PackedSpecularResult): Entry<T>? {
+        if (key.hasDisallowedTextureId()) return null
         lru[key]?.let { return it }
         val uploaded = uploadTexture(packed) ?: return null
         lru[key] = uploaded

@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">Cancella temporanei</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">Ripristinare %1$d elemento nascosto temporaneamente? Puoi annullare subito dopo.</item>
+        <item quantity="many">Ripristinare %1$d elementi nascosti temporaneamente? Puoi annullare subito dopo.</item>
+        <item quantity="other">Ripristinare %1$d elementi nascosti temporaneamente? Puoi annullare subito dopo.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">Cancellare i nascondimenti temporanei?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">%1$d nascondimento temporaneo cancellato</item>
+        <item quantity="many">%1$d nascondimenti temporanei cancellati</item>
+        <item quantity="other">%1$d nascondimenti temporanei cancellati</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">Copia UUID di %1$s</string>
     <string name="blacklist_empty">Nessun oggetto, avatar o risorsa nella lista nera.</string>
     <string name="blacklist_empty_filtered">Nessuna voce nella lista nera corrisponde al filtro attuale.</string>
     <string name="blacklist_filter_all">Tutti</string>
@@ -8,6 +20,9 @@
     <string name="blacklist_filter_temporary">Temporanei</string>
     <string name="blacklist_play_sound">Riproduci suono</string>
     <string name="blacklist_restore">Ripristina</string>
+    <string name="blacklist_restore_permanent_confirm_message">Rimuovere %1$s dalla lista nera permanente? Verrà mostrato di nuovo immediatamente.</string>
+    <string name="blacklist_restore_permanent_confirm_title">Ripristinare elemento nella lista nera permanente?</string>
+    <string name="blacklist_restored_snackbar">%1$s ripristinato</string>
     <string name="blacklist_scope_permanent">Permanente</string>
     <string name="blacklist_scope_temporary">Temporaneo</string>
     <string name="blacklist_search_label">Cerca per nome, UUID o regione</string>
@@ -24,6 +39,7 @@
         <item quantity="other">%1$d temporanei</item>
     </plurals>
     <string name="blacklist_type_all">Tutti i tipi</string>
+    <string name="blacklist_unnamed_entry">%1$s senza nome</string>
     <string name="calendar_duration_custom_label">Personalizzato (min)</string>
     <string name="calendar_duration_label">Durata</string>
     <string name="calendar_duration_minutes_chip">%1$d min</string>

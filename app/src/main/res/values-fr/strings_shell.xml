@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">Effacer les données temporaires</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">Restaurer %1$d élément masqué temporairement ? Vous pourrez annuler cette action immédiatement après.</item>
+        <item quantity="many">Restaurer %1$d éléments masqués temporairement ? Vous pourrez annuler cette action immédiatement après.</item>
+        <item quantity="other">Restaurer %1$d éléments masqués temporairement ? Vous pourrez annuler cette action immédiatement après.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">Effacer les masquages temporaires ?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">%1$d masquage temporaire effacé</item>
+        <item quantity="many">%1$d masquages temporaires effacés</item>
+        <item quantity="other">%1$d masquages temporaires effacés</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">Copier l\'UUID de %1$s</string>
     <string name="blacklist_empty">Aucun objet, avatars ou biens ne sont sur la liste noire.</string>
     <string name="blacklist_empty_filtered">Aucune entrée sur la liste noire ne correspond au filtre actuel.</string>
     <string name="blacklist_filter_all">Tous</string>
@@ -8,6 +20,9 @@
     <string name="blacklist_filter_temporary">Temporaire</string>
     <string name="blacklist_play_sound">Lire le son</string>
     <string name="blacklist_restore">Rétablir</string>
+    <string name="blacklist_restore_permanent_confirm_message">Retirer %1$s de la liste noire permanente ? Il réapparaîtra immédiatement.</string>
+    <string name="blacklist_restore_permanent_confirm_title">Restaurer un élément sur liste noire permanente ?</string>
+    <string name="blacklist_restored_snackbar">%1$s restauré</string>
     <string name="blacklist_scope_permanent">Permanent</string>
     <string name="blacklist_scope_temporary">Temporaire</string>
     <string name="blacklist_search_label">Recherche par nom, UUID ou région</string>
@@ -24,6 +39,7 @@
         <item quantity="other">%1$d temporaire</item>
     </plurals>
     <string name="blacklist_type_all">Tous types</string>
+    <string name="blacklist_unnamed_entry">%1$s sans nom</string>
     <string name="calendar_duration_custom_label">Personnalisé (min)</string>
     <string name="calendar_duration_label">Durée</string>
     <string name="calendar_duration_minutes_chip">%1$d min</string>

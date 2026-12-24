@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import android.app.NotificationManager
 import android.content.Context
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.update.UpdateNotifications
@@ -41,14 +40,6 @@ object NotificationChannelSoundReconciler {
                 (if (rotatedAppUpdatesRevision != null) 1 else 0)
     }
 
-    private fun priorChannelCanBypassDnd(
-        context: Context,
-        versionedChannelId: String,
-    ): Boolean = runCatching {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return@runCatching false
-        nm.getNotificationChannel(versionedChannelId)?.canBypassDnd() == true
-    }.getOrDefault(false)
-
     /**
      * Reconciles all customizable notification channels against persisted [Prefs] tones.
      * Channels that have not yet been created on the OS are skipped without rotation.
@@ -76,15 +67,15 @@ object NotificationChannelSoundReconciler {
             onAppUpdatesRevisionUpdated = onAppUpdatesRevisionUpdated,
         )
         val combinedDndLost = LinkedHashSet<String>(backgroundDndLost.size + voiceAndUpdate.dndOverrideLostChannelIds.size).apply {
-            addAll(backgroundDndLost)
-            addAll(voiceAndUpdate.dndOverrideLostChannelIds)
+            val _ = addAll(backgroundDndLost)
+            val _ = addAll(voiceAndUpdate.dndOverrideLostChannelIds)
         }
         if (combinedDndLost.isNotEmpty()) {
             val _ = runCatching {
-                val merged = LinkedHashSet(prefs.dndOverrideLostChannelIds()).apply {
-                    addAll(combinedDndLost)
-                }
-                prefs.setDndOverrideLostChannelIds(merged)
+                val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
+                    prefs = prefs,
+                    newlyLostChannelIds = combinedDndLost,
+                )
             }
         }
         return ReconciliationResult(
@@ -113,10 +104,10 @@ object NotificationChannelSoundReconciler {
         )
         if (dndLost.isNotEmpty()) {
             val _ = runCatching {
-                val merged = LinkedHashSet(prefs.dndOverrideLostChannelIds()).apply {
-                    addAll(dndLost)
-                }
-                prefs.setDndOverrideLostChannelIds(merged)
+                val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
+                    prefs = prefs,
+                    newlyLostChannelIds = dndLost,
+                )
             }
         }
         return rotated
@@ -138,23 +129,19 @@ object NotificationChannelSoundReconciler {
                 val previousRevision = prefs.notificationChannelRevision(channel.channelId).coerceAtLeast(1)
                 val expectedToneUri = prefs.notificationToneUri(channel.channelId)
                 if (!poster.currentChannelSoundMatches(channel, previousRevision, expectedToneUri)) {
-                    val hadDndOverride = priorChannelCanBypassDnd(
+                    val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
                         context = context,
-                        versionedChannelId = channel.versionedChannelId(previousRevision),
-                    )
-                    val nextRevision = previousRevision + 1
-                    poster.rotateChannel(
+                        prefs = prefs,
                         channel = channel,
                         previousRevision = previousRevision,
-                        newRevision = nextRevision,
                         toneUri = expectedToneUri,
+                        rotateChannel = poster::rotateChannel,
+                        onDndOverrideLost = { lost ->
+                            val _ = dndOverrideLostOut.addAll(lost)
+                        },
                     )
-                    prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-                    rotated[channel] = nextRevision
-                    if (hadDndOverride) {
-                        val _ = dndOverrideLostOut.add(channel.channelId)
-                    }
-                    onChannelRevisionUpdated(channel, nextRevision)
+                    rotated[channel] = result.newRevision
+                    onChannelRevisionUpdated(channel, result.newRevision)
                 }
             }
         }
@@ -179,33 +166,17 @@ object NotificationChannelSoundReconciler {
                 .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
             val expectedToneUri = prefs.incomingVoiceCallRingtoneUri
             if (!VoiceCallNotifications.currentIncomingCallChannelSoundMatches(context, previousRevision, expectedToneUri)) {
-                val hadDndOverride = priorChannelCanBypassDnd(
+                val result = NotificationChannelRotationCoordinator.rotateIncomingVoiceCallChannel(
                     context = context,
-                    versionedChannelId = VoiceCallNotifications.incomingCallChannelId(previousRevision),
-                )
-                val hadVipDndOverride = priorChannelCanBypassDnd(
-                    context = context,
-                    versionedChannelId = VoiceCallNotifications.incomingCallChannelId(
-                        revision = previousRevision,
-                        isVipCaller = true,
-                    ),
-                )
-                val nextRevision = previousRevision + 1
-                val _ = VoiceCallNotifications.rotateIncomingCallChannel(
-                    context = context,
+                    prefs = prefs,
                     previousRevision = previousRevision,
-                    newRevision = nextRevision,
                     toneUri = expectedToneUri,
+                    onDndOverrideLost = { lost ->
+                        val _ = dndLost.addAll(lost)
+                    },
                 )
-                prefs.incomingVoiceCallChannelRevision = nextRevision
-                rotatedIncoming = nextRevision
-                if (hadDndOverride) {
-                    val _ = dndLost.add(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID)
-                }
-                if (hadVipDndOverride) {
-                    val _ = dndLost.add(Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID)
-                }
-                onIncomingVoiceRevisionUpdated(nextRevision)
+                rotatedIncoming = result.newRevision
+                onIncomingVoiceRevisionUpdated(result.newRevision)
             }
         }
 
@@ -215,33 +186,17 @@ object NotificationChannelSoundReconciler {
                 .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
             val expectedToneUri = prefs.missedVoiceCallToneUri
             if (!VoiceCallNotifications.currentMissedCallChannelSoundMatches(context, previousRevision, expectedToneUri)) {
-                val hadDndOverride = priorChannelCanBypassDnd(
+                val result = NotificationChannelRotationCoordinator.rotateMissedVoiceCallChannel(
                     context = context,
-                    versionedChannelId = VoiceCallNotifications.missedCallChannelId(previousRevision),
-                )
-                val hadVipDndOverride = priorChannelCanBypassDnd(
-                    context = context,
-                    versionedChannelId = VoiceCallNotifications.missedCallChannelId(
-                        revision = previousRevision,
-                        isVipCaller = true,
-                    ),
-                )
-                val nextRevision = previousRevision + 1
-                val _ = VoiceCallNotifications.rotateMissedCallChannel(
-                    context = context,
+                    prefs = prefs,
                     previousRevision = previousRevision,
-                    newRevision = nextRevision,
                     toneUri = expectedToneUri,
+                    onDndOverrideLost = { lost ->
+                        val _ = dndLost.addAll(lost)
+                    },
                 )
-                prefs.missedVoiceCallChannelRevision = nextRevision
-                rotatedMissed = nextRevision
-                if (hadDndOverride) {
-                    val _ = dndLost.add(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID)
-                }
-                if (hadVipDndOverride) {
-                    val _ = dndLost.add(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID)
-                }
-                onMissedVoiceRevisionUpdated(nextRevision)
+                rotatedMissed = result.newRevision
+                onMissedVoiceRevisionUpdated(result.newRevision)
             }
         }
 
@@ -251,23 +206,17 @@ object NotificationChannelSoundReconciler {
                 .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
             val expectedToneUri = prefs.appUpdatesToneUri
             if (!UpdateNotifications.currentChannelSoundMatches(context, previousRevision, expectedToneUri)) {
-                val hadDndOverride = priorChannelCanBypassDnd(
+                val result = NotificationChannelRotationCoordinator.rotateAppUpdatesChannel(
                     context = context,
-                    versionedChannelId = UpdateNotifications.channelId(previousRevision),
-                )
-                val nextRevision = previousRevision + 1
-                val _ = UpdateNotifications.rotateChannel(
-                    context = context,
+                    prefs = prefs,
                     previousRevision = previousRevision,
-                    newRevision = nextRevision,
                     toneUri = expectedToneUri,
+                    onDndOverrideLost = { lost ->
+                        val _ = dndLost.addAll(lost)
+                    },
                 )
-                prefs.appUpdatesChannelRevision = nextRevision
-                rotatedUpdates = nextRevision
-                if (hadDndOverride) {
-                    val _ = dndLost.add(Prefs.APP_UPDATES_TONE_CHANNEL_ID)
-                }
-                onAppUpdatesRevisionUpdated(nextRevision)
+                rotatedUpdates = result.newRevision
+                onAppUpdatesRevisionUpdated(result.newRevision)
             }
         }
 
@@ -296,7 +245,9 @@ internal fun ViewerHost.reconcilePendingNotificationChannelsOnStartup() {
             onMissedVoiceRevisionUpdated = ::syncMissedVoiceCallChannelRevision,
             onAppUpdatesRevisionUpdated = ::syncAppUpdatesChannelRevision,
         )
-        dndOverrideLostChannelIds.value = prefs.dndOverrideLostChannelIds()
+        withToneRotationLock {
+            dndOverrideLostChannelIds.value = prefs.dndOverrideLostChannelIds()
+        }
         prefs.pendingNotificationChannelRestoreReconcile = false
     } catch (t: Throwable) {
         if (t is CancellationException) throw t

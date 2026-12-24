@@ -89,7 +89,7 @@ internal fun PlacesMoveLandmarkDialog(
                     enabled = isConnected && !isCurrent,
                     shape = LocalLinkpointLook.current.tileShape,
                     color = if (isCurrent) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                    border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.5f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
