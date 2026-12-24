@@ -204,6 +204,11 @@
     <string name="block_keypad_bounds_min_error">Значение должно быть не меньше %1$s</string>
     <string name="block_keypad_bounds_range_error">Введите значение от %1$s до %2$s</string>
     <string name="block_keypad_clear_value_cd">Очистить значение</string>
+    <string name="block_keypad_decimal_cd">Десятичная точка</string>
+    <string name="block_keypad_hardware_hint">Вводите цифры с клавиатуры • Enter для подтверждения</string>
+    <string name="block_keypad_hide_onscreen_pad">Скрыть экранную клавиатуру</string>
+    <string name="block_keypad_next_axis">Следующая ось</string>
+    <string name="block_keypad_show_onscreen_pad">Показать экранную клавиатуру</string>
     <string name="bom_layer_channel_clear_local_preview">Очистить предпросмотр</string>
     <string name="bom_layer_channel_local_preview_active">Локальный предпросмотр активен (L$0, только клиент)</string>
     <string name="bom_layer_sketch_bom">Эскиз BoM</string>
@@ -2918,6 +2923,26 @@
         <item quantity="other">Сброшено %1$d скрипта</item>
     </plurals>
     <string name="world_inspector_uuid_label">UUID объекта</string>
+    <string name="world_inventory_restore_no_copy_blocked">Восстановление некопируемого объекта \"%1$s\" на прежнее место заблокировано в Second Life для предотвращения безвозвратной потери. Используйте «Поставить в мире».</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранный объект без права копирования (%2$s).</item>
+        <item quantity="few">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранных объекта без права копирования (%2$s).</item>
+        <item quantity="many">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранных объектов без права копирования (%2$s).</item>
+        <item quantity="other">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранного объекта без права копирования (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. Объект %1$s без права копирования.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Некопируемый объект защищён в Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">Восстановить %1$d копируемый объект</item>
+        <item quantity="few">Восстановить %1$d копируемых объекта</item>
+        <item quantity="many">Восстановить %1$d копируемых объектов</item>
+        <item quantity="other">Восстановить %1$d копируемого объекта</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Поставить в мире вместо этого</string>
+    <string name="world_inventory_restore_to_last_position">Восстановить на прежнее место</string>
+    <string name="world_inventory_restore_to_last_position_desc">Вернуть объект к прежним координатам и повороту в регионе</string>
+    <string name="world_inventory_restore_to_world">Восстановить в мире</string>
+    <string name="world_inventory_restored_to_last_position">Объект %1$s восстановлен на прежнее место</string>
     <string name="world_inventory_rez_in_world">Поставить в мире</string>
     <string name="world_inventory_rez_in_world_desc">Разместить объект перед вашим аватаром</string>
     <string name="world_joystick_mode_strafe">Шаг вбок</string>

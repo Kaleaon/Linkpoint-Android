@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -555,233 +554,231 @@ internal fun InspectAvatarAttachmentsSheetContent(
         AvatarComplexitySeverity.LOW -> null
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-    ) {
-        // Header row: title + optional severity badge + 48dp Close button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing * 0.5f),
+    ViewportBoundedSheetBody(
+        maxHeight = 680.dp,
+        horizontalPadding = 16.dp,
+        verticalSpacing = density.sectionSpacing,
+        header = {
+            // Header row: title + optional severity badge + 48dp Close button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing * 0.5f),
                 ) {
-                    Text(
-                        text = stringResource(R.string.world_inspect_attachments_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (severityLabel != null) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = look.badgeShape,
-                            containerColor = severityColors.badgeContainerColor,
-                            borderColor = severityColors.badgeBorderColor,
-                            modifier = Modifier.testTag("inspect_attachments_severity_badge"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing * 0.5f),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.world_inspect_attachments_title),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (severityLabel != null) {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                shape = look.badgeShape,
+                                containerColor = severityColors.badgeContainerColor,
+                                borderColor = severityColors.badgeBorderColor,
+                                modifier = Modifier.testTag("inspect_attachments_severity_badge"),
                             ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Status.Warning,
-                                    contentDescription = null,
-                                    tint = severityColors.badgeTextColor,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = severityLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = severityColors.badgeTextColor,
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing * 0.5f),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Status.Warning,
+                                        contentDescription = null,
+                                        tint = severityColors.badgeTextColor,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = severityLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = severityColors.badgeTextColor,
+                                    )
+                                }
                             }
                         }
                     }
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.world_inspect_attachments_header_summary,
+                            totalAttachmentCount,
+                            avatarDisplayName,
+                            formatArcInteger(totalArc),
+                            totalAttachmentCount,
+                        ),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("inspect_attachments_header_summary"),
+                    )
                 }
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.world_inspect_attachments_header_summary,
-                        totalAttachmentCount,
-                        avatarDisplayName,
-                        formatArcInteger(totalArc),
-                        totalAttachmentCount,
-                    ),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("inspect_attachments_header_summary"),
-                )
-            }
-            ThemedIconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("inspect_attachments_close"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(R.string.world_inspect_attachments_close_cd),
-                    tint = cs.onSurfaceVariant,
-                )
-            }
-        }
-
-        if (!isConnected) {
-            SimulatorReconnectingBanner(testTag = "inspect_attachments_reconnecting_banner")
-        }
-
-        // Search input
-        ThemedTextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
-            singleLine = true,
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.world_inspect_attachments_search_placeholder),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Search,
-                    contentDescription = null,
-                    tint = cs.onSurfaceVariant,
-                )
-            },
-            trailingIcon = if (searchQuery.isNotEmpty()) {
-                {
-                    ThemedIconButton(
-                        onClick = { onSearchQueryChange("") },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inspect_attachments_clear_search"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.world_inspect_attachments_clear_search_cd),
-                            tint = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("inspect_attachments_search"),
-        )
-
-        // Sort chips row (all >= 48dp minimum touch target)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            for ((mode, labelRes, tag) in listOf(
-                Triple(
-                    InspectAttachmentSortMode.COMPLEXITY,
-                    R.string.world_inspect_attachments_sort_complexity,
-                    "inspect_attachments_sort_complexity",
-                ),
-                Triple(
-                    InspectAttachmentSortMode.NAME,
-                    R.string.world_inspect_attachments_sort_name,
-                    "inspect_attachments_sort_name",
-                ),
-                Triple(
-                    InspectAttachmentSortMode.ATTACH_POINT,
-                    R.string.world_inspect_attachments_sort_attach_point,
-                    "inspect_attachments_sort_attach_point",
-                ),
-            )) {
-                val selected = sortMode == mode
-                ThemedChip(
-                    selected = selected,
-                    onClick = { onSelectSortMode(mode) },
-                    leadingIcon = if (selected) {
-                        {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.Confirm,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    label = { Text(stringResource(labelRes)) },
+                ThemedIconButton(
+                    onClick = onClose,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(tag),
-                )
-            }
-        }
-
-        ThemedHorizontalDivider()
-
-        // Scrollable list of attachment cards
-        if (items.isEmpty()) {
-            Text(
-                text = stringResource(
-                    if (hasAnyAttachments) {
-                        R.string.world_inspect_attachments_no_matches
-                    } else {
-                        R.string.world_avatar_health_complexity_empty
-                    },
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 24.dp)
-                    .testTag("inspect_attachments_empty"),
-            )
-        } else {
-            LazyColumn(
-                state = lazyListState,
-                contentPadding = PaddingValues(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .testTag("inspect_attachments_list"),
-            ) {
-                items(
-                    items = items,
-                    key = { it.localId },
-                ) { item ->
-                    val expanded = expandedLocalId == item.localId
-                    InspectedAttachmentCard(
-                        item = item,
-                        expanded = expanded,
-                        onToggleExpand = { onToggleExpand(item.localId) },
-                        onOpenProfile = onOpenProfile,
-                        onDerenderTemp = { onDerenderTemp(item) },
-                        onRequestBlacklist = { onRequestBlacklist(item) },
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inspect_attachments_close"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.world_inspect_attachments_close_cd),
+                        tint = cs.onSurfaceVariant,
                     )
                 }
             }
-        }
-    }
+
+            if (!isConnected) {
+                SimulatorReconnectingBanner(testTag = "inspect_attachments_reconnecting_banner")
+            }
+
+            // Search input
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                singleLine = true,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.world_inspect_attachments_search_placeholder),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Search,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                    )
+                },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { onSearchQueryChange("") },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("inspect_attachments_clear_search"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(R.string.world_inspect_attachments_clear_search_cd),
+                                tint = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("inspect_attachments_search"),
+            )
+
+            // Sort chips row (all >= 48dp minimum touch target)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                for ((mode, labelRes, tag) in listOf(
+                    Triple(
+                        InspectAttachmentSortMode.COMPLEXITY,
+                        R.string.world_inspect_attachments_sort_complexity,
+                        "inspect_attachments_sort_complexity",
+                    ),
+                    Triple(
+                        InspectAttachmentSortMode.NAME,
+                        R.string.world_inspect_attachments_sort_name,
+                        "inspect_attachments_sort_name",
+                    ),
+                    Triple(
+                        InspectAttachmentSortMode.ATTACH_POINT,
+                        R.string.world_inspect_attachments_sort_attach_point,
+                        "inspect_attachments_sort_attach_point",
+                    ),
+                )) {
+                    val selected = sortMode == mode
+                    ThemedChip(
+                        selected = selected,
+                        onClick = { onSelectSortMode(mode) },
+                        leadingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = LinkpointIcons.Status.Confirm,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        label = { Text(stringResource(labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(tag),
+                    )
+                }
+            }
+
+            ThemedHorizontalDivider()
+        },
+        body = { listModifier ->
+            // Scrollable list of attachment cards
+            if (items.isEmpty()) {
+                Text(
+                    text = stringResource(
+                        if (hasAnyAttachments) {
+                            R.string.world_inspect_attachments_no_matches
+                        } else {
+                            R.string.world_avatar_health_complexity_empty
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp)
+                        .testTag("inspect_attachments_empty"),
+                )
+            } else {
+                LazyColumn(
+                    state = lazyListState,
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    modifier = listModifier.testTag("inspect_attachments_list"),
+                ) {
+                    items(
+                        items = items,
+                        key = { it.localId },
+                    ) { item ->
+                        val expanded = expandedLocalId == item.localId
+                        InspectedAttachmentCard(
+                            item = item,
+                            expanded = expanded,
+                            onToggleExpand = { onToggleExpand(item.localId) },
+                            onOpenProfile = onOpenProfile,
+                            onDerenderTemp = { onDerenderTemp(item) },
+                            onRequestBlacklist = { onRequestBlacklist(item) },
+                        )
+                    }
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -914,89 +911,85 @@ private fun InspectedAttachmentCard(
                     }
                 }
 
-                // 2x2 action grid with 48dp minimum touch targets
+                // 2x2 action grid (stacked vertically below 360dp) with 48dp minimum touch targets
                 Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        ThemedButton(
-                            onClick = {
-                                item.creatorId?.let { onOpenProfile(it, creatorProfileName) }
-                            },
-                            enabled = item.creatorId != null,
-                            variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inspect_attachment_creator_profile_${item.localId}"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.world_inspect_attachments_creator_profile),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        ThemedButton(
-                            onClick = {
-                                item.ownerId?.let { onOpenProfile(it, ownerProfileName) }
-                            },
-                            enabled = item.ownerId != null,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inspect_attachment_owner_profile_${item.localId}"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.world_inspect_attachments_owner_profile),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        ThemedButton(
-                            onClick = onDerenderTemp,
-                            enabled = item.fullId != null && !item.isDerendered,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inspect_attachment_derender_temp_${item.localId}"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.VisibilityOff,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.world_inspect_attachments_derender_temp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        ThemedButton(
-                            onClick = onRequestBlacklist,
-                            enabled = item.fullId != null,
-                            variant = ThemedButtonVariant.TEXT,
-                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inspect_attachment_blacklist_${item.localId}"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.world_inspect_attachments_blacklist),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    AdaptiveCompactActionRow(
+                        spacing = density.listSpacing,
+                        primaryAction = { buttonModifier ->
+                            ThemedButton(
+                                onClick = {
+                                    item.creatorId?.let { onOpenProfile(it, creatorProfileName) }
+                                },
+                                enabled = item.creatorId != null,
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = buttonModifier
+                                    .testTag("inspect_attachment_creator_profile_${item.localId}"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.world_inspect_attachments_creator_profile),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        secondaryAction = { buttonModifier ->
+                            ThemedButton(
+                                onClick = {
+                                    item.ownerId?.let { onOpenProfile(it, ownerProfileName) }
+                                },
+                                enabled = item.ownerId != null,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = buttonModifier
+                                    .testTag("inspect_attachment_owner_profile_${item.localId}"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.world_inspect_attachments_owner_profile),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                    )
+                    AdaptiveCompactActionRow(
+                        spacing = density.listSpacing,
+                        primaryAction = { buttonModifier ->
+                            ThemedButton(
+                                onClick = onDerenderTemp,
+                                enabled = item.fullId != null && !item.isDerendered,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = buttonModifier
+                                    .testTag("inspect_attachment_derender_temp_${item.localId}"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.VisibilityOff,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.world_inspect_attachments_derender_temp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        secondaryAction = { buttonModifier ->
+                            ThemedButton(
+                                onClick = onRequestBlacklist,
+                                enabled = item.fullId != null,
+                                variant = ThemedButtonVariant.TEXT,
+                                colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                                modifier = buttonModifier
+                                    .testTag("inspect_attachment_blacklist_${item.localId}"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.world_inspect_attachments_blacklist),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                    )
                 }
             }
         } else {

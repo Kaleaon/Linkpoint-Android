@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.view.SurfaceView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -14,13 +15,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
@@ -37,8 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -64,14 +65,17 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.ArCoreAvailabilityProber
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
@@ -90,18 +94,6 @@ import app.linkpoint.viewer.world.evaluateBuildStudioPreFlight
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlin.math.abs
-
-private val ArInspectorBackdrop = Color(red = 12f / 255f, green = 14f / 255f, blue = 18f / 255f, alpha = 1f)
-private val ArInspectorBackdropHighlight = Color(red = 31f / 255f, green = 39f / 255f, blue = 51f / 255f, alpha = 1f)
-private val ArInspectorGlassSurface = Color(red = 30f / 255f, green = 32f / 255f, blue = 36f / 255f, alpha = 204f / 255f)
-private val ArInspectorGlassSurfaceHigh = Color(red = 40f / 255f, green = 42f / 255f, blue = 46f / 255f, alpha = 179f / 255f)
-private val ArInspectorGlassSurfaceLowest = Color(red = 12f / 255f, green = 14f / 255f, blue = 18f / 255f, alpha = 153f / 255f)
-private val ArInspectorOutline = Color(red = 60f / 255f, green = 73f / 255f, blue = 76f / 255f, alpha = 102f / 255f)
-private val ArInspectorPrimary = Color(red = 138f / 255f, green = 235f / 255f, blue = 255f / 255f, alpha = 1f)
-private val ArInspectorPrimaryBorder = Color(red = 34f / 255f, green = 211f / 255f, blue = 238f / 255f, alpha = 1f)
-private val ArInspectorPrimaryFill = Color(red = 34f / 255f, green = 211f / 255f, blue = 238f / 255f, alpha = 51f / 255f)
-private val ArInspectorOnSurface = Color(red = 226f / 255f, green = 226f / 255f, blue = 231f / 255f, alpha = 1f)
-private val ArInspectorOnSurfaceVariant = Color(red = 187f / 255f, green = 201f / 255f, blue = 205f / 255f, alpha = 1f)
 
 /**
  * Shared full-screen modal AR Spatial Inspector for Offline Build Studio linksets, pre-upload
@@ -391,6 +383,8 @@ internal fun ArSpatialInspectorContent(
     onReset3dView: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val viewportCd = stringResource(R.string.ar_inspector_viewport_cd, subject.title)
     val dimX = LocaleFormatters.formatDecimal(subject.boundsSizeMeters.x, decimals = 2)
     val dimY = LocaleFormatters.formatDecimal(subject.boundsSizeMeters.y, decimals = 2)
@@ -415,7 +409,7 @@ internal fun ArSpatialInspectorContent(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ArInspectorBackdrop)
+            .background(cs.scrim)
             .testTag("ar_spatial_inspector_sheet"),
     ) {
         // Full-bleed AR / 3D Studio Filament viewport
@@ -454,15 +448,13 @@ internal fun ArSpatialInspectorContent(
                         .fillMaxSize()
                         .background(
                             Brush.radialGradient(
-                                colors = listOf(ArInspectorBackdropHighlight, ArInspectorBackdrop),
+                                colors = listOf(cs.surfaceContainer, cs.scrim),
                             ),
                         )
                         .testTag("ar_spatial_inspector_fallback_canvas"),
                 )
             }
         }
-
-        val look = LocalLinkpointLook.current
 
         // Top Floating Pill Bar
         ArInspectorTopPill(
@@ -480,9 +472,8 @@ internal fun ArSpatialInspectorContent(
         if (statusText != null) {
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
-                shape = look.badgeShape,
-                containerColor = ArInspectorGlassSurface,
-                border = look.borderStroke(color = ArInspectorOutline, width = 1.dp),
+                containerColor = cs.hudOverlaySurface(look),
+                borderColor = cs.hudOverlayBorderColor(look),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .safeTopBarPadding()
@@ -498,7 +489,7 @@ internal fun ArSpatialInspectorContent(
                 Text(
                     text = statusText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (state.isArMode) ArInspectorPrimary else ArInspectorOnSurfaceVariant,
+                    color = if (state.isArMode) cs.primary else cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -544,13 +535,11 @@ private fun ArInspectorTopPill(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val closeCd = stringResource(R.string.ar_inspector_close_cd)
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        shape = look.badgeShape,
-        containerColor = ArInspectorGlassSurface,
-        border = look.borderStroke(color = ArInspectorOutline, width = 1.dp),
+    ThemedHudSurface(
+        containerColorOverride = cs.hudOverlaySurface(look),
         modifier = modifier
             .fillMaxWidth()
             .testTag("ar_spatial_inspector_top_pill"),
@@ -566,12 +555,12 @@ private fun ArInspectorTopPill(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing * 0.25f),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = ArInspectorOnSurface,
+                    color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("ar_spatial_inspector_title"),
@@ -579,30 +568,23 @@ private fun ArInspectorTopPill(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = ArInspectorOnSurfaceVariant,
+                    color = cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("ar_spatial_inspector_subtitle"),
                 )
             }
-            Box(
-                contentAlignment = Alignment.Center,
+            ThemedIconButton(
+                onClick = onDismiss,
+                minSize = 48.dp,
+                sound = UiInteractionSound.DRAWER_CLOSE,
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(look.buttonShape)
-                    .background(ArInspectorGlassSurfaceHigh)
                     .semantics { contentDescription = closeCd }
-                    .audioClickable(
-                        sound = UiInteractionSound.DRAWER_CLOSE,
-                        role = Role.Button,
-                        onClick = onDismiss,
-                    )
                     .testTag("ar_spatial_inspector_close_btn"),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Close,
                     contentDescription = null,
-                    tint = ArInspectorOnSurface,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -618,23 +600,27 @@ private fun ArInspectorMetricCallouts(
     showReticleRing: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val look = LocalLinkpointLook.current
+    val reticleColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
     Box(
         modifier = modifier.size(width = 290.dp, height = 220.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (showReticleRing) {
-            Box(
+            Canvas(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 16.dp)
-                    .size(width = 240.dp, height = 88.dp)
-                    .themedBorder(
-                        width = 1.5.dp,
-                        color = ArInspectorPrimaryBorder.copy(alpha = 0.8f),
-                        shape = look.badgeShape,
-                    ),
-            )
+                    .size(width = 240.dp, height = 88.dp),
+            ) {
+                val strokePx = 1.5.dp.toPx()
+                val halfStroke = strokePx / 2f
+                drawOval(
+                    color = reticleColor,
+                    topLeft = Offset(halfStroke, halfStroke),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    style = Stroke(width = strokePx),
+                )
+            }
         }
         // Width (X) at bottom center
         MetricCalloutPill(
@@ -665,18 +651,18 @@ private fun MetricCalloutPill(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
-        shape = look.badgeShape,
-        containerColor = ArInspectorGlassSurface,
-        border = look.borderStroke(color = ArInspectorOutline, width = 1.dp),
+        containerColor = cs.hudOverlaySurface(look),
+        borderColor = cs.hudOverlayBorderColor(look),
         modifier = modifier,
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-            color = ArInspectorPrimary,
+            color = cs.primary,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
@@ -694,13 +680,10 @@ private fun ArInspectorBottomDock(
     onReset3dView: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val densityTokens = look.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.extraLarge,
-        containerColor = ArInspectorGlassSurface,
-        border = look.borderStroke(color = ArInspectorOutline, width = 1.dp),
+    ThemedHudSurface(
+        containerColorOverride = cs.hudOverlaySurface(look),
         modifier = modifier
             .fillMaxWidth()
             .testTag("ar_spatial_inspector_bottom_dock"),
@@ -709,7 +692,7 @@ private fun ArInspectorBottomDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             // Row 1: Segmented Scale Toggle (AR mode only)
             if (state.isArMode) {
@@ -724,39 +707,41 @@ private fun ArInspectorBottomDock(
                 val trueScaleLabel = stringResource(R.string.ar_inspector_scale_true)
                 val trueScaleCd = stringResource(R.string.ar_inspector_scale_true_cd)
 
-                Row(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    shape = look.segShape,
+                    containerColor = look.segInactiveContainer,
+                    borderColor = cs.hudOverlayBorderColor(look),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(look.badgeShape)
-                        .background(ArInspectorGlassSurfaceLowest)
-                        .themedBorder(
-                            width = 1.dp,
-                            color = ArInspectorOutline.copy(alpha = 0.7f),
-                            shape = look.badgeShape,
-                        )
-                        .padding(4.dp)
-                        .selectableGroup()
                         .testTag("ar_spatial_inspector_scale_toggle"),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
-                    SegmentedScaleOption(
-                        label = tabletopLabel,
-                        contentDescriptionText = tabletopCd,
-                        selected = state.scalePreset == ArSpatialScalePreset.TABLETOP,
-                        onClick = { onSelectScalePreset(ArSpatialScalePreset.TABLETOP) },
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("ar_spatial_inspector_scale_tabletop"),
-                    )
-                    SegmentedScaleOption(
-                        label = trueScaleLabel,
-                        contentDescriptionText = trueScaleCd,
-                        selected = state.scalePreset == ArSpatialScalePreset.TRUE_SCALE,
-                        onClick = { onSelectScalePreset(ArSpatialScalePreset.TRUE_SCALE) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("ar_spatial_inspector_scale_true"),
-                    )
+                            .fillMaxWidth()
+                            .padding(4.dp)
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                    ) {
+                        SegmentedScaleOption(
+                            label = tabletopLabel,
+                            contentDescriptionText = tabletopCd,
+                            selected = state.scalePreset == ArSpatialScalePreset.TABLETOP,
+                            onClick = { onSelectScalePreset(ArSpatialScalePreset.TABLETOP) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("ar_spatial_inspector_scale_tabletop"),
+                        )
+                        SegmentedScaleOption(
+                            label = trueScaleLabel,
+                            contentDescriptionText = trueScaleCd,
+                            selected = state.scalePreset == ArSpatialScalePreset.TRUE_SCALE,
+                            onClick = { onSelectScalePreset(ArSpatialScalePreset.TRUE_SCALE) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("ar_spatial_inspector_scale_true"),
+                        )
+                    }
                 }
             }
 
@@ -768,19 +753,19 @@ private fun ArInspectorBottomDock(
                         .padding(horizontal = 4.dp)
                         .testTag("ar_spatial_inspector_lod_row"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.ar_inspector_lod_label),
                         style = MaterialTheme.typography.labelMedium,
-                        color = ArInspectorOnSurfaceVariant,
+                        color = cs.onSurfaceVariant,
                     )
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .horizontalScroll(rememberScrollState())
                             .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                     ) {
                         for (lod in ArSpatialMeshLod.entries) {
                             val label = when (lod) {
@@ -791,36 +776,14 @@ private fun ArInspectorBottomDock(
                             }
                             val lodCd = stringResource(R.string.ar_inspector_lod_option_cd, label)
                             val isSelected = state.selectedLod == lod
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(look.buttonShape)
-                                    .background(if (isSelected) ArInspectorPrimaryFill else Color.Transparent)
-                                    .themedBorder(
-                                        width = 1.dp,
-                                        color = if (isSelected) ArInspectorPrimaryBorder else ArInspectorOutline,
-                                        shape = look.buttonShape,
-                                    )
-                                    .semantics {
-                                        contentDescription = lodCd
-                                        selected = isSelected
-                                    }
-                                    .audioSelectable(
-                                        selected = isSelected,
-                                        role = Role.RadioButton,
-                                        onClick = { onSelectLod(lod) },
-                                    )
-                                    .padding(horizontal = 12.dp)
-                                    .testTag("ar_spatial_inspector_lod_${lod.name.lowercase()}"),
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isSelected) ArInspectorPrimary else ArInspectorOnSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
+                            ThemedHudChip(
+                                label = label,
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                contentDescription = lodCd,
+                                onClick = { onSelectLod(lod) },
+                                modifier = Modifier.testTag("ar_spatial_inspector_lod_${lod.name.lowercase()}"),
+                            )
                         }
                     }
                 }
@@ -831,7 +794,7 @@ private fun ArInspectorBottomDock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("ar_spatial_inspector_actions_row"),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 if (state.isArMode) {
                     InspectorDockActionPill(
@@ -892,17 +855,16 @@ private fun SegmentedScaleOption(
     modifier: Modifier = Modifier,
 ) {
     val look = LocalLinkpointLook.current
-    Box(
-        contentAlignment = Alignment.Center,
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = look.segShape,
+        containerColor = if (selected) look.segActiveContainer else look.segInactiveContainer,
+        contentColor = if (selected) look.segActiveContent else look.segInactiveContent,
+        useDefaultBorder = false,
+        bevelRaised = !selected,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clip(look.buttonShape)
-            .background(if (selected) ArInspectorPrimaryFill else Color.Transparent)
-            .themedBorder(
-                width = 1.dp,
-                color = if (selected) ArInspectorPrimaryBorder else Color.Transparent,
-                shape = look.buttonShape,
-            )
+            .clip(look.segShape)
             .semantics {
                 contentDescription = contentDescriptionText
                 this.selected = selected
@@ -911,16 +873,22 @@ private fun SegmentedScaleOption(
                 selected = selected,
                 role = Role.RadioButton,
                 onClick = onClick,
-            )
-            .padding(horizontal = 12.dp),
+            ),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) ArInspectorPrimary else ArInspectorOnSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .padding(horizontal = 12.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) look.segActiveContent else look.segInactiveContent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -933,41 +901,15 @@ private fun InspectorDockActionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val look = LocalLinkpointLook.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(look.buttonShape)
-            .background(if (active) ArInspectorPrimaryFill else ArInspectorGlassSurfaceHigh)
-            .themedBorder(
-                width = 1.dp,
-                color = if (active) ArInspectorPrimaryBorder else ArInspectorOutline,
-                shape = look.buttonShape,
-            )
-            .semantics { contentDescription = contentDescriptionText }
-            .audioClickable(
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 10.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (active) ArInspectorPrimary else ArInspectorOnSurface,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (active) ArInspectorPrimary else ArInspectorOnSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    ThemedHudChip(
+        label = label,
+        icon = icon,
+        active = active,
+        role = Role.Button,
+        contentDescription = contentDescriptionText,
+        onClick = onClick,
+        modifier = modifier,
+    )
 }
 
 @Composable

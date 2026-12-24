@@ -81,7 +81,7 @@ internal fun presetColorSwatchLabel(swatch: PresetColorSwatch): String = when (s
 
 /**
  * Horizontal color-matcher bar displaying an optional "Match Color" camera pill button followed
- * by circular preset hue swatches (and any active custom camera-sampled swatch).
+ * by preset hue swatches (and any active custom camera-sampled swatch).
  */
 @Composable
 internal fun OutfitColorSwatchFilterBar(
@@ -93,6 +93,7 @@ internal fun OutfitColorSwatchFilterBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val swatchShape = look.swatchShape
     val normalizedSelected = selectedColorArgb?.let(OutfitColorPalette::toOpaqueArgb)
     val isPresetSelected = normalizedSelected != null &&
         PresetColorSwatch.entries.any { OutfitColorPalette.toOpaqueArgb(it.argb) == normalizedSelected }
@@ -156,22 +157,26 @@ internal fun OutfitColorSwatchFilterBar(
                 Box(
                     modifier = Modifier
                         .size(if (isSelected) 36.dp else 32.dp)
-                        .clip(look.badgeShape)
+                        .clip(swatchShape)
                         .then(
                             if (isSelected) {
                                 Modifier
-                                    .themedBorder(width = 2.dp, color = cs.secondary, shape = look.badgeShape)
+                                    .themedBorder(
+                                        width = 2.dp,
+                                        color = cs.secondary,
+                                        shape = swatchShape,
+                                    )
                                     .padding(3.dp)
                             } else {
                                 Modifier
                             },
                         )
-                        .clip(look.badgeShape)
+                        .clip(swatchShape)
                         .background(Color(presetOpaque))
                         .themedBorder(
                             width = 1.dp,
                             color = cs.outlineVariant,
-                            shape = look.badgeShape,
+                            shape = swatchShape,
                         ),
                 )
             }
@@ -193,6 +198,7 @@ internal fun OutfitDominantPaletteRow(
     if (dominantColors.isEmpty()) return
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val swatchShape = look.swatchShape
     val matchPercent = remember(dominantColors, targetColorArgb) {
         targetColorArgb?.let { target ->
             OutfitColorPalette.minCieLabDistance(target, dominantColors)
@@ -215,12 +221,12 @@ internal fun OutfitDominantPaletteRow(
                 Box(
                     modifier = Modifier
                         .size(10.dp)
-                        .clip(look.badgeShape)
+                        .clip(swatchShape)
                         .background(Color(OutfitColorPalette.toOpaqueArgb(argb)))
                         .themedBorder(
                             width = 0.5.dp,
                             color = cs.outlineVariant,
-                            shape = look.badgeShape,
+                            shape = swatchShape,
                         ),
                 )
             }
@@ -250,6 +256,7 @@ internal fun ManualColorSwatchPickerDialog(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val swatchShape = look.swatchShape
     val normalizedSelected = selectedColorArgb?.let(OutfitColorPalette::toOpaqueArgb)
 
     ThemedDialog(
@@ -308,22 +315,26 @@ internal fun ManualColorSwatchPickerDialog(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .clip(look.badgeShape)
+                                .clip(swatchShape)
                                 .then(
                                     if (isSelected) {
                                         Modifier
-                                            .themedBorder(width = 2.dp, color = cs.primary, shape = look.badgeShape)
+                                            .themedBorder(
+                                                width = 2.dp,
+                                                color = cs.primary,
+                                                shape = swatchShape,
+                                            )
                                             .padding(3.dp)
                                     } else {
                                         Modifier
                                     },
                                 )
-                                .clip(look.badgeShape)
+                                .clip(swatchShape)
                                 .background(Color(opaque))
                                 .themedBorder(
                                     width = 1.dp,
                                     color = cs.outlineVariant,
-                                    shape = look.badgeShape,
+                                    shape = swatchShape,
                                 ),
                         )
                     }

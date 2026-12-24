@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.input.key.Key
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.viewer.ui.components.BlockKeypadAxis
+import app.linkpoint.viewer.ui.components.BlockKeypadHardwareKey
 import app.linkpoint.viewer.ui.components.BlockKeypadLogic
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
+import app.linkpoint.viewer.ui.components.mapBlockKeypadHardwareKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -128,5 +131,58 @@ class BlockKeypadLogicTest {
             "secondlife://Ahern/128/64/25",
             BlockKeypadLogic.applyCoordinatesToSlurl("secondlife://Ahern", x = 128, y = 64, z = 25),
         )
+    }
+
+    @Test
+    fun hardwareKeyMappingAndAxisCyclingWorkWithoutInterceptingDpadOrDismissal() {
+        val rowDigits = listOf(
+            Key.Zero,
+            Key.One,
+            Key.Two,
+            Key.Three,
+            Key.Four,
+            Key.Five,
+            Key.Six,
+            Key.Seven,
+            Key.Eight,
+            Key.Nine,
+        )
+        val numPadDigits = listOf(
+            Key.NumPad0,
+            Key.NumPad1,
+            Key.NumPad2,
+            Key.NumPad3,
+            Key.NumPad4,
+            Key.NumPad5,
+            Key.NumPad6,
+            Key.NumPad7,
+            Key.NumPad8,
+            Key.NumPad9,
+        )
+        rowDigits.forEachIndexed { index, key ->
+            assertEquals(BlockKeypadHardwareKey.Digit(index), mapBlockKeypadHardwareKey(key))
+        }
+        numPadDigits.forEachIndexed { index, key ->
+            assertEquals(BlockKeypadHardwareKey.Digit(index), mapBlockKeypadHardwareKey(key))
+        }
+        assertEquals(BlockKeypadHardwareKey.Backspace, mapBlockKeypadHardwareKey(Key.Backspace))
+        assertEquals(BlockKeypadHardwareKey.Backspace, mapBlockKeypadHardwareKey(Key.Delete))
+        assertEquals(BlockKeypadHardwareKey.Decimal, mapBlockKeypadHardwareKey(Key.Period))
+        assertEquals(BlockKeypadHardwareKey.Decimal, mapBlockKeypadHardwareKey(Key.NumPadDot))
+        assertEquals(BlockKeypadHardwareKey.Confirm, mapBlockKeypadHardwareKey(Key.Enter))
+        assertEquals(BlockKeypadHardwareKey.Confirm, mapBlockKeypadHardwareKey(Key.NumPadEnter))
+
+        // D-pad arrows, center select, Escape, and Back must remain unmapped
+        assertNull(mapBlockKeypadHardwareKey(Key.DirectionUp))
+        assertNull(mapBlockKeypadHardwareKey(Key.DirectionDown))
+        assertNull(mapBlockKeypadHardwareKey(Key.DirectionLeft))
+        assertNull(mapBlockKeypadHardwareKey(Key.DirectionRight))
+        assertNull(mapBlockKeypadHardwareKey(Key.DirectionCenter))
+        assertNull(mapBlockKeypadHardwareKey(Key.Escape))
+        assertNull(mapBlockKeypadHardwareKey(Key.Back))
+
+        assertEquals(BlockKeypadAxis.Y, BlockKeypadAxis.X.next())
+        assertEquals(BlockKeypadAxis.Z, BlockKeypadAxis.Y.next())
+        assertEquals(BlockKeypadAxis.X, BlockKeypadAxis.Z.next())
     }
 }

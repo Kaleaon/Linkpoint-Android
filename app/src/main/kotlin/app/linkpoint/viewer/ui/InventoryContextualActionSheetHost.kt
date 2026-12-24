@@ -416,6 +416,27 @@ internal fun InventoryContextualActionSheetHost(
                         ok.detail?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.world_drop_rezzed_in_world, item.name)
                     }
                 },
+                onRestoreToLastPosition = { item ->
+                    activeSheetTarget = null
+                    val platform = host.session.gridCapabilityProfile.value.platform
+                    val isSecondLifeGrid = platform != app.linkpoint.core.net.GridPlatform.OPENSIM &&
+                        platform != app.linkpoint.core.net.GridPlatform.LOCAL
+                    val partition = InventoryActionLogic.partitionRestoreToWorldItems(
+                        state = inv,
+                        items = listOf(item),
+                        isSecondLifeGrid = isSecondLifeGrid,
+                        allowNoCopyRestoreToWorld = host.session.allowNoCopyRezRestoreToWorld,
+                    )
+                    if (partition.hasGuardedNoCopy) {
+                        pendingNoCopyRestoreItems = listOf(item)
+                    } else {
+                        val result = host.session.restoreInventoryItemToWorldResult(item)
+                        outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
+                            ok.detail?.takeIf { it.isNotBlank() }
+                                ?: ctx.getString(R.string.world_inventory_restored_to_last_position, LocaleFormatters.isolateBidi(item.name))
+                        }
+                    }
+                },
                 onAddAnimationToAo = { item ->
                     activeSheetTarget = null
                     addToAoItem = item
