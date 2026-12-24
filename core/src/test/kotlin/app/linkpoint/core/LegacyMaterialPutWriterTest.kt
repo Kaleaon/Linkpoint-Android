@@ -177,7 +177,7 @@ class LegacyMaterialPutWriterTest {
                 }
             }
 
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
