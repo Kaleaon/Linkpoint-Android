@@ -124,6 +124,7 @@ string:try_on_arc_delta_unknown
 string:try_on_bar_subtitle
 string:try_on_complexity_percent_negative
 string:try_on_complexity_percent_positive
+string:try_on_notice_partial_revert_pair
 string:world_soft_key_hud
 string:settings_settings_theme_style_v
 string:settings_theme_combo_frutiger_aero_glass_label
@@ -1137,6 +1138,7 @@ string:world_action_section_moderation
 string:world_action_section_moderation
 string:world_area_search_range_region
 string:world_area_search_range_region
+string:world_build_studio_filter_limit_distance_on_chip
 string:world_build_studio_flag_phantom
 string:world_build_studio_flag_phantom
 string:world_build_studio_media_controls_mini
