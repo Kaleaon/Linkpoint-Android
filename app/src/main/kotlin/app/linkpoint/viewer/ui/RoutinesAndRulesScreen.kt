@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.nfc.NfcAdapter
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,9 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Nfc
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -1054,7 +1050,7 @@ private fun RoutineManageCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("automation_routine_run_${routine.id}"),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Media.Play, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(stringResource(R.string.automation_run_button))
                 }
             }
@@ -1787,7 +1783,7 @@ private fun RoutineBuilderSheet(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("routine_builder_update_step_button"),
                     ) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(stringResource(R.string.automation_update_step_button))
                     }
                 }
@@ -3431,12 +3427,6 @@ private fun triggerTypeLabel(type: AutomationTriggerType): String = when (type) 
     AutomationTriggerType.CAR_MODE_DISCONNECTED -> stringResource(R.string.automation_trigger_car_disconnected)
 }
 
-private tailrec fun Context.findActivityForRoutineNfc(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivityForRoutineNfc()
-    else -> null
-}
-
 @Composable
 private fun RoutineNfcWriteDialog(
     routine: QuickRoutine,
@@ -3447,6 +3437,7 @@ private fun RoutineNfcWriteDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val targetUri = remember(routine.id) { PairingPayloadCodec.encodeRoutineTrigger(routine.id).orEmpty() }
     var nfcEnabled by remember(context) {
@@ -3455,8 +3446,7 @@ private fun RoutineNfcWriteDialog(
         mutableStateOf(enabled)
     }
 
-    DisposableEffect(routine.id, targetUri, context, lifecycleOwner) {
-        val activity = context.findActivityForRoutineNfc()
+    DisposableEffect(routine.id, targetUri, context, activity, lifecycleOwner) {
         val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
         if (activity == null || adapter == null || targetUri.isEmpty()) {
             return@DisposableEffect onDispose {}

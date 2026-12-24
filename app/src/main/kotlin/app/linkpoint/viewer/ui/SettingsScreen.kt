@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
@@ -291,6 +290,7 @@ internal enum class SettingsPanelCategory(@StringRes val titleRes: Int) {
     APPEARANCE(R.string.settings_panel_category_appearance),
     ACCOUNT_SAFETY(R.string.settings_panel_category_account_safety),
     CHAT_ALERTS(R.string.settings_panel_category_chat_alerts),
+    AUDIO_AND_VOICE(R.string.settings_panel_category_audio_voice),
     GRAPHICS_CONTROLS(R.string.settings_panel_category_graphics_controls),
     CONNECTIONS_INTEGRATIONS(R.string.settings_panel_category_connections_integrations),
     SYSTEM_DATA(R.string.settings_panel_category_system_data),
@@ -374,6 +374,27 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         keywordsRes = R.string.settings_search_keywords_maturity,
         keywords = listOf("maturity", "rating", "general", "moderate", "adult"),
         category = SettingsPanelCategory.ACCOUNT_SAFETY,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
+        key = SETTINGS_AUDIO_VOICE_PANEL_KEY,
+        titleRes = R.string.settings_audio_voice_panel_title,
+        keywordsRes = R.string.settings_search_keywords_audio_voice,
+        keywords = listOf(
+            "audio",
+            "volume",
+            "mute",
+            "voice",
+            "spatial",
+            "vivox",
+            "sound",
+            "music",
+            "parcel",
+            "media",
+            "moap",
+            "autoplay",
+        ),
+        category = SettingsPanelCategory.AUDIO_AND_VOICE,
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
@@ -576,6 +597,11 @@ internal fun settingsPanelSearchText(
             stringResource(R.string.settings_maturity_subtitle_current_only, ""),
             stringResource(R.string.settings_maturity_subtitle_unavailable),
         ).joinToString(" "),
+        SETTINGS_AUDIO_VOICE_PANEL_KEY to listOf(
+            stringResource(R.string.settings_audio_voice_subtitle_active, 0),
+            stringResource(R.string.settings_audio_voice_subtitle_spatial_off, 0),
+            stringResource(R.string.settings_audio_voice_subtitle_muted),
+        ).joinToString(" "),
         SETTINGS_GRAPHICS_PANEL_KEY to graphicsLabel,
         SETTINGS_CONTROLS_PANEL_KEY to listOf(
             stringResource(R.string.settings_controls_subtitle_gamepad, "", ""),
@@ -647,6 +673,7 @@ internal fun SettingsScreen(
     onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
     onOpenSoundNotifications: () -> Unit = {},
+    onOpenSoundMixer: () -> Unit = {},
     onOpenAvatarRenderSettings: () -> Unit = {},
     onEdit2dHudLayout: (() -> Unit)? = host::requestHud2dEditLayoutMode,
 ) {
@@ -681,6 +708,8 @@ internal fun SettingsScreen(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val lovenseConfig by host.lovenseConfig.collectAsStateWithLifecycle()
     val lovenseStatus by host.lovenseStatus.collectAsStateWithLifecycle()
+    val lslBridgeConfig by host.lslBridgeConfig.collectAsStateWithLifecycle()
+    val lslBridgeStatus by host.lslBridgeStatus.collectAsStateWithLifecycle()
     val lovenseScope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var lovenseHostText by rememberSaveable(lovenseConfig.host) { mutableStateOf(lovenseConfig.host) }
@@ -923,6 +952,9 @@ internal fun SettingsScreen(
                         if (nextQuery != searchQuery) {
                             searchQuery = nextQuery
                             manualExpandedOverrides = emptyMap()
+                            settingsScrollScope.launch {
+                                settingsListState.scrollToItem(0)
+                            }
                         }
                     },
                     onClearSearch = {
@@ -1143,6 +1175,18 @@ internal fun SettingsScreen(
                                 AccountMaturitySettingsPanel(
                                     host = host,
                                     presetGroup = activeGroup,
+                                    collapsible = descriptor.collapsible,
+                                    expanded = panelExpanded,
+                                    onToggleExpanded = togglePanel,
+                                    collapseToggleTestTag = headerTag,
+                                )
+                            }
+
+                            SETTINGS_AUDIO_VOICE_PANEL_KEY -> item(key = SETTINGS_AUDIO_VOICE_PANEL_KEY) {
+                                AudioAndVoiceSettingsPanel(
+                                    host = host,
+                                    presetGroup = activeGroup,
+                                    onOpenSoundMixer = onOpenSoundMixer,
                                     collapsible = descriptor.collapsible,
                                     expanded = panelExpanded,
                                     onToggleExpanded = togglePanel,
@@ -1856,6 +1900,22 @@ internal fun SettingsScreen(
                                     if (showRlvaAudit) {
                                         RlvaAuditSheet(host = host, onClose = { showRlvaAudit = false })
                                     }
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                    ThemedSectionTitle(stringResource(R.string.lsl_bridge_section_title))
+                                    LslBridgeControlsContent(
+                                        config = lslBridgeConfig,
+                                        status = lslBridgeStatus,
+                                        rlvaCanFly = !rlvaEnabled || (rlvaRestrictions.isEmpty() || host.session.rlva.canFly()),
+                                        showEnableToggle = true,
+                                        onSetEnabled = host::setLslBridgeEnabled,
+                                        onSetFlightAssist = host::setLslBridgeFlightAssist,
+                                        onSetMoveLock = host::setLslBridgeMoveLock,
+                                        onSetMoveLockAutoRelease = host::setLslBridgeMoveLockAutoRelease,
+                                        onReconnect = {
+                                            val _ = host.reconnectLslBridge()
+                                        },
+                                        modifier = Modifier.testTag("settings_lsl_bridge_section"),
+                                    )
                                 }
                             }
 
@@ -1966,7 +2026,7 @@ private fun SettingsDiagnosticsPanel(
                 .testTag("settings_open_developer_settings"),
             variant = ThemedButtonVariant.TONAL,
         ) {
-            Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Action.BuildTools, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             val onLabel = stringResource(R.string.world_always_run_state_on)
             val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)

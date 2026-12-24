@@ -1246,7 +1246,7 @@ class WorldChatBarTest {
     }
 
     @Test
-    fun macAquaChatBarUsesTransparentSurfaceForGelAndPreservesFocusBorders() {
+    fun macAquaChatBarUsesPorcelainSurfaceAndPreservesFocusBorders() {
         val aquaPack = LayoutPacks.MAC_AQUA
         val lightPalette = Palettes.ALL.first { it.light }
         val darkPalette = Palettes.ALL.first { !it.light }
@@ -1271,23 +1271,27 @@ class WorldChatBarTest {
                         color = if (inputFocused) aquaLook.inputFocusedBorder else aquaLook.inputUnfocusedBorder,
                     )
                     assertEquals(aquaLook.inputShape, config.shape)
-                    assertEquals(Color.Transparent, config.containerColor)
+                    assertEquals(aquaLook.panelSurface, config.containerColor)
                     assertEquals(expectedBorder, config.border)
+                    assertTrue(config.applySurfaceTreatment)
 
-                    val policy = resolveThemedSurfaceBackdropPolicy(
-                        surfaceTreatment = aquaLook.surfaceTreatment,
+                    val (style, policy) = resolveThemedSurfacePolicy(
+                        look = aquaLook,
                         colorScheme = colorScheme,
                         glassEnabled = glassEnabled,
-                        resolvedContainerColor = config.containerColor,
-                        defaultBorder = aquaLook.panelBorder,
-                        callerBorder = config.border,
+                        role = ThemedSurfaceRole.PANEL,
+                        shape = config.shape,
+                        containerColor = config.containerColor,
+                        border = config.border,
                         useDefaultBorder = false,
-                        shadowElevation = 0.dp,
+                        shadowElevation = null,
+                        allowSurfaceTreatment = config.applySurfaceTreatment,
                     )
                     assertFalse(policy.useShaderBackdrop)
-                    assertEquals(Color.Transparent, policy.surfaceColor)
+                    assertEquals(aquaLook.panelSurface, policy.surfaceColor)
                     assertEquals(expectedBorder, policy.surfaceBorder)
-                    assertEquals(0.dp, policy.shadowElevation)
+                    assertTrue(policy.shadowElevation > 0.dp)
+                    assertEquals(style.shadowElevation, policy.shadowElevation)
                 }
             }
         }
@@ -1754,6 +1758,60 @@ class WorldChatBarTest {
                         ColorContrast.contrastRatio(badgeFg, policy.surfaceColor) >= ColorContrast.WCAG_AA_TEXT,
                     )
                 }
+            }
+        }
+    }
+
+    @Test
+    fun artDecoChatBarAndNearbyToastSuppressSurfaceBorderAcrossFocusAndGlassStates() {
+        val palettes = listOf(
+            Palettes.byKey("deco"),
+            Palettes.byKey("ink"),
+            Palettes.ALL.first { it.light },
+        )
+        for (palette in palettes) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            val look = LookResolver.resolve(
+                LayoutPacks.RULE_RAIL,
+                cs,
+                buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL),
+            )
+            for (inputFocused in listOf(false, true)) {
+                for (glassEnabled in listOf(false, true)) {
+                    val config = resolveWorldChatBarSurfaceConfig(
+                        navChrome = NavChrome.LEFT_RAIL,
+                        look = look,
+                        inputFocused = inputFocused,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertNull(
+                        "LEFT_RAIL WorldChatBar must suppress ThemedSurface border (${palette.key}, focused=$inputFocused, glass=$glassEnabled)",
+                        config.border,
+                    )
+                    val policy = resolveThemedSurfaceBackdropPolicy(
+                        surfaceTreatment = look.surfaceTreatment,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        resolvedContainerColor = config.containerColor,
+                        defaultBorder = look.panelBorder,
+                        callerBorder = config.border,
+                        useDefaultBorder = false,
+                    )
+                    assertNull(
+                        "LEFT_RAIL WorldChatBar must not fall back to default panel border (${palette.key})",
+                        policy.surfaceBorder,
+                    )
+                }
+            }
+            for (borderAlpha in listOf(0.55f, 0.45f, 0.35f)) {
+                assertNull(
+                    "LEFT_RAIL nearby chat toast must suppress ThemedSurface border (${palette.key}, alpha=$borderAlpha)",
+                    resolveNearbyChatToastBorder(
+                        pack = LayoutPacks.RULE_RAIL,
+                        look = look,
+                        borderAlpha = borderAlpha,
+                    ),
+                )
             }
         }
     }
