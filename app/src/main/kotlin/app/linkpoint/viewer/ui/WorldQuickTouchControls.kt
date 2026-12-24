@@ -33,6 +33,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -98,7 +99,11 @@ internal fun ContextualFireButton(
         shape = look.buttonShape,
         containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(look),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
-        border = look.borderStroke(cs.primary, width = 2.dp),
+        border = if (look.look.card == CardStyle.TONAL) {
+            null
+        } else {
+            look.borderStroke(cs.primary, width = 2.dp)
+        },
         tonalElevation = look.cardTonalElevation,
         shadowElevation = look.cardShadowElevation,
         modifier = modifier

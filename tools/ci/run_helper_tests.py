@@ -12,7 +12,7 @@ do not oversubscribe CPU cores.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 import fnmatch
 import os
@@ -29,6 +29,11 @@ DEFAULT_TIMEOUT_SECONDS = 600.0
 WORKERS_ENV_VAR = "LINKPOINT_HELPER_TEST_WORKERS"
 INNER_WORKERS_ENV_VAR = "LINKPOINT_HELPER_TEST_INNER_WORKERS"
 
+_SELF_PARALLEL_MARKERS: tuple[str, ...] = (
+    INNER_WORKERS_ENV_VAR,
+    "parallel_unittest",
+    "ParallelTestSuite",
+)
 _RAN_TESTS_RE = re.compile(r"^Ran (\d+) tests? in ", re.MULTILINE)
 _BOILERPLATE_LINE_RES: tuple[re.Pattern[str], ...] = (
     re.compile(r"^[.FsExu]+$"),
@@ -144,9 +149,8 @@ def discover_test_modules(
                     rel_path = str(file_path)
                 size_bytes = file_path.stat().st_size
                 try:
-                    self_parallel = INNER_WORKERS_ENV_VAR in file_path.read_text(
-                        encoding="utf-8", errors="ignore"
-                    )
+                    source_text = file_path.read_text(encoding="utf-8", errors="ignore")
+                    self_parallel = any(marker in source_text for marker in _SELF_PARALLEL_MARKERS)
                 except OSError:
                     self_parallel = False
                 discovered.append(
@@ -264,61 +268,95 @@ def run_all_modules(
     timeout_seconds: float | None = DEFAULT_TIMEOUT_SECONDS,
     python_executable: str = sys.executable,
 ) -> list[ModuleResult]:
-    """Run all discovered modules concurrently with bounded subprocess workers.
+    """Run all discovered modules concurrently within a single slot-bounded pool.
 
+    Standard modules consume 1 worker slot and receive ``inner_workers``.
     Modules that implement their own internal thread pool (detected via
-    ``LINKPOINT_HELPER_TEST_INNER_WORKERS``) are executed in a dedicated phase
-    with ``self_parallel_inner_workers`` so they utilize available cores without
-    oversubscribing alongside concurrent outer worker subprocesses.
+    ``LINKPOINT_HELPER_TEST_INNER_WORKERS`` or ``parallel_unittest``) start
+    immediately alongside standard modules, receive ``self_parallel_inner_workers``
+    (or ``inner_workers`` when unset), and reserve up to ``workers`` slots so
+    total concurrent worker slots stay bounded to ``workers``.
     """
     if not modules:
         return []
 
-    standard_modules = [mod for mod in modules if not mod.self_parallel]
-    self_parallel_modules = [mod for mod in modules if mod.self_parallel]
-
-    results: list[ModuleResult] = []
-    if standard_modules:
-        if workers <= 1 or len(standard_modules) == 1:
-            for mod in standard_modules:
-                results.append(
-                    run_module(
-                        mod,
-                        repo_root=repo_root,
-                        inner_workers=inner_workers,
-                        timeout_seconds=timeout_seconds,
-                        python_executable=python_executable,
-                    )
-                )
-        else:
-            with ThreadPoolExecutor(max_workers=min(workers, len(standard_modules))) as executor:
-                future_map = {
-                    executor.submit(
-                        run_module,
-                        mod,
-                        repo_root=repo_root,
-                        inner_workers=inner_workers,
-                        timeout_seconds=timeout_seconds,
-                        python_executable=python_executable,
-                    ): mod
-                    for mod in standard_modules
-                }
-                for future in as_completed(future_map):
-                    results.append(future.result())
-
-    dedicated_inner = (
-        self_parallel_inner_workers if self_parallel_inner_workers is not None else inner_workers
+    slot_budget = max(1, workers)
+    dedicated_inner = max(
+        1,
+        self_parallel_inner_workers if self_parallel_inner_workers is not None else inner_workers,
     )
-    for mod in self_parallel_modules:
-        results.append(
+    standard_inner = max(1, inner_workers)
+
+    def _module_budget(mod: DiscoveredModule) -> tuple[int, int]:
+        if mod.self_parallel:
+            return min(slot_budget, dedicated_inner), dedicated_inner
+        return 1, standard_inner
+
+    if slot_budget <= 1 or len(modules) == 1:
+        results = [
             run_module(
                 mod,
                 repo_root=repo_root,
-                inner_workers=dedicated_inner,
+                inner_workers=_module_budget(mod)[1],
                 timeout_seconds=timeout_seconds,
                 python_executable=python_executable,
             )
-        )
+            for mod in modules
+        ]
+        results.sort(key=lambda res: res.module.rel_path)
+        return results
+
+    pending = list(modules)
+    available_slots = slot_budget
+    in_flight: dict[Future[ModuleResult], int] = {}
+    results: list[ModuleResult] = []
+
+    with ThreadPoolExecutor(max_workers=slot_budget) as executor:
+        while pending or in_flight:
+            dispatched_any = False
+            idx = 0
+            while idx < len(pending) and available_slots > 0:
+                mod = pending[idx]
+                slot_cost, mod_inner = _module_budget(mod)
+                if slot_cost <= available_slots:
+                    pending.pop(idx)
+                    available_slots -= slot_cost
+                    future = executor.submit(
+                        run_module,
+                        mod,
+                        repo_root=repo_root,
+                        inner_workers=mod_inner,
+                        timeout_seconds=timeout_seconds,
+                        python_executable=python_executable,
+                    )
+                    in_flight[future] = slot_cost
+                    dispatched_any = True
+                else:
+                    idx += 1
+
+            if not in_flight:
+                if not dispatched_any and pending:
+                    # Fallback safety: should never occur because slot_cost <= slot_budget.
+                    mod = pending.pop(0)
+                    slot_cost, mod_inner = _module_budget(mod)
+                    available_slots = max(0, available_slots - slot_cost)
+                    future = executor.submit(
+                        run_module,
+                        mod,
+                        repo_root=repo_root,
+                        inner_workers=mod_inner,
+                        timeout_seconds=timeout_seconds,
+                        python_executable=python_executable,
+                    )
+                    in_flight[future] = slot_cost
+                else:
+                    break
+
+            done, _ = wait(in_flight.keys(), return_when=FIRST_COMPLETED)
+            for future in done:
+                slot_cost = in_flight.pop(future)
+                available_slots += slot_cost
+                results.append(future.result())
 
     results.sort(key=lambda res: res.module.rel_path)
     return results
@@ -402,9 +440,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.inner_workers is not None
         else _parse_positive_int(os.environ.get(INNER_WORKERS_ENV_VAR))
     )
-    self_parallel_inner = (
-        explicit_inner if explicit_inner is not None else min(max(1, os.cpu_count() or 4), 8)
-    )
+    if explicit_inner is not None:
+        self_parallel_inner = explicit_inner
+    elif len(modules) == 1:
+        self_parallel_inner = min(max(1, os.cpu_count() or 4), 8)
+    elif workers >= 2:
+        self_parallel_inner = min(workers - 1, max(1, (workers * 3) // 4))
+    else:
+        self_parallel_inner = 1
 
     started = time.monotonic()
     results = run_all_modules(

@@ -1135,6 +1135,7 @@ internal fun computeMinimapAndBannerClearance(
     measuredDesktopCameraHudHeight: Dp = 0.dp,
     extraBottomInsetDp: Dp = 0.dp,
     bottomEndClusterAtBottomEnd: Boolean = true,
+    hasDesktopTaskbar: Boolean = false,
     measuredUtilityRailHeight: Dp = 0.dp,
     oneHandedUtilityRailVisible: Boolean = shouldShowOneHandedUtilityRail(
         isOneHandedActive = effectiveOneHandedMode.isActive,
@@ -1202,7 +1203,11 @@ internal fun computeMinimapAndBannerClearance(
     }
     val effectiveBaseBottomReserved = maxOf(baseBottomReserved, utilityRailBottomReserved)
     val bottomReservedForMinimap = if (desktopCameraHudActive) {
-        val aboveTaskbarBottom = 6.dp + extraBottomInsetDp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
+        val aboveTaskbarBottom = if (hasDesktopTaskbar) {
+            6.dp + extraBottomInsetDp
+        } else {
+            6.dp + extraBottomInsetDp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
+        }
         val panelBaseBottom = if (bottomEndClusterAtBottomEnd) {
             maxOf(effectiveBaseBottomReserved, aboveTaskbarBottom)
         } else {
@@ -3577,4 +3582,187 @@ internal class DecoupledYawAccumulator(initialYaw: Float = 0f) {
             hasUnflushedDelta = false
         }
     }
+}
+
+/**
+ * Evaluates whether [SoundRadarOverlay] and background radar telemetry should be suppressed.
+ *
+ * Returns `true` during Zen mode, 360 capture, docked viewport tool hosts, 2D HUD layout editing,
+ * AR passthrough, soft keyboard (IME) input, or any open modal sheet/prompt/inspector overlay.
+ */
+internal fun resolveSoundRadarOverlaySuppressed(
+    zenMode: Boolean,
+    capturing360: Boolean,
+    dockedViewportHostActive: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    showArPassthroughHud: Boolean,
+    imeVisible: Boolean,
+    anyOverlayOpen: Boolean,
+): Boolean = zenMode ||
+    capturing360 ||
+    dockedViewportHostActive ||
+    hud2dEditLayoutMode ||
+    showArPassthroughHud ||
+    imeVisible ||
+    anyOverlayOpen
+
+/**
+ * Collects active HUD obstacle rectangles in viewport dp coordinates for [SoundRadarOverlay]
+ * obstacle-aware edge lane and center ring layout.
+ *
+ * Includes top banners, the expanded or collapsed minimap, Movement Pad, Action Cluster,
+ * One-Handed Utility Rail (and stacked one-handed thumb dock), macro strip, Desktop Camera HUD,
+ * performance/lag telemetry, and any custom 2D cluster placements from [resolved2dClusterPlacements].
+ */
+internal fun collectSoundRadarHudObstacles(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
+    effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+    resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> = emptyMap(),
+    topBannerBounds: HudRect? = null,
+    minimapBounds: HudRect? = null,
+    movementPadVisible: Boolean = false,
+    movementPadSizeDp: Pair<Float, Float> = 0f to 0f,
+    actionClusterVisible: Boolean = false,
+    actionClusterSizeDp: Pair<Float, Float> = 0f to 0f,
+    perfLagVisible: Boolean = false,
+    perfLagSizeDp: Pair<Float, Float> = 0f to 0f,
+    oneHandedGeometry: WorldHudOneHandedLayoutGeometry? = null,
+    macroStripBounds: HudRect? = null,
+    desktopCameraHudObstacles: List<HudRect> = emptyList(),
+    topStartEndPaddingDp: Float = 0f,
+    perfLagTopOffsetDp: Float = 8f,
+    perfLagEndPaddingDp: Float = topStartEndPaddingDp,
+    minimapTopClearanceDp: Float = HUD_MIN_TOP_BAR_HEIGHT.value,
+    hudBottomClearanceDp: Float = HUD_MIN_BOTTOM_BAR_HEIGHT.value,
+    extraHudPadHDp: Float = 0f,
+    extraHudPadTopDp: Float = 0f,
+    extraHudPadBottomDp: Float = 0f,
+    trailingDrawerClearanceDp: Float = 0f,
+): List<HudRect> {
+    if (!viewportWidthDp.isFinite() || !viewportHeightDp.isFinite() || viewportWidthDp <= 0f || viewportHeightDp <= 0f) {
+        return emptyList()
+    }
+    val obstacles = ArrayList<HudRect>(12)
+    fun addIfValid(rect: HudRect?) {
+        if (rect == null) return
+        if (
+            rect.left.isFinite() &&
+            rect.top.isFinite() &&
+            rect.right.isFinite() &&
+            rect.bottom.isFinite() &&
+            rect.width > 0f &&
+            rect.height > 0f
+        ) {
+            val _ = obstacles.add(rect)
+        }
+    }
+
+    addIfValid(topBannerBounds)
+    addIfValid(macroStripBounds)
+    for (desktopObstacle in desktopCameraHudObstacles) {
+        addIfValid(desktopObstacle)
+    }
+
+    if (effectiveOneHandedMode.isActive && oneHandedGeometry != null) {
+        if (movementPadVisible) {
+            addIfValid(oneHandedGeometry.movementPadBounds)
+        }
+        if (actionClusterVisible) {
+            addIfValid(oneHandedGeometry.actionClusterBounds)
+        }
+        addIfValid(oneHandedGeometry.utilityRailBounds)
+        addIfValid(oneHandedGeometry.bannerBounds)
+        addIfValid(oneHandedGeometry.chatBarBounds)
+        return obstacles
+    }
+
+    for (placement in resolved2dClusterPlacements.values) {
+        addIfValid(placement.bounds)
+    }
+
+    if (!resolved2dClusterPlacements.containsKey(Hud2dClusterId.MINIMAP)) {
+        addIfValid(minimapBounds)
+    }
+    if (
+        !resolved2dClusterPlacements.containsKey(Hud2dClusterId.MOVEMENT_PAD) &&
+        movementPadVisible &&
+        movementPadSizeDp.first > 0f &&
+        movementPadSizeDp.second > 0f
+    ) {
+        addIfValid(
+            WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.MOVEMENT_PAD,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                clusterWidthDp = movementPadSizeDp.first,
+                clusterHeightDp = movementPadSizeDp.second,
+                thumbstickPlacement = thumbstickPlacement,
+                topStartEndPaddingDp = topStartEndPaddingDp,
+                perfLagTopOffsetDp = perfLagTopOffsetDp,
+                perfLagEndPaddingDp = perfLagEndPaddingDp,
+                minimapTopClearanceDp = minimapTopClearanceDp,
+                hudBottomClearanceDp = hudBottomClearanceDp,
+                extraHudPadHDp = extraHudPadHDp,
+                extraHudPadTopDp = extraHudPadTopDp,
+                extraHudPadBottomDp = extraHudPadBottomDp,
+                trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+            ),
+        )
+    }
+    if (
+        !resolved2dClusterPlacements.containsKey(Hud2dClusterId.ACTION_CLUSTER) &&
+        actionClusterVisible &&
+        actionClusterSizeDp.first > 0f &&
+        actionClusterSizeDp.second > 0f
+    ) {
+        addIfValid(
+            WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                clusterWidthDp = actionClusterSizeDp.first,
+                clusterHeightDp = actionClusterSizeDp.second,
+                thumbstickPlacement = thumbstickPlacement,
+                topStartEndPaddingDp = topStartEndPaddingDp,
+                perfLagTopOffsetDp = perfLagTopOffsetDp,
+                perfLagEndPaddingDp = perfLagEndPaddingDp,
+                minimapTopClearanceDp = minimapTopClearanceDp,
+                hudBottomClearanceDp = hudBottomClearanceDp,
+                extraHudPadHDp = extraHudPadHDp,
+                extraHudPadTopDp = extraHudPadTopDp,
+                extraHudPadBottomDp = extraHudPadBottomDp,
+                trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+            ),
+        )
+    }
+    if (
+        !resolved2dClusterPlacements.containsKey(Hud2dClusterId.PERF_LAG) &&
+        perfLagVisible &&
+        perfLagSizeDp.first > 0f &&
+        perfLagSizeDp.second > 0f
+    ) {
+        addIfValid(
+            WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.PERF_LAG,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                clusterWidthDp = perfLagSizeDp.first,
+                clusterHeightDp = perfLagSizeDp.second,
+                thumbstickPlacement = thumbstickPlacement,
+                topStartEndPaddingDp = topStartEndPaddingDp,
+                perfLagTopOffsetDp = perfLagTopOffsetDp,
+                perfLagEndPaddingDp = perfLagEndPaddingDp,
+                minimapTopClearanceDp = minimapTopClearanceDp,
+                hudBottomClearanceDp = hudBottomClearanceDp,
+                extraHudPadHDp = extraHudPadHDp,
+                extraHudPadTopDp = extraHudPadTopDp,
+                extraHudPadBottomDp = extraHudPadBottomDp,
+                trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+            ),
+        )
+    }
+
+    return obstacles
 }
