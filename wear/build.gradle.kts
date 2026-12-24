@@ -1,6 +1,7 @@
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
 import app.linkpoint.buildlogic.StampReleaseManifestTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
@@ -10,6 +11,7 @@ import java.time.Duration
 plugins {
     id("linkpoint.build-logic")
     id("linkpoint.lint-limiter")
+    id("linkpoint.robolectric-test-limiter")
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
@@ -18,22 +20,11 @@ apply(from = rootProject.file("gradle/signing.gradle.kts"))
 
 val hasWearUnitTestSources = layout.projectDirectory.dir("src/test").asFile.isDirectory
 
-val wearRobolectricSdk =
+val prepareSharedRobolectricDependencies =
     if (hasWearUnitTestSources) {
-        configurations.create("wearRobolectricSdk") {
-            isCanBeConsumed = false
-            isCanBeResolved = true
-        }
+        findSharedRobolectricDependenciesTask(project)
     } else {
         null
-    }
-
-val prepareWearRobolectricDependencies =
-    wearRobolectricSdk?.let { sdkConfig ->
-        tasks.register<Sync>("prepareWearRobolectricDependencies") {
-            from(sdkConfig)
-            into(layout.buildDirectory.dir("robolectric-deps"))
-        }
     }
 
 android {
@@ -169,7 +160,7 @@ android {
                 "-XX:+UseG1GC",
                 "-XX:SoftRefLRUPolicyMSPerMB=50",
             )
-            prepareWearRobolectricDependencies?.let { robolectricTask ->
+            prepareSharedRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
                 test.jvmArgumentProviders.add(
                     RobolectricOfflineArgProvider(
@@ -264,7 +255,6 @@ dependencies {
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
-        "wearRobolectricSdk"(libs.robolectric.android.all)
         debugImplementation(platform(libs.compose.bom))
         debugImplementation(libs.compose.ui.test.manifest)
     }

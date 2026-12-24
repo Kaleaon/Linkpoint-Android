@@ -4404,6 +4404,63 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{plugin_rel}:", result.stderr)
                 self.assertIn(expected_err, result.stderr)
 
+    def test_fails_when_android_module_with_unit_tests_omits_robolectric_test_limiter(self) -> None:
+        with self.subTest(case="direct_module_omits_plugin"):
+            fixture = self._create_repo_fixture()
+            app_gradle = fixture / "app/build.gradle.kts"
+            content = app_gradle.read_text(encoding="utf-8")
+            target = '    id("linkpoint.robolectric-test-limiter")\n'
+            self.assertIn(target, content)
+            app_gradle.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("app/build.gradle.kts:", result.stderr)
+            self.assertIn('id("linkpoint.robolectric-test-limiter")', result.stderr)
+
+        with self.subTest(case="commented_out_plugin_does_not_satisfy_guardrail"):
+            fixture = self._create_repo_fixture()
+            app_gradle = fixture / "app/build.gradle.kts"
+            content = app_gradle.read_text(encoding="utf-8")
+            target = '    id("linkpoint.robolectric-test-limiter")'
+            self.assertIn(target, content)
+            app_gradle.write_text(
+                content.replace(target, '    // id("linkpoint.robolectric-test-limiter")', 1),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("app/build.gradle.kts:", result.stderr)
+            self.assertIn('id("linkpoint.robolectric-test-limiter")', result.stderr)
+
+        with self.subTest(case="android_library_module_with_src_test_omits_limiter"):
+            fixture = self._create_repo_fixture()
+            (fixture / "world/src/test/kotlin").mkdir(parents=True, exist_ok=True)
+            world_gradle = fixture / "world/build.gradle.kts"
+            content = world_gradle.read_text(encoding="utf-8")
+            target = '    id("linkpoint.robolectric-test-limiter")\n'
+            self.assertIn(target, content)
+            world_gradle.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("world/build.gradle.kts:", result.stderr)
+            self.assertIn('id("linkpoint.robolectric-test-limiter")', result.stderr)
+
+        with self.subTest(case="convention_plugin_omits_robolectric_test_limiter"):
+            fixture = self._create_repo_fixture()
+            plugin_path = fixture / "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+            content = plugin_path.read_text(encoding="utf-8")
+            target = '        target.pluginManager.apply("linkpoint.robolectric-test-limiter")\n'
+            self.assertIn(target, content)
+            plugin_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("AndroidLibraryConventionPlugin.kt:", result.stderr)
+            self.assertIn("linkpoint.robolectric-test-limiter", result.stderr)
+
     def test_fails_when_world_main_kotlin_uses_forbidden_android10_version_code(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("world/src/main/kotlin",))
         legacy_file = fixture / "world/src/main/kotlin/app/linkpoint/viewer/world/LegacyApi.kt"
