@@ -2370,10 +2370,12 @@
     <string name="try_on_diff_wearable_reordered">%1$s moved Layer %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s replaced %2$s</string>
     <string name="try_on_diff_wearables_section_title">Wearable &amp; Alpha Layers</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Failed to update Current Outfit folder while reverting try-on changes.</string>
     <string name="try_on_notice_revert_not_connected">Not connected to Second Life. Connect first to revert try-on changes.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa blocked revert for: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
+    <string name="try_on_notice_unresolved_revert">Could not restore missing baseline items: %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d slot changed</item>
         <item quantity="other">%1$d slots changed</item>
