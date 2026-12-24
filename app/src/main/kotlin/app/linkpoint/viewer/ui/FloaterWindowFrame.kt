@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -125,7 +127,6 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedBorder
-import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -201,16 +202,61 @@ internal fun handleFloaterKeyEvent(
 }
 
 /**
+ * Resolved WCAG 2.1 AA non-text (`>= 3.0:1`) corner tick colors for Cyberpunk floating windows,
+ * contrasting [topColor] against the opaque titlebar background and [bottomColor] against the
+ * window body surface (or the opaque titlebar background when shaded).
+ */
+@Immutable
+internal data class CyberpunkFloaterTickColors(
+    val topColor: Color,
+    val bottomColor: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for [FloaterWindowFrame] Cyberpunk corner ticks, mirroring the
+ * dual-zone surface clamping of `stargateTacticalFrameForSurface`.
+ */
+internal fun resolveCyberpunkFloaterTickColors(
+    colorScheme: ColorScheme,
+    windowSurface: Color,
+    titleBarBackground: Color,
+    isFocused: Boolean,
+    shaded: Boolean = false,
+): CyberpunkFloaterTickColors {
+    val accent = if (isFocused) colorScheme.primary else colorScheme.outlineVariant
+    val opaqueWindowSurface = windowSurface.copy(alpha = 1f)
+    val opaqueTitleBarBackground = ColorContrast.compositeOver(
+        foreground = titleBarBackground,
+        background = opaqueWindowSurface,
+    )
+    val bottomSurface = if (shaded) opaqueTitleBarBackground else opaqueWindowSurface
+    return CyberpunkFloaterTickColors(
+        topColor = ColorContrast.ensureMinContrast(
+            fg = accent,
+            bg = opaqueTitleBarBackground,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+        bottomColor = ColorContrast.ensureMinContrast(
+            fg = accent,
+            bg = bottomSurface,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+    )
+}
+
+/**
  * Resolves the outer `ThemedSurface` border for [FloaterWindowFrame], omitting [ResolvedFloaterChrome.border]
- * for glossy chrome (which draws its own specular rim), Stargate tactical frames (which draw
- * chamfered corner brackets and chevron notches via `stargateTacticalFrameForSurface`), and
- * Art Deco geometric stepped frames (which draw their own double-rule frame via `artDecoSteppedFrame`).
+ * for glossy chrome (which draws its own specular rim), frosted glass chrome (which draws its own
+ * AGSL rim), Stargate tactical frames (which draw chamfered corner brackets and chevron notches
+ * via `stargateTacticalFrameForSurface`), and Art Deco geometric stepped frames (which draw their
+ * own double-rule frame via `artDecoSteppedFrame`).
  */
 internal fun resolveFloaterSurfaceBorder(
     chrome: ResolvedFloaterChrome,
     isGlossChrome: Boolean,
+    isFrostedChrome: Boolean = false,
     isGeometricSteppedChrome: Boolean = false,
-): BorderStroke? = if (isGlossChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
+): BorderStroke? = if (isGlossChrome || isFrostedChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
     null
 } else {
     chrome.border
@@ -274,6 +320,7 @@ internal fun FloaterWindowFrame(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onResetRect: (() -> Unit)? = null,
+    titleBarExtraAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -469,6 +516,7 @@ internal fun FloaterWindowFrame(
             border = resolveFloaterSurfaceBorder(
                 chrome = chrome,
                 isGlossChrome = isGlossChrome,
+                isFrostedChrome = isFrostedChrome,
                 isGeometricSteppedChrome = isGeometricSteppedChrome,
             ),
             borderColor = null,
@@ -497,15 +545,18 @@ internal fun FloaterWindowFrame(
                         }
 
                         chrome.isCyberpunkCornerTicksFrame -> {
-                            val cyberpunkTickColor = ColorContrast.ensureMinContrast(
-                                fg = if (isFocused) cs.primary else cs.outlineVariant,
-                                bg = chrome.windowSurface,
-                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                            val tickColors = resolveCyberpunkFloaterTickColors(
+                                colorScheme = cs,
+                                windowSurface = chrome.windowSurface,
+                                titleBarBackground = titleBarBackground,
+                                isFocused = isFocused,
+                                shaded = shaded,
                             )
                             Modifier
                                 .cyberpunkCornerTicks(
-                                    color = cyberpunkTickColor,
+                                    color = tickColors.bottomColor,
                                     cutSize = if (shaded) 4.dp else 6.dp,
+                                    topColor = tickColors.topColor,
                                 )
                                 .testTag("floater_cyberpunk_frame_$panelId")
                         }
@@ -528,8 +579,8 @@ internal fun FloaterWindowFrame(
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                 val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
                 val wc = look.desktopAdaptation.windowChrome
-                val titleBarCornerRadius = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
-                    if (shaded) layout.cornerSmall else layout.cornerLarge
+                val titleBarCornerRadius = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
+                    (if (shaded) layout.cornerSmall else layout.cornerLarge).coerceAtLeast(0.dp)
                 } else {
                     (if (shaded) wc.panelRadius * 0.8f else wc.panelRadius)
                         .takeIf { it > 0.dp }
@@ -547,14 +598,7 @@ internal fun FloaterWindowFrame(
 
                     isFrostedChrome ->
                         Modifier
-                            .themedLiquidGlass(
-                                cornerRadius = titleBarCornerRadius,
-                                bottomCornerRadius = if (shaded) titleBarCornerRadius else 0.dp,
-                                alpha = titleBarBackground.alpha.coerceIn(0.72f, 0.90f),
-                                refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
-                                tintOverride = titleBarBackground.copy(alpha = 1f),
-                                drawRim = false,
-                            )
+                            .background(titleBarBackground)
                             .drawBehind {
                                 drawLine(
                                     color = chrome.titleBarForeground.copy(alpha = 0.24f),
@@ -808,6 +852,7 @@ internal fun FloaterWindowFrame(
                             .linkpointHeading()
                             .testTag("floater_title_$panelId"),
                     )
+                    titleBarExtraAction?.invoke()
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -849,6 +894,7 @@ internal fun FloaterWindowFrame(
                                                 contentDescription = null,
                                             )
                                         },
+                                        playInteractionSound = false,
                                         stateDescription = geometryStateDescription,
                                         onClick = {
                                             onFocus()
@@ -944,7 +990,7 @@ internal fun FloaterWindowFrame(
                                     contentDescription = geometryCd,
                                     stateDescription = geometryStateDescription,
                                     chromeTestTag = "floater_geometry_chrome_$panelId",
-                                    sound = UiInteractionSound.SELECTION_TICK,
+                                    sound = if (geometryPopoverOpen) UiInteractionSound.DRAWER_CLOSE else null,
                                     onClick = {
                                         onFocus()
                                         if (geometryPopoverOpen) {

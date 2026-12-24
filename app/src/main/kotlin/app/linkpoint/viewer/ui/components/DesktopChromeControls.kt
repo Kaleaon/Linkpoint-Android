@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -347,7 +348,8 @@ internal fun DesktopMenuBarTrigger(
     minWidth: Dp = DESKTOP_MIN_TARGET_SIZE,
     minHeight: Dp = DESKTOP_MIN_TARGET_SIZE,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     containerColor: Color = if (expanded) {
         MaterialTheme.colorScheme.primaryContainer
@@ -474,6 +476,7 @@ internal fun DesktopMenuBarTrigger(
 internal fun resolveDesktopDropdownMenuItemShape(look: ResolvedLook): Shape = LookResolver.resolveDesktopCornerShape(
     radius = look.desktopAdaptation.menuBar.dropdownRadius,
     forceSharp = LookResolver.isSharpBevel(look),
+    isChamfer = look.look.card == CardStyle.CHAMFER,
 )
 
 /**
@@ -602,7 +605,8 @@ internal fun DesktopStatusActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -646,7 +650,8 @@ internal fun DesktopInlineChatInput(
     height: Dp,
     modifier: Modifier = Modifier,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     frameModifier: Modifier? = null,
     submitFrameModifier: Modifier = Modifier,
@@ -706,28 +711,14 @@ internal fun DesktopInlineChatInput(
             .widthIn(min = minWidth, max = maxWidth)
             .heightIn(min = height)
             .height(IntrinsicSize.Min)
-            .then(
-                when {
-                    frameModifier != null -> frameModifier
-
-                    useFrostedGlass -> Modifier.themedLiquidGlass(
-                        cornerRadius = 999.dp,
-                        alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
-                        tintOverride = cs.surface,
-                        rimWidth = look.controlBorderWidth,
-                    )
-
-                    else -> Modifier
-                },
-            )
+            .then(frameModifier ?: Modifier)
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
         shape = shape,
-        containerColor = if (useFrostedGlass) Color.Transparent else cs.surface,
+        containerColor = if (useFrostedGlass) cs.surface.copy(alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA) else cs.surface,
         contentColor = resolvedTextColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass) null else look.borderStroke(cs.outlineVariant),
+        border = if (hasCustomFrameModifier || isSharpBevel) null else look.borderStroke(cs.outlineVariant),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -920,6 +911,101 @@ internal fun resolveDesktopTaskbarControlShape(
 }
 
 /**
+ * Resolves the surrounding desktop taskbar backdrop color matching `DesktopChrome`'s
+ * `barContainerColor` policy so taskbar control borders can be contrast-clamped against both
+ * their own container and the taskbar surface behind them.
+ */
+internal fun resolveDesktopTaskbarBackdropColor(
+    colorScheme: ColorScheme,
+    surfaceTreatment: SurfaceTreatment,
+    isSharpBevel: Boolean,
+    glassEnabled: Boolean = false,
+): Color = when {
+    isSharpBevel -> colorScheme.surface
+
+    surfaceTreatment == SurfaceTreatment.GLOSS ||
+        surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+        (surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) -> colorScheme.surfaceContainerHigh
+
+    else -> colorScheme.surfaceContainer
+}
+
+/**
+ * Resolved WCAG 2.1 AA non-text (`>= 3.0:1`) container and border colors for
+ * [DesktopTaskbarWindowPill] and [DesktopTaskbarToggleButton].
+ */
+@Immutable
+internal data class DesktopTaskbarControlChromeColors(
+    val containerColor: Color,
+    val borderColor: Color,
+)
+
+/**
+ * Resolves a WCAG 2.1 AA non-text (`>= 3.0:1`) border color (and minimally adjusted container
+ * color only when [containerColor] and [taskbarBackdrop] have opposite luminance polarity) for
+ * [DesktopTaskbarWindowPill] and [DesktopTaskbarToggleButton], mirroring
+ * `resolveCyberpunkShellChromeColors`.
+ */
+internal fun resolveDesktopTaskbarControlBorderColors(
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    taskbarBackdrop: Color = colorScheme.surfaceContainer,
+    isActive: Boolean,
+    isMinimized: Boolean = false,
+): DesktopTaskbarControlChromeColors {
+    val preferred = when {
+        isActive -> colorScheme.primary
+
+        isMinimized -> ColorContrast.compositeOver(
+            foreground = colorScheme.outlineVariant.copy(alpha = 0.6f),
+            background = taskbarBackdrop.copy(alpha = 1f),
+        )
+
+        else -> colorScheme.outlineVariant
+    }
+    val opaqueContainer = containerColor.copy(alpha = 1f)
+    val opaqueBackdrop = taskbarBackdrop.copy(alpha = 1f)
+    val dualBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = preferred,
+        bg1 = opaqueContainer,
+        bg2 = opaqueBackdrop,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    if (
+        ColorContrast.contrastRatio(dualBorder, opaqueContainer) >= ColorContrast.WCAG_AA_CHROME &&
+        ColorContrast.contrastRatio(dualBorder, opaqueBackdrop) >= ColorContrast.WCAG_AA_CHROME
+    ) {
+        return DesktopTaskbarControlChromeColors(
+            containerColor = containerColor,
+            borderColor = dualBorder,
+        )
+    }
+    val borderAnchor = if (
+        ColorContrast.contrastRatio(Color.White, opaqueBackdrop) >=
+        ColorContrast.contrastRatio(Color.Black, opaqueBackdrop)
+    ) {
+        Color.White
+    } else {
+        Color.Black
+    }
+    val adjustedContainer = ColorContrast.ensureMinContrast(
+        fg = opaqueContainer,
+        bg = borderAnchor,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val adjustedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = preferred,
+        bg1 = adjustedContainer,
+        bg2 = opaqueBackdrop,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return DesktopTaskbarControlChromeColors(
+        containerColor = adjustedContainer,
+        borderColor = adjustedBorder,
+    )
+}
+
+/**
  * Resolves WCAG 2.2 AA content color for glossed desktop taskbar controls against both the
  * opaque base [containerColor] and the peak Frutiger Aero specular highlight surface.
  */
@@ -958,7 +1044,8 @@ internal fun DesktopTaskbarWindowPill(
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     frameModifier: Modifier? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -978,18 +1065,34 @@ internal fun DesktopTaskbarWindowPill(
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
     val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL) && !useAquaGel && !useFrostedGlass
-    val basePillColor = when {
+    val rawPillColor = when {
         isFocused -> cs.primaryContainer
         isMinimized -> cs.surfaceContainerLow
         else -> cs.surfaceContainerHigh
     }
+    val taskbarBackdrop = resolveDesktopTaskbarBackdropColor(
+        colorScheme = cs,
+        surfaceTreatment = look.surfaceTreatment,
+        isSharpBevel = isSharpBevel,
+        glassEnabled = glassEnabled,
+    )
+    val resolvedPillChrome = resolveDesktopTaskbarControlBorderColors(
+        colorScheme = cs,
+        containerColor = rawPillColor,
+        taskbarBackdrop = taskbarBackdrop,
+        isActive = isFocused,
+        isMinimized = isMinimized,
+    )
+    val basePillColor = resolvedPillChrome.containerColor
+    val pillBorderColor = resolvedPillChrome.borderColor
     val frostedAlpha = when {
         isFocused -> ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA
         isMinimized -> ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA
         else -> ColorContrast.LIQUID_GLASS_CARD_ALPHA
     }
     val pillContainerColor = when {
-        useAquaGel || useFrostedGlass -> Color.Transparent
+        useAquaGel -> Color.Transparent
+        useFrostedGlass -> basePillColor.copy(alpha = frostedAlpha)
         else -> basePillColor
     }
     val preferredContentColor = when {
@@ -1016,11 +1119,6 @@ internal fun DesktopTaskbarWindowPill(
         preferred = preferredContentColor,
         alternate = cs.onSurface,
     )
-    val pillBorderColor = when {
-        isFocused -> cs.primary
-        isMinimized -> cs.outlineVariant.copy(alpha = 0.6f)
-        else -> cs.outlineVariant
-    }
     val pillBorderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = isFocused)
     val focusIndicatorShape = resolveDesktopTaskbarFocusIndicatorShape(look)
     val windowStateLabel = when {
@@ -1044,16 +1142,6 @@ internal fun DesktopTaskbarWindowPill(
                         cornerRadius = 999.dp,
                     )
 
-                    useFrostedGlass -> Modifier.themedLiquidGlass(
-                        cornerRadius = 999.dp,
-                        alpha = frostedAlpha,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-                        borderColor = pillBorderColor,
-                        tintOverride = basePillColor,
-                        isLightOverride = pillIsLight,
-                        rimWidth = pillBorderWidth,
-                    )
-
                     else -> Modifier
                 },
             )
@@ -1073,7 +1161,7 @@ internal fun DesktopTaskbarWindowPill(
         shape = shape,
         containerColor = pillContainerColor,
         contentColor = pillContentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass || pillBorderWidth <= 0.dp) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || pillBorderWidth <= 0.dp) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -1135,7 +1223,8 @@ internal fun DesktopTaskbarToggleButton(
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
     activeIndicatorTestTag: String? = null,
@@ -1158,14 +1247,29 @@ internal fun DesktopTaskbarToggleButton(
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled
     val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL) && !useAquaGel && !useFrostedGlass
-    val baseContainerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
+    val rawContainerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
+    val taskbarBackdrop = resolveDesktopTaskbarBackdropColor(
+        colorScheme = cs,
+        surfaceTreatment = look.surfaceTreatment,
+        isSharpBevel = isSharpBevel,
+        glassEnabled = glassEnabled,
+    )
+    val resolvedToggleChrome = resolveDesktopTaskbarControlBorderColors(
+        colorScheme = cs,
+        containerColor = rawContainerColor,
+        taskbarBackdrop = taskbarBackdrop,
+        isActive = active,
+    )
+    val baseContainerColor = resolvedToggleChrome.containerColor
+    val borderColor = resolvedToggleChrome.borderColor
     val frostedAlpha = if (active) {
         ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA
     } else {
         ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA
     }
     val containerColor = when {
-        useAquaGel || useFrostedGlass -> Color.Transparent
+        useAquaGel -> Color.Transparent
+        useFrostedGlass -> baseContainerColor.copy(alpha = frostedAlpha)
         else -> baseContainerColor
     }
     val preferredContentColor = if (active) cs.onPrimaryContainer else cs.onSurface
@@ -1188,7 +1292,6 @@ internal fun DesktopTaskbarToggleButton(
         preferred = preferredContentColor,
         alternate = cs.onSurface,
     )
-    val borderColor = if (active) cs.primary else cs.outlineVariant
     val borderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = active)
 
     ThemedSurface(
@@ -1204,16 +1307,6 @@ internal fun DesktopTaskbarToggleButton(
                         base = aquaGel.base,
                         highlight = aquaGel.highlight,
                         cornerRadius = 999.dp,
-                    )
-
-                    useFrostedGlass -> Modifier.themedLiquidGlass(
-                        cornerRadius = 999.dp,
-                        alpha = frostedAlpha,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-                        borderColor = borderColor,
-                        tintOverride = baseContainerColor,
-                        isLightOverride = toggleIsLight,
-                        rimWidth = borderWidth,
                     )
 
                     else -> Modifier
@@ -1236,7 +1329,7 @@ internal fun DesktopTaskbarToggleButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass || borderWidth <= 0.dp) null else look.borderStroke(borderColor, width = borderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || borderWidth <= 0.dp) null else look.borderStroke(borderColor, width = borderWidth),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
