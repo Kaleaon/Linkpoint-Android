@@ -1003,8 +1003,7 @@ private fun MacAquaTrafficLightButton(
 ) {
     val look = LocalLinkpointLook.current
     val minTouchTarget = look.densityTokens.minTouchTarget
-    val density = LocalDensity.current
-    val enforceFullTouchHeight = density.fontScale > 1.0f
+    val enforceFullTouchHeight = currentEffectiveFontScale() > 1.0f
 
     MacAquaTrafficLightOrbButton(
         dotColor = dotColor,
