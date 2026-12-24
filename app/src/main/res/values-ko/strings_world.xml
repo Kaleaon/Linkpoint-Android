@@ -1334,6 +1334,7 @@
     <string name="world_build_axis_step_group_cd">단계 크기</string>
     <string name="world_build_copy_to_inventory_cd">아이템을 인벤토리로 복사</string>
     <string name="world_build_edit_kind_features">기능</string>
+    <string name="world_build_edit_kind_legacy_material">재질</string>
     <string name="world_build_edit_kind_object_flags">오브젝트 플래그</string>
     <string name="world_build_edit_kind_object_sale">판매 설정</string>
     <string name="world_build_edit_kind_shape">모양</string>
@@ -1484,8 +1485,15 @@
         <item quantity="other">모든 면(%1$d개 면)</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">모든 얼굴 (%1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">마스크 컷오프</string>
+    <string name="world_build_studio_alpha_mode">알파 모드</string>
+    <string name="world_build_studio_alpha_mode_blend">알파 블렌딩</string>
+    <string name="world_build_studio_alpha_mode_emissive">발광 마스크</string>
+    <string name="world_build_studio_alpha_mode_mask">알파 마스킹</string>
+    <string name="world_build_studio_alpha_mode_none">없음</string>
     <string name="world_build_studio_apply_shape_parameters">모양 모수를 적용하십시오</string>
     <string name="world_build_studio_apply_texture_color">텍스처 및 색상 적용</string>
+    <string name="world_build_studio_apply_texture_material">텍스처 및 재질 적용</string>
     <string name="world_build_studio_apply_transform">Transform 적용</string>
     <string name="world_build_studio_base_material_load_failed">기본 머티리얼 애셋을 불러오지 못했습니다.</string>
     <string name="world_build_studio_blank">퀵메뉴</string>
@@ -1557,6 +1565,7 @@
     <string name="world_build_studio_edit">편집</string>
     <string name="world_build_studio_edit_linked">링크된 파트 편집</string>
     <string name="world_build_studio_edit_permissions">편집 권한</string>
+    <string name="world_build_studio_environment">환경 반사</string>
     <string name="world_build_studio_eyedropper_apply_color">색상 적용</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">추출된 색상 %1$s, 빨강 %2$d, 초록 %3$d, 파랑 %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">색상 견본 %1$s 적용</string>
@@ -1642,6 +1651,7 @@
     <string name="world_build_studio_flag_shadows">그림자</string>
     <string name="world_build_studio_flag_temporary">임시</string>
     <string name="world_build_studio_fullbright">최대 밝기</string>
+    <string name="world_build_studio_glossiness">광택도</string>
     <string name="world_build_studio_glow">발광</string>
     <string name="world_build_studio_grid_decimal_precision_label">소수 자릿수</string>
     <string name="world_build_studio_grid_frame_cd">좌표계</string>
@@ -1668,6 +1678,12 @@
     <string name="world_build_studio_inspect">검사</string>
     <string name="world_build_studio_invalid_number_error">잘못된 숫자</string>
     <string name="world_build_studio_invalid_uuid_error">유효한 36-character UUID를 입력하거나 Inventory에서 선택하십시오.</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">요철</string>
+    <string name="world_build_studio_legacy_channel_diffuse">디퓨즈</string>
+    <string name="world_build_studio_legacy_channel_shininess">광택</string>
+    <string name="world_build_studio_legacy_map_clear">지우기</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">이 지역은 RenderMaterials를 지원하지 않습니다. 디퓨즈 텍스처 편집은 가능하지만 Blinn-Phong 재질 저장은 비활성화됩니다.</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">로컬 미리보기 텍스처는 시뮬레이터 재질에 저장할 수 없습니다. 먼저 텍스처를 업로드하세요.</string>
     <string name="world_build_studio_legacy_tint_color">틴트 색상</string>
     <string name="world_build_studio_link">팟캐스트</string>
     <plurals name="world_build_studio_linked_prims">
@@ -1761,6 +1777,8 @@
     <string name="world_build_studio_next_part">다음 파트</string>
     <string name="world_build_studio_no_asset_selected">선택 없음</string>
     <string name="world_build_studio_no_copy_badge">복사 불가 (인벤토리에서 이동됨)</string>
+    <string name="world_build_studio_normal_map">노멀 맵</string>
+    <string name="world_build_studio_normal_uv">노멀 UV</string>
     <string name="world_build_studio_notecard_load_failed">노트카드를 불러올 수 없습니다.</string>
     <string name="world_build_studio_notecard_object_id_unavailable">오브젝트 ID를 사용할 수 없습니다.</string>
     <string name="world_build_studio_object_contains_no_items">개체는 항목이 없습니다.</string>
@@ -1970,6 +1988,9 @@
     <string name="world_build_studio_size_x">크기 X</string>
     <string name="world_build_studio_size_y">크기 Y</string>
     <string name="world_build_studio_size_z">크기 Z</string>
+    <string name="world_build_studio_specular_color">스페큘러 색상</string>
+    <string name="world_build_studio_specular_map">스페큘러 맵</string>
+    <string name="world_build_studio_specular_uv">스페큘러 UV</string>
     <string name="world_build_studio_status_added_item">%1$s 추가됨</string>
     <string name="world_build_studio_status_applied_base_material">%1$s에 기본 재질 적용됨</string>
     <string name="world_build_studio_status_applied_transform">변형 및 회전 적용됨</string>
@@ -2004,6 +2025,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">다음 소유자 권한 업데이트됨</string>
     <string name="world_build_studio_status_updated_sale_settings">판매 설정 업데이트됨</string>
     <string name="world_build_studio_status_updated_texture">텍스처 및 외형 업데이트됨</string>
+    <string name="world_build_studio_surface_reflectance">표면 반사율</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">디퓨즈 UV와 동기화</string>
     <string name="world_build_studio_tab_align">정렬</string>
     <string name="world_build_studio_tab_contents">의논하기</string>
     <string name="world_build_studio_tab_create">만들기</string>

@@ -1444,6 +1444,7 @@
     <string name="world_build_axis_step_group_cd">Tamanho do passo</string>
     <string name="world_build_copy_to_inventory_cd">Copiar item para o inventário</string>
     <string name="world_build_edit_kind_features">Recursos</string>
+    <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Opções do objeto</string>
     <string name="world_build_edit_kind_object_sale">Configurações de venda</string>
     <string name="world_build_edit_kind_shape">Forma</string>
@@ -1634,8 +1635,15 @@
         <item quantity="other">Todas as faces (%1$d faces)</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">Todos os rostos (%1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">Corte da máscara</string>
+    <string name="world_build_studio_alpha_mode">Modo alfa</string>
+    <string name="world_build_studio_alpha_mode_blend">Mistura alfa</string>
+    <string name="world_build_studio_alpha_mode_emissive">Máscara emissiva</string>
+    <string name="world_build_studio_alpha_mode_mask">Máscara alfa</string>
+    <string name="world_build_studio_alpha_mode_none">Nenhum</string>
     <string name="world_build_studio_apply_shape_parameters">Aplique Parâmetros de Forma</string>
     <string name="world_build_studio_apply_texture_color">Aplique textura e cor</string>
+    <string name="world_build_studio_apply_texture_material">Aplicar textura e material</string>
     <string name="world_build_studio_apply_transform">Aplicar Transformação</string>
     <string name="world_build_studio_base_material_load_failed">Falha ao carregar o recurso de material base.</string>
     <string name="world_build_studio_blank">Em branco.</string>
@@ -1711,6 +1719,7 @@
     <string name="world_build_studio_edit">Editar</string>
     <string name="world_build_studio_edit_linked">Editar partes vinculadas</string>
     <string name="world_build_studio_edit_permissions">Editar Permissões</string>
+    <string name="world_build_studio_environment">Ambiente</string>
     <string name="world_build_studio_eyedropper_apply_color">Aplicar cor</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">Cor capturada %1$s, vermelho %2$d, verde %3$d, azul %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">Aplicar amostra de cor %1$s</string>
@@ -1796,6 +1805,7 @@
     <string name="world_build_studio_flag_shadows">Sombras</string>
     <string name="world_build_studio_flag_temporary">Temporário</string>
     <string name="world_build_studio_fullbright">Brilho total</string>
+    <string name="world_build_studio_glossiness">Brilho especular</string>
     <string name="world_build_studio_glow">Brilho</string>
     <string name="world_build_studio_grid_decimal_precision_label">Precisão decimal</string>
     <string name="world_build_studio_grid_frame_cd">Quadro de coordenadas</string>
@@ -1822,6 +1832,12 @@
     <string name="world_build_studio_inspect">Inspecionar</string>
     <string name="world_build_studio_invalid_number_error">Número inválido</string>
     <string name="world_build_studio_invalid_uuid_error">Introduza um válido 36 caracteres UUID ou escolha no Inventário.</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">Relevo</string>
+    <string name="world_build_studio_legacy_channel_diffuse">Difuso</string>
+    <string name="world_build_studio_legacy_channel_shininess">Brilho</string>
+    <string name="world_build_studio_legacy_map_clear">Limpar</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">Esta região não anuncia RenderMaterials. Edições de textura difusa continuam disponíveis, enquanto gravações de material Blinn-Phong estão desativadas.</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">Texturas de pré-visualização locais não podem ser salvas em materiais do simulador. Envie a textura primeiro.</string>
     <string name="world_build_studio_legacy_tint_color">Cor de tonalidade</string>
     <string name="world_build_studio_link">Vincular</string>
     <plurals name="world_build_studio_linked_prims">
@@ -1917,6 +1933,8 @@
     <string name="world_build_studio_next_part">Próxima parte</string>
     <string name="world_build_studio_no_asset_selected">Nenhum selecionado</string>
     <string name="world_build_studio_no_copy_badge">Sem cópia (move para fora do inventário)</string>
+    <string name="world_build_studio_normal_map">Mapa normal</string>
+    <string name="world_build_studio_normal_uv">UV normal</string>
     <string name="world_build_studio_notecard_load_failed">Não foi possível carregar o notecard.</string>
     <string name="world_build_studio_notecard_object_id_unavailable">O ID do objeto não está disponível.</string>
     <string name="world_build_studio_object_contains_no_items">Objeto não contém itens.</string>
@@ -2144,6 +2162,9 @@
     <string name="world_build_studio_size_x">Tamanho X</string>
     <string name="world_build_studio_size_y">Tamanho Y</string>
     <string name="world_build_studio_size_z">Tamanho Z</string>
+    <string name="world_build_studio_specular_color">Cor especular</string>
+    <string name="world_build_studio_specular_map">Mapa especular</string>
+    <string name="world_build_studio_specular_uv">UV especular</string>
     <string name="world_build_studio_status_added_item">%1$s adicionado</string>
     <string name="world_build_studio_status_applied_base_material">Material base aplicado a %1$s</string>
     <string name="world_build_studio_status_applied_transform">Transformação e rotação aplicadas</string>
@@ -2178,6 +2199,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">Permissões do próximo proprietário atualizadas</string>
     <string name="world_build_studio_status_updated_sale_settings">Configurações de venda atualizadas</string>
     <string name="world_build_studio_status_updated_texture">Textura e aparência atualizadas</string>
+    <string name="world_build_studio_surface_reflectance">Refletância da superfície</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">Sincronizar com UV difuso</string>
     <string name="world_build_studio_tab_align">Alinhar</string>
     <string name="world_build_studio_tab_contents">Conteúdo</string>
     <string name="world_build_studio_tab_create">Criar</string>

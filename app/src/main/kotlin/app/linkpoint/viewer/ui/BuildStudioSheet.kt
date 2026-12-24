@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
 
@@ -441,6 +442,7 @@ internal fun createBuildStudioExtendedFields(
                 kind = BuildEditKind.TRANSFORM,
             )
         }
+    val initialLegacyMaterial = restoredSnapshot?.legacyMaterial ?: BuildLegacyMaterialSnapshot()
     return BuildStudioExtendedFields(
         initialFlags = initialFlags,
         initialSaleType = initialSaleType,
@@ -448,6 +450,7 @@ internal fun createBuildStudioExtendedFields(
         initialTexture = initialTexture,
         initialFeatures = initialFeatures,
         initialSnapshot = initialSnapshot,
+        initialLegacyMaterial = initialLegacyMaterial,
     )
 }
 
@@ -526,8 +529,12 @@ fun BuildStudioSheet(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val backend = remember(session, disconnectedMsg) {
-        LiveSessionBuildBackend(session = session, disconnectedMessage = disconnectedMsg)
+    val backend = remember(session, disconnectedMsg, host.legacyMaterials) {
+        LiveSessionBuildBackend(
+            session = session,
+            disconnectedMessage = disconnectedMsg,
+            legacyMaterialFetcher = host.legacyMaterials,
+        )
     }
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
@@ -916,6 +923,28 @@ fun BuildStudioSheet(
         }
         val leaving = history.current ?: return
         val target = history.undo() ?: return
+        if (leaving.kind == BuildEditKind.LEGACY_MATERIAL) {
+            scope.launch {
+                val ok = replayBuildLegacyMaterialSnapshot(
+                    backend = backend,
+                    localId = obj.localId,
+                    from = leaving,
+                    target = target,
+                    onDisconnected = {
+                        performHaptic(HapticEffect.REJECT)
+                        setStatus(it, isError = true)
+                    },
+                )
+                if (ok) {
+                    applySnapshotToFields(target)
+                    extendedFields.historyRevision += 1
+                    setStatus(undoAppliedByKind.getValue(leaving.kind))
+                } else {
+                    val _ = history.redo()
+                }
+            }
+            return
+        }
         if (replayBuildSnapshotToSimulator(
                 backend = backend,
                 localId = obj.localId,
@@ -962,6 +991,28 @@ fun BuildStudioSheet(
         }
         val from = history.current ?: return
         val target = history.redo() ?: return
+        if (target.kind == BuildEditKind.LEGACY_MATERIAL) {
+            scope.launch {
+                val ok = replayBuildLegacyMaterialSnapshot(
+                    backend = backend,
+                    localId = obj.localId,
+                    from = from,
+                    target = target,
+                    onDisconnected = {
+                        performHaptic(HapticEffect.REJECT)
+                        setStatus(it, isError = true)
+                    },
+                )
+                if (ok) {
+                    applySnapshotToFields(target)
+                    extendedFields.historyRevision += 1
+                    setStatus(redoAppliedByKind.getValue(target.kind))
+                } else {
+                    val _ = history.undo()
+                }
+            }
+            return
+        }
         if (replayBuildSnapshotToSimulator(
                 backend = backend,
                 localId = obj.localId,
@@ -1382,6 +1433,13 @@ fun BuildStudioSheet(
                                 kind = BuildEditKind.TEXTURE,
                                 beforeTransform = { it.copy(texture = prevTex) },
                                 afterTransform = { it.copy(texture = nextTex) },
+                            )
+                        },
+                        onRecordLegacyMaterialEdit = { prevTex, nextTex, prevMat, nextMat ->
+                            recordEditTransition(
+                                kind = BuildEditKind.LEGACY_MATERIAL,
+                                beforeTransform = { it.copy(texture = prevTex, legacyMaterial = prevMat) },
+                                afterTransform = { it.copy(texture = nextTex, legacyMaterial = nextMat) },
                             )
                         },
                         onStatus = { msg, isError -> setStatus(msg, isError) },

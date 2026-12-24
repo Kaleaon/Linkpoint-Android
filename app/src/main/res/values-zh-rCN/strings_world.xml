@@ -1334,6 +1334,7 @@
     <string name="world_build_axis_step_group_cd">步长</string>
     <string name="world_build_copy_to_inventory_cd">复制物品至库存</string>
     <string name="world_build_edit_kind_features">特性</string>
+    <string name="world_build_edit_kind_legacy_material">材质</string>
     <string name="world_build_edit_kind_object_flags">物体标志</string>
     <string name="world_build_edit_kind_object_sale">出售设置</string>
     <string name="world_build_edit_kind_shape">形状</string>
@@ -1485,8 +1486,15 @@
         <item quantity="other">所有面（%1$d 个面）</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">所有面相( %1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">遮罩阈值</string>
+    <string name="world_build_studio_alpha_mode">Alpha 模式</string>
+    <string name="world_build_studio_alpha_mode_blend">Alpha 混合</string>
+    <string name="world_build_studio_alpha_mode_emissive">自发光遮罩</string>
+    <string name="world_build_studio_alpha_mode_mask">Alpha 遮罩</string>
+    <string name="world_build_studio_alpha_mode_none">无</string>
     <string name="world_build_studio_apply_shape_parameters">应用形状参数</string>
     <string name="world_build_studio_apply_texture_color">应用纹理颜色( C)</string>
+    <string name="world_build_studio_apply_texture_material">应用纹理和材质</string>
     <string name="world_build_studio_apply_transform">应用变形</string>
     <string name="world_build_studio_base_material_load_failed">无法加载基础材质资产。</string>
     <string name="world_build_studio_blank">空白</string>
@@ -1558,6 +1566,7 @@
     <string name="world_build_studio_edit">编辑</string>
     <string name="world_build_studio_edit_linked">编辑链接部件</string>
     <string name="world_build_studio_edit_permissions">编辑权限</string>
+    <string name="world_build_studio_environment">环境反射</string>
     <string name="world_build_studio_eyedropper_apply_color">应用颜色</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">已采样颜色 %1$s，红 %2$d，绿 %3$d，蓝 %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">应用色板 %1$s</string>
@@ -1643,6 +1652,7 @@
     <string name="world_build_studio_flag_shadows">阴影</string>
     <string name="world_build_studio_flag_temporary">临时</string>
     <string name="world_build_studio_fullbright">全亮</string>
+    <string name="world_build_studio_glossiness">光泽度</string>
     <string name="world_build_studio_glow">发光</string>
     <string name="world_build_studio_grid_decimal_precision_label">小数位数</string>
     <string name="world_build_studio_grid_frame_cd">坐标系</string>
@@ -1669,6 +1679,12 @@
     <string name="world_build_studio_inspect">检查</string>
     <string name="world_build_studio_invalid_number_error">无效数字</string>
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">凹凸</string>
+    <string name="world_build_studio_legacy_channel_diffuse">漫反射</string>
+    <string name="world_build_studio_legacy_channel_shininess">高光</string>
+    <string name="world_build_studio_legacy_map_clear">清除</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">此区域未提供 RenderMaterials 能力。漫反射纹理编辑仍可用，但 Blinn-Phong 法线、高光和 Alpha 模式写入已禁用。</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">本地预览纹理无法保存到模拟器材质中。请先上传该纹理。</string>
     <string name="world_build_studio_legacy_tint_color">着色颜色</string>
     <string name="world_build_studio_link">链接</string>
     <plurals name="world_build_studio_linked_prims">
@@ -1762,6 +1778,8 @@
     <string name="world_build_studio_next_part">下一个部件</string>
     <string name="world_build_studio_no_asset_selected">无选中</string>
     <string name="world_build_studio_no_copy_badge">不可复制（将移出库存）</string>
+    <string name="world_build_studio_normal_map">法线贴图</string>
+    <string name="world_build_studio_normal_uv">法线 UV</string>
     <string name="world_build_studio_notecard_load_failed">无法加载记事卡。</string>
     <string name="world_build_studio_notecard_object_id_unavailable">物体 ID 不可用。</string>
     <string name="world_build_studio_object_contains_no_items">对象没有项目 。</string>
@@ -1971,6 +1989,9 @@
     <string name="world_build_studio_size_x">大小 X</string>
     <string name="world_build_studio_size_y">大小 Y</string>
     <string name="world_build_studio_size_z">大小 Z</string>
+    <string name="world_build_studio_specular_color">高光颜色</string>
+    <string name="world_build_studio_specular_map">高光贴图</string>
+    <string name="world_build_studio_specular_uv">高光 UV</string>
     <string name="world_build_studio_status_added_item">已添加 %1$s</string>
     <string name="world_build_studio_status_applied_base_material">已将基础材质应用于 %1$s</string>
     <string name="world_build_studio_status_applied_transform">已应用变换和旋转</string>
@@ -2005,6 +2026,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">已更新下一位所有者权限</string>
     <string name="world_build_studio_status_updated_sale_settings">已更新出售设置</string>
     <string name="world_build_studio_status_updated_texture">已更新纹理和外观</string>
+    <string name="world_build_studio_surface_reflectance">表面反射</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">同步漫反射 UV</string>
     <string name="world_build_studio_tab_align">对齐</string>
     <string name="world_build_studio_tab_contents">目录</string>
     <string name="world_build_studio_tab_create">创建</string>
