@@ -130,7 +130,6 @@ fun AccessibleModalOverlayHost(
                 Box(
                     modifier = modifier
                         .fillMaxSize()
-                        .imePadding()
                         .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                         .accessibleOverlayPane(paneTitle)
                         .onPreviewKeyEvent { keyEvent ->
@@ -175,7 +174,14 @@ fun AccessibleModalOverlayHost(
                                     paneContentAlignment = contentAlignment,
                                     fillWindowWhenUnconstrained = true,
                                 ) { _ ->
-                                    content(headerFocusRequester, handleDismiss)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .imePadding(),
+                                        contentAlignment = contentAlignment,
+                                    ) {
+                                        content(headerFocusRequester, handleDismiss)
+                                    }
                                 }
                             }
                             ModalSoftKeyBar(applySystemBarPadding = true)
@@ -185,7 +191,14 @@ fun AccessibleModalOverlayHost(
                             paneContentAlignment = contentAlignment,
                             fillWindowWhenUnconstrained = true,
                         ) { _ ->
-                            content(headerFocusRequester, handleDismiss)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .imePadding(),
+                                contentAlignment = contentAlignment,
+                            ) {
+                                content(headerFocusRequester, handleDismiss)
+                            }
                         }
                     }
                 }
