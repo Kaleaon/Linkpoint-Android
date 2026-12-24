@@ -815,7 +815,6 @@ private fun CommandPaletteSearchBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val density = look.densityTokens
     val clearCd = stringResource(R.string.world_command_palette_clear_cd)
     val voiceCd = if (isListening) {
         stringResource(R.string.world_command_palette_voice_stop_cd)
