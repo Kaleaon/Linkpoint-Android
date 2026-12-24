@@ -362,15 +362,18 @@ class UiEffectsPolicyTest {
     @Test
     fun appearanceLiveDesignPreviewUsesStaticXmbSilkWaveBackdrop() {
         val picker = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
-        val previewParts = picker.split("fun LiveDesignPreviewCard(")
-        assertTrue("Expected LiveDesignPreviewCard function body", previewParts.size >= 2)
-        val bodyParts = previewParts[1].split("\n}")
-        assertTrue("Expected LiveDesignPreviewCard function body", bodyParts.size >= 2)
-        val waveParts = bodyParts[0].split("XmbSilkWaveBackdrop(")
-        assertTrue("Expected XMB backdrop before preview top rule", waveParts.size >= 2)
-        val beforeRuleParts = waveParts[1].split("if (topRuleWidth")
-        assertTrue("Expected XMB backdrop before preview top rule", beforeRuleParts.size >= 2)
-        val previewSection = beforeRuleParts[0]
+        assertTrue(
+            "Expected LiveDesignPreviewCard function body",
+            "fun LiveDesignPreviewCard(" in picker,
+        )
+        val previewBody = picker.split("fun LiveDesignPreviewCard(")[1].split("\n}")[0]
+        assertTrue(
+            "Expected XMB backdrop before preview top rule",
+            "XmbSilkWaveBackdrop(" in previewBody &&
+                "if (topRuleWidth" in previewBody.split("XmbSilkWaveBackdrop(")[1],
+        )
+        val previewSection = previewBody.split("XmbSilkWaveBackdrop(")[1]
+            .split("if (topRuleWidth")[0]
         assertTrue(
             "LiveDesignPreviewCard in AppearancePicker.kt must pass animate = false to XmbSilkWaveBackdrop",
             "animate = false" in previewSection,
