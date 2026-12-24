@@ -29,14 +29,15 @@ data class DecodedMapTile(
 class MapTileLoader(
     private val http: Http,
     private val diskCacheProvider: () -> DiskByteCache? = { null },
-    private val maxMemoryEntries: Int = DEFAULT_MAX_MEMORY_ENTRIES,
-    private val maxMemoryBytes: Long = DEFAULT_MEMORY_CACHE_BYTES,
+    maxMemoryEntries: Int = DEFAULT_MAX_MEMORY_ENTRIES,
+    maxMemoryBytes: Long = DEFAULT_MEMORY_CACHE_BYTES,
     private val maxTileResponseBytes: Int = DEFAULT_MAX_TILE_RESPONSE_BYTES,
     private val requestTimeoutMs: Int = DEFAULT_REQUEST_TIMEOUT_MS,
-    private val maxTileDimensionPx: Int = DEFAULT_MAX_TILE_DIMENSION_PX,
+    maxTileDimensionPx: Int = DEFAULT_MAX_TILE_DIMENSION_PX,
+    preferRgb565: Boolean = false,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val bitmapDecoder: (ByteArray, Int) -> DecodedMapTile? = ::decodeAndroidMapTile,
+    private val bitmapDecoder: ((ByteArray, Int) -> DecodedMapTile?)? = null,
 ) {
     init {
         require(maxMemoryEntries > 0) { "maxMemoryEntries must be positive: $maxMemoryEntries" }
@@ -47,9 +48,51 @@ class MapTileLoader(
     }
 
     private val cacheLock = Any()
+    private var maxMemoryEntriesLimit: Int = maxMemoryEntries
+    private var maxMemoryBytesLimit: Long = maxMemoryBytes
+    private var maxTileDimensionPxLimit: Int = maxTileDimensionPx
+    private var preferRgb565Decode: Boolean = preferRgb565
     private val memoryCache = LinkedHashMap<String, DecodedMapTile>(maxMemoryEntries + 1, 0.75f, true)
     private var memoryBytesUsed: Long = 0L
     private val cacheGeneration = AtomicLong(0L)
+
+    /** Current maximum number of decoded map tiles retained in memory. */
+    val maxMemoryEntries: Int
+        get() = synchronized(cacheLock) { maxMemoryEntriesLimit }
+
+    /** Current maximum estimated heap bytes retained in memory. */
+    val maxMemoryBytes: Long
+        get() = synchronized(cacheLock) { maxMemoryBytesLimit }
+
+    /** Current maximum decoded tile width/height in pixels. */
+    val maxTileDimensionPx: Int
+        get() = synchronized(cacheLock) { maxTileDimensionPxLimit }
+
+    /** Whether opaque map tiles prefer `Bitmap.Config.RGB_565` decoding (2 bytes/pixel). */
+    val preferRgb565: Boolean
+        get() = synchronized(cacheLock) { preferRgb565Decode }
+
+    /**
+     * Update in-memory cache limits and decode policy at runtime, immediately evicting
+     * least-recently-used entries that exceed the updated entry or byte ceiling.
+     */
+    fun updateCacheLimits(
+        maxMemoryEntries: Int? = null,
+        maxMemoryBytes: Long? = null,
+        maxTileDimensionPx: Int? = null,
+        preferRgb565: Boolean? = null,
+    ) {
+        maxMemoryEntries?.let { require(it > 0) { "maxMemoryEntries must be positive: $it" } }
+        maxMemoryBytes?.let { require(it > 0L) { "maxMemoryBytes must be positive: $it" } }
+        maxTileDimensionPx?.let { require(it > 0) { "maxTileDimensionPx must be positive: $it" } }
+        synchronized(cacheLock) {
+            if (maxMemoryEntries != null) maxMemoryEntriesLimit = maxMemoryEntries
+            if (maxMemoryBytes != null) maxMemoryBytesLimit = maxMemoryBytes
+            if (maxTileDimensionPx != null) maxTileDimensionPxLimit = maxTileDimensionPx
+            if (preferRgb565 != null) preferRgb565Decode = preferRgb565
+            evictExcessLocked()
+        }
+    }
 
     /** Returns a cached [Bitmap] from memory without performing I/O, or `null` on miss. */
     fun peekMemory(url: String): Bitmap? = synchronized(cacheLock) {
@@ -142,9 +185,17 @@ class MapTileLoader(
 
         val startGen = cacheGeneration.get()
         val bytes = loadTileBytes(url) ?: return null
+        val (decodeMaxDimensionPx, decodePreferRgb565) = synchronized(cacheLock) {
+            maxTileDimensionPxLimit to preferRgb565Decode
+        }
         val decoded = try {
             withContext(decodeDispatcher) {
-                bitmapDecoder(bytes, maxTileDimensionPx)
+                val customDecoder = bitmapDecoder
+                if (customDecoder != null) {
+                    customDecoder(bytes, decodeMaxDimensionPx)
+                } else {
+                    decodeAndroidMapTile(bytes, decodeMaxDimensionPx, decodePreferRgb565)
+                }
             }
         } catch (ce: CancellationException) {
             throw ce
@@ -160,20 +211,24 @@ class MapTileLoader(
 
     fun putMemory(url: String, tile: DecodedMapTile, expectedGeneration: Long) {
         val safeSize = tile.byteSize.coerceAtLeast(1L)
-        if (safeSize > maxMemoryBytes) return
         synchronized(cacheLock) {
+            if (safeSize > maxMemoryBytesLimit) return
             if (cacheGeneration.get() != expectedGeneration) return
             val previous = memoryCache.put(url, tile)
             if (previous != null) {
                 memoryBytesUsed = (memoryBytesUsed - previous.byteSize.coerceAtLeast(1L)).coerceAtLeast(0L)
             }
             memoryBytesUsed += safeSize
-            val iterator = memoryCache.entries.iterator()
-            while (iterator.hasNext() && (memoryCache.size > maxMemoryEntries || memoryBytesUsed > maxMemoryBytes)) {
-                val eldest = iterator.next()
-                iterator.remove()
-                memoryBytesUsed = (memoryBytesUsed - eldest.value.byteSize.coerceAtLeast(1L)).coerceAtLeast(0L)
-            }
+            evictExcessLocked()
+        }
+    }
+
+    private fun evictExcessLocked() {
+        val iterator = memoryCache.entries.iterator()
+        while (iterator.hasNext() && (memoryCache.size > maxMemoryEntriesLimit || memoryBytesUsed > maxMemoryBytesLimit)) {
+            val eldest = iterator.next()
+            iterator.remove()
+            memoryBytesUsed = (memoryBytesUsed - eldest.value.byteSize.coerceAtLeast(1L)).coerceAtLeast(0L)
         }
     }
 
@@ -183,6 +238,7 @@ class MapTileLoader(
         const val DEFAULT_MAX_TILE_RESPONSE_BYTES: Int = 2 * 1024 * 1024
         const val DEFAULT_REQUEST_TIMEOUT_MS: Int = 15_000
         const val DEFAULT_MAX_TILE_DIMENSION_PX: Int = 512
+        const val CONSTRAINED_MAX_TILE_DIMENSION_PX: Int = 256
         private const val DISK_KEY_PREFIX: String = "map_tile:"
 
         fun computeInSampleSize(width: Int, height: Int, maxDimensionPx: Int): Int {
@@ -194,7 +250,11 @@ class MapTileLoader(
             return sampleSize
         }
 
-        private fun decodeAndroidMapTile(bytes: ByteArray, maxDimensionPx: Int): DecodedMapTile? {
+        fun decodeAndroidMapTile(
+            bytes: ByteArray,
+            maxDimensionPx: Int,
+            preferRgb565: Boolean = false,
+        ): DecodedMapTile? {
             if (bytes.isEmpty()) return null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             val _ = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -202,13 +262,19 @@ class MapTileLoader(
 
             val decodeOpts = BitmapFactory.Options().apply {
                 inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxDimensionPx)
-                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inPreferredConfig = if (preferRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
             }
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
-            val byteSize = bitmap.allocationByteCount.toLong().coerceAtLeast(
-                bitmap.width.toLong() * bitmap.height.toLong() * 4L,
-            )
+            val fallbackBytes = bitmap.width.toLong() * bitmap.height.toLong() * bytesPerPixel(bitmap.config)
+            val byteSize = bitmap.allocationByteCount.toLong().coerceAtLeast(fallbackBytes)
             return DecodedMapTile(bitmap = bitmap, byteSize = byteSize)
+        }
+
+        fun bytesPerPixel(config: Bitmap.Config?): Long = when (config) {
+            Bitmap.Config.ALPHA_8 -> 1L
+            Bitmap.Config.RGB_565 -> 2L
+            Bitmap.Config.RGBA_F16 -> 8L
+            else -> 4L
         }
     }
 }
