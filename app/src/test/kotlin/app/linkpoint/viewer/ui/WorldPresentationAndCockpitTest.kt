@@ -2260,6 +2260,7 @@ class WorldPresentationAndCockpitTest {
         // 1. Single-finger drag orbits both yaw and pitch.
         val yawBeforeDrag = cameraRig.yaw
         val pitchBeforeDrag = cameraRig.pitch
+        val distanceBeforeDrag = cameraRig.distance
         val _ = trackpad.performTouchInput {
             swipe(
                 start = Offset(centerX - 40f, centerY + 30f),
@@ -2271,7 +2272,9 @@ class WorldPresentationAndCockpitTest {
         assertNotEquals("Single-finger drag should orbit yaw", yawBeforeDrag, cameraRig.yaw, 0.0001f)
         assertNotEquals("Single-finger drag should orbit pitch", pitchBeforeDrag, cameraRig.pitch, 0.0001f)
 
-        // 2. Two-finger pinch with small centroid drift (within deadzone) zooms without orbiting or entering FREE_PAN.
+        assertEquals("Single-finger orbit must not zoom", distanceBeforeDrag, cameraRig.distance, 0.0001f)
+
+        // 2. A pinch with large centroid drift must zoom without entering FREE_PAN.
         val yawBeforePinch = cameraRig.yaw
         val pitchBeforePinch = cameraRig.pitch
         val distanceBeforePinch = cameraRig.distance
@@ -2279,9 +2282,14 @@ class WorldPresentationAndCockpitTest {
             down(pointerId = 0, position = Offset(centerX - 30f, centerY))
             down(pointerId = 1, position = Offset(centerX + 30f, centerY))
             advanceEventTime(16L)
-            // Spread fingers apart simultaneously while drifting centroid by (+6, -4) px (within 12px deadzone).
-            updatePointerTo(pointerId = 0, position = Offset(centerX - 64f, centerY - 4f))
-            updatePointerTo(pointerId = 1, position = Offset(centerX + 76f, centerY - 4f))
+            // Spread while drifting centroid by (+20, -15) px, beyond the 12px pan deadzone.
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 40f, centerY - 15f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 80f, centerY - 15f))
+            move()
+            advanceEventTime(16L)
+            // Hold separation fixed while the centroid drifts again; pinch classification must stay latched.
+            updatePointerTo(pointerId = 0, position = Offset(centerX - 25f, centerY + 10f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 95f, centerY + 10f))
             move()
             advanceEventTime(16L)
             up(pointerId = 0)
@@ -2300,7 +2308,7 @@ class WorldPresentationAndCockpitTest {
             0.0001f,
         )
         assertEquals(
-            "Small centroid drift during pinch should remain in ORBIT mode",
+            "Large centroid drift during pinch should remain in ORBIT mode",
             CameraMode.ORBIT,
             cameraRig.mode,
         )
@@ -2364,5 +2372,21 @@ class WorldPresentationAndCockpitTest {
             cameraRig.pitch,
             0.0001f,
         )
+
+        // 5. A new parallel two-finger drag is still an intentional pan, not a pinch.
+        val distanceBeforePan = cameraRig.distance
+        val _ = trackpad.performTouchInput {
+            down(pointerId = 0, position = Offset(centerX - 30f, centerY))
+            down(pointerId = 1, position = Offset(centerX + 30f, centerY))
+            advanceEventTime(16L)
+            updatePointerTo(pointerId = 0, position = Offset(centerX, centerY + 20f))
+            updatePointerTo(pointerId = 1, position = Offset(centerX + 60f, centerY + 20f))
+            move()
+            up(pointerId = 0)
+            up(pointerId = 1)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Parallel two-finger drag must enter FREE_PAN", CameraMode.FREE_PAN, cameraRig.mode)
+        assertEquals("Parallel two-finger drag must not zoom", distanceBeforePan, cameraRig.distance, 0.0001f)
     }
 }
