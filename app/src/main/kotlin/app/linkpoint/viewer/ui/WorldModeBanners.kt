@@ -36,6 +36,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -227,7 +228,7 @@ internal fun RenderFallbackModeBanner(
     val density = LocalDensity.current
     val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val containerHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val compactBanner = density.fontScale >= 1.5f || containerWidthDp < 340.dp || (containerHeightDp > 0.dp && containerHeightDp < 420.dp)
+    val compactBanner = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 340.dp || (containerHeightDp > 0.dp && containerHeightDp < 420.dp)
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     val dismissButton: @Composable () -> Unit = {
         ThemedIconButton(

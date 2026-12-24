@@ -3492,7 +3492,7 @@ private fun LoginResponsiveLayout(
                                 .selectableGroup(),
                         ) {
                             val wrapLoginTabs =
-                                maxWidth < 340.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+                                maxWidth < 340.dp || currentEffectiveFontScale() >= 1.5f
                             val signInIcon = LinkpointIcons.System.Login
                             val splashIcon = LinkpointIcons.World.Compass
                             if (wrapLoginTabs) {

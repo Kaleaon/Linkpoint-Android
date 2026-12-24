@@ -2336,12 +2336,13 @@ internal fun RadarScreenContent(
                 )
             }
 
-        val nearbyList: @Composable (Modifier, Boolean, Boolean) -> Unit = { mod, isPortrait, scrollableHeader ->
+        val nearbyList: @Composable (Modifier, Boolean, Boolean, Boolean) -> Unit = { mod, isPortrait, showFilterChips, scrollableHeader ->
             val filterHeader: @Composable () -> Unit = {
                 RadarNearbyFilterHeader(
                     host = host,
                     uiState = uiState,
                     isPortrait = isPortrait,
+                    showFilterChips = showFilterChips,
                     nearby = nearby,
                     isObjectMode = isObjectMode,
                     refPos = refPos,
@@ -2469,7 +2470,7 @@ internal fun RadarScreenContent(
                         val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
                         radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false, 120.dp, false, null)
                         ThemedVerticalDivider()
-                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false, availH < 460.dp)
+                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false, true, availH < 460.dp)
                     }
                 } else {
                     val isCompactHeight = availH < 460.dp || (LocalDensity.current.fontScale >= 1.5f && availH < 680.dp)
@@ -2504,7 +2505,7 @@ internal fun RadarScreenContent(
                                     }
                                 }
                             }
-                        } else {
+                        } else if (availH >= 260.dp) {
                             val collapsedSelfPos = remember(refPos) { floatArrayOf(refPos.x, refPos.y, refPos.z) }
                             val collapsedNearestAvatar = remember(nearby, collapsedSelfPos) {
                                 RadarAccessibility.findNearestAvatar(nearby, collapsedSelfPos)
@@ -2582,7 +2583,7 @@ internal fun RadarScreenContent(
                                 }
                             }
                         }
-                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true, isCompactHeight)
+                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true, availH >= 240.dp, isCompactHeight)
                     }
                 }
             }
@@ -3960,6 +3961,7 @@ private fun RadarNearbyFilterHeader(
     host: ViewerHost,
     uiState: RadarUiState,
     isPortrait: Boolean,
+    showFilterChips: Boolean = true,
     nearby: List<NearbyAvatar>,
     isObjectMode: Boolean,
     refPos: Vec3,
@@ -4337,24 +4339,27 @@ private fun RadarNearbyFilterHeader(
                     },
                 )
             }
-            if (isPortrait) {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("radar_filter_chip_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items(chipItems.size) { index ->
-                        chipItems[index]()
+            if (showFilterChips) {
+                if (isPortrait) {
+                    LazyRow(
+                        state = remember { LazyListState() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radar_filter_chip_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(chipItems.size) { index ->
+                            chipItems[index]()
+                        }
                     }
-                }
-            } else {
-                ThemedFlowActionRow(
-                    horizontalSpacing = 6.dp,
-                    verticalSpacing = 4.dp,
-                ) {
-                    chipItems.forEach { it() }
+                } else {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 4.dp,
+                    ) {
+                        chipItems.forEach { it() }
+                    }
                 }
             }
         }

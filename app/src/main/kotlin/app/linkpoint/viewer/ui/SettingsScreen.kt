@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Language
@@ -53,7 +52,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -78,7 +76,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
@@ -96,7 +93,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -1940,114 +1936,6 @@ private fun SettingsChatTypingSection(host: ViewerHost) {
         onCheckedChange = { enabled -> host.setSendImTypingIndicators(enabled) },
         modifier = Modifier.testTag("settings_send_im_typing_indicators_toggle"),
     )
-}
-
-@Composable
-private fun SettingsChatCommandAndAutoReplaceSection(
-    host: ViewerHost,
-    buttonShape: androidx.compose.ui.graphics.Shape,
-) {
-    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
-    val chatAllowMuPose by host.chatAllowMuPose.collectAsStateWithLifecycle()
-    val chatAutoCloseOoc by host.chatAutoCloseOoc.collectAsStateWithLifecycle()
-    val chatAutoSplitLongMessages by host.chatAutoSplitLongMessages.collectAsStateWithLifecycle()
-    val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsStateWithLifecycle()
-    val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsStateWithLifecycle()
-    var showAutoReplaceManager by rememberSaveable { mutableStateOf(false) }
-
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_bar_command_line_title),
-        summary =
-        stringResource(
-            if (chatBarCommandLineEnabled) {
-                R.string.settings_chat_bar_command_line_summary_on
-            } else {
-                R.string.settings_chat_bar_command_line_summary_off
-            },
-        ),
-        checked = chatBarCommandLineEnabled,
-        onCheckedChange = { enabled -> host.setChatBarCommandLineEnabled(enabled) },
-        modifier = Modifier.testTag("settings_chat_bar_command_line_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_allow_mu_pose_title),
-        summary =
-        stringResource(
-            if (chatAllowMuPose) {
-                R.string.settings_chat_allow_mu_pose_summary_on
-            } else {
-                R.string.settings_chat_allow_mu_pose_summary_off
-            },
-        ),
-        checked = chatAllowMuPose,
-        onCheckedChange = { enabled -> host.setChatAllowMuPose(enabled) },
-        modifier = Modifier.testTag("settings_chat_allow_mu_pose_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_auto_close_ooc_title),
-        summary =
-        stringResource(
-            if (chatAutoCloseOoc) {
-                R.string.settings_chat_auto_close_ooc_summary_on
-            } else {
-                R.string.settings_chat_auto_close_ooc_summary_off
-            },
-        ),
-        checked = chatAutoCloseOoc,
-        onCheckedChange = { enabled -> host.setChatAutoCloseOoc(enabled) },
-        modifier = Modifier.testTag("settings_chat_auto_close_ooc_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_auto_split_long_messages_title),
-        summary =
-        stringResource(
-            if (chatAutoSplitLongMessages) {
-                R.string.settings_chat_auto_split_long_messages_summary_on
-            } else {
-                R.string.settings_chat_auto_split_long_messages_summary_off
-            },
-        ),
-        checked = chatAutoSplitLongMessages,
-        onCheckedChange = { enabled -> host.setChatAutoSplitLongMessages(enabled) },
-        modifier = Modifier.testTag("settings_chat_auto_split_long_messages_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_auto_replace_title),
-        summary =
-        stringResource(
-            if (chatAutoReplaceEnabled) {
-                R.string.settings_chat_auto_replace_summary_on
-            } else {
-                R.string.settings_chat_auto_replace_summary_off
-            },
-        ),
-        checked = chatAutoReplaceEnabled,
-        onCheckedChange = { enabled -> host.setChatAutoReplaceEnabled(enabled) },
-        modifier = Modifier.testTag("settings_chat_auto_replace_toggle"),
-    )
-    ThemedButton(
-        onClick = { showAutoReplaceManager = true },
-        shape = buttonShape,
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("settings_manage_auto_replace_lists"),
-        variant = ThemedButtonVariant.TONAL,
-    ) {
-        Text(
-            stringResource(
-                R.string.settings_manage_auto_replace_lists_button,
-                chatAutoReplaceLists.size,
-            ),
-        )
-    }
-    if (showAutoReplaceManager) {
-        AutoReplaceSettingsDialogHost(
-            host = host,
-            onDismiss = { showAutoReplaceManager = false },
-        )
-    }
 }
 
 @Composable

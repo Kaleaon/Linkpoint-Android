@@ -339,6 +339,15 @@ internal class ViewerSessionOutfitAppearanceHandler(
                     appearanceSaveMutex.withLock {
                         currentCoroutineContext().ensureActive()
                         appearanceBakeCoordinator.cancelPendingBackgroundBake()
+                        // The coordinator cancels its queued job, not a legacy bake that has
+                        // already handed off to appearanceBakeJob. Wait for that separate job
+                        // to stop before publishing the explicit save's terminal state. The
+                        // legacy pipeline uses legacyBakeMutex, not appearanceSaveMutex.
+                        appearanceBakeJob.getAndSet(null)?.let { previousBake ->
+                            previousBake.cancel()
+                            previousBake.join()
+                        }
+                        currentCoroutineContext().ensureActive()
                         block(markTerminalState)
                     }
                 } finally {

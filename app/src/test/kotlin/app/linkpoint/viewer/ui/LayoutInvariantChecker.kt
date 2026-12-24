@@ -1027,7 +1027,8 @@ object LayoutInvariantChecker {
 
         val isCriticalControl = isCriticalControlTextNode(metrics, scope)
         for (result in results) {
-            if (result.layoutInput.overflow == TextOverflow.Ellipsis && isCriticalControl) {
+            val isEllipsis = result.layoutInput.overflow == TextOverflow.Ellipsis
+            if (isEllipsis && isCriticalControl) {
                 val ellipsized = (0 until result.lineCount).any { line -> result.isLineEllipsized(line) }
                 if (ellipsized) {
                     violations += makeViolation(
@@ -1041,7 +1042,6 @@ object LayoutInvariantChecker {
                 }
             }
             if (!result.hasVisualOverflow) continue
-            val isEllipsis = result.layoutInput.overflow == TextOverflow.Ellipsis
 
             val maxLineRightPx = (0 until result.lineCount)
                 .maxOfOrNull { line -> result.getLineRight(line) } ?: 0f
