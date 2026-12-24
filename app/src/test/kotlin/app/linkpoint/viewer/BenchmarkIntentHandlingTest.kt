@@ -417,7 +417,7 @@ class BenchmarkIntentHandlingTest {
     }
 
     @Test
-    fun benchmarkUnknownFilamentApiExtraFallsBackToAuto() {
+    fun benchmarkUnknownFilamentApiExtraLeavesExistingPreferenceUnchanged() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setFilamentGraphicsApi(FilamentGraphicsApi.VULKAN)
@@ -428,8 +428,37 @@ class BenchmarkIntentHandlingTest {
         }
         activity.handleBenchmarkIntent(host, intent)
 
-        assertEquals(FilamentGraphicsApi.AUTO, host.filamentGraphicsApi.value)
-        assertEquals(FilamentGraphicsApi.AUTO.key, host.prefs.filamentGraphicsApiKey)
+        assertEquals(FilamentGraphicsApi.VULKAN, host.filamentGraphicsApi.value)
+        assertEquals(FilamentGraphicsApi.VULKAN.key, host.prefs.filamentGraphicsApiKey)
+        assertTrue(host.updates.isAutoCheckSuppressed)
+        assertTrue(host.bugReporter.isCrashPromptSuppressed)
+
+        // An unknown API extra does not block a backend-inferred API.
+        host.setFilamentGraphicsApi(FilamentGraphicsApi.OPENGL_ES)
+        val inferredIntent = Intent().apply {
+            val _ = putExtra("benchmark_backend", "filament_vulkan")
+            val _ = putExtra("benchmark_filament_api", "metal")
+        }
+        activity.handleBenchmarkIntent(host, inferredIntent)
+
+        assertEquals(RenderEngineBackend.FILAMENT, host.renderEngineBackend.value)
+        assertEquals(FilamentGraphicsApi.VULKAN, host.filamentGraphicsApi.value)
+        assertEquals(FilamentGraphicsApi.VULKAN.key, host.prefs.filamentGraphicsApiKey)
+    }
+
+    @Test
+    fun benchmarkUnknownBackendExtraLeavesExistingPreferenceUnchanged() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setRenderEngineBackend(RenderEngineBackend.OPENGL_ES)
+        val activity = MainActivity()
+
+        val intent = Intent().apply {
+            val _ = putExtra("benchmark_backend", "metal")
+        }
+        activity.handleBenchmarkIntent(host, intent)
+
+        assertEquals(RenderEngineBackend.OPENGL_ES, host.renderEngineBackend.value)
         assertTrue(host.updates.isAutoCheckSuppressed)
         assertTrue(host.bugReporter.isCrashPromptSuppressed)
     }

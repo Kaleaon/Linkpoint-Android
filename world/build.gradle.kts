@@ -19,9 +19,9 @@ plugins {
     id("linkpoint.robolectric-test-limiter")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
-    // Intentionally omits alias(libs.plugins.kotlin.compose) so 3D rendering code
-    // compiles without Compose IR overhead.
-    alias(libs.plugins.kotlin.serialization)
+    // Intentionally omits alias(libs.plugins.kotlin.compose) and
+    // alias(libs.plugins.kotlin.serialization) so 3D rendering code compiles without
+    // Compose or serialization IR overhead.
 }
 
 val hasLocalTestSuites =
@@ -165,7 +165,6 @@ dependencies {
     implementation(libs.androidx.core)
     implementation(libs.androidx.tracing)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.json)
     api(libs.filament.android)
     api(libs.filamat.android)
     implementation(libs.arcore)

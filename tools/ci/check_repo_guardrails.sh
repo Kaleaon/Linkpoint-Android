@@ -25,7 +25,8 @@
 #      parity against .github/actions/setup-android-sdk/action.yml (SDK package and
 #      cache key), .github/workflows/reusable-verify.yml (key Gradle tasks, GMD
 #      instrumentation command, unconditional tools/ci/check_repo_guardrails.sh execution
-#      in preflight, and needs: [preflight] on every downstream verification job),
+#      in unconditional repo-guardrails, needs: [detect-changes] on every downstream
+#      verification job, and both detect-changes + repo-guardrails in verify-gate),
 #      .github/workflows/refresh-verification-metadata.yml (:app:assembleDebugAndroidTest
 #      in local --write-verification-metadata commands), .github/rulesets/main-protection.json
 #      (all required status checks listed in docs/AUTO-PUBLISH.md), and
@@ -50,9 +51,11 @@
 #      tools/ci/check_android_string_escaping.py.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
 #      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt,
-#      and enforces static Kotlin production source invariants and unused-import
-#      checks via tools/ci/check_kotlin_source_invariants.py and
-#      tools/ci/check_unused_kotlin_imports.py.
+#      and enforces static Kotlin production source invariants, unused-import
+#      checks, and compose_stability.conf completeness/hygiene/soundness via
+#      tools/ci/check_kotlin_source_invariants.py,
+#      tools/ci/check_unused_kotlin_imports.py, and
+#      tools/ci/check_compose_stability_conf.py.
 #  14. Enforces the repository no-R8 build policy (Dec 15, 2026 directive): rejects
 #      isMinifyEnabled = true, isShrinkResources = true, proguardFiles, testProguardFile,
 #      minifiedDebug in Gradle scripts (after stripping comments), tracked/working *.pro
@@ -110,6 +113,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escapes.py"
     "tools/ci/check_android_string_escaping.py"
+    "tools/ci/check_compose_stability_conf.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_unused_kotlin_imports.py"
     "tools/ci/check_xml_localization_guardrails.py"
@@ -691,6 +695,7 @@ PY
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
+./tools/ci/check_compose_stability_conf.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_test_fork_and_robolectric_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
@@ -701,7 +706,11 @@ python3 ./tools/ci/report_benchmarks.py \
   --require-max-spread \
   --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
   --check-suites-root "$REPO_ROOT"
-python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json --require-commit
+python3 ./tools/ci/report_benchmarks.py \
+  --validate-baseline tools/ci/opensim_workload_baseline.json \
+  --require-commit \
+  --require-max-spread \
+  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/macrobenchmark_baseline.json \
   --require-commit \
@@ -1809,32 +1818,54 @@ reusable_jobs = reusable_verify.is_a?(Hash) && reusable_verify["jobs"].is_a?(Has
 if reusable_jobs.empty?
   errors << "reusable-verify.yml: must define at least one job"
 else
-  preflight_job = reusable_jobs["preflight"]
-  if !preflight_job.is_a?(Hash)
-    errors << "reusable-verify.yml: must define a preflight job"
+  detect_changes_job = reusable_jobs["detect-changes"]
+  if !detect_changes_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a detect-changes job"
   else
-    if preflight_job.key?("if")
-      errors << "reusable-verify.yml (job preflight): must not set a job-level \"if\" condition (got #{preflight_job["if"].inspect})"
+    if detect_changes_job.key?("if")
+      errors << "reusable-verify.yml (job detect-changes): must not set a job-level \"if\" condition (got #{detect_changes_job["if"].inspect})"
     end
-    preflight_steps = preflight_job["steps"].is_a?(Array) ? preflight_job["steps"] : []
-    guardrail_steps = preflight_steps.each_with_index.select do |step, _idx|
+    detect_steps = detect_changes_job["steps"].is_a?(Array) ? detect_changes_job["steps"] : []
+    detect_guardrail_steps = detect_steps.select do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
+    end
+    unless detect_guardrail_steps.empty?
+      errors << "reusable-verify.yml (job detect-changes): must not inline tools/ci/check_repo_guardrails.sh (keep repo-guardrails separate so guardrail failures do not block downstream test jobs)"
+    end
+    detect_gate_steps = detect_steps.select do |step|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
+    end
+    unless detect_gate_steps.empty?
+      errors << "reusable-verify.yml (job detect-changes): must not inline tools/ci/detect_ci_changes.py --check-gate (keep sensitive-path-gate separate so unapproved sensitive PRs still run downstream verification jobs)"
+    end
+  end
+
+  repo_guardrails_job = reusable_jobs["repo-guardrails"]
+  if !repo_guardrails_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a repo-guardrails job"
+  else
+    if repo_guardrails_job.key?("if")
+      errors << "reusable-verify.yml (job repo-guardrails): must not set a job-level \"if\" condition (got #{repo_guardrails_job["if"].inspect})"
+    end
+    guardrails_steps = repo_guardrails_job["steps"].is_a?(Array) ? repo_guardrails_job["steps"] : []
+    guardrail_steps = guardrails_steps.each_with_index.select do |step, _idx|
       step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
     end
     if guardrail_steps.empty?
-      errors << "reusable-verify.yml (job preflight): must include an unconditional step running tools/ci/check_repo_guardrails.sh"
+      errors << "reusable-verify.yml (job repo-guardrails): must include an unconditional step running tools/ci/check_repo_guardrails.sh"
     else
       guardrail_steps.each do |step, idx|
         if step.key?("if")
           step_label = step["name"] || "step ##{idx + 1}"
-          errors << "reusable-verify.yml (job preflight, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
+          errors << "reusable-verify.yml (job repo-guardrails, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
         end
       end
     end
-    preflight_gate_steps = preflight_steps.select do |step|
+    guardrails_gate_steps = guardrails_steps.select do |step|
       step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
     end
-    unless preflight_gate_steps.empty?
-      errors << "reusable-verify.yml (job preflight): must not inline tools/ci/detect_ci_changes.py --check-gate (keep sensitive-path-gate separate so unapproved sensitive PRs still run downstream verification jobs)"
+    unless guardrails_gate_steps.empty?
+      errors << "reusable-verify.yml (job repo-guardrails): must not inline tools/ci/detect_ci_changes.py --check-gate (keep sensitive-path-gate separate so unapproved sensitive PRs still run downstream verification jobs)"
     end
   end
 
@@ -1866,7 +1897,7 @@ else
   end
 
   reusable_jobs.each do |job_id, job|
-    next if job_id == "preflight"
+    next if job_id == "detect-changes" || job_id == "repo-guardrails"
     next unless job.is_a?(Hash)
 
     raw_needs = job["needs"]
@@ -1875,8 +1906,11 @@ else
                  when String then [raw_needs]
                  else []
                  end
-    unless needs_list.include?("preflight")
-      errors << "reusable-verify.yml (job #{job_id}): must declare needs: [preflight] (got #{raw_needs.inspect})"
+    unless needs_list.include?("detect-changes")
+      errors << "reusable-verify.yml (job #{job_id}): must declare needs: [detect-changes] (got #{raw_needs.inspect})"
+    end
+    if job_id != "verify-gate" && needs_list.include?("repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not depend on repo-guardrails so guardrail failures do not block downstream verification jobs (got #{raw_needs.inspect})"
     end
   end
 
@@ -1884,6 +1918,10 @@ else
   if !verify_gate_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define a verify-gate job"
   else
+    verify_gate_needs = Array(verify_gate_job["needs"]).map(&:to_s)
+    unless verify_gate_needs.include?("repo-guardrails")
+      errors << "reusable-verify.yml (job verify-gate): must include repo-guardrails in needs (got #{verify_gate_job["needs"].inspect})"
+    end
     verify_gate_if = verify_gate_job["if"]
     if !verify_gate_job.key?("if") || !verify_gate_if.is_a?(String) || verify_gate_if.strip.empty?
       errors << "reusable-verify.yml (job verify-gate): must declare a job-level \"if\" condition using !cancelled() (got #{verify_gate_if.inspect})"
@@ -1897,8 +1935,8 @@ else
     errors << "reusable-verify.yml: must define an app-checks job"
   else
     app_checks_needs = Array(app_checks_job["needs"])
-    if app_checks_needs != ["preflight"]
-      errors << "reusable-verify.yml (job app-checks): needs must be [\"preflight\"] (got #{app_checks_needs.inspect})"
+    if app_checks_needs != ["detect-changes"]
+      errors << "reusable-verify.yml (job app-checks): needs must be [\"detect-changes\"] (got #{app_checks_needs.inspect})"
     end
     app_checks_steps = app_checks_job["steps"].is_a?(Array) ? app_checks_job["steps"] : []
     app_checks_step = app_checks_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-checks" }
@@ -1917,8 +1955,8 @@ else
     errors << "reusable-verify.yml: must define an app-unit-tests job"
   else
     app_unit_needs = Array(app_unit_tests_job["needs"])
-    if app_unit_needs != ["preflight"]
-      errors << "reusable-verify.yml (job app-unit-tests): needs must be [\"preflight\"] (got #{app_unit_needs.inspect})"
+    if app_unit_needs != ["detect-changes"]
+      errors << "reusable-verify.yml (job app-unit-tests): needs must be [\"detect-changes\"] (got #{app_unit_needs.inspect})"
     end
     app_unit_steps = app_unit_tests_job["steps"].is_a?(Array) ? app_unit_tests_job["steps"] : []
     app_unit_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-unit-tests" }
@@ -1940,12 +1978,12 @@ else
     errors << "reusable-verify.yml: must define a parallel lib-lint-debug job running library :lintDebug tasks"
   else
     lib_lint_needs = Array(lib_lint_debug_job["needs"])
-    if lib_lint_needs != ["preflight"]
-      errors << "reusable-verify.yml (job lib-lint-debug): needs must be [\"preflight\"] so library debug lint runs in parallel (got #{lib_lint_needs.inspect})"
+    if lib_lint_needs != ["detect-changes"]
+      errors << "reusable-verify.yml (job lib-lint-debug): needs must be [\"detect-changes\"] so library debug lint runs in parallel (got #{lib_lint_needs.inspect})"
     end
     lib_lint_if = lib_lint_debug_job["if"].to_s
-    unless lib_lint_if.include?("needs.preflight.outputs.app == '\''true'\''")
-      errors << "reusable-verify.yml (job lib-lint-debug): \"if\" condition must gate on needs.preflight.outputs.app == '\''true'\'' (got #{lib_lint_if.inspect})"
+    unless lib_lint_if.include?("needs.detect-changes.outputs.app == '\''true'\''")
+      errors << "reusable-verify.yml (job lib-lint-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == '\''true'\'' (got #{lib_lint_if.inspect})"
     end
     lib_lint_steps = lib_lint_debug_job["steps"].is_a?(Array) ? lib_lint_debug_job["steps"] : []
     lib_lint_gradle_step = lib_lint_steps.find do |step|
@@ -1983,12 +2021,12 @@ else
     errors << "reusable-verify.yml: must define a parallel app-lint-debug job running :app:lintDebug"
   else
     lint_needs = Array(app_lint_debug_job["needs"])
-    if lint_needs != ["preflight"]
-      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"preflight\"] so :app:lintDebug runs in parallel independent of app-checks and app-unit-tests (got #{lint_needs.inspect})"
+    if lint_needs != ["detect-changes"]
+      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"detect-changes\"] so :app:lintDebug runs in parallel independent of app-checks and app-unit-tests (got #{lint_needs.inspect})"
     end
     lint_if = app_lint_debug_job["if"].to_s
-    unless lint_if.include?("needs.preflight.outputs.app == '\''true'\''")
-      errors << "reusable-verify.yml (job app-lint-debug): \"if\" condition must gate on needs.preflight.outputs.app == '\''true'\'' (got #{lint_if.inspect})"
+    unless lint_if.include?("needs.detect-changes.outputs.app == '\''true'\''")
+      errors << "reusable-verify.yml (job app-lint-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == '\''true'\'' (got #{lint_if.inspect})"
     end
     lint_steps = app_lint_debug_job["steps"].is_a?(Array) ? app_lint_debug_job["steps"] : []
     lint_gradle_step = lint_steps.find do |step|
@@ -3592,6 +3630,126 @@ if [ "$RULESET_ONLY" = true ]; then
     exit 0
 fi
 
+# Verify ci.yml non-cancelling main push concurrency and publish.yml verified-commit promotion contract.
+ruby -ryaml - "$REPO_ROOT" <<'RUBY'
+repo_root = ARGV[0]
+errors = []
+
+ci_path = File.join(repo_root, ".github", "workflows", "ci.yml")
+ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
+ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
+unless ci_cancel.is_a?(String) && ci_cancel.strip == "${{ github.event_name == 'pull_request' }}"
+  errors << "ci.yml: concurrency.cancel-in-progress must be \"${{ github.event_name == 'pull_request' }}\" so main pushes finish without self-cancellation while pull_request runs cancel superseded runs (got #{ci_cancel.inspect})"
+end
+
+publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
+publish_wf = YAML.safe_load(File.read(publish_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+publish_jobs = publish_wf.is_a?(Hash) && publish_wf["jobs"].is_a?(Hash) ? publish_wf["jobs"] : {}
+
+check_changes_job = publish_jobs["check-changes"]
+if !check_changes_job.is_a?(Hash)
+  errors << "publish.yml: missing check-changes job"
+else
+  check_outputs = check_changes_job["outputs"]
+  %w[should_publish target_sha verification_mode ci_run_id].each do |out_key|
+    unless check_outputs.is_a?(Hash) && !check_outputs[out_key].to_s.strip.empty?
+      errors << "publish.yml (job check-changes): outputs must export #{out_key}"
+    end
+  end
+  check_steps = check_changes_job["steps"].is_a?(Array) ? check_changes_job["steps"] : []
+  check_runs = check_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+  unless check_runs.include?("GITHUB_STEP_SUMMARY")
+    errors << "publish.yml (job check-changes): must write release check status to GITHUB_STEP_SUMMARY"
+  end
+  unless check_runs.include?("exit 1")
+    errors << "publish.yml (job check-changes): must fail loud (exit 1) when unreleased non-docs changes are blocked"
+  end
+end
+
+verify_full_job = publish_jobs["verify-full"]
+if !verify_full_job.is_a?(Hash)
+  errors << "publish.yml: missing verify-full job"
+else
+  unless verify_full_job["uses"].to_s.strip == "./.github/workflows/reusable-verify.yml"
+    errors << "publish.yml (job verify-full): must call ./.github/workflows/reusable-verify.yml (got #{verify_full_job["uses"].inspect})"
+  end
+  vf_if = verify_full_job["if"].to_s
+  unless vf_if.include?("needs.check-changes.outputs.verification_mode == 'reusable-verify'")
+    errors << "publish.yml (job verify-full): must gate on needs.check-changes.outputs.verification_mode == 'reusable-verify' (got #{verify_full_job["if"].inspect})"
+  end
+end
+
+verify_job = publish_jobs["verify"]
+if verify_job.is_a?(Hash)
+  raw_verify_needs = verify_job["needs"]
+  verify_needs_list = case raw_verify_needs
+                      when Array then raw_verify_needs.map(&:to_s)
+                      when String then [raw_verify_needs]
+                      else []
+                      end
+  %w[check-changes verify-full].each do |required_need|
+    unless verify_needs_list.include?(required_need)
+      errors << "publish.yml (job verify): must declare needs including #{required_need} (got #{raw_verify_needs.inspect})"
+    end
+  end
+  verify_outputs = verify_job["outputs"]
+  %w[target_sha verification_mode ci_run_id].each do |out_key|
+    unless verify_outputs.is_a?(Hash) && !verify_outputs[out_key].to_s.strip.empty?
+      errors << "publish.yml (job verify): outputs must export #{out_key}"
+    end
+  end
+  verify_steps = verify_job["steps"].is_a?(Array) ? verify_job["steps"] : []
+  verify_runs = verify_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+  unless verify_runs.include?("verify / Verify Gate")
+    errors << "publish.yml (job verify): must validate required \"verify / Verify Gate\" job status for promoted ci.yml runs"
+  end
+end
+
+%w[build build-wear].each do |job_id|
+  job = publish_jobs[job_id]
+  next unless job.is_a?(Hash)
+
+  job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
+  checkout_steps = job_steps.select do |step|
+    step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/checkout@")
+  end
+  if checkout_steps.empty?
+    errors << "publish.yml (job #{job_id}): missing actions/checkout step"
+  else
+    checkout_steps.each do |step|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      checkout_ref = with_cfg["ref"].to_s.strip
+      unless checkout_ref == "${{ needs.verify.outputs.target_sha }}"
+        errors << "publish.yml (job #{job_id}): actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }} (got #{with_cfg["ref"].inspect})"
+      end
+    end
+  end
+end
+
+release_job = publish_jobs["release"]
+if release_job.is_a?(Hash)
+  release_steps = release_job["steps"].is_a?(Array) ? release_job["steps"] : []
+  publish_release_steps = release_steps.select do |step|
+    step.is_a?(Hash) && step["name"].to_s == "Publish GitHub Release"
+  end
+  if publish_release_steps.empty?
+    errors << "publish.yml (job release): missing Publish GitHub Release step"
+  else
+    pub_env = publish_release_steps.first["env"].is_a?(Hash) ? publish_release_steps.first["env"] : {}
+    unless pub_env["COMMIT_SHA"].to_s.strip == "${{ needs.verify.outputs.target_sha }}"
+      errors << "publish.yml (job release): Publish GitHub Release must set COMMIT_SHA: ${{ needs.verify.outputs.target_sha }} (got #{pub_env["COMMIT_SHA"].inspect})"
+    end
+  end
+end
+
+unless errors.empty?
+  errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
+  exit 1
+end
+puts "[check_repo_guardrails] OK: ci.yml main-push concurrency and publish.yml verified-commit promotion contract verified."
+RUBY
+
 # Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py,
 # and verify all tracked *.gradle and *.gradle.kts scripts are protected under categories.security.paths.
 python3 -c 'import os, subprocess, sys
@@ -3708,7 +3866,7 @@ print(
 )
 ' "$REPO_ROOT"
 
-# Enforce the repository no-R8 build policy across Gradle scripts, *.pro files, and GitHub workflows.
+# Enforce the repository no-R8 build policy across Gradle scripts, build-logic sources, *.pro files, GitHub workflows, and composite actions.
 python3 -c 'import os, re, subprocess, sys
 from pathlib import Path
 
@@ -3845,7 +4003,7 @@ gradle_properties_r8_rule = re.compile(r"^android\.enableR8[^\s=:]*")
 
 errors: list[str] = []
 
-# 1. Scan all Gradle scripts (*.gradle and *.gradle.kts) after stripping comments.
+# 1. Scan all Gradle scripts (*.gradle and *.gradle.kts) and build-logic/buildSrc plugin sources after stripping comments.
 gradle_files: list[Path] = []
 for dirpath, dirnames, filenames in os.walk(repo_root):
     dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
@@ -3853,7 +4011,25 @@ for dirpath, dirnames, filenames in os.walk(repo_root):
         if name.endswith(".gradle") or name.endswith(".gradle.kts"):
             gradle_files.append(Path(dirpath) / name)
 
-for gradle_file in sorted(gradle_files, key=lambda p: p.relative_to(repo_root).as_posix()):
+gradle_file_set = set(gradle_files)
+build_logic_suffixes = (".kt", ".kts", ".java", ".groovy")
+build_logic_files: list[Path] = []
+for build_logic_rel in ("build-logic/src", "buildSrc/src"):
+    build_logic_dir = repo_root / build_logic_rel
+    if not build_logic_dir.is_dir():
+        continue
+    for dirpath, dirnames, filenames in os.walk(build_logic_dir):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+        for name in sorted(filenames):
+            if name.endswith(build_logic_suffixes):
+                candidate = Path(dirpath) / name
+                if candidate not in gradle_file_set:
+                    build_logic_files.append(candidate)
+
+for gradle_file in sorted(
+    gradle_files + build_logic_files,
+    key=lambda p: p.relative_to(repo_root).as_posix(),
+):
     rel = gradle_file.relative_to(repo_root).as_posix()
     raw = gradle_file.read_text(encoding="utf-8")
     stripped = strip_gradle_comments(raw)
@@ -3916,7 +4092,7 @@ for pro_rel in sorted(pro_files):
         f"check_repo_guardrails error: {pro_rel}: ProGuard rule file is not allowed. {policy_note}"
     )
 
-# 4. Reject R8 audit, mapping, retrace, and minifiedDebug references in GitHub workflows.
+# 4. Reject R8 audit, mapping, retrace, and minifiedDebug references in GitHub workflows and composite actions.
 workflows_dir = repo_root / ".github" / "workflows"
 workflow_files: list[Path] = []
 if workflows_dir.is_dir():
@@ -3924,16 +4100,27 @@ if workflows_dir.is_dir():
         (p for p in workflows_dir.iterdir() if p.is_file() and p.suffix in (".yml", ".yaml")),
         key=lambda p: p.relative_to(repo_root).as_posix(),
     )
-    for wf_file in workflow_files:
-        rel = wf_file.relative_to(repo_root).as_posix()
-        for line_no, line in enumerate(wf_file.read_text(encoding="utf-8").splitlines(), start=1):
-            if line.lstrip().startswith("#"):
-                continue
-            for pattern, reason in workflow_rules:
-                if pattern.search(line):
-                    errors.append(
-                        f"check_repo_guardrails error: {rel}:{line_no}: {reason}. {policy_note}"
-                    )
+
+actions_dir = repo_root / ".github" / "actions"
+action_files: list[Path] = []
+if actions_dir.is_dir():
+    for dirpath, dirnames, filenames in os.walk(actions_dir):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+        for name in sorted(filenames):
+            if name.endswith(".yml") or name.endswith(".yaml"):
+                action_files.append(Path(dirpath) / name)
+    action_files.sort(key=lambda p: p.relative_to(repo_root).as_posix())
+
+for wf_file in workflow_files + action_files:
+    rel = wf_file.relative_to(repo_root).as_posix()
+    for line_no, line in enumerate(wf_file.read_text(encoding="utf-8").splitlines(), start=1):
+        if line.lstrip().startswith("#"):
+            continue
+        for pattern, reason in workflow_rules:
+            if pattern.search(line):
+                errors.append(
+                    f"check_repo_guardrails error: {rel}:{line_no}: {reason}. {policy_note}"
+                )
 
 if errors:
     for err in errors:
@@ -3942,7 +4129,9 @@ if errors:
 
 print(
     f"[check_repo_guardrails] OK: no-R8 policy verified ({len(gradle_files)} Gradle script(s), "
-    f"{len(gradle_properties_files)} gradle.properties file(s), 0 *.pro files, {len(workflow_files)} workflow(s))."
+    f"{len(build_logic_files)} build-logic source file(s), "
+    f"{len(gradle_properties_files)} gradle.properties file(s), 0 *.pro files, "
+    f"{len(workflow_files)} workflow(s), {len(action_files)} composite action(s))."
 )
 ' "$REPO_ROOT"
 
