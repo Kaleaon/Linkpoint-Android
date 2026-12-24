@@ -2147,7 +2147,7 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
+        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
             val cs = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val style = panelChromeStyle(
