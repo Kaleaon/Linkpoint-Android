@@ -1675,7 +1675,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:benchmarkNativeJ2k",
             ":app:benchmarkNativeTexcomp",
             ":app:benchmarkNativeVorbis",
-            ":app:benchmarkNativeVoiceApm",
             "--continue",
             "--dependency-verification=strict",
             "--max-workers=1",
@@ -2654,6 +2653,8 @@ fi
         )
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("MultiTeleportPssSoakInstrumentationTest", gradle_run)
+        self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
+        self.assertIn("tee build/reports/pss-soak-gradle.log", gradle_run)
         self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
@@ -2669,6 +2670,7 @@ fi
         self.assertIn("--provenance-gpu-mode swiftshader_indirect", report_run)
         self.assertIn("--provenance-workflow", report_run)
         self.assertIn("--provenance-run-id", report_run)
+        self.assertIn("--allow-ceiling-breach-candidate", report_run)
         self.assertIn("--validate-baseline build/reports/pss_soak_baseline_candidate.json", report_run)
         self.assertIn("--require-run-provenance", report_run)
 
@@ -2677,7 +2679,9 @@ fi
             if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
         ]
         self.assertEqual(len(junit_steps), 1)
+        self.assertIn("always() && !cancelled()", str(junit_steps[0].get("if") or ""))
         self.assertIn("app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd", str(junit_steps[0].get("run") or ""))
+        self.assertIn("--log-file build/reports/pss-soak-gradle.log", str(junit_steps[0].get("run") or ""))
 
         upload_steps = [
             s for s in steps
@@ -2688,13 +2692,21 @@ fi
             s for s in upload_steps
             if "instrumentation-reports" in str(s.get("with", {}).get("name") or "")
         )
-        self.assertIn("failure()", str(junit_upload.get("if") or ""))
+        self.assertIn("always() && !cancelled()", str(junit_upload.get("if") or ""))
+        self.assertIn(
+            "build/reports/pss-soak-gradle.log",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
         self.assertIn(
             "app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd",
             str(junit_upload.get("with", {}).get("path") or ""),
         )
         self.assertIn(
             "app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
+        self.assertIn(
+            "app/build/outputs/managed_device_android_test_additional_output/**",
             str(junit_upload.get("with", {}).get("path") or ""),
         )
         candidate_upload = next(
@@ -2742,6 +2754,8 @@ fi
         )
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("app.linkpoint.viewer.ThermalStabilityInstrumentationTest", gradle_run)
+        self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
+        self.assertIn("tee build/reports/thermal-stability-gradle.log", gradle_run)
         self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
@@ -2761,6 +2775,7 @@ fi
         self.assertIn("--provenance-workflow", report_run)
         self.assertIn("--provenance-run-id", report_run)
         self.assertIn("--no-fail-on-regression", report_run)
+        self.assertIn("--allow-ceiling-breach-candidate", report_run)
         self.assertIn(
             "--validate-baseline build/reports/thermal_stability_baseline_candidate.json",
             report_run,
@@ -2772,7 +2787,9 @@ fi
             if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
         ]
         self.assertEqual(len(junit_steps), 1)
+        self.assertIn("always() && !cancelled()", str(junit_steps[0].get("if") or ""))
         self.assertIn("app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd", str(junit_steps[0].get("run") or ""))
+        self.assertIn("--log-file build/reports/thermal-stability-gradle.log", str(junit_steps[0].get("run") or ""))
 
         upload_steps = [
             s for s in steps
@@ -2783,13 +2800,21 @@ fi
             s for s in upload_steps
             if "instrumentation-reports" in str(s.get("with", {}).get("name") or "")
         )
-        self.assertIn("failure()", str(junit_upload.get("if") or ""))
+        self.assertIn("always() && !cancelled()", str(junit_upload.get("if") or ""))
+        self.assertIn(
+            "build/reports/thermal-stability-gradle.log",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
         self.assertIn(
             "app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd",
             str(junit_upload.get("with", {}).get("path") or ""),
         )
         self.assertIn(
             "app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd",
+            str(junit_upload.get("with", {}).get("path") or ""),
+        )
+        self.assertIn(
+            "app/build/outputs/managed_device_android_test_additional_output/**",
             str(junit_upload.get("with", {}).get("path") or ""),
         )
         candidate_upload = next(

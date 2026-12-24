@@ -700,7 +700,7 @@ class WorldHudSlotArchitectureTest {
             1e-6f,
         )
 
-        // 6. hasDesktopTaskbar suppresses floating toggle horizontal/vertical clearance and area.
+        // 6. hasDesktopTaskbar suppresses floating toggle horizontal/vertical clearance, obstacles, and area.
         val chatWidthWithoutTaskbar = computeChatBarMaxWidthDp(
             viewportWidthDp = 840.dp,
             viewportHeightDp = 480.dp,
@@ -735,6 +735,23 @@ class WorldHudSlotArchitectureTest {
         )
         assertEquals(6.dp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER, placementWithoutTaskbar.panelBottomPaddingDp)
         assertEquals(HUD_HIDDEN_BOTTOM_CLEARANCE, placementWithTaskbar.panelBottomPaddingDp)
+
+        val obstaclesWithoutTaskbar = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            placement = placementWithoutTaskbar,
+            desktopCameraHudVisible = true,
+            hasDesktopTaskbar = false,
+        )
+        val obstaclesWithTaskbar = computeDesktopCameraHudObstacleRects(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            placement = placementWithTaskbar,
+            desktopCameraHudVisible = true,
+            hasDesktopTaskbar = true,
+        )
+        assertEquals(2, obstaclesWithoutTaskbar.size)
+        assertEquals(1, obstaclesWithTaskbar.size)
 
         val coverageWithoutTaskbar = WorldHudSlotLayout.defaultChromeCoverageFraction(
             viewportWidthDp = 1440f,
@@ -862,6 +879,68 @@ class WorldHudSlotArchitectureTest {
         assertTrue(
             "Inline strip bottom ($inlineWithMacroBottomPadding) must clear macro strip top ($macroStripTopFromBottom) + 8dp gutter",
             inlineWithMacroBottomPadding >= macroStripTopFromBottom + HUD_SLOT_VERTICAL_GUTTER,
+        )
+    }
+
+    @Test
+    fun sharedDefaultTopEssentialsChipRegistryDrivesSingleRowBarAndOpenCenterAcrossViewports() {
+        val phoneChips = defaultTopEssentialsChips(isTabletViewport = false)
+        assertEquals(
+            listOf(
+                DefaultTopEssentialsChip.VOICE,
+                DefaultTopEssentialsChip.QUICK_PREFS,
+                DefaultTopEssentialsChip.TOOLS_MENU,
+            ),
+            phoneChips,
+        )
+        assertEquals(
+            phoneChips.map { it.estimatedWidthDp },
+            DEFAULT_TOP_START_CHIP_WIDTHS_DP,
+        )
+
+        val tabletChips = defaultTopEssentialsChips(isTabletViewport = true)
+        assertEquals(
+            listOf(
+                DefaultTopEssentialsChip.AUDIO_MUTE,
+                DefaultTopEssentialsChip.VOICE,
+                DefaultTopEssentialsChip.QUICK_PREFS,
+                DefaultTopEssentialsChip.TOOLS_MENU,
+            ),
+            tabletChips,
+        )
+        assertEquals(
+            tabletChips.map { it.estimatedWidthDp },
+            DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP,
+        )
+
+        val viewports = listOf(
+            360f to 800f,
+            390f to 844f,
+            800f to 360f,
+            844f to 390f,
+            800f to 1280f,
+            1280f to 800f,
+        )
+        for ((w, h) in viewports) {
+            val top = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = w, viewportHeightDp = h)
+            val bounds = requireNotNull(top.topStartBounds)
+            assertEquals(
+                "Idle top-start essentials bar on ${w.toInt()}x${h.toInt()}dp must stay on one 48dp row",
+                48f,
+                bounds.height,
+                1e-3f,
+            )
+        }
+
+        val openCenter390 = WorldHudSlotLayout.openVerticalCenterFraction(390f, 844f)
+        assertTrue(
+            "Expected open vertical center >= 67% on 390x844dp phone, got ${openCenter390 * 100f}%",
+            openCenter390 >= 0.67f,
+        )
+        val openCenter360 = WorldHudSlotLayout.openVerticalCenterFraction(360f, 800f)
+        assertTrue(
+            "Expected open vertical center >= 65% on 360x800dp phone, got ${openCenter360 * 100f}%",
+            openCenter360 >= 0.65f,
         )
     }
 }
