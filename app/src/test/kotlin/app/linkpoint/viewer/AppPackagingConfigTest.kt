@@ -51,6 +51,45 @@ class AppPackagingConfigTest {
     }
 
     @Test
+    fun debugAndBenchmarkVariantsExcludeUnselectedAbisAtPackagingTime() {
+        // Raw text, not stripComments: the "/*.so" exclude patterns
+        // themselves look like block-comment delimiters to that stripper.
+        val appBuild = Files.readString(File(repoRoot(), "app/build.gradle.kts").toPath())
+        assertTrue(
+            "app/build.gradle.kts must parse android.injected.build.abi against supportedNdkAbis",
+            appBuild.contains("val recognizedInjectedAbis =") &&
+                appBuild.contains("injectedBuildAbi") &&
+                appBuild.contains("filter { it in supportedNdkAbis }"),
+        )
+        assertTrue(
+            "app/build.gradle.kts must compute unselected ABI exclude patterns from supportedNdkAbis",
+            appBuild.contains("fun jniLibExcludesForSelectedAbis(") &&
+                appBuild.contains("if (selectedAbis.isEmpty()) return emptyList()") &&
+                appBuild.contains("supportedNdkAbis - selectedAbis.toSet()") &&
+                appBuild.contains("\"**/${'$'}abi/*.so\"") &&
+                appBuild.contains("\"lib/${'$'}abi/**\""),
+        )
+        assertTrue(
+            "debug variant must apply dynamic jniLibs.excludes for unselected ABIs in both standard and import builds",
+            appBuild.contains("val debugJniLibExcludes =") &&
+                appBuild.contains("debugAbis.ifEmpty { recognizedInjectedAbis }") &&
+                appBuild.contains("variant.packaging.jniLibs.excludes.addAll(debugJniLibExcludes)"),
+        )
+        assertTrue(
+            "benchmark variant must apply dynamic jniLibs.excludes for unselected ABIs guarded by if (!isImportBuild)",
+            appBuild.contains("val benchmarkJniLibExcludes =") &&
+                appBuild.contains("benchmarkAbis.ifEmpty { recognizedInjectedAbis }") &&
+                appBuild.contains("variant.buildType == \"benchmark\" && benchmarkJniLibExcludes.isNotEmpty()") &&
+                appBuild.contains("variant.packaging.jniLibs.excludes.addAll(benchmarkJniLibExcludes)"),
+        )
+        assertTrue(
+            "import-build debug APKs must still compress native libraries via useLegacyPackaging",
+            appBuild.contains("if (isImportBuild)") &&
+                appBuild.contains("variant.packaging.jniLibs.useLegacyPackaging.set(true)"),
+        )
+    }
+
+    @Test
     fun packagingCompressesDexWhileKeepingJniLibsUncompressedFor16KbAlignment() {
         val appBuild = stripComments(Files.readString(File(repoRoot(), "app/build.gradle.kts").toPath()))
         assertTrue(

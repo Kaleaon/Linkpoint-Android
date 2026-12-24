@@ -1150,7 +1150,7 @@ internal fun previewCardBorder(
 
     PreviewCardChrome.CYBERPUNK_CHAMFER -> previewLook.borderStroke(colorScheme.primary, width = 1.5.dp)
 
-    PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
+    PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = previewLook.controlBorderWidth)
 
     PreviewCardChrome.CRT_TERMINAL ->
         previewLook.borderStroke(colorScheme.primary.copy(alpha = 0.85f), width = previewLook.controlBorderWidth)
@@ -1174,6 +1174,12 @@ internal fun previewCardUsesEditorialInkRules(
     previewCardChrome: PreviewCardChrome,
     navChrome: NavChrome,
 ): Boolean = previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE && navChrome == NavChrome.BOTTOM_EDITORIAL
+
+internal fun previewCardUsesHairlineInnerFrame(
+    previewCardChrome: PreviewCardChrome,
+    navChrome: NavChrome,
+): Boolean = previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE &&
+    (navChrome == NavChrome.SWISS_GRID || navChrome == NavChrome.BOTTOM_EDITORIAL)
 
 internal fun previewCardInnerContainerColor(
     useEditorialInkRules: Boolean,
@@ -1248,6 +1254,7 @@ internal fun LiveDesignPreviewCard(
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
+    val useHairlineInnerFrame = previewCardUsesHairlineInnerFrame(previewLook.previewCardChrome, chrome)
     val cardColor = previewCardContainerColor(
         previewCardChrome = previewLook.previewCardChrome,
         cardSurface = previewLook.cardSurface,
@@ -1405,15 +1412,17 @@ internal fun LiveDesignPreviewCard(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.CARD,
                                 shape = previewLook.cardShape,
-                                containerColor = previewCardInnerContainerColor(useEditorialInkRules, cs),
-                                border = previewCardInnerBorder(useEditorialInkRules, previewLook, cs),
+                                containerColor = previewCardInnerContainerColor(useHairlineInnerFrame, cs),
+                                border = previewCardInnerBorder(useHairlineInnerFrame, previewLook, cs),
                                 useDefaultBorder = false,
-                                applySurfaceTreatment = !useEditorialInkRules,
+                                applySurfaceTreatment = !useHairlineInnerFrame,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(
                                         if (useEditorialInkRules) {
                                             Modifier.testTag("appearance_live_preview_editorial_frame")
+                                        } else if (useHairlineInnerFrame) {
+                                            Modifier.testTag("appearance_live_preview_swiss_frame")
                                         } else {
                                             Modifier
                                         },
