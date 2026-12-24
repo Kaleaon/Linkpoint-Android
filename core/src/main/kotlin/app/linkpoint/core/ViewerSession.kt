@@ -79,6 +79,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
+import app.linkpoint.core.scene.MaterialUpdate
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectCostData
@@ -111,6 +112,7 @@ import app.linkpoint.core.scene.WaterPrimSettings
 import app.linkpoint.core.scene.WaterPrimTracker
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
+import app.linkpoint.core.scene.applyMaterialIdUpdates
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
@@ -1332,7 +1334,12 @@ class ViewerSession(
     private var lastOutfitsFoldersRef: Map<UUID, InventoryFolder>? = null
     private var lastOutfitsItemsRef: Map<UUID, List<InventoryItem>>? = null
     private var lastOutfitsLibraryRootId: UUID? = null
-    private var lastOutfitsLinkTargetMap: Map<UUID, InventoryItem?> = emptyMap()
+    private data class TrackedOutfitsLinkTarget(
+        val item: InventoryItem?,
+        val inTrash: Boolean,
+    )
+
+    private var lastOutfitsLinkTargetMap: Map<UUID, TrackedOutfitsLinkTarget> = emptyMap()
 
     private val landmarkPublishLock = Any()
     private var favoriteLandmarkOrder: List<UUID> = emptyList()
@@ -1444,7 +1451,7 @@ class ViewerSession(
                 var linkTargetsChanged = false
                 if (!outfitsChanged && effective.items !== lastOutfitsItemsRef && lastOutfitsLinkTargetMap.isNotEmpty()) {
                     for ((targetId, prevTarget) in lastOutfitsLinkTargetMap) {
-                        if (findOutfitsLinkTarget(effective, targetId) != prevTarget) {
+                        if (findOutfitsLinkTarget(effective, targetId) != prevTarget.item) {
                             linkTargetsChanged = true
                             break
                         }
@@ -1510,21 +1517,13 @@ class ViewerSession(
                     }
                 }
             }
-            val nextLinkTargetMap = LinkedHashMap<UUID, InventoryItem?>()
+            val nextLinkTargetMap = LinkedHashMap<UUID, TrackedOutfitsLinkTarget>()
             for (item in cofItems) {
-                if (item.assetType != AT_LINK) continue
-                val targetId = item.assetId?.takeUnless { it == Messages.NULL_UUID } ?: continue
-                if (targetId !in nextLinkTargetMap) {
-                    nextLinkTargetMap[targetId] = findOutfitsLinkTarget(effective, targetId)
-                }
+                recordOutfitsLinkChain(effective, item, nextLinkTargetMap)
             }
             for (items in outfitFolderItems.values) {
                 for (item in items) {
-                    if (item.assetType != AT_LINK) continue
-                    val targetId = item.assetId?.takeUnless { it == Messages.NULL_UUID } ?: continue
-                    if (targetId !in nextLinkTargetMap) {
-                        nextLinkTargetMap[targetId] = findOutfitsLinkTarget(effective, targetId)
-                    }
+                    recordOutfitsLinkChain(effective, item, nextLinkTargetMap)
                 }
             }
             val nextLinkTargetRevision = if (lastOutfitsInventoryState != null && nextLinkTargetMap != lastOutfitsLinkTargetMap) {
@@ -1553,6 +1552,30 @@ class ViewerSession(
             if (next != current) {
                 _outfitsInventorySnapshot.value = next
             }
+        }
+    }
+
+    private fun recordOutfitsLinkChain(
+        effective: InventoryState,
+        rootItem: InventoryItem,
+        out: MutableMap<UUID, TrackedOutfitsLinkTarget>,
+    ) {
+        if (rootItem.assetType != AT_LINK) return
+        var cur = rootItem
+        val visited = HashSet<UUID>()
+        val _ = visited.add(cur.id)
+        while (cur.assetType == AT_LINK) {
+            val targetId = cur.assetId?.takeUnless { it == Messages.NULL_UUID } ?: break
+            if (!visited.add(targetId)) break
+            val existing = out[targetId]
+            val target = if (existing != null) existing.item else findOutfitsLinkTarget(effective, targetId)
+            if (existing == null) {
+                out[targetId] = TrackedOutfitsLinkTarget(
+                    item = target,
+                    inTrash = effective.isItemOrTargetInTrash(rootItem, resolved = target ?: rootItem),
+                )
+            }
+            cur = target ?: break
         }
     }
 
@@ -17619,6 +17642,8 @@ class ViewerSession(
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
         if (circuit == null) return false
+        val targetObj = scene.findByFullId(targetId)
+        if (targetObj != null && !scene.canSitOn(targetObj)) return false
         val sitReach = queryRlvaSitReach(targetId)
         if (sitReach.blockedBySitRestriction) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaSittingRestricted))
@@ -22676,9 +22701,11 @@ class ViewerSession(
             null
         }
         val optimisticCofAddIds = LinkedHashSet<UUID>()
-        try {
-            val _ = runGuardedWearableLayerOrderMutation(
+        var cofLoaded = true
+        val cofSyncOk = try {
+            runGuardedWearableLayerOrderMutation(
                 stackableOrderBySlot = committedStackableOrder,
+                guardLayerOrder = committedStackableOrder.isNotEmpty() || touchedWearableSlots.any { it.allowsMultipleLayers },
                 triggerSync = true,
                 mutateLocalState = {
                     if (effectiveWearableItems.isNotEmpty() || removedWearableIds.isNotEmpty()) {
@@ -22726,6 +22753,7 @@ class ViewerSession(
                     totalApplied = effectiveWearableItems.size + appliedAttachmentItems.size + appliedGestureItems.size
                 },
                 cofMutation = {
+                    var removeOk = true
                     if (replace && cofId != null) {
                         if (cofCoordinator.ensureCofLoaded(cofId)) {
                             val freshInv = _inventory.value
@@ -22794,23 +22822,45 @@ class ViewerSession(
                                 }
                             }
                             if (staleLinkIds.isNotEmpty()) {
-                                val _ = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
+                                removeOk = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
                             }
+                        } else {
+                            cofLoaded = false
+                            removeOk = false
                         }
                     }
-                    cofCoordinator.syncAddItems(
-                        itemsToLink = effectiveWearableItems + appliedAttachmentItems + appliedGestureItems,
-                        replacedItemIds = removedWearableIds,
-                        baseOutfitFolder = baseOutfitFolderForCof,
-                        wearableOrderDescriptions = stackableOrderDescriptions,
-                    )
+                    if (!cofLoaded) {
+                        false
+                    } else {
+                        val addOk = cofCoordinator.syncAddItems(
+                            itemsToLink = effectiveWearableItems + appliedAttachmentItems + appliedGestureItems,
+                            replacedItemIds = removedWearableIds,
+                            baseOutfitFolder = baseOutfitFolderForCof,
+                            wearableOrderDescriptions = stackableOrderDescriptions,
+                        )
+                        removeOk && addOk
+                    }
                 },
+                resolveStackableOrderAfterMutation = { committedStackableOrder },
             )
         } finally {
             attachmentStateReconciler.clearPendingOptimisticCofAdds(optimisticCofAddIds)
         }
 
         val folderName = folder?.name ?: "Outfit"
+        if (!cofSyncOk) {
+            val msg = "Failed to sync Current Outfit Folder for \"$folderName\"."
+            system(msg)
+            if (!cofLoaded || cofId == null) {
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Error(
+                        msg,
+                        typedReason = SessionNoticeReason.CofSyncFailed(CofSyncFailureKind.LOAD_BEFORE_UPDATE),
+                    ),
+                )
+            }
+            return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
+        }
         return if (isLibrarySourceFolder) {
             val verb = if (replace) "wore" else "added"
             val detail = "Copied \"$folderName\" to My Inventory and $verb $totalApplied item${if (totalApplied == 1) "" else "s"}."
@@ -23011,13 +23061,19 @@ class ViewerSession(
         if (!isConnectedForOutfitAction()) {
             val msg = "Not connected to Second Life"
             val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NotConnected))
-            return TryOnRevertResult(failureMessage = msg)
+            return TryOnRevertResult(
+                failureMessage = msg,
+                failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
+            )
         }
         return withOutfitMutationLock {
             if (!isConnectedForOutfitAction()) {
                 val msg = "Not connected to Second Life"
                 val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NotConnected))
-                return@withOutfitMutationLock TryOnRevertResult(failureMessage = msg)
+                return@withOutfitMutationLock TryOnRevertResult(
+                    failureMessage = msg,
+                    failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
+                )
             }
             val inv = _inventory.value
             val cofId = inv.currentOutfitFolderId()
@@ -23046,6 +23102,7 @@ class ViewerSession(
                     blockedSlots += TryOnBlockedSlot(
                         slotLabel = curRec.pointLabel,
                         reason = gate.reason,
+                        pointId = curRec.pointId,
                     )
                     continue
                 }
@@ -23062,6 +23119,7 @@ class ViewerSession(
                         blockedSlots += TryOnBlockedSlot(
                             slotLabel = curRec.pointLabel,
                             reason = detachResult.reason ?: "Detaching is restricted by RLVa",
+                            pointId = curRec.pointId,
                         )
                     }
 
@@ -23083,6 +23141,7 @@ class ViewerSession(
                     blockedSlots += TryOnBlockedSlot(
                         slotLabel = baseRec.pointLabel,
                         reason = gate.reason,
+                        pointId = baseRec.pointId,
                     )
                     continue
                 }
@@ -23122,7 +23181,11 @@ class ViewerSession(
                         wearBlocked -> "Wearing ${slot.label} is restricted by RLVa"
                         else -> "Reordering ${slot.label} is restricted by RLVa"
                     }
-                    blockedSlots += TryOnBlockedSlot(slotLabel = slot.label, reason = reason)
+                    blockedSlots += TryOnBlockedSlot(
+                        slotLabel = slot.label,
+                        reason = reason,
+                        wearableType = slot,
+                    )
                     if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
                     continue
                 }
@@ -23225,6 +23288,11 @@ class ViewerSession(
                 blockedSlots = blockedSlots,
                 failureMessage = if (!cofSyncOk) {
                     "Failed to update Current Outfit folder while reverting try-on changes."
+                } else {
+                    null
+                },
+                failureReason = if (!cofSyncOk) {
+                    TryOnRevertFailureReason.COF_SYNC_FAILED
                 } else {
                     null
                 },
@@ -35729,7 +35797,25 @@ class ViewerSession(
      */
     suspend fun flushMaterialUpdates(): Boolean {
         requireConnected()
-        return materialWriter.flush()
+        val applied = materialWriter.flushAndReturnApplied() ?: return false
+        applyOptimisticMaterialIds(applied)
+        return true
+    }
+
+    private fun applyOptimisticMaterialIds(updates: List<MaterialUpdate>) {
+        if (updates.isEmpty()) return
+        val byObject = LinkedHashMap<UUID, ArrayList<Pair<Int, UUID>>>()
+        for (update in updates) {
+            if (update is MaterialUpdate.Apply) {
+                byObject.getOrPut(update.objectId) { ArrayList() } += update.side to update.assetId
+            }
+        }
+        for ((objectId, faceUpdates) in byObject) {
+            val liveObj = scene.findByFullId(objectId) ?: continue
+            scene.updateObjectLocal(liveObj.localId) { obj ->
+                obj.copy(materialIds = applyMaterialIdUpdates(obj.materialIds, faceUpdates))
+            }
+        }
     }
 
     /**

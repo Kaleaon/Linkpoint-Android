@@ -41,8 +41,10 @@ import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
+import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
@@ -5365,7 +5367,8 @@ class LookTokenAndControlContractTest {
                     assertMinContrast("$tag inputUnfocusedBorder", look.inputUnfocusedBorder, bg, ColorContrast.WCAG_AA_CHROME)
                 }
 
-                // Verify frosted control surface tint + rim border resolution for controls & segmented bar
+                // Verify frosted control surface tint, surface polarity, overlay-before-calibration,
+                // foreground calibration, and rim border resolution across all frosted controls
                 val controlSpecs = listOf(
                     Triple("textField", look.inputContainer, ColorContrast.LIQUID_GLASS_CARD_ALPHA),
                     Triple("chip", look.chipInactiveContainer, 0.76f),
@@ -5383,9 +5386,116 @@ class LookTokenAndControlContractTest {
                         highlight = extra.specularHighlight,
                         isLight = extra.isLight,
                     )
+                    assertEquals("$tag $controlName pre-overlaid tint must equal effectiveTint", spec.tint, spec.effectiveTint)
+                    assertEquals(
+                        "$tag $controlName polarity must derive from baseContainer",
+                        ColorContrast.isLightSurface(baseContainer),
+                        spec.isLight,
+                    )
                     for (bg in spec.compositeEnvelope) {
                         assertMinContrast("$tag $controlName rimBorder", spec.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
                     }
+                }
+
+                // Selected ThemedChip: derives polarity from primary active container and calibrates foreground >= 4.5:1
+                val selectedChipSpec = resolveFrostedControlSurface(
+                    baseContainer = look.chipActiveContainer,
+                    alpha = 0.88f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = look.chipBorderColor,
+                    look = look,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                assertEquals(
+                    "$tag selectedChip polarity must match ColorContrast.isLightSurface(chipActiveContainer)",
+                    ColorContrast.isLightSurface(look.chipActiveContainer),
+                    selectedChipSpec.isLight,
+                )
+                val selectedChipFg = selectedChipSpec.calibrateForeground(look.chipActiveContent)
+                for (bg in selectedChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag selectedChip fg", selectedChipFg, bg, ColorContrast.WCAG_AA_TEXT)
+                }
+
+                // Inactive ThemedChip: text >= 4.5:1 and rim border >= 3.0:1
+                val inactiveChipSpec = resolveFrostedControlSurface(
+                    baseContainer = look.chipInactiveContainer,
+                    alpha = 0.76f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = look.chipBorderColor,
+                    look = look,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                val inactiveChipFg = inactiveChipSpec.calibrateForeground(look.chipInactiveContent)
+                for (bg in inactiveChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag inactiveChip fg", inactiveChipFg, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag inactiveChip rimBorder", inactiveChipSpec.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+
+                // ThemedFilledTonalIconButton: calibrated onSecondaryContainer >= 4.5:1 and rim >= 3.0:1
+                val tonalIconSpec = resolveFrostedControlSurface(
+                    baseContainer = cs.secondaryContainer,
+                    alpha = 0.80f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = cs.outlineVariant,
+                    look = look,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                val tonalIconFg = tonalIconSpec.calibrateForeground(cs.onSecondaryContainer)
+                for (bg in tonalIconSpec.compositeEnvelope) {
+                    assertMinContrast("$tag tonalIconBtn fg", tonalIconFg, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag tonalIconBtn rimBorder", tonalIconSpec.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+
+                // ThemedButton(OUTLINED): text >= 4.5:1 and rim border >= 3.0:1
+                val outlinedBtnSpec = resolveFrostedControlSurface(
+                    baseContainer = cs.surfaceContainerHigh,
+                    alpha = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+                    rawBorderColor = look.outlinedButtonBorder,
+                    look = look,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                val outlinedBtnFg = outlinedBtnSpec.calibrateForeground(look.outlinedButtonContent)
+                for (bg in outlinedBtnSpec.compositeEnvelope) {
+                    assertMinContrast("$tag outlinedBtn fg", outlinedBtnFg, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag outlinedBtn rimBorder", outlinedBtnSpec.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+
+                // Elevated frosted surface (Modifier.themedSurfaceTreatment): cardContentColor, onSurface, onSurfaceVariant >= 4.5:1, rim >= 3.0:1
+                val elevatedSurfaceSpec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = cs.surfaceContainerHigh,
+                    isLight = extra.isLight,
+                    colorScheme = cs,
+                    frostedRimBorderColor = cs.outlineVariant,
+                    rawContentColor = look.cardContentColor,
+                    overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                    overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                )
+                for (bg in elevatedSurfaceSpec.compositeEnvelope) {
+                    assertMinContrast("$tag elevatedSurface cardContentColor", elevatedSurfaceSpec.contentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag elevatedSurface onSurface", elevatedSurfaceSpec.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag elevatedSurface onSurfaceVariant", elevatedSurfaceSpec.onSurfaceVariant, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag elevatedSurface rimBorder", elevatedSurfaceSpec.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+
+                // ParcelAudioBar: title >= 4.5:1, icons >= 4.5:1, and rim border >= 3.0:1
+                val parcelAudioHighlight = if (extra.isLight) cs.surfaceContainerLowest else extra.specularHighlight
+                val parcelAudioSpec = resolveParcelAudioBarFrostedSurface(
+                    colorScheme = cs,
+                    look = look,
+                    highlight = parcelAudioHighlight,
+                    isLight = extra.isLight,
+                )
+                for (bg in parcelAudioSpec.surface.compositeEnvelope) {
+                    assertMinContrast("$tag parcelAudioBar title", parcelAudioSpec.titleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag parcelAudioBar secondaryIcon", parcelAudioSpec.secondaryIconColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag parcelAudioBar liveIcon", parcelAudioSpec.liveIconColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag parcelAudioBar rimBorder", parcelAudioSpec.surface.rimBorderColor, bg, ColorContrast.WCAG_AA_CHROME)
                 }
             }
         }
