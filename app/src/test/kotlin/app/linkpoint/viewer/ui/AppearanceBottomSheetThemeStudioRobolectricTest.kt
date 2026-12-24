@@ -512,6 +512,15 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("theme_studio_save")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("theme_studio_more_actions")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
         val share = composeRule.onNodeWithTag("theme_studio_share").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val export = composeRule.onNodeWithTag("theme_studio_export").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val importBtn = composeRule.onNodeWithTag("theme_studio_import").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
@@ -522,12 +531,10 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         val importBounds = importBtn.getUnclippedBoundsInRoot()
         val resetBounds = reset.getUnclippedBoundsInRoot()
 
-        // 2x2 grid: Share & Export on row 1, Import & Reset on row 2
-        assertEquals(shareBounds.top.value, exportBounds.top.value, 1.5f)
-        assertEquals(importBounds.top.value, resetBounds.top.value, 1.5f)
-        assertTrue("Expected row 2 below row 1", importBounds.top.value > shareBounds.bottom.value)
-        assertTrue("Expected Export to the right of Share", exportBounds.left.value > shareBounds.right.value)
-        assertTrue("Expected Reset to the right of Import", resetBounds.left.value > importBounds.right.value)
+        // Overflow menu stacks secondary actions vertically in order
+        assertTrue("Expected Export below Share", exportBounds.top.value > shareBounds.top.value)
+        assertTrue("Expected Import below Export", importBounds.top.value > exportBounds.top.value)
+        assertTrue("Expected Reset below Import", resetBounds.top.value > importBounds.top.value)
     }
 
     @Test
