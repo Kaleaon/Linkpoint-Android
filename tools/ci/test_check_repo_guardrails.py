@@ -54,8 +54,10 @@ FIXTURE_FILES = (
     "macrobenchmark/build.gradle.kts",
     "macrobenchmark/src/main/AndroidManifest.xml",
     "media-audio/build.gradle.kts",
+    "settings.gradle.kts",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
+    "viewer-contracts/build.gradle.kts",
     "viewer-data/build.gradle.kts",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
@@ -612,6 +614,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             0,
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
+
+    def test_fails_when_pr_audit_workflow_drops_default_branch_checkout_pin(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/pr-audit.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "          ref: ${{ github.event.repository.default_branch }}\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pr-audit.yml", result.stderr)
+        self.assertIn("must pin ref to ${{ github.event.repository.default_branch }}", result.stderr)
+
+    def test_fails_when_pr_audit_workflow_drops_persist_credentials_false(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/pr-audit.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "          persist-credentials: false\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pr-audit.yml", result.stderr)
+        self.assertIn("must set persist-credentials: false", result.stderr)
+
+    def test_fails_when_pr_audit_workflow_unguards_workflow_dispatch(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/pr-audit.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "      (github.event_name == 'workflow_dispatch' &&\n"
+            "       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||\n"
+        )
+        replacement = "      github.event_name == 'workflow_dispatch' ||\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pr-audit.yml", result.stderr)
+        self.assertIn("must guard workflow_dispatch to the default branch", result.stderr)
 
     def test_fails_when_refresh_workflow_adds_issue_comment_trigger(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -4198,6 +4243,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_extracted_module_unit_test_memory_and_fork_guardrails(self) -> None:
         modules = (
             (
+                ":viewer-contracts",
+                "viewer-contracts/build.gradle.kts",
+                "linkpoint.viewerContractsTestMaxParallelForks",
+                "linkpoint.viewerContractsTestMaxHeapSize",
+            ),
+            (
                 ":viewer-data",
                 "viewer-data/build.gradle.kts",
                 "linkpoint.viewerDataTestMaxParallelForks",
@@ -4251,8 +4302,25 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
+                self.assertIn("metaspace cap (-XX:MaxMetaspaceSize=1024m)", result.stderr)
+                self.assertIn("soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)", result.stderr)
+                self.assertIn("-Plinkpoint.maxTestForks support", result.stderr)
                 self.assertIn(f"-P{fork_prop} support", result.stderr)
                 self.assertIn(f"-P{heap_prop} support", result.stderr)
+
+            with self.subTest(module=module_name, case="skips_when_gradle_is_absent"):
+                fixture = self._create_repo_fixture()
+                (fixture / rel_path).unlink()
+                result = self._run_guardrails(fixture)
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+                )
+                self.assertIn(
+                    f"{rel_path} not present; skipping {module_name} unit test guardrail.",
+                    result.stdout,
+                )
 
         plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
         with self.subTest(plugin=plugin_rel, case="rejects_hardcoded_2g_heap"):
@@ -4680,7 +4748,59 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             )
 
     def test_fails_when_refresh_steps_omit_settings_test_or_macrobenchmark_tasks(self) -> None:
-        for task in (":core:settingsTest", ":macrobenchmark:compileBenchmarkKotlin"):
+        with self.subTest(step="write", task=":core:compileSettingsTestKotlin"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+            content = workflow_path.read_text(encoding="utf-8")
+            target = "            :core:compileSettingsTestKotlin \\\n"
+            self.assertEqual(content.count(target), 1)
+            workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "write-verification-metadata step must include :core:compileSettingsTestKotlin",
+                result.stderr,
+            )
+
+        with self.subTest(step="write-forbids-settingsTest"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+            content = workflow_path.read_text(encoding="utf-8")
+            target = "            :core:compileSettingsTestKotlin \\\n"
+            self.assertEqual(content.count(target), 1)
+            workflow_path.write_text(
+                content.replace(target, "            :core:settingsTest \\\n", 1),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "write-verification-metadata step must use :core:compileSettingsTestKotlin instead of :core:settingsTest",
+                result.stderr,
+            )
+
+        with self.subTest(step="strict", task=":core:settingsTest"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+            content = workflow_path.read_text(encoding="utf-8")
+            target = "            :core:settingsTest \\\n"
+            self.assertEqual(content.count(target), 1)
+            workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "strict re-verification step must include :core:settingsTest",
+                result.stderr,
+            )
+
+        for task in (
+            ":viewer-contracts:compileDebugUnitTestKotlin",
+            ":viewer-contracts:compileReleaseKotlin",
+            ":macrobenchmark:compileBenchmarkKotlin",
+        ):
             with self.subTest(step="write", task=task):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
@@ -4714,9 +4834,33 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
+    def test_fails_when_refresh_workflow_omits_settings_gradle_module(self) -> None:
+        fixture = self._create_repo_fixture()
+        settings_path = fixture / "settings.gradle.kts"
+        settings_path.write_text(
+            settings_path.read_text(encoding="utf-8") + '\ninclude(":untracked-module")\n',
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "write-verification-metadata step must include a task for settings.gradle.kts module :untracked-module",
+            result.stderr,
+        )
+        self.assertIn(
+            "strict re-verification step must include a task for settings.gradle.kts module :untracked-module",
+            result.stderr,
+        )
+
     def test_fails_when_docs_refresh_command_omits_settings_test_or_macrobenchmark_tasks(self) -> None:
         for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
-            for task in (":core:settingsTest", ":macrobenchmark:compileBenchmarkKotlin"):
+            for task in (
+                ":core:compileSettingsTestKotlin",
+                ":viewer-contracts:compileDebugUnitTestKotlin",
+                ":viewer-contracts:compileReleaseKotlin",
+                ":macrobenchmark:compileBenchmarkKotlin",
+            ):
                 with self.subTest(file=rel_path, task=task):
                     fixture = self._create_repo_fixture()
                     doc_path = fixture / rel_path
@@ -4741,6 +4885,31 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                         f"{rel_path}: local --write-verification-metadata command must include {task}",
                         result.stderr,
                     )
+
+            with self.subTest(file=rel_path, case="forbids-settingsTest"):
+                fixture = self._create_repo_fixture()
+                doc_path = fixture / rel_path
+                content = doc_path.read_text(encoding="utf-8")
+                target = " :core:compileSettingsTestKotlin "
+                idx = content.index("--write-verification-metadata")
+                line_start = content.rfind("\n", 0, idx) + 1
+                line_end = content.find("\n", idx)
+                if line_end == -1:
+                    line_end = len(content)
+                refresh_line = content[line_start:line_end]
+                self.assertIn(target, refresh_line)
+                updated_line = refresh_line.replace(target, " :core:settingsTest ", 1)
+                doc_path.write_text(
+                    content[:line_start] + updated_line + content[line_end:],
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"{rel_path}: local --write-verification-metadata command must use :core:compileSettingsTestKotlin instead of :core:settingsTest",
+                    result.stderr,
+                )
 
     def test_fails_when_refresh_steps_omit_lightweight_android_or_wear_tasks(self) -> None:
         tasks = (
@@ -5116,6 +5285,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_gmd_performance_baselines_have_duplicate_keys(self) -> None:
         cases = (
             ("tools/ci/macrobenchmark_baseline.json", '"schemaVersion": 1,'),
+            ("tools/ci/macrobenchmark_baseline_physical.json", '"schemaVersion": 1,'),
             ("tools/ci/pss_soak_baseline.json", '"schemaVersion": 1,'),
             ("tools/ci/thermal_stability_baseline.json", '"schemaVersion": 1,'),
         )
@@ -5161,6 +5331,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         res = self._run_guardrails(fixture)
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("hardThresholdPct", res.stderr + res.stdout)
+
+    def test_fails_when_physical_macrobenchmark_baseline_missing_commit_spread_or_invalid_json(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        physical_path = fixture / "tools/ci/macrobenchmark_baseline_physical.json"
+        original = json.loads(physical_path.read_text(encoding="utf-8"))
+
+        # 1) Missing commit metadata
+        no_commit = json.loads(json.dumps(original))
+        del no_commit["commit"]
+        physical_path.write_text(json.dumps(no_commit, indent=2) + "\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("commit", res.stderr + res.stdout)
+
+        # 2) Missing defaults.maxP95ToMedianRatio
+        no_spread = json.loads(json.dumps(original))
+        del no_spread["defaults"]["maxP95ToMedianRatio"]
+        physical_path.write_text(json.dumps(no_spread, indent=2) + "\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("maxP95ToMedianRatio", res.stderr + res.stdout)
+
+        # 3) Invalid JSON
+        physical_path.write_text("{not valid json\n", encoding="utf-8")
+        res = self._run_guardrails(fixture)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn(
+            "Baseline validation failed for tools/ci/macrobenchmark_baseline_physical.json",
+            res.stderr + res.stdout,
+        )
 
     def test_fails_when_avatar_prefetch_baseline_has_copied_placeholder_metrics(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
@@ -5276,7 +5476,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 target.write_text(
                     original.replace(
                         needle,
-                        "scope: app-instrumentation\n          key-version: v3",
+                        "scope: app-instrumentation",
                     ),
                     encoding="utf-8",
                 )
@@ -5303,7 +5503,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn(needle, bench_original)
         reusable.write_text(reusable_original.replace(needle, shared_scope), encoding="utf-8")
         bench_refresh.write_text(
-            bench_original.replace(needle, f"{shared_scope}\n          key-version: v3"),
+            bench_original.replace(needle, shared_scope),
             encoding="utf-8",
         )
 
@@ -5323,7 +5523,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         bp_needle = "scope: baseline-profile-refresh"
         self.assertIn(bp_needle, bp_original)
         baseline_profile.write_text(
-            bp_original.replace(bp_needle, f"{shared_scope}\n          key-version: v3"),
+            bp_original.replace(bp_needle, shared_scope),
             encoding="utf-8",
         )
 
