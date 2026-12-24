@@ -1126,6 +1126,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateLandmarkDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesHomeActionsBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesLandmarkCardHeader.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateFolderDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PlacesMoveLandmarkDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
@@ -3257,7 +3260,7 @@ class AccessibleControlsTest {
         )
 
         // Verify AccessibleModalOverlayHost wiring in AccessibleControls.kt
-        val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText()
+        val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt").readText()
         val hostFn = controlsSrc
             .substringAfter("fun AccessibleModalOverlayHost(")
             .substringBefore("internal class WorldTextInputFocusHandle(")
