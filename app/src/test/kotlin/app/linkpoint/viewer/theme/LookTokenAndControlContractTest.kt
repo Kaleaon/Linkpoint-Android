@@ -6027,6 +6027,98 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun resolveFloaterChromeOrbitalEnforcesFrostedCapsuleCornersAndContrastAcrossAllPalettes() {
+        val pack = LayoutPacks.ORBITAL
+        assertTrue(LookResolver.usesFrostedCapsuleFloaterCorners(LayoutPacks.ORBITAL))
+        assertTrue(LookResolver.usesFrostedCapsuleFloaterCorners(LayoutPacks.LIQUID_GLASS))
+        assertFalse(LookResolver.usesFrostedCapsuleFloaterCorners(LayoutPacks.POLISHED))
+        assertFalse(LookResolver.usesFrostedCapsuleFloaterCorners(LayoutPacks.PSP_XMB))
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val resolvedLook = LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+            )
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    val tag = "${palette.key}/orbital active=$isActive shaded=$isShaded"
+                    assertTrue("$tag must resolve isGlassChrome", chrome.isGlassChrome)
+                    assertEquals(
+                        "$tag shape",
+                        RoundedCornerShape(if (isShaded) 14.dp else 26.dp),
+                        chrome.shape,
+                    )
+                    assertMinContrast(
+                        "$tag titleBarForeground on opaque fallback",
+                        chrome.titleBarForeground,
+                        chrome.titleBarBackground.copy(alpha = 1f),
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val compositedBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+                    assertMinContrast(
+                        "$tag titleBarForeground on composited titlebar",
+                        chrome.titleBarForeground,
+                        compositedBg,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val borderColor = (chrome.border?.brush as? SolidColor)?.value
+                    assertNotNull("$tag border must be present", borderColor)
+                    assertMinContrast(
+                        "$tag border on windowSurface",
+                        borderColor!!,
+                        chrome.windowSurface,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+
+        // Direct resolveFloaterChrome call with DEFAULT_DESKTOP_ADAPTATION preserves Orbital's 26dp / 14dp capsule corners
+        val defaultScheme = buildLinkpointColorScheme(Palettes.byKey("ink"), pack)
+        val directExpanded = LookResolver.resolveFloaterChrome(
+            layout = pack,
+            colorScheme = defaultScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = CanonicalLayoutPacks.DEFAULT_DESKTOP_ADAPTATION,
+        )
+        val directShaded = LookResolver.resolveFloaterChrome(
+            layout = pack,
+            colorScheme = defaultScheme,
+            isActive = true,
+            isShaded = true,
+            desktopAdaptation = CanonicalLayoutPacks.DEFAULT_DESKTOP_ADAPTATION,
+        )
+        assertTrue(directExpanded.isGlassChrome)
+        assertTrue(directShaded.isGlassChrome)
+        assertEquals(RoundedCornerShape(26.dp), directExpanded.shape)
+        assertEquals(RoundedCornerShape(14.dp), directShaded.shape)
+
+        // Zero or negative corner tokens fall back safely to RectangleShape
+        val nonPositiveOrbital = pack.copy(cornerSmall = (-2).dp, cornerLarge = 0.dp)
+        val nonPositiveExpanded = LookResolver.resolveFloaterChrome(
+            layout = nonPositiveOrbital,
+            colorScheme = defaultScheme,
+            isActive = true,
+            isShaded = false,
+        )
+        val nonPositiveShaded = LookResolver.resolveFloaterChrome(
+            layout = nonPositiveOrbital,
+            colorScheme = defaultScheme,
+            isActive = true,
+            isShaded = true,
+        )
+        assertEquals(RectangleShape, nonPositiveExpanded.shape)
+        assertEquals(RectangleShape, nonPositiveShaded.shape)
+    }
+
+    @Test
     fun lcarsFloaterChromeHonorsDesktopAdaptationTokensWithoutHardcodedClamps() {
         val lcarsPack = LayoutPacks.LCARS
         val scheme = buildLinkpointColorScheme(Palettes.byKey("lcars"), lcarsPack)

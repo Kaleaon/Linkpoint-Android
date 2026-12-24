@@ -1044,6 +1044,15 @@ object LookResolver {
     fun isSharpBevel(look: ResolvedLook): Boolean = look.look.card == CardStyle.BEVEL && look.cornerProfile == CornerProfile.SHARP
 
     /**
+     * Returns true for frosted capsule-corner layout packs whose desktop floaters use
+     * [LayoutPack.cornerLarge] when expanded and [LayoutPack.cornerSmall] when shaded
+     * (`NavChrome.LIQUID_GLASS` and `NavChrome.ORBITAL_HUD`), while keeping
+     * `NavChrome.BOTTOM_DOCK` (`POLISHED`) and `NavChrome.PSP_XMB` on their
+     * `desktopAdaptation.windowChrome` corner overrides.
+     */
+    internal fun usesFrostedCapsuleFloaterCorners(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD
+
+    /**
      * Resolves semantic focus ring stroke style from [LayoutPack.look], matching
      * `[data-card-look="bevel"][data-head-look="titlebar"]` in `linkpoint-design`.
      */
@@ -2582,9 +2591,9 @@ object LookResolver {
                 },
             )
 
-            (isGlossTreatment || layout.navChrome == NavChrome.LIQUID_GLASS) && isGlassChrome -> {
+            (isGlossTreatment || usesFrostedCapsuleFloaterCorners(layout)) && isGlassChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
-                if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
+                if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
             }
 
             isSweepDesk -> {
