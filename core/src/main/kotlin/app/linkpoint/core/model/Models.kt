@@ -1016,7 +1016,7 @@ sealed class BuyObjectResult {
     data object Disconnected : BuyObjectResult()
 }
 
-/** Outcome of `ViewerSession.saveWornShape` / `ViewerSession.saveWornShapeAs`. */
+/** Outcome of `ViewerSession.saveWornShapeAs`. */
 sealed class ShapeSaveResult {
     data class Success(
         val item: InventoryItem,

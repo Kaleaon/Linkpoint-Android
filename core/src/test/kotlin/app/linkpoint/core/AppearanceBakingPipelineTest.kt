@@ -5891,8 +5891,8 @@ class AppearanceBakingPipelineTest {
 
                 // Remove shirt and shoes while keeping shape worn.
                 val beforeRemovePackets = sim.appearancePackets.size
-                assertTrue(session.takeOffWearableItem(shirtItem.id))
-                assertTrue(session.takeOffWearableItem(shoesItem.id))
+                assertTrue(session.takeOffWearableItemResult(shirtItem.id).isSuccess)
+                assertTrue(session.takeOffWearableItemResult(shoesItem.id).isSuccess)
 
                 val expectedCleanLoginParams = LLWearable.parse(shapeBytes).applyToVisualParams(VisualParams.defaultParams())
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "legacy bake after removing shirt and shoes") {

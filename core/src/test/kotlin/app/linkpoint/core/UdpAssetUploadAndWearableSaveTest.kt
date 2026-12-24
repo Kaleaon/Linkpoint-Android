@@ -1463,9 +1463,6 @@ class UdpAssetUploadAndWearableSaveTest {
                 assertNotNull(failedState)
                 assertTrue(failedState!!.requiresSaveAsNew)
 
-                val shapeRes = session.saveWornShape(VisualParams.defaultParams())
-                assertTrue("Expected NotModifiable, got $shapeRes", shapeRes is app.linkpoint.core.model.ShapeSaveResult.NotModifiable)
-
                 try {
                     val _ = session.saveWearableInPlace(WearableType.SHIRT, LLWearable.createDefault(WearableType.SHIRT, "Locked Shirt"))
                     fail("Expected no-modify clothing saveWearableInPlace to fail")
@@ -1516,10 +1513,6 @@ class UdpAssetUploadAndWearableSaveTest {
                     app.linkpoint.core.model.AppearanceSyncFailureReason.WornShapeMetadataUnavailable,
                     syncFailed.failureReason,
                 )
-
-                val shapeRes = session.saveWornShape(VisualParams.defaultParams())
-                assertTrue("Expected Error when metadata cannot be fetched, got $shapeRes", shapeRes is app.linkpoint.core.model.ShapeSaveResult.Error)
-                assertTrue((shapeRes as app.linkpoint.core.model.ShapeSaveResult.Error).reason.contains("Save as New"))
 
                 try {
                     val _ = session.saveWearableInPlace(WearableType.SHAPE, LLWearable.createDefault(WearableType.SHAPE, "Unloaded"))

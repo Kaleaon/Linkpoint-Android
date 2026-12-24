@@ -603,8 +603,8 @@ class AppearanceBakeCoordinatorTest {
                 assertEquals(listOf("AIS_DELETE:12", "BAKE:12"), events.toList())
                 events.clear()
 
-                // 3. takeOffWearableItem (COF-only link path for socks)
-                assertTrue(session.takeOffWearableItem(cofSocksLinkId))
+                // 3. takeOffWearableItemResult (COF-only link path for socks)
+                assertTrue(session.takeOffWearableItemResult(cofSocksLinkId).isSuccess)
                 val _ = eventSignal.awaitValue(timeoutMs = 4_000) { events.firstOrNull { it == "BAKE:13" } }
                 assertEquals(listOf("AIS_DELETE:13", "BAKE:13"), events.toList())
                 events.clear()
@@ -618,8 +618,10 @@ class AppearanceBakeCoordinatorTest {
                 assertEquals("BAKE:${cofVersionCounter.get()}", events[outfitBakeIdx])
                 events.clear()
 
-                // 5. wearFolderOutfitItems
-                assertEquals(1, session.wearFolderOutfitItems(receivedFolderId))
+                // 5. wearFolderOutfitItemsResult
+                val folderRes = session.wearFolderOutfitItemsResult(receivedFolderId)
+                assertTrue("Expected Success wearing received folder, got $folderRes", folderRes is app.linkpoint.core.model.OutfitActionResult.Success)
+                assertEquals(1, (folderRes as app.linkpoint.core.model.OutfitActionResult.Success).itemCount)
                 val _ = eventSignal.awaitValue(timeoutMs = 4_000) { events.firstOrNull { it.startsWith("BAKE:") } }
                 val expectedVer = cofVersionCounter.get()
                 assertEquals(listOf("AIS_POST:$expectedVer", "BAKE:$expectedVer"), events.toList())
