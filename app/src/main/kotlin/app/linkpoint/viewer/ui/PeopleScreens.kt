@@ -133,6 +133,7 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
@@ -527,6 +528,16 @@ internal fun PeopleSubScreenFilterStrip(
     val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     val isPivot = look.look.seg == SegStyle.PIVOT
     val isPipBoy = look.navChrome == NavChrome.PIP_BOY
+    val pipBoyContrastTokens = if (isPipBoy) {
+        val lp = LocalLinkpoint.current
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    } else {
+        null
+    }
     val pipBoyRuleWidth = look.panelBorder?.width ?: 1.5.dp
     val trackColor = when {
         isPipBoy -> cs.surface
@@ -535,7 +546,7 @@ internal fun PeopleSubScreenFilterStrip(
     }
     val trackBorder = when {
         isPipBoy -> look.borderStroke(
-            color = cs.primary.copy(alpha = 0.55f),
+            color = pipBoyContrastTokens?.inactiveBorder ?: cs.primary,
             width = pipBoyRuleWidth,
         )
 
@@ -695,6 +706,7 @@ internal fun PeopleSubScreenFilterStrip(
                                     indication = LocalIndication.current,
                                     role = Role.Tab,
                                     sound = UiInteractionSound.TAB_SWITCH,
+                                    hapticEffect = if (isPipBoy) HapticEffect.SELECTION_TICK else null,
                                     onClick = { host.subViews.select(screenKey, entry.id) },
                                 )
                                 .testTag(peopleSubScreenFilterTabTag(screenKey, entry.id)),

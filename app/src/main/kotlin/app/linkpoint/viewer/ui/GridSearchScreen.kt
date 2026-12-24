@@ -760,9 +760,9 @@ private fun GridSearchScreenState.FilterControlsSection(
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                    verticalSpacing = density.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = {
@@ -1670,9 +1670,9 @@ private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("grid_search_region_input"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             ) {
                 ThemedButton(
                     onClick = {
