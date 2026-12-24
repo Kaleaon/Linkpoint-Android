@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -95,6 +96,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -132,6 +134,22 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 
+private fun preferredAccentForeground(
+    accent: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+): Color = when {
+    accent == colorScheme.primary -> colorScheme.onPrimary
+    accent == colorScheme.secondary -> colorScheme.onSecondary
+    accent == colorScheme.tertiary -> colorScheme.onTertiary
+    accent == colorScheme.error -> colorScheme.onError
+    extra != null && accent == extra.ok -> extra.onOk
+    extra != null && accent == extra.warn -> extra.onWarn
+    extra != null && accent == extra.info -> extra.onInfo
+    extra != null && accent == extra.badge -> extra.onBadge
+    else -> colorScheme.onPrimary
+}
+
 /**
  * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of an active [accent] fill
  * (shared by [ThemedHudChip] and [ThemedToolPanel] sweep headers), preferring the matched
@@ -141,25 +159,28 @@ internal fun activeAccentForeground(
     accent: Color,
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
-): Color {
-    val preferred = when {
-        accent == colorScheme.primary -> colorScheme.onPrimary
-        accent == colorScheme.secondary -> colorScheme.onSecondary
-        accent == colorScheme.tertiary -> colorScheme.onTertiary
-        accent == colorScheme.error -> colorScheme.onError
-        extra != null && accent == extra.ok -> extra.onOk
-        extra != null && accent == extra.warn -> extra.onWarn
-        extra != null && accent == extra.info -> extra.onInfo
-        extra != null && accent == extra.badge -> extra.onBadge
-        else -> colorScheme.onPrimary
-    }
-    return ColorContrast.bestOnColor(
-        container = accent,
-        preferred = preferred,
-        alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-}
+): Color = ColorContrast.bestOnColor(
+    container = accent,
+    preferred = preferredAccentForeground(accent, colorScheme, extra),
+    alternate = colorScheme.onSurface,
+    minRatio = ColorContrast.WCAG_AA_TEXT,
+)
+
+/**
+ * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of a Frutiger Aero glossed [accent]
+ * fill against both the raw [accent] and [ColorContrast.aeroGlossCompositedSurface].
+ */
+internal fun activeGlossedAccentForeground(
+    accent: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+): Color = ColorContrast.bestOnGlossedColor(
+    base = accent,
+    highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
+    preferred = preferredAccentForeground(accent, colorScheme, extra),
+    alternate = colorScheme.onSurface,
+    minRatio = ColorContrast.WCAG_AA_TEXT,
+)
 
 /**
  * Computes the header title/icon foreground and effective header container background for
@@ -2946,11 +2967,17 @@ internal fun hudChipColors(
     extra: LinkpointColors? = null,
     glassEnabled: Boolean = true,
 ): Pair<Color, Color> {
+    val chipChrome = LookResolver.hudChipChromeFor(navChrome)
     if (active) {
         val bg = accent.copy(alpha = 1f)
-        return activeAccentForeground(bg, colorScheme, extra) to bg
+        val fg = if (chipChrome.inactiveColorRole == HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH) {
+            activeGlossedAccentForeground(bg, colorScheme, extra)
+        } else {
+            activeAccentForeground(bg, colorScheme, extra)
+        }
+        return fg to bg
     }
-    return when (LookResolver.hudChipChromeFor(navChrome).inactiveColorRole) {
+    return when (chipChrome.inactiveColorRole) {
         HudChipInactiveColorRole.ACCENT_ON_BACKGROUND -> {
             val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.background
@@ -2984,6 +3011,17 @@ internal fun hudChipColors(
             fg to colorScheme.surfaceContainerHigh
         }
 
+        HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH -> {
+            val fg = ColorContrast.bestOnGlossedColor(
+                base = colorScheme.surfaceContainerHigh,
+                highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
+                preferred = colorScheme.onSurface,
+                alternate = colorScheme.onBackground,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            fg to colorScheme.surfaceContainerHigh
+        }
+
         HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH -> {
             val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
             fg to colorScheme.surfaceContainerHigh
@@ -3003,7 +3041,11 @@ internal fun hudChipActiveBorderColor(
     extra: LinkpointColors? = null,
 ): Color {
     val bg = accent.copy(alpha = 1f)
-    return activeAccentForeground(bg, colorScheme, extra)
+    return if (LookResolver.hudChipChromeFor(navChrome).borderColorRole == HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE) {
+        activeGlossedAccentForeground(bg, colorScheme, extra)
+    } else {
+        activeAccentForeground(bg, colorScheme, extra)
+    }
 }
 
 /**
@@ -3017,7 +3059,7 @@ internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.
 /**
  * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for [ThemedHudChip] across all
  * [NavChrome] styles via exhaustive [LookResolver.hudChipChromeFor], including
- * [NavChrome.TOP_PIVOT] and [NavChrome.LIQUID_GLASS].
+ * [NavChrome.TOP_PIVOT], [NavChrome.LIQUID_GLASS], and [NavChrome.FRUTIGER_AERO].
  */
 internal fun hudChipBorderColor(
     active: Boolean,
@@ -3051,6 +3093,30 @@ internal fun hudChipBorderColor(
             bg = colorScheme.surfaceContainerHigh,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
+    }
+
+    HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE -> {
+        val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+        if (active) {
+            val bg = accent.copy(alpha = 1f)
+            ColorContrast.ensureMinContrastAgainstBoth(
+                fg = accent,
+                bg1 = bg,
+                bg2 = ColorContrast.aeroGlossCompositedSurface(bg, glossHighlight),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.outlineVariant,
+                backgrounds = listOf(
+                    colorScheme.background,
+                    colorScheme.surface,
+                    colorScheme.surfaceContainerHigh,
+                    ColorContrast.aeroGlossCompositedSurface(colorScheme.surfaceContainerHigh, glossHighlight),
+                ),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        }
     }
 }
 
@@ -3248,6 +3314,30 @@ internal fun hudChipFrostedCornerRadius(pack: LayoutPack): Dp = if (pack.look.ch
     999.dp
 } else {
     pack.cornerSmall.coerceAtLeast(6.dp)
+}
+
+/**
+ * Pure, JVM-testable resolver deriving four-corner [SurfaceCornerRadii] from a chip's
+ * [shape] so [Modifier.frutigerAeroGloss] conforms to both default chip shapes and custom
+ * shape overrides (such as `DesktopCameraHud`'s `buttonShape`).
+ */
+internal fun resolveHudChipGlossCornerRadii(
+    pack: LayoutPack,
+    shape: Shape,
+): SurfaceCornerRadii {
+    if (shape == RectangleShape) return SurfaceCornerRadii.Zero
+    if (shape is CornerBasedShape) {
+        val probeDensity = Density(1f)
+        val probeSize = Size(1000f, 1000f)
+        return SurfaceCornerRadii(
+            topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+        )
+    }
+    val fallback = if (pack.look.chips) 999.dp else pack.cornerSmall.coerceAtLeast(0.dp)
+    return SurfaceCornerRadii.all(fallback)
 }
 
 internal fun hudChipBackgroundColor(
@@ -3534,14 +3624,6 @@ fun ThemedHudChip(
                     enabled = enabled,
                 )
 
-        pack.navChrome == NavChrome.FRUTIGER_AERO -> {
-            val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
-            Modifier.frutigerAeroGloss(
-                cornerRadius = 24.dp,
-                tint = if (enabled) aeroBaseTint else aeroBaseTint.copy(alpha = 0.38f),
-            )
-        }
-
         macAquaChipGel != null -> Modifier.macAquaGel(
             base = macAquaChipGel.base,
             highlight = macAquaChipGel.highlight,
@@ -3549,6 +3631,18 @@ fun ThemedHudChip(
         )
 
         else -> Modifier
+    }
+    val aeroGlossModifier = if (pack.navChrome == NavChrome.FRUTIGER_AERO) {
+        val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
+        val glossCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
+        Modifier.frutigerAeroGloss(
+            cornerRadius = glossCornerRadii.topStart,
+            tint = if (enabled) aeroBaseTint else aeroBaseTint.copy(alpha = 0.38f),
+            drawRim = chipBorderPolicy.modifierBorder == null,
+            cornerRadii = glossCornerRadii,
+        )
+    } else {
+        Modifier
     }
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
@@ -3563,6 +3657,7 @@ fun ThemedHudChip(
                 )
                 .then(skinSurfaceModifier)
                 .clip(resolvedShape)
+                .then(aeroGlossModifier)
                 .then(
                     if (effectiveBg != Color.Transparent) {
                         Modifier.background(effectiveBg, resolvedShape)
