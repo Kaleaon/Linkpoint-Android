@@ -28,6 +28,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -44,6 +45,7 @@ import app.linkpoint.viewer.layout.LpPanelDef
 import app.linkpoint.viewer.layout.LpPanelState
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -76,9 +78,9 @@ internal fun hasVisibleDesktopFloaters(
     desktopFloatersActive: Boolean,
 ): Boolean {
     if (!desktopFloatersActive || layoutState.zen) return false
-    return LpLayoutModel.REGISTRY.any { panelDef ->
-        if (panelDef.id == "world_3d") return@any false
-        val panelState = layoutState.panels[panelDef.id] ?: return@any false
+    return layoutState.panels.any { (panelId, panelState) ->
+        if (panelId == "world_3d") return@any false
+        if (LpLayoutModel.def(panelId) == null) return@any false
         panelState.open && !panelState.minimised
     }
 }
@@ -186,14 +188,25 @@ internal fun resolveDesktopFloaterRect(
         )
 
         else -> {
-            val idx = LpLayoutModel.REGISTRY.indexOfFirst { it.id == panelId }.coerceAtLeast(0)
-            val step = (idx % 8) * LpLayoutModel.FLOAT_CASCADE_DP
-            LpRect(
-                xDp = margin + 48 + step,
-                yDp = margin + 48 + step,
-                widthDp = defaultW,
-                heightDp = defaultH,
-            )
+            val secondaryInventoryNum = LpLayoutModel.inventoryInstanceNumber(panelId)?.takeIf { it >= 2 }
+            if (secondaryInventoryNum != null) {
+                val offset = (secondaryInventoryNum - 1) * LpLayoutModel.FLOAT_CASCADE_DP
+                LpRect(
+                    xDp = (viewport.width - 420 - margin - 436 + offset).coerceAtLeast(margin),
+                    yDp = (viewport.height - 460 - margin - offset).coerceAtLeast(margin),
+                    widthDp = 420,
+                    heightDp = 440,
+                )
+            } else {
+                val idx = LpLayoutModel.REGISTRY.indexOfFirst { it.id == panelId }.coerceAtLeast(0)
+                val step = (idx % 8) * LpLayoutModel.FLOAT_CASCADE_DP
+                LpRect(
+                    xDp = margin + 48 + step,
+                    yDp = margin + 48 + step,
+                    widthDp = defaultW,
+                    heightDp = defaultH,
+                )
+            }
         }
     }
     return LayoutPackStateController.enforceFloaterRect(raw, viewport)
@@ -222,6 +235,11 @@ internal fun DesktopFloatersHost(
 ) {
     val layoutState by host.layoutState.collectAsStateWithLifecycle()
     val shadedPanels by host.shadedLayoutPanels.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canOpenInventory()
+    }
     val performUiAudio = rememberUiAudioPerformer()
     val layoutDirection = LocalLayoutDirection.current
     val shellOverlayInsets = LocalShellOverlayInsets.current
@@ -278,13 +296,28 @@ internal fun DesktopFloatersHost(
                 val liveViewport = LpViewport(widthDp = viewportWidthDp, heightDp = viewportHeightDp)
 
                 if (!layoutState.zen) {
-                    val openEntries: List<Pair<LpPanelDef, LpPanelState>> = LpLayoutModel.REGISTRY
+                    val staticOpenEntries: List<Pair<LpPanelDef, LpPanelState>> = LpLayoutModel.REGISTRY
                         .mapNotNull { panelDef ->
                             if (panelDef.id == "world_3d") return@mapNotNull null
                             val panelState = layoutState.panels[panelDef.id] ?: return@mapNotNull null
                             if (!panelState.open) return@mapNotNull null
                             panelDef to panelState
                         }
+                    val secondaryInventoryOpenEntries: List<Pair<LpPanelDef, LpPanelState>> = layoutState.panels
+                        .asSequence()
+                        .filter { (id, panelState) ->
+                            LpLayoutModel.isSecondaryInventoryPanelId(id) && panelState.open
+                        }
+                        .sortedBy { (id, _) -> LpLayoutModel.inventoryInstanceNumber(id) ?: Int.MAX_VALUE }
+                        .mapNotNull { (id, panelState) ->
+                            val panelDef = LpLayoutModel.def(id) ?: return@mapNotNull null
+                            panelDef to panelState
+                        }
+                        .toList()
+                    val openEntries = staticOpenEntries + secondaryInventoryOpenEntries
+                    val openInventoryFloaterCount = LpLayoutModel.openInventoryFloaterIds(layoutState).size
+                    val canOpenMoreInventoryWindows =
+                        openInventoryFloaterCount < LpLayoutModel.MAX_INVENTORY_FLOATERS && !inventoryLocked
 
                     val visibleFloaters = openEntries
                         .filter { (_, panelState) -> !panelState.minimised }
@@ -309,6 +342,24 @@ internal fun DesktopFloatersHost(
                                     packKey = layoutState.packKey,
                                 )
                                 val isTopFocused = panelId == topFocusedPanelId
+                                val titleBarExtraAction: (@Composable () -> Unit)? =
+                                    if (panelId == LpLayoutModel.INVENTORY_PANEL_ID) {
+                                        {
+                                            ThemedHudChip(
+                                                label = stringResource(R.string.inventory_new_window_short),
+                                                icon = LinkpointIcons.Action.Add,
+                                                enabled = canOpenMoreInventoryWindows,
+                                                onClick = {
+                                                    host.focusLayoutPanel(panelId)
+                                                    host.openNewInventoryWindow()
+                                                },
+                                                accessibilityLabel = stringResource(R.string.inventory_menu_new_window),
+                                                modifier = Modifier.testTag("floater_inventory_new_window"),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    }
                                 FloaterWindowFrame(
                                     panelId = panelId,
                                     title = desktopFloaterTitle(panelDef),
@@ -319,17 +370,28 @@ internal fun DesktopFloatersHost(
                                     shaded = panelId in shadedPanels,
                                     canMinimise = panelDef.canMinimise,
                                     canClose = panelDef.canClose,
-                                    onFocus = { host.focusLayoutPanel(panelId) },
+                                    onFocus = {
+                                        host.focusLayoutPanel(panelId)
+                                        if (LpLayoutModel.isInventoryPanelId(panelId)) {
+                                            host.inventoryPaneCoordinator.markFocused(panelId)
+                                        }
+                                    },
                                     onRectChange = { updatedRect -> host.floatLayoutPanel(panelId, updatedRect) },
                                     onResetRect = { host.floatLayoutPanel(panelId, defaultRect) },
                                     onToggleShade = { host.toggleLayoutPanelShaded(panelId) },
                                     onMinimise = { host.minimiseLayoutPanel(panelId) },
                                     onClose = { host.closeLayoutPanel(panelId) },
+                                    titleBarExtraAction = titleBarExtraAction,
                                 ) {
                                     if (panelContentOverride != null) {
                                         panelContentOverride(panelId)
                                     } else {
-                                        DesktopFloaterPanelContent(host = host, panelId = panelId)
+                                        DesktopFloaterPanelContent(
+                                            host = host,
+                                            panelId = panelId,
+                                            canOpenNewInventoryWindow = canOpenMoreInventoryWindows,
+                                            hasMultipleInventoryWindows = openInventoryFloaterCount > 1,
+                                        )
                                     }
                                 }
                             }
@@ -452,9 +514,15 @@ internal fun DesktopOverlayModalContainer(
 }
 
 @Composable
-private fun desktopFloaterTitle(panelDef: LpPanelDef): String = when (panelDef.id) {
-    "friends" -> stringResource(R.string.tab_people)
-    else -> stringResource(panelDef.titleRes)
+private fun desktopFloaterTitle(panelDef: LpPanelDef): String {
+    val secondaryNumber = LpLayoutModel.inventoryInstanceNumber(panelDef.id)?.takeIf { it >= 2 }
+    if (secondaryNumber != null) {
+        return stringResource(R.string.inventory_window_numbered_title, secondaryNumber)
+    }
+    return when (panelDef.id) {
+        "friends" -> stringResource(R.string.tab_people)
+        else -> stringResource(panelDef.titleRes)
+    }
 }
 
 /** Dedicated content target for each desktop floater panel ID in [DesktopFloaterPanelContent]. */
@@ -486,37 +554,77 @@ internal enum class DesktopFloaterContentTarget {
 /** Resolves the dedicated composable target for [panelId] inside [DesktopFloatersHost]. */
 internal fun resolveDesktopFloaterContentTarget(panelId: String): DesktopFloaterContentTarget = when (panelId) {
     "chat" -> DesktopFloaterContentTarget.CHAT
+
     "friends" -> DesktopFloaterContentTarget.FRIENDS
+
     "groups" -> DesktopFloaterContentTarget.GROUPS
+
     "notices" -> DesktopFloaterContentTarget.NOTICES
+
     "radar" -> DesktopFloaterContentTarget.RADAR
+
     "map" -> DesktopFloaterContentTarget.MAP
+
     "teleport" -> DesktopFloaterContentTarget.TELEPORT
+
     "inventory" -> DesktopFloaterContentTarget.INVENTORY
+
     "outfits" -> DesktopFloaterContentTarget.OUTFITS
+
     "profile" -> DesktopFloaterContentTarget.PROFILE
+
     "objects", "area_search" -> DesktopFloaterContentTarget.OBJECTS
+
     "parcel" -> DesktopFloaterContentTarget.PARCEL
+
     "search" -> DesktopFloaterContentTarget.SEARCH
+
     "transactions" -> DesktopFloaterContentTarget.TRANSACTIONS
+
     "mute_list", "blacklist" -> DesktopFloaterContentTarget.MUTE_LIST
+
     "settings" -> DesktopFloaterContentTarget.SETTINGS
+
     "cache" -> DesktopFloaterContentTarget.CACHE
+
     "diagnostics" -> DesktopFloaterContentTarget.DIAGNOSTICS
+
     "offline_grid" -> DesktopFloaterContentTarget.OFFLINE_GRID
+
     "grid_console" -> DesktopFloaterContentTarget.GRID_CONSOLE
+
     "voice" -> DesktopFloaterContentTarget.VOICE
-    else -> DesktopFloaterContentTarget.MORE_FALLBACK
+
+    else -> if (LpLayoutModel.isInventoryPanelId(panelId)) {
+        DesktopFloaterContentTarget.INVENTORY
+    } else {
+        DesktopFloaterContentTarget.MORE_FALLBACK
+    }
 }
 
 @Composable
 internal fun DesktopFloaterPanelContent(
     host: ViewerHost,
     panelId: String,
+    canOpenNewInventoryWindow: Boolean = true,
+    hasMultipleInventoryWindows: Boolean = false,
 ) {
-    CompositionLocalProvider(LocalCockpitDragEnabled provides true) {
+    val inventoryHostContext = if (LpLayoutModel.isInventoryPanelId(panelId)) {
+        InventoryHostContext(
+            canOpenNewWindow = canOpenNewInventoryWindow,
+            hasMultipleWindows = hasMultipleInventoryWindows,
+            onOpenNewWindow = { host.openNewInventoryWindow() },
+            onCloseAllWindows = { host.closeAllInventoryWindows() },
+        )
+    } else {
+        InventoryHostContext()
+    }
+    CompositionLocalProvider(
+        LocalCockpitDragEnabled provides true,
+        LocalInventoryHostContext provides inventoryHostContext,
+    ) {
         val target = resolveDesktopFloaterContentTarget(panelId)
-        DesktopFloaterTargetContent(host = host, target = target)
+        DesktopFloaterTargetContent(host = host, target = target, panelId = panelId)
     }
 }
 
@@ -524,6 +632,7 @@ internal fun DesktopFloaterPanelContent(
 private fun DesktopFloaterTargetContent(
     host: ViewerHost,
     target: DesktopFloaterContentTarget,
+    panelId: String,
 ) {
     when (target) {
         DesktopFloaterContentTarget.CHAT,
@@ -543,7 +652,7 @@ private fun DesktopFloaterTargetContent(
         DesktopFloaterContentTarget.SEARCH,
         DesktopFloaterContentTarget.TRANSACTIONS,
         DesktopFloaterContentTarget.MUTE_LIST,
-        -> DesktopFloaterAvatarAndEconomyContent(host = host, target = target)
+        -> DesktopFloaterAvatarAndEconomyContent(host = host, target = target, panelId = panelId)
 
         DesktopFloaterContentTarget.SETTINGS,
         DesktopFloaterContentTarget.CACHE,
@@ -589,15 +698,27 @@ private fun DesktopFloaterWorldAndSocialContent(
 private fun DesktopFloaterAvatarAndEconomyContent(
     host: ViewerHost,
     target: DesktopFloaterContentTarget,
+    panelId: String,
 ) {
     when (target) {
-        DesktopFloaterContentTarget.INVENTORY -> InventoryScreen(host)
+        DesktopFloaterContentTarget.INVENTORY -> InventoryScreen(
+            host = host,
+            instanceId = panelId,
+            showInlineTabs = true,
+        )
+
         DesktopFloaterContentTarget.OUTFITS -> OutfitsAppearanceScreen(host)
+
         DesktopFloaterContentTarget.PROFILE -> ProfileScreen(host)
+
         DesktopFloaterContentTarget.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
+
         DesktopFloaterContentTarget.SEARCH -> GridSearchScreen(host)
+
         DesktopFloaterContentTarget.TRANSACTIONS -> TransactionsScreen(host)
+
         DesktopFloaterContentTarget.MUTE_LIST -> BlockedListScreen(host)
+
         else -> Unit
     }
 }
