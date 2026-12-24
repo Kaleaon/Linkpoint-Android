@@ -53,13 +53,10 @@ class UiSemanticTokenGuardrailTest {
     )
 
     /**
-     * Pack-branched shell and chrome files whose `RoundedCornerShape(<literal>.dp)` usages
-     * live inside explicit per-`NavChrome` shell or skin definitions.
+     * All UI files now route `RoundedCornerShape` literals through `LookResolver` / `LayoutPack`
+     * tokens; no file-wide shape exemptions remain.
      */
-    private val packBranchedShapeExemptFiles = setOf(
-        "components/SkinNativeControls.kt",
-        "components/ThemedBottomSheet.kt",
-    )
+    private val packBranchedShapeExemptFiles = emptySet<String>()
 
     /**
      * All UI files have been migrated to [ThemedDialog] and [ThemedBottomSheet]; no legacy
@@ -487,7 +484,7 @@ class UiSemanticTokenGuardrailTest {
         "ClassicAppShells.kt" to 2,
         "FloaterWindowFrame.kt" to 2,
         "components/LiquidGlassShaders.kt" to 1,
-        "components/SkinNativeControls.kt" to 16,
+        "components/SkinNativeControls.kt" to 12,
     )
 
     /**
