@@ -675,11 +675,17 @@ fun dressingRoomTextureColorSpace(slot: TextureSlot): TextureColorSpace = when (
     TextureSlot.BASE_COLOR,
     TextureSlot.EMISSIVE,
     TextureSlot.SPECULAR,
+    TextureSlot.SHEEN_COLOR,
     -> TextureColorSpace.SRGB
 
     TextureSlot.NORMAL,
     TextureSlot.METALLIC_ROUGHNESS,
     TextureSlot.OCCLUSION,
+    TextureSlot.CLEARCOAT,
+    TextureSlot.CLEARCOAT_ROUGHNESS,
+    TextureSlot.CLEARCOAT_NORMAL,
+    TextureSlot.SHEEN_ROUGHNESS,
+    TextureSlot.ANISOTROPY,
     -> TextureColorSpace.LINEAR
 }
 
