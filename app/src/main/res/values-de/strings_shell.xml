@@ -282,7 +282,10 @@
     <string name="hypergrid_hop_issue_both">Außerhalb von Mein Koffer · Fehlende Exportberechtigung</string>
     <string name="hypergrid_hop_issue_no_export">Fehlende Exportberechtigung</string>
     <string name="hypergrid_hop_issue_outside_suitcase">Außerhalb von Mein Koffer</string>
+    <string name="hypergrid_hop_issue_unresolved_link">Nicht aufgelöster Outfit-Link (Ziel nicht geladen)</string>
     <string name="hypergrid_hop_more_items">Weitere markierte Objekte: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">Objekte konnten nicht in Mein Koffer verschoben werden: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">%1$s in Mein Koffer verschoben; %2$s fehlgeschlagen oder gesperrt</string>
     <string name="hypergrid_hop_teleport_anyway">Trotzdem teleportieren</string>
     <string name="hypergrid_hop_warning_body">Einige getragene Objekte reisen möglicherweise nicht nach %1$s, da sie außerhalb von Mein Koffer liegen oder keine Exportberechtigung haben.</string>
     <string name="hypergrid_hop_warning_title">Hypergrid-Outfit-Prüfung</string>
