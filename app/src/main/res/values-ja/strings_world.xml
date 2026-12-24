@@ -1713,7 +1713,14 @@
     <string name="world_build_studio_grid_units_label">単位 (m)</string>
     <string name="world_build_studio_grid_units_range_error">0.01〜5.0の値を入力してください</string>
     <string name="world_build_studio_hide_uuid">UUID を隠す</string>
+    <string name="world_build_studio_hole_size_x">穴のサイズ X</string>
+    <string name="world_build_studio_hole_size_y">穴のサイズ Y</string>
     <string name="world_build_studio_hollow">中空</string>
+    <string name="world_build_studio_hollow_shape">中空の形状</string>
+    <string name="world_build_studio_hollow_shape_circle">円</string>
+    <string name="world_build_studio_hollow_shape_default">既定</string>
+    <string name="world_build_studio_hollow_shape_square">正方形</string>
+    <string name="world_build_studio_hollow_shape_triangle">三角形</string>
     <string name="world_build_studio_inspect">調査</string>
     <string name="world_build_studio_invalid_number_error">無効な数値</string>
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
@@ -1928,9 +1935,11 @@
     <string name="world_build_studio_prev_part">前のパーツ</string>
     <string name="world_build_studio_price_l">価格(L$)</string>
     <string name="world_build_studio_prim_number">プリム #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">スカルプト</string>
     <string name="world_build_studio_profile_cut_begin">プロファイルカット開始</string>
     <string name="world_build_studio_profile_cut_end">プロファイルカット終了</string>
     <string name="world_build_studio_quick_permissions">迅速な許可</string>
+    <string name="world_build_studio_radius_offset">半径オフセット</string>
     <string name="world_build_studio_read">フィードバック</string>
     <string name="world_build_studio_region_pos_section">リージョン座標 (m)</string>
     <string name="world_build_studio_region_pos_subtitle">リージョン座標 %1$s, %2$s, %3$s</string>
@@ -1938,6 +1947,7 @@
     <string name="world_build_studio_remove_from_object_title">オブジェクトから削除しますか?</string>
     <string name="world_build_studio_repeat_u">繰り返し U</string>
     <string name="world_build_studio_repeat_v">繰り返し V</string>
+    <string name="world_build_studio_revolutions">回転数</string>
     <string name="world_build_studio_rgb_channels">赤 %1$d  緑 %2$d  青 %3$d</string>
     <string name="world_build_studio_rot_x">回転 X</string>
     <string name="world_build_studio_rot_y">回転 Y</string>
@@ -2007,6 +2017,18 @@
     <plurals name="world_build_studio_scripts_stop_all_status">
         <item quantity="other">%2$s 内の %1$d 件のスクリプトを停止しました</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">スカルプトパラメーターを適用</string>
+    <string name="world_build_studio_sculpt_invert">反転</string>
+    <string name="world_build_studio_sculpt_map_label">スカルプトマップテクスチャ</string>
+    <string name="world_build_studio_sculpt_map_pick">テクスチャを選択</string>
+    <string name="world_build_studio_sculpt_map_picker_title">スカルプトマップテクスチャを選択</string>
+    <string name="world_build_studio_sculpt_mirror">ミラー</string>
+    <string name="world_build_studio_sculpt_status_updated">スカルプトパラメーターの更新を送信しました</string>
+    <string name="world_build_studio_sculpt_stitching">接合タイプ</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">円柱</string>
+    <string name="world_build_studio_sculpt_stitching_plane">平面</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">球</string>
+    <string name="world_build_studio_sculpt_stitching_torus">トーラス</string>
     <string name="world_build_studio_select_movable_only_label">移動可能なオブジェクトのみ選択</string>
     <string name="world_build_studio_select_movable_only_summary">ロック中または移動不可のオブジェクトをスキップします</string>
     <string name="world_build_studio_select_owned_only_label">自分のオブジェクトのみ選択</string>
@@ -2016,6 +2038,7 @@
         <item quantity="other">%1$d プリズム 選択・ルート #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">セット販売</string>
+    <string name="world_build_studio_shape_mesh_read_only">アップロードされたメッシュオブジェクトの形状ジオメトリは読み取り専用で、ここでは変更できません。</string>
     <string name="world_build_studio_shininess">光沢</string>
     <string name="world_build_studio_shininess_high">高</string>
     <string name="world_build_studio_shininess_low">低</string>
@@ -2036,6 +2059,7 @@
     <string name="world_build_studio_size_x">サイズ X</string>
     <string name="world_build_studio_size_y">サイズ Y</string>
     <string name="world_build_studio_size_z">サイズ Z</string>
+    <string name="world_build_studio_skew">スキュー</string>
     <string name="world_build_studio_specular_color">スペキュラーカラー</string>
     <string name="world_build_studio_specular_map">スペキュラーマップ</string>
     <string name="world_build_studio_specular_uv">スペキュラー UV</string>
@@ -2771,11 +2795,13 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">\"%2$s\" のインクルード中に最大 #include 深度（%1$d）を超えました</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">\"%2$s\" のインクルード中に総 #include 展開回数の上限（%1$d）を超えました</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">%2$s の展開中に最大マクロ展開回数（%1$d）を超えました</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">プリプロセス後のスクリプトサイズ（%1$d バイト）がアップロード上限 %2$d バイト（64 KiB）を超えています</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="other">プリプロセス後のスクリプトサイズ（%1$d バイト）がアップロード上限 %2$d バイト（64 KiB）を超えています</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">switch(%1$s) に default: ラベルが重複しています</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">switch(%1$s) の後に \'{\' が必要です</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">switch ブロックが閉じられていません（\'}\' がありません）</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">switch(...) 式が閉じられていません</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">switch(…) 式が閉じられていません</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">対応する #if のない予期しない #elif です</string>
     <string name="world_lsl_preproc_diag_unexpected_else">対応する #if のない予期しない #else です</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">対応する #if のない予期しない #endif です</string>

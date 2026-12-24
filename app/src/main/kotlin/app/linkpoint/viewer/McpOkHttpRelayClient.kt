@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.util.Log
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.mcp.McpLocalServer
 import app.linkpoint.core.mcp.McpRelayFrameOutcome
 import app.linkpoint.core.mcp.McpRelayProtocol
@@ -24,7 +25,6 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
 import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
@@ -123,20 +123,25 @@ class McpOkHttpRelayClient(
     webSocketFactory: WebSocket.Factory? = null,
     reconnectScheduler: ScheduledExecutorService? = null,
     private val isOnlineProvider: () -> Boolean = { true },
+    internal val deviceTier: DeviceTier = DeviceTier.STANDARD,
+    workerKeepAliveMs: Long = WORKER_KEEP_ALIVE_MS,
 ) : Closeable {
-    internal val ownedHttpClient: OkHttpClient? = if (webSocketFactory == null) defaultClient(endpointPolicy) else null
+    internal val ownedHttpClient: OkHttpClient? =
+        if (webSocketFactory == null) defaultClient(endpointPolicy, deviceTier) else null
     private val effectiveWebSocketFactory: WebSocket.Factory = webSocketFactory ?: checkNotNull(ownedHttpClient)
     private val closed = AtomicBoolean(false)
     private val reconnectAttempt = AtomicInteger(0)
-    private val workerPool: ExecutorService = ThreadPoolExecutor(
-        WORKER_THREADS,
-        WORKER_THREADS,
-        0L,
+    internal val workerPool: ThreadPoolExecutor = ThreadPoolExecutor(
+        workerThreadsFor(deviceTier),
+        workerThreadsFor(deviceTier),
+        workerKeepAliveMs.coerceAtLeast(1L),
         TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue(MAX_QUEUED_FRAMES),
+        ArrayBlockingQueue(maxQueuedFramesFor(deviceTier)),
         { r -> Thread(r, "linkpoint-mcp-relay-worker").apply { isDaemon = true } },
         ThreadPoolExecutor.AbortPolicy(),
-    )
+    ).apply {
+        allowCoreThreadTimeOut(true)
+    }
     private val ownedReconnectScheduler: ScheduledExecutorService? = if (reconnectScheduler == null) {
         Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "linkpoint-mcp-relay-retry").apply { isDaemon = true }
@@ -615,12 +620,50 @@ class McpOkHttpRelayClient(
         )
     }
 
+    /**
+     * Evicts idle connections from the owned OkHttp connection pool under memory pressure while
+     * leaving any active WebSocket session untouched.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        val _ = tier
+        val _ = runCatching { ownedHttpClient?.connectionPool?.evictAll() }
+    }
+
     companion object {
         private const val TAG = "McpOkHttpRelay"
+        internal const val CONSTRAINED_WORKER_THREADS = 2
         internal const val WORKER_THREADS = 4
+        internal const val CONSTRAINED_MAX_QUEUED_FRAMES = 8
         internal const val MAX_QUEUED_FRAMES = 16
+        internal const val WORKER_KEEP_ALIVE_MS = 30_000L
+        internal const val CONSTRAINED_PING_INTERVAL_SECONDS = 60L
+        internal const val STANDARD_PING_INTERVAL_SECONDS = 25L
         internal const val SERVER_BUSY_ERROR_JSON =
             """{"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"Server busy: too many pending relay requests"}}"""
+
+        internal fun workerThreadsFor(deviceTier: DeviceTier): Int = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> CONSTRAINED_WORKER_THREADS
+
+            DeviceTier.STANDARD,
+            DeviceTier.HIGH_END,
+            -> WORKER_THREADS
+        }
+
+        internal fun maxQueuedFramesFor(deviceTier: DeviceTier): Int = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> CONSTRAINED_MAX_QUEUED_FRAMES
+
+            DeviceTier.STANDARD,
+            DeviceTier.HIGH_END,
+            -> MAX_QUEUED_FRAMES
+        }
+
+        internal fun pingIntervalSecondsFor(deviceTier: DeviceTier): Long = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> CONSTRAINED_PING_INTERVAL_SECONDS
+
+            DeviceTier.STANDARD,
+            DeviceTier.HIGH_END,
+            -> STANDARD_PING_INTERVAL_SECONDS
+        }
 
         /**
          * True for non-JSON-RPC relay control frames: a JSON object carrying a `type`
@@ -645,7 +688,10 @@ class McpOkHttpRelayClient(
                 "bearerToken" !in root
         }
 
-        internal fun defaultClient(endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY): OkHttpClient {
+        internal fun defaultClient(
+            endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+            deviceTier: DeviceTier = DeviceTier.STANDARD,
+        ): OkHttpClient {
             val policyDns = object : Dns {
                 override fun lookup(hostname: String): List<InetAddress> = endpointPolicy.resolveAndValidate(hostname)
             }
@@ -696,7 +742,7 @@ class McpOkHttpRelayClient(
                 .addNetworkInterceptor(peerIpInterceptor)
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
-                .pingInterval(25, TimeUnit.SECONDS)
+                .pingInterval(pingIntervalSecondsFor(deviceTier), TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .build()
         }

@@ -487,6 +487,7 @@
     <string name="diagnostics_copy_system_info">Copia informazioni di sistema</string>
     <string name="diagnostics_copy_telemetry">Copia istantanea telemetria</string>
     <string name="diagnostics_frame_time_label">Tempo fotogramma</string>
+    <string name="diagnostics_http_asset_inbound_label">Risorse HTTP in arrivo</string>
     <string name="diagnostics_live_telemetry_title">Telemetria live del simulatore</string>
     <string name="diagnostics_network_panel_subtitle">Traffico UDP e host simulatore</string>
     <string name="diagnostics_network_panel_title">Rete e stack protocolli</string>
@@ -872,11 +873,19 @@
     <string name="group_preferences_subtitle">Controlla notifiche e visibilità nel profilo per questo gruppo</string>
     <string name="group_preferences_title">Preferenze</string>
     <string name="group_role_abilities_clear">Cancella</string>
-    <string name="group_role_abilities_count">%1$d di %2$d attive</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d di %2$d attiva</item>
+        <item quantity="many">%1$d di %2$d attive</item>
+        <item quantity="other">%1$d di %2$d attive</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Solo attive</string>
     <string name="group_role_abilities_heading">Abilità</string>
     <string name="group_role_abilities_no_matches">Nessuna abilità corrisponde al filtro.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d altre</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d altra</item>
+        <item quantity="many">+%1$d altre</item>
+        <item quantity="other">+%1$d altre</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Cancella ricerca abilità</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Cerca tra %1$d abilità…</item>
@@ -1940,6 +1949,22 @@
     <string name="outfits_arc_unlimited">Illimitato</string>
     <string name="outfits_arc_within_limit">Entro il limite di %1$s</string>
     <string name="outfits_collapse_contents_cd">Nascondi contenuti abbigliamento</string>
+    <string name="outfits_color_dominant_dots_cd">Colori dominanti della tenuta</string>
+    <string name="outfits_color_filter_empty">Nessuna tenuta salvata corrisponde a questo campione di colore.</string>
+    <string name="outfits_color_manual_picker_subtitle">Scegli un campione per filtrare le tenute in base alla somiglianza percettiva dei colori.</string>
+    <string name="outfits_color_manual_picker_title">Scegli un campione di colore</string>
+    <string name="outfits_color_manual_swatch_fallback">Scegli campione manualmente</string>
+    <string name="outfits_color_match_button">Abbina colore</string>
+    <string name="outfits_color_match_button_cd">Campiona un colore reale con la fotocamera per trovare tenute abbinate</string>
+    <string name="outfits_color_match_percent">Corrispondenza %1$d%%</string>
+    <string name="outfits_color_swatch_charcoal">Antracite</string>
+    <string name="outfits_color_swatch_clear_cd">Cancella filtro colore</string>
+    <string name="outfits_color_swatch_cobalt">Blu cobalto</string>
+    <string name="outfits_color_swatch_crimson">Cremisi</string>
+    <string name="outfits_color_swatch_emerald">Verde smeraldo intenso</string>
+    <string name="outfits_color_swatch_gold">Oro</string>
+    <string name="outfits_color_swatch_ivory">Avorio</string>
+    <string name="outfits_color_swatch_sampled">Campionato: %1$s</string>
     <string name="outfits_detach_all">Stacca tutto</string>
     <string name="outfits_detach_all_confirm_body">Stacca tutti gli accessori indossati sul corpo in un solo passaggio. HUD e accessori bloccati da RLVa restano indossati.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Stacca tutti gli accessori indossati sul corpo e gli HUD in un solo passaggio. Gli accessori bloccati da RLVa restano indossati.</string>
@@ -1952,6 +1977,80 @@
     <string name="outfits_diagnostics_section_title">Diagnostica aspetto</string>
     <string name="outfits_empty_contents">Nessun elemento indossabile o accessorio in questo abbigliamento.</string>
     <string name="outfits_expand_contents_cd">Mostra contenuti abbigliamento</string>
+    <string name="outfits_hygiene_broken_links_row">Collegamenti interrotti (%1$d)</string>
+    <string name="outfits_hygiene_button">Manutenzione</string>
+    <string name="outfits_hygiene_button_cd">Apri il controllo del guardaroba</string>
+    <string name="outfits_hygiene_cancel">Annulla</string>
+    <string name="outfits_hygiene_clean_badge">Tutto in ordine</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Rimosso %1$d link interrotto.</item>
+        <item quantity="many">Rimossi %1$d link interrotti.</item>
+        <item quantity="other">Rimossi %1$d link interrotti.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Rimosso %1$d link interrotto</item>
+        <item quantity="many">Rimossi %1$d link interrotti</item>
+        <item quantity="other">Rimossi %1$d link interrotti</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s e %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Eliminata %1$d cartella outfit vuota.</item>
+        <item quantity="many">Eliminate %1$d cartelle outfit vuote.</item>
+        <item quantity="other">Eliminate %1$d cartelle outfit vuote.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">eliminata %1$d cartella outfit vuota</item>
+        <item quantity="many">eliminate %1$d cartelle outfit vuote</item>
+        <item quantity="other">eliminate %1$d cartelle outfit vuote</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">Pulizia del guardaroba…</string>
+    <string name="outfits_hygiene_cleanup_failed">Non è stato possibile completare alcune operazioni di pulizia del guardaroba.</string>
+    <string name="outfits_hygiene_close_cd">Chiudi il controllo del guardaroba</string>
+    <string name="outfits_hygiene_confirm_action">Pulisci ora</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Rimuovere %1$d link interrotto da I miei outfit? I link dell\'outfit attuale attivo e della libreria non vengono mai modificati.</item>
+        <item quantity="many">Rimuovere %1$d link interrotti da I miei outfit? I link dell\'outfit attuale attivo e della libreria non vengono mai modificati.</item>
+        <item quantity="other">Rimuovere %1$d link interrotti da I miei outfit? I link dell\'outfit attuale attivo e della libreria non vengono mai modificati.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Rimuovere %1$d link interrotto</item>
+        <item quantity="many">Rimuovere %1$d link interrotti</item>
+        <item quantity="other">Rimuovere %1$d link interrotti</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s e %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Spostare %1$d cartella outfit vuota nel cestino?</item>
+        <item quantity="many">Spostare %1$d cartelle outfit vuote nel cestino?</item>
+        <item quantity="other">Spostare %1$d cartelle outfit vuote nel cestino?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">spostare %1$d cartella outfit vuota nel cestino</item>
+        <item quantity="many">spostare %1$d cartelle outfit vuote nel cestino</item>
+        <item quantity="other">spostare %1$d cartelle outfit vuote nel cestino</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">Conferma pulizia del guardaroba</string>
+    <string name="outfits_hygiene_crawl_incomplete">La sincronizzazione dell’inventario è in corso. Il controllo dei collegamenti interrotti attende il caricamento di tutte le cartelle per evitare falsi positivi.</string>
+    <string name="outfits_hygiene_delete_empty_folders">Elimina cartelle vuote</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d elemento corrispondente</item>
+        <item quantity="many">%1$d elementi corrispondenti</item>
+        <item quantity="other">%1$d elementi corrispondenti</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">Duplicati (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">Nessun problema rilevato in questa categoria.</string>
+    <string name="outfits_hygiene_empty_folders_row">Cartelle vuote (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="one">%1$d problema</item>
+        <item quantity="many">%1$d problemi</item>
+        <item quantity="other">%1$d problemi</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">Connettiti alla griglia per pulire collegamenti interrotti o cartelle vuote.</string>
+    <string name="outfits_hygiene_remove_broken_links">Rimuovi collegamenti interrotti</string>
+    <string name="outfits_hygiene_review_clean">Controlla e pulisci</string>
+    <string name="outfits_hygiene_title">Manutenzione del guardaroba</string>
+    <string name="outfits_hygiene_unworn_days">Ultimo utilizzo: %1$d gg fa</string>
+    <string name="outfits_hygiene_unworn_never">Mai indossato</string>
+    <string name="outfits_hygiene_unworn_row">Non indossato da almeno 90 giorni (%1$d)</string>
     <string name="outfits_item_added">Aggiunto %1$s</string>
     <string name="outfits_item_badge_in_trash">Nel cestino</string>
     <string name="outfits_item_detached">Scollegato %1$s</string>
