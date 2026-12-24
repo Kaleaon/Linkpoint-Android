@@ -281,7 +281,10 @@
     <string name="hypergrid_hop_issue_both">Outside My Suitcase · Missing export permission</string>
     <string name="hypergrid_hop_issue_no_export">Missing export permission</string>
     <string name="hypergrid_hop_issue_outside_suitcase">Outside My Suitcase</string>
+    <string name="hypergrid_hop_issue_unresolved_link">Unresolved outfit link (target not loaded)</string>
     <string name="hypergrid_hop_more_items">More flagged items: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">Could not move items to My Suitcase: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">Moved %1$s to My Suitcase; %2$s failed or locked</string>
     <string name="hypergrid_hop_teleport_anyway">Teleport anyway</string>
     <string name="hypergrid_hop_warning_body">Some worn items may not travel to %1$s because they are outside My Suitcase or lack export permission.</string>
     <string name="hypergrid_hop_warning_title">Hypergrid outfit check</string>
