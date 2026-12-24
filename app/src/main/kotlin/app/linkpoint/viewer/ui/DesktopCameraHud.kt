@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
 internal const val DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD: Float = 0.22f
 internal const val DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD: Float = 0.14f
@@ -208,6 +209,7 @@ internal fun DesktopCameraHud(
         desktopAdaptation = look.desktopAdaptation,
         isBevel = isBevel,
         flatOverlayChrome = look.flatOverlayChrome,
+        isChamfer = layout.look.card == CardStyle.CHAMFER,
     )
     val buttonShape: Shape = if (isBevel) {
         hudChrome.buttonShape
@@ -312,6 +314,7 @@ internal fun DesktopCameraHud(
                             performHaptic(HapticEffect.CHIP_TAP)
                             onClose()
                         },
+                        sound = UiInteractionSound.DRAWER_CLOSE,
                         modifier = Modifier
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                             .testTag("desktop_camera_hud_close"),
@@ -487,14 +490,21 @@ internal fun DesktopCameraHudTaskbarToggle(
     }
     val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
     val label = stringResource(R.string.desktop_taskbar_cam_hud)
+    val performUiAudio = rememberUiAudioPerformer()
 
     ThemedHudChip(
         label = label,
-        onClick = onToggle,
+        onClick = {
+            performUiAudio(
+                if (visible) UiInteractionSound.DRAWER_CLOSE else UiInteractionSound.DRAWER_OPEN,
+            )
+            onToggle()
+        },
         icon = LinkpointIcons.Media.Video,
         selected = visible,
         contentDescription = toggleCd,
         shape = buttonShape,
+        playInteractionSound = false,
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
             .then(

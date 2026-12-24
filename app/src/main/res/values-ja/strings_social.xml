@@ -432,6 +432,13 @@
     <string name="outfits_worn_attachment_touched">%1$s をタッチしました。</string>
     <string name="outfits_worn_layer">%1$s · レイヤー %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · 必須のボディパーツ</string>
+    <string name="parcel_action_eject_and_ban">追放してBAN</string>
+    <string name="parcel_action_eject_only">追放のみ</string>
+    <string name="parcel_action_unfreeze">凍結解除</string>
+    <string name="parcel_eject_confirm_message">この住人を区画から退去させるか、追放して区画のBANリストに追加します。</string>
+    <string name="parcel_eject_confirm_title">%1$sを追放しますか？</string>
+    <string name="parcel_freeze_confirm_message">この住人を区画上でその場に凍結するか、凍結解除して移動を許可します。</string>
+    <string name="parcel_freeze_confirm_title">%1$sを凍結しますか？</string>
     <string name="radar_action_derender">非表示</string>
     <string name="radar_action_estate_ban">エステート追放</string>
     <string name="radar_action_freeze">フリーズ</string>
