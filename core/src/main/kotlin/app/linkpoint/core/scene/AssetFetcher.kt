@@ -1145,8 +1145,7 @@ class SculptFetcher(
     fun request(id: UUID, forceRetry: Boolean = false): Boolean = !isSentinelSculptId(id) && cache.request(id, forceRetry = forceRetry) != null
 
     /** Snapshot of all currently decoded sculpt map images in memory, keyed by sculpt texture UUID. */
-    fun loadedSculpts(): Map<UUID, J2kImage> =
-        // Never serve a legacy poisoned sentinel entry the per-id
+    fun loadedSculpts(): Map<UUID, J2kImage> = // Never serve a legacy poisoned sentinel entry the per-id
         // peek/request/failure paths would refuse.
         cache.completedEntries().filterKeys { it != FaceAppearance.NULL_ID && !isSentinelSculptId(it) }
 
