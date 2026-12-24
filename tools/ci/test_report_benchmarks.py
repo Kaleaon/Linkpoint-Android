@@ -4654,38 +4654,52 @@ jobs:
             })
         return {"benchmarks": benchmarks_payload}
 
-    def test_require_renderer_trace_baselines_validates_committed_files_and_rejects_missing(self) -> None:
+    @staticmethod
+    def _renderer_trace_fixture(legacy_doc):
+        """Synthetic distributions for unit tests only; never use as a real baseline."""
+        result = json.loads(json.dumps(legacy_doc))
+        benchmarks = result["benchmarks"]
+        for key, cpu in list(benchmarks.items()):
+            if ".frameDurationCpuMs." not in key or not cpu["metric"].startswith("viewport"):
+                continue
+            for trace_metric, factor in (
+                ("rendererFrameDurationMs", 0.9),
+                ("rendererRenderDurationMs", 0.58),
+                ("rendererGpuSubmitSwapDurationMs", 0.22),
+            ):
+                metric = cpu["metric"].replace("frameDurationCpuMs", trace_metric)
+                pct = metric.rsplit(".", 1)[1]
+                p95_key = key.rsplit(".", 1)[0] + ".P95"
+                median = round(cpu["median"] * factor, 4)
+                p95 = round(benchmarks[p95_key]["median"] * factor, 4) if pct == "P50" else median
+                benchmarks[key.replace("frameDurationCpuMs", trace_metric)] = {
+                    "suite": cpu["suite"], "metric": metric, "unit": "ms",
+                    "direction": "lower_is_better", "sampleCount": cpu["sampleCount"],
+                    "median": median, "p95": p95, "tier": cpu["tier"],
+                    **({"allowBimodalSpread": cpu["allowBimodalSpread"]} if "allowBimodalSpread" in cpu else {}),
+                }
+        return result
+
+    def test_require_renderer_trace_baselines_validates_fixture_and_rejects_missing(self) -> None:
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         emulator_baseline = os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline.json")
         physical_baseline = os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline_physical.json")
-        refresh_workflow = os.path.join(repo_root, ".github", "workflows", "macrobenchmark-baseline-refresh.yml")
-
-        stdout_emu = io.StringIO()
-        with mock.patch.object(sys, "stdout", stdout_emu):
-            rc_emu = report_benchmarks.main([
-                "--validate-baseline", emulator_baseline,
-                "--require-commit",
-                "--require-max-spread",
-                "--require-renderer-trace-baselines",
-                "--check-refresh-workflow", refresh_workflow,
-            ])
-        self.assertEqual(rc_emu, 0)
-        self.assertIn("167 benchmark case(s)", stdout_emu.getvalue())
-
-        stdout_phys = io.StringIO()
-        with mock.patch.object(sys, "stdout", stdout_phys):
-            rc_phys = report_benchmarks.main([
-                "--validate-baseline", physical_baseline,
-                "--require-commit",
-                "--require-max-spread",
-                "--require-renderer-trace-baselines",
-            ])
-        self.assertEqual(rc_phys, 0)
-        self.assertIn("242 benchmark case(s)", stdout_phys.getvalue())
+        for baseline_path in (emulator_baseline, physical_baseline):
+            with tempfile.TemporaryDirectory() as tmp:
+                with open(baseline_path, encoding="utf-8") as fh:
+                    legacy = json.load(fh)
+                fixture_path = os.path.join(tmp, "test_fixture.json")
+                _write_json(fixture_path, self._renderer_trace_fixture(legacy))
+                with mock.patch.object(sys, "stdout", io.StringIO()):
+                    rc = report_benchmarks.main([
+                        "--validate-baseline", fixture_path, "--require-commit",
+                        "--require-max-spread", "--require-renderer-trace-baselines",
+                    ])
+                self.assertEqual(rc, 0)
 
         with tempfile.TemporaryDirectory() as tmp:
             with open(emulator_baseline, encoding="utf-8") as fh:
-                dropped_doc = json.load(fh)
+                dropped_doc = self._renderer_trace_fixture(json.load(fh))
             missing_key = (
                 "FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming."
                 "rendererGpuSubmitSwapDurationMs.P99"
@@ -4758,7 +4772,9 @@ jobs:
         for label, baseline_path, tier, gpu_backed, target_case, target_metric in scenarios:
             with self.subTest(scenario=label), tempfile.TemporaryDirectory() as tmp:
                 with open(baseline_path, encoding="utf-8") as fh:
-                    baseline_doc = json.load(fh)
+                    baseline_doc = self._renderer_trace_fixture(json.load(fh))
+                fixture_path = os.path.join(tmp, "synthetic_test_baseline.json")
+                _write_json(fixture_path, baseline_doc)
                 payload = self._build_synthetic_macrobenchmark_payload(
                     baseline_doc,
                     tier=tier,
@@ -4770,7 +4786,7 @@ jobs:
 
                 cli_base = [
                     "--title", f"Renderer Gate ({label})",
-                    "--baseline", baseline_path,
+                    "--baseline", fixture_path,
                     "--tier", tier,
                     "--fail-on-new",
                     "--summary-file", summary_path,
@@ -4858,7 +4874,7 @@ jobs:
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         emulator_baseline = os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline.json")
         with open(emulator_baseline, encoding="utf-8") as fh:
-            full_doc = json.load(fh)
+            full_doc = self._renderer_trace_fixture(json.load(fh))
 
         with tempfile.TemporaryDirectory() as tmp:
             # Strip renderer* keys from two viewport cases (one 'pr', one 'full') to simulate

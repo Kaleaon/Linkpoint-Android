@@ -419,6 +419,9 @@ REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS = (
     "rendererFrameDurationMs",
     "rendererGpuSubmitSwapDurationMs",
 )
+# Candidate-only validation until measured emulator/physical runs supply all trace metrics.
+# Never derive committed measurements from CPU timing percentiles. Enable --fail-on-new
+# on the comparison workflows only after provenance-verified candidate baselines land.
 ALL_VIEWPORT_RENDERER_TRACE_METRICS = (
     "rendererFrameDurationMs",
     "rendererRenderDurationMs",

@@ -1478,7 +1478,6 @@ jobs:
             --results "macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*benchmarkData.json" \
             --baseline tools/ci/macrobenchmark_baseline.json \
             --tier "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}" \
-            --fail-on-new \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Warn that macrobenchmark failure was overridden for this manual Publish

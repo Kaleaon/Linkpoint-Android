@@ -668,7 +668,6 @@ jobs:
             --baseline tools/ci/macrobenchmark_baseline_physical.json \
             --tier full \
             --require-gpu-backed \
-            --fail-on-new \
             --write-baseline build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \

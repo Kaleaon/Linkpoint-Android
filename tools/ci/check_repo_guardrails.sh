@@ -705,13 +705,11 @@ python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/macrobenchmark_baseline.json \
   --require-commit \
   --require-max-spread \
-  --require-renderer-trace-baselines \
   --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/macrobenchmark_baseline_physical.json \
   --require-commit \
-  --require-max-spread \
-  --require-renderer-trace-baselines
+  --require-max-spread
 python3 ./tools/ci/report_pss_soak.py \
   --validate-baseline tools/ci/pss_soak_baseline.json \
   --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
