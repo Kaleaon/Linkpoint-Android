@@ -1,0 +1,2 @@
+bom_layer_manager|overlay_catalog_phone_360dp|text_visual_overflow|text='Add Layer'
+bom_layer_manager|overlay_catalog_phone_360dp|text_visual_overflow|text='Rebake BoM'

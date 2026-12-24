@@ -154,6 +154,26 @@ sealed interface OxpExportOutcome {
 }
 
 /**
+ * True when [id] can never name a material asset: the null UUID and the
+ * blank/invisible/Bakes on Mesh texture sentinels. A prim carrying one in a
+ * PBR or legacy material slot has no material there, so export must not
+ * audit, resolve, or fetch it (matching the raw-export fetch refusal).
+ */
+private fun isSentinelMaterialId(id: UUID): Boolean =
+    id == FaceAppearance.NULL_ID ||
+        id == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(id) ||
+        AvatarTextureSlots.isBomSentinel(id)
+
+/**
+ * True when [id] can never name a texture asset: the null UUID and Bakes on
+ * Mesh sentinels. The blank and built-in invisible textures stay fetchable --
+ * they are real texture assets a face can legitimately carry.
+ */
+private fun isUnfetchableTextureId(id: UUID): Boolean =
+    id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
+
+/**
  * Minimal session contract required by [OxpExportCoordinator], backed by [ViewerSession] via
  * [ViewerSessionOxpExportAdapter].
  */
@@ -231,7 +251,7 @@ class ViewerSessionOxpExportAdapter(
 
     override suspend fun fetchLegacyMaterials(materialIds: List<UUID>): Map<UUID, LegacyMaterial> {
         val uniqueIds = materialIds.asSequence()
-            .filter { it != FaceAppearance.NULL_ID }
+            .filterNot(::isSentinelMaterialId)
             .distinct()
             .toList()
         if (uniqueIds.isEmpty()) return emptyMap()
@@ -498,7 +518,7 @@ class OxpExportCoordinator(
         if (session.state.value == ConnectionState.CONNECTED) {
             for (entry in primEntries) {
                 for (matId in entry.prim.materialIds) {
-                    if (matId == Llsd.NIL_UUID || matId in pbrMaterialsToFetch) continue
+                    if (isSentinelMaterialId(matId) || matId in pbrMaterialsToFetch) continue
                     val invItem = inventoryByAssetId[matId]
                     val elig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
                         primEligibility = entry.eligibility,
@@ -543,7 +563,7 @@ class OxpExportCoordinator(
                 val _ = auditTextureAsset(texId, entry.eligibility)
             }
             for (matId in prim.materialIds) {
-                if (matId == Llsd.NIL_UUID) continue
+                if (isSentinelMaterialId(matId)) continue
                 val existing = seenAssets[matId]
                 if (existing != null && existing.eligibility.allowed) continue
                 val invItem = inventoryByAssetId[matId]
@@ -601,10 +621,10 @@ class OxpExportCoordinator(
                     }
                     continue
                 }
-                val normAllowed = legacyMat.normMap?.takeIf { it != FaceAppearance.NULL_ID }?.let { normId ->
+                val normAllowed = legacyMat.normMap?.takeIf { !isUnfetchableTextureId(it) }?.let { normId ->
                     auditTextureAsset(normId, entry.eligibility, fallbackPrefix = "Normal Map").eligibility.allowed
                 } ?: true
-                val specAllowed = legacyMat.specMap?.takeIf { it != FaceAppearance.NULL_ID }?.let { specId ->
+                val specAllowed = legacyMat.specMap?.takeIf { !isUnfetchableTextureId(it) }?.let { specId ->
                     auditTextureAsset(specId, entry.eligibility, fallbackPrefix = "Specular Map").eligibility.allowed
                 } ?: true
                 if (entry.eligibility.allowed && normAllowed && specAllowed) {
@@ -1200,36 +1220,36 @@ class OxpExportCoordinator(
     private fun collectMaterialEmbeddedTextureIds(material: GltfMaterial): List<UUID> {
         val out = LinkedHashSet<UUID>()
         for (texId in material.textures.values) {
-            if (texId != Llsd.NIL_UUID) {
+            if (!isUnfetchableTextureId(texId)) {
                 val _ = out.add(texId)
             }
         }
-        material.specularTextureId?.takeIf { it != Llsd.NIL_UUID }?.let { val _ = out.add(it) }
-        material.specularColorTextureId?.takeIf { it != Llsd.NIL_UUID }?.let { val _ = out.add(it) }
+        material.specularTextureId?.takeIf { !isUnfetchableTextureId(it) }?.let { val _ = out.add(it) }
+        material.specularColorTextureId?.takeIf { !isUnfetchableTextureId(it) }?.let { val _ = out.add(it) }
         return out.toList()
     }
 
     private fun collectReferencedTextures(prim: SimObject): List<UUID> {
         val out = LinkedHashSet<UUID>()
         prim.textures?.let { te ->
-            if (te.default.textureId != Llsd.NIL_UUID) out += te.default.textureId
+            if (!isUnfetchableTextureId(te.default.textureId)) out += te.default.textureId
             for (faceIdx in te.explicitFaces) {
                 val tex = te.face(faceIdx).textureId
-                if (tex != Llsd.NIL_UUID) out += tex
+                if (!isUnfetchableTextureId(tex)) out += tex
             }
         }
-        prim.lightImage?.texture?.takeIf { it != Llsd.NIL_UUID }?.let { out += it }
-        prim.sculpt?.takeIf { it.kind == SculptKind.SCULPT && it.assetId != Llsd.NIL_UUID }?.let { out += it.assetId }
+        prim.lightImage?.texture?.takeIf { !isUnfetchableTextureId(it) }?.let { out += it }
+        prim.sculpt?.takeIf { it.kind == SculptKind.SCULPT && !isUnfetchableTextureId(it.assetId) }?.let { out += it.assetId }
         return out.toList()
     }
 
     private fun collectReferencedLegacyMaterials(prim: SimObject): List<UUID> {
         val out = LinkedHashSet<UUID>()
         prim.textures?.let { te ->
-            if (te.default.materialId != FaceAppearance.NULL_ID) out += te.default.materialId
+            if (!isSentinelMaterialId(te.default.materialId)) out += te.default.materialId
             for (faceIdx in te.explicitFaces) {
                 val matId = te.face(faceIdx).materialId
-                if (matId != FaceAppearance.NULL_ID) out += matId
+                if (!isSentinelMaterialId(matId)) out += matId
             }
         }
         return out.toList()
@@ -1282,7 +1302,7 @@ class OxpExportCoordinator(
         for (folderItems in state.items.values) {
             for (item in folderItems) {
                 val assetId = item.assetId ?: continue
-                if (assetId != Llsd.NIL_UUID && assetId !in map) {
+                if (!AvatarTextureSlots.isBomSentinel(assetId) && assetId != Llsd.NIL_UUID && assetId !in map) {
                     map[assetId] = item
                 }
             }
