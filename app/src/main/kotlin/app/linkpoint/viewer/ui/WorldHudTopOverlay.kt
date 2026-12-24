@@ -136,7 +136,8 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             complexityXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
         val singleRowTopEssentials = maxWidth < 360.dp ||
             maxHeight < 520.dp ||
-            currentEffectiveFontScale() > 1.3f
+            currentEffectiveFontScale() > 1.3f ||
+            (maxWidth < 420.dp && currentEffectiveFontScale() >= 1.75f)
         val chipsContent: @Composable () -> Unit = {
             if (!isTabletViewport && audioSettings.masterMuted) {
                 AudioMuteHudChip(

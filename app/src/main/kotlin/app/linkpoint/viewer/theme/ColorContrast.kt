@@ -38,6 +38,20 @@ data class XmbSilkWaveRibbonColors(
  * be exhaustively unit-tested across all 64 palettes × 21 layout packs on the JVM.
  */
 object ColorContrast {
+    /**
+     * Absolute luminance extremes for worst-case contrast math (compositing a translucent
+     * surface over the darkest/brightest possible backdrop, or picking the higher-contrast
+     * anchor). These are mathematical endpoints, not theme colors: substituting a pack
+     * token such as `scrim`/`onPrimary` would silently weaken the contrast guarantee.
+     * UI code must reference these instead of raw `Color.Black`/`Color.White` literals.
+     */
+    val BLACK: Color = Color.Black
+    val WHITE: Color = Color.White
+
+    /** Neutral near-white/near-black blend targets for disabled Mac Aqua gel surfaces. */
+    val NEUTRAL_LIGHT: Color = Color(0xFFF2F2F2)
+    val NEUTRAL_DARK: Color = Color(0xFF1C1C1C)
+
     const val WCAG_AA_TEXT = 4.5
     const val WCAG_AA_CHROME = 3.0
     const val XMB_WAVE_BACKDROP_MID_ALPHA: Float = 0.82f

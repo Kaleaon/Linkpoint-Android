@@ -133,7 +133,7 @@ fun LslBridgeControlsContent(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         if (showEnableToggle) {
             ThemedSwitchRow(
@@ -159,7 +159,7 @@ fun LslBridgeControlsContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

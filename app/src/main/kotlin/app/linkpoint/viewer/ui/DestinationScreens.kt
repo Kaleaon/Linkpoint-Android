@@ -967,7 +967,7 @@ private fun LindeXBuyPackageDialog(
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = LocaleFormatters.formatLinden(amount),
@@ -1012,7 +1012,7 @@ private fun LindeXBuyPackageDialog(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.transactions_buy_linden_custom_option),

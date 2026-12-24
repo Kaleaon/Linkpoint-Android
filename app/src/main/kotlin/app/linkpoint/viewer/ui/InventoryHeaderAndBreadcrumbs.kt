@@ -836,6 +836,7 @@ internal fun InventoryInlineTabStrip(
             ThemedHudChip(
                 label = stringResource(labelRes),
                 active = selected,
+                selected = selected,
                 enabled = enabled,
                 onClick = { onSelectSubView(key) },
                 modifier = Modifier

@@ -562,7 +562,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
         LazyColumn(
             state = lazyListState,
             contentPadding = PaddingValues(bottom = density.sectionSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
@@ -577,11 +577,11 @@ internal fun InspectAvatarAttachmentsSheetContent(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.world_inspect_attachments_title),
@@ -606,7 +606,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                                             vertical = 2.dp,
                                         ),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     ) {
                                         Icon(
                                             imageVector = LinkpointIcons.Status.Warning,
@@ -710,7 +710,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     for ((mode, labelRes, tag) in listOf(
                         Triple(
@@ -837,7 +837,7 @@ private fun InspectedAttachmentCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Column(
                     modifier = Modifier
@@ -846,11 +846,11 @@ private fun InspectedAttachmentCard(
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = item.displayName,
@@ -902,7 +902,7 @@ private fun InspectedAttachmentCard(
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = stringResource(R.string.world_inspect_attachments_creator_label, creatorDisplay),
                         style = MaterialTheme.typography.bodySmall,
@@ -1011,7 +1011,7 @@ private fun InspectedAttachmentCard(
                     .fillMaxWidth()
                     .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Column(
                     modifier = Modifier
@@ -1020,11 +1020,11 @@ private fun InspectedAttachmentCard(
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = item.displayName,
