@@ -954,6 +954,10 @@
     <string name="world_action_status_friend_request_sent">已发送好友请求</string>
     <string name="world_action_status_move_to_trash_sent">已发送移至回收站请求</string>
     <string name="world_action_status_no_textures_to_refresh">没有可刷新的纹理</string>
+    <string name="world_action_status_resident_ejected">已将 %1$s 驱逐出地块</string>
+    <string name="world_action_status_resident_ejected_banned">已将 %1$s 驱逐并封禁出地块</string>
+    <string name="world_action_status_resident_frozen">已在地块上冻结 %1$s</string>
+    <string name="world_action_status_resident_unfrozen">已在地块上解冻 %1$s</string>
     <string name="world_action_status_return_sent">已发送退回请求</string>
     <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
     <string name="world_action_status_take_sent">已发送收取请求</string>
@@ -1446,7 +1450,10 @@
         <item quantity="other">%1$d 个图元</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">设备可用存储空间不足，无法将此工作室建筑加入离线队列。</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">加入同步队列</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">已达到排队工作室建筑的存储上限。请同步或丢弃排队中的建筑以释放空间。</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">无法为此工作室建筑准备离线同步暂存文件。</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">已将“%1$s”加入离线发件箱，重连后同步。</string>
     <string name="world_build_rez_studio_plan_quote_button">估算上传费用</string>
     <string name="world_build_rez_studio_plan_quote_error">无法估算上传费用：%1$s</string>

@@ -1494,6 +1494,30 @@
     <string name="inventory_quick_recents_collapse_cd">طي العناصر الأخيرة</string>
     <string name="inventory_quick_recents_expand_cd">توسيع العناصر الأخيرة</string>
     <string name="inventory_redo_applied">تمت إعادة %1$s</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="zero">تمت إعادة %1$s لـ %2$d عنصر (فشل %3$d).</item>
+        <item quantity="one">تمت إعادة %1$s لعنصر واحد (%2$d) (فشل %3$d).</item>
+        <item quantity="two">تمت إعادة %1$s لعنصرين (%2$d) (فشل %3$d).</item>
+        <item quantity="few">تمت إعادة %1$s لـ %2$d عناصر (فشل %3$d).</item>
+        <item quantity="many">تمت إعادة %1$s لـ %2$d عنصرًا (فشل %3$d).</item>
+        <item quantity="other">تمت إعادة %1$s لـ %2$d عنصر (فشل %3$d).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="zero">تمت إعادة %1$s لـ %2$d عنصر (فشل %3$d، مفقود %4$d).</item>
+        <item quantity="one">تمت إعادة %1$s لعنصر واحد (%2$d) (فشل %3$d، مفقود %4$d).</item>
+        <item quantity="two">تمت إعادة %1$s لعنصرين (%2$d) (فشل %3$d، مفقود %4$d).</item>
+        <item quantity="few">تمت إعادة %1$s لـ %2$d عناصر (فشل %3$d، مفقود %4$d).</item>
+        <item quantity="many">تمت إعادة %1$s لـ %2$d عنصرًا (فشل %3$d، مفقود %4$d).</item>
+        <item quantity="other">تمت إعادة %1$s لـ %2$d عنصر (فشل %3$d، مفقود %4$d).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="zero">تمت إعادة %1$s لـ %2$d عنصر (مفقود %3$d).</item>
+        <item quantity="one">تمت إعادة %1$s لعنصر واحد (%2$d) (مفقود %3$d).</item>
+        <item quantity="two">تمت إعادة %1$s لعنصرين (%2$d) (مفقود %3$d).</item>
+        <item quantity="few">تمت إعادة %1$s لـ %2$d عناصر (مفقود %3$d).</item>
+        <item quantity="many">تمت إعادة %1$s لـ %2$d عنصرًا (مفقود %3$d).</item>
+        <item quantity="other">تمت إعادة %1$s لـ %2$d عنصر (مفقود %3$d).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">تعذرت الإعادة: العنصر أو المجلد لم يعد موجودا.</string>
     <string name="inventory_search_placeholder">فتش كل المخزون…</string>
     <string name="inventory_secondary_pane_label">الجزء الآخر</string>
@@ -1581,6 +1605,30 @@
     <string name="inventory_undo_action_rename">إعادة التسمية</string>
     <string name="inventory_undo_action_trash">النقل إلى المهملات</string>
     <string name="inventory_undo_applied">تم التراجع عن %1$s</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="zero">تم التراجع عن %1$s لـ %2$d عنصر (فشل %3$d).</item>
+        <item quantity="one">تم التراجع عن %1$s لعنصر واحد (%2$d) (فشل %3$d).</item>
+        <item quantity="two">تم التراجع عن %1$s لعنصرين (%2$d) (فشل %3$d).</item>
+        <item quantity="few">تم التراجع عن %1$s لـ %2$d عناصر (فشل %3$d).</item>
+        <item quantity="many">تم التراجع عن %1$s لـ %2$d عنصرًا (فشل %3$d).</item>
+        <item quantity="other">تم التراجع عن %1$s لـ %2$d عنصر (فشل %3$d).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="zero">تم التراجع عن %1$s لـ %2$d عنصر (فشل %3$d، مفقود %4$d).</item>
+        <item quantity="one">تم التراجع عن %1$s لعنصر واحد (%2$d) (فشل %3$d، مفقود %4$d).</item>
+        <item quantity="two">تم التراجع عن %1$s لعنصرين (%2$d) (فشل %3$d، مفقود %4$d).</item>
+        <item quantity="few">تم التراجع عن %1$s لـ %2$d عناصر (فشل %3$d، مفقود %4$d).</item>
+        <item quantity="many">تم التراجع عن %1$s لـ %2$d عنصرًا (فشل %3$d، مفقود %4$d).</item>
+        <item quantity="other">تم التراجع عن %1$s لـ %2$d عنصر (فشل %3$d، مفقود %4$d).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="zero">تم التراجع عن %1$s لـ %2$d عنصر (مفقود %3$d).</item>
+        <item quantity="one">تم التراجع عن %1$s لعنصر واحد (%2$d) (مفقود %3$d).</item>
+        <item quantity="two">تم التراجع عن %1$s لعنصرين (%2$d) (مفقود %3$d).</item>
+        <item quantity="few">تم التراجع عن %1$s لـ %2$d عناصر (مفقود %3$d).</item>
+        <item quantity="many">تم التراجع عن %1$s لـ %2$d عنصرًا (مفقود %3$d).</item>
+        <item quantity="other">تم التراجع عن %1$s لـ %2$d عنصر (مفقود %3$d).</item>
+    </plurals>
     <string name="inventory_undo_moved">تم نقل %1$s</string>
     <string name="inventory_undo_renamed">تمت إعادة التسمية إلى %1$s</string>
     <string name="inventory_undo_target_missing">تعذر التراجع: العنصر أو المجلد لم يعد موجودا.</string>

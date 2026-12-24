@@ -528,7 +528,9 @@ private fun StudioSecondaryFooterButton(
             .testTag(tag),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -537,6 +539,7 @@ private fun StudioSecondaryFooterButton(
                 color = cs.onSurface,
                 maxLines = 2,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

@@ -1513,6 +1513,74 @@ class SkinControlProfileComposeRobolectricTest {
     }
 
     @Test
+    fun lcarsSegmentedPillSliderIndexesFilledSegmentsRightToLeftInRtl() {
+        val ltr = resolveSegmentedPillTrackGeometry(
+            trackWidthPx = 200f,
+            trackHeightPx = 14f,
+            segments = 10,
+            nominalGapPx = 4f,
+            nominalHeightPx = 12f,
+            fraction = 0.3f,
+            isRtl = false,
+        )!!
+        val rtl = resolveSegmentedPillTrackGeometry(
+            trackWidthPx = 200f,
+            trackHeightPx = 14f,
+            segments = 10,
+            nominalGapPx = 4f,
+            nominalHeightPx = 12f,
+            fraction = 0.3f,
+            isRtl = true,
+        )!!
+
+        assertEquals(3, ltr.filledCount)
+        assertEquals(3, rtl.filledCount)
+        val ltrLayouts = ltr.segmentLayouts()
+        val rtlLayouts = rtl.segmentLayouts()
+
+        assertEquals(listOf(0, 1, 2), ltrLayouts.filter { it.isFilled }.map { it.visualIndex })
+        assertEquals(listOf(9, 8, 7), rtlLayouts.filter { it.isFilled }.map { it.visualIndex })
+        assertTrue(
+            "In LTR, first filled segment must sit on left edge (0f)",
+            ltrLayouts.first().leftPx == 0f,
+        )
+        assertEquals(
+            "In RTL, first filled segment must sit on right edge",
+            200f,
+            rtlLayouts.first().leftPx + rtl.segmentWidthPx,
+            0.05f,
+        )
+        assertTrue(
+            "In RTL, filled segments must sit strictly to the right of unfilled segments",
+            rtlLayouts.filter { it.isFilled }.minOf { it.leftPx } >
+                rtlLayouts.filter { !it.isFilled }.maxOf { it.leftPx },
+        )
+
+        val values = listOf(0f, 0.3f, 0.6f, 1f)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                    Column(modifier = Modifier.width(240.dp)) {
+                        for ((index, sliderValue) in values.withIndex()) {
+                            SkinSlider(
+                                value = sliderValue,
+                                onValueChange = {},
+                                modifier = Modifier.testTag("lcars_rtl_slider_$index"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        for (index in values.indices) {
+            val bounds = composeRule.onNodeWithTag("lcars_rtl_slider_$index").getBoundsInRoot()
+            assertTrue("Expected positive width for RTL LCARS slider $index", bounds.right > bounds.left)
+            assertTrue("Expected positive height for RTL LCARS slider $index", bounds.bottom > bounds.top)
+        }
+    }
+
+    @Test
     fun lcarsPillControlsShareContrastAndBorderWidthTokens() {
         val profile = LookResolver.controlProfileFor(LayoutPacks.LCARS)
         assertEquals(SwitchControlStyle.LCARS_PILL, profile.switchStyle)
