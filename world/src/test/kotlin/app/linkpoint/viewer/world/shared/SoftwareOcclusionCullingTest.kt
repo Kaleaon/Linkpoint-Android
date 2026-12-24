@@ -86,6 +86,8 @@ class SoftwareOcclusionCullingTest {
         val h = KotlinSoftwareOcclusionRasterizer.DEFAULT_HEIGHT
         val count = KotlinSoftwareOcclusionRasterizer.hizPyramidFloatCount(w, h)
         assertEquals(43691, count)
+        assertEquals(0, KotlinSoftwareOcclusionRasterizer.hizPyramidFloatCount(65536, 1))
+        assertEquals(0, KotlinSoftwareOcclusionRasterizer.hizPyramidFloatCount(1 shl 30, 1 shl 30))
 
         val vp = buildViewProj()
         val hiz = FloatArray(count)
@@ -175,6 +177,10 @@ class SoftwareOcclusionCullingTest {
             ),
         )
         val alphaTexId = UUID(0x7777L, 1L)
+        val unresolvedLegacyWall = baseWall.copy(textures = opaqueTextureEntry(1f, alphaTexId))
+        assertFalse(SoftwareOcclusionPolicy.isEligibleOpaqueBoxOccluder(unresolvedLegacyWall))
+        assertFalse(SoftwareOcclusionPolicy.isEligibleOpaqueBoxOccluder(unresolvedLegacyWall, textureHasAlpha = { null }))
+        assertTrue(SoftwareOcclusionPolicy.isEligibleOpaqueBoxOccluder(unresolvedLegacyWall, textureHasAlpha = { false }))
         assertFalse(
             SoftwareOcclusionPolicy.isEligibleOpaqueBoxOccluder(
                 baseWall.copy(textures = opaqueTextureEntry(1f, alphaTexId)),
@@ -335,6 +341,12 @@ class SoftwareOcclusionCullingTest {
             scale = Vec3(0.3f, 0.3f, 0.3f),
             attachmentPoint = 1,
         )
+        val nestedSelfAtt = selfAtt.copy(
+            localId = 3L,
+            fullId = UUID(0x1000L, 3L),
+            parentId = selfAtt.localId,
+            attachmentPoint = 0,
+        )
         // Near-guard object (y = 106 -> 6m from camera <= 8m NEAR_GUARD_DIST_SQ) behind closeWall
         val nearPrim = solidBox(103L, Vec3(128f, 106f, 25f), Vec3(0.5f, 0.5f, 0.5f))
         // Selected / exempt prim behind wall
@@ -357,7 +369,7 @@ class SoftwareOcclusionCullingTest {
         // Secondary reflection-only prim behind camera (y = 80), retained via localProbeVolume
         val rearReflectionPrim = solidBox(106L, Vec3(128f, 80f, 25f), Vec3(2f, 2f, 2f))
 
-        listOf(wall, closeWall, selfAv, selfAtt, nearPrim, selectedPrim, lightPrim, rearReflectionPrim)
+        listOf(wall, closeWall, selfAv, selfAtt, nestedSelfAtt, nearPrim, selectedPrim, lightPrim, rearReflectionPrim)
             .forEach { scene.putForTest(it) }
 
         val probeVolume = LocalProbeCullingVolume(
@@ -393,6 +405,7 @@ class SoftwareOcclusionCullingTest {
         val ids = result.candidates.map { it.obj.localId }.toSet()
         assertTrue("Self avatar must be exempt", 1L in ids)
         assertTrue("Self attachment must be exempt", 2L in ids)
+        assertTrue("Nested self attachment must be exempt", 3L in ids)
         assertTrue("Near-guard prim must be exempt", 103L in ids)
         assertTrue("Selected/exempt prim must be exempt", 104L in ids)
         assertTrue("Functional light prim must be exempt", 105L in ids)

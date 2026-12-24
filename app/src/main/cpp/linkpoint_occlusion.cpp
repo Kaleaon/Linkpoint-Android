@@ -370,16 +370,19 @@ int32_t hiz_pyramid_float_count(int32_t width, int32_t height) {
     if (!is_power_of_two(width) || !is_power_of_two(height)) {
         return 0;
     }
-    int32_t total = 0;
+    // The mip offset buffers hold at most kMaxMipLevels entries.
+    if (width > (1 << (kMaxMipLevels - 1)) || height > (1 << (kMaxMipLevels - 1))) return 0;
+    int64_t total = 0;
     int32_t w = width;
     int32_t h = height;
     while (true) {
-        total += w * h;
+        total += static_cast<int64_t>(w) * h;
+        if (total > INT32_MAX) return 0;
         if (w == 1 && h == 1) break;
         w = (w > 1) ? (w >> 1) : 1;
         h = (h > 1) ? (h >> 1) : 1;
     }
-    return total;
+    return static_cast<int32_t>(total);
 }
 
 int32_t rasterize_occluders_and_build_hiz(

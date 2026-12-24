@@ -1286,6 +1286,7 @@ object SharedSceneCuller {
             outOccluded = testResults,
         )
         if (rawOccludedCount < 0) {
+            scratch.occlusionHysteresis.clear()
             return EMPTY_OCCLUSION_OUTCOME
         }
 

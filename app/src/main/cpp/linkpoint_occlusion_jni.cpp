@@ -35,7 +35,7 @@ Java_app_linkpoint_viewer_world_shared_NativeSoftwareOcclusionRasterizer_nativeR
     }
     if (occluder_count > 0) {
         if (occluder_boxes_arr == nullptr ||
-            env->GetArrayLength(occluder_boxes_arr) < occluder_count * linkpoint::occlusion::kBoxStrideFloats) {
+            occluder_count > env->GetArrayLength(occluder_boxes_arr) / linkpoint::occlusion::kBoxStrideFloats) {
             return -1;
         }
     }
@@ -104,7 +104,7 @@ Java_app_linkpoint_viewer_world_shared_NativeSoftwareOcclusionRasterizer_nativeT
     if (required <= 0 || hiz_len < required) {
         return -1;
     }
-    if (env->GetArrayLength(test_boxes_arr) < test_count * linkpoint::occlusion::kBoxStrideFloats ||
+    if (test_count > env->GetArrayLength(test_boxes_arr) / linkpoint::occlusion::kBoxStrideFloats ||
         env->GetArrayLength(out_occluded_arr) < test_count) {
         return -1;
     }

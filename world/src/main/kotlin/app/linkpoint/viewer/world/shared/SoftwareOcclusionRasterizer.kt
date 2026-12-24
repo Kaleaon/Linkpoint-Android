@@ -202,16 +202,18 @@ object KotlinSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
 
     fun hizPyramidFloatCount(width: Int, height: Int): Int {
         if (!isPowerOfTwo(width) || !isPowerOfTwo(height)) return 0
-        var total = 0
+        if (width > (1 shl (MAX_MIP_LEVELS - 1)) || height > (1 shl (MAX_MIP_LEVELS - 1))) return 0
+        var total = 0L
         var w = width
         var h = height
         while (true) {
-            total += w * h
+            total += w.toLong() * h
+            if (total > Int.MAX_VALUE) return 0
             if (w == 1 && h == 1) break
             w = if (w > 1) w ushr 1 else 1
             h = if (h > 1) h ushr 1 else 1
         }
-        return total
+        return total.toInt()
     }
 
     override fun rasterizeAndBuildHiZ(
@@ -225,7 +227,7 @@ object KotlinSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
         if (viewProj.size < 16 || occluderCount < 0) return -1
         val required = hizPyramidFloatCount(width, height)
         if (required <= 0 || hizPyramid.size < required) return -1
-        if (occluderCount > 0 && occluderBoxes.size < occluderCount * BOX_STRIDE_FLOATS) return -1
+        if (occluderCount > 0 && occluderCount > occluderBoxes.size / BOX_STRIDE_FLOATS) return -1
 
         val s = threadScratch.get()!!
         val levels = computeMipOffsets(width, height, s.offsets, s.widths, s.heights)
@@ -324,7 +326,7 @@ object KotlinSoftwareOcclusionRasterizer : SoftwareOcclusionBackend {
         if (testCount == 0) return 0
         val required = hizPyramidFloatCount(width, height)
         if (required <= 0 || hizPyramid.size < required) return -1
-        if (testBoxes.size < testCount * BOX_STRIDE_FLOATS || outOccluded.size < testCount) return -1
+        if (testCount > testBoxes.size / BOX_STRIDE_FLOATS || outOccluded.size < testCount) return -1
 
         val s = threadScratch.get()!!
         val levels = computeMipOffsets(width, height, s.offsets, s.widths, s.heights)
@@ -906,11 +908,15 @@ object SoftwareOcclusionPolicy {
                 val face = textures.face(faceIdx)
                 val alpha = if (face.color.size >= 4) face.color[3] else 1f
                 if (!alpha.isFinite() || alpha < OPAQUE_ALPHA_THRESHOLD) return false
-                if (textureHasAlpha != null && face.hasTexture) {
-                    if (textureHasAlpha(face.textureId) == true) return false
-                }
             }
             val pbrAlpha = pbrAlphaModeForFace(o, faceIdx)
+            // PBR OPAQUE explicitly ignores texture alpha. Legacy textured faces are
+            // not known opaque until the texture metadata proves it; a missing texture
+            // or an unconfigured resolver must not turn alpha-cutout geometry into a wall.
+            val face = textures?.face(faceIdx)
+            if (pbrAlpha != AlphaMode.OPAQUE && face != null && face.hasTexture &&
+                face.textureId != FaceAppearance.BLANK_ID && textureHasAlpha?.invoke(face.textureId) != false
+            ) return false
             if (pbrAlpha == AlphaMode.MASK || pbrAlpha == AlphaMode.BLEND) {
                 return false
             }
