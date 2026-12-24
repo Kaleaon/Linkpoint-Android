@@ -86,6 +86,57 @@ data class LocalTextureFacePromotion(
     val serverAssetId: UUID,
 )
 
+/** How much of a local-texture promotion actually reached the simulator. */
+enum class PromotionDispatchKind {
+    /** No prim faces were bound, so there was nothing to dispatch. */
+    NOTHING_BOUND,
+
+    /** Every bound prim was sent the server texture UUID. */
+    FULLY_DISPATCHED,
+
+    /** Some bound prims were sent the server texture UUID, others were not. */
+    PARTIALLY_DISPATCHED,
+
+    /** Prims were bound but none were sent the server texture UUID. */
+    NONE_DISPATCHED,
+}
+
+/**
+ * Outcome of promoting a local texture to a confirmed server asset: [boundPrims] distinct
+ * prims had bound faces, [dispatchedPrims] of them were actually sent `ObjectImage` while
+ * connected. A local-only scene update is not dispatch, so callers must only claim the
+ * promotion landed on the grid when [shouldClaimPromoted] is true.
+ */
+data class PromotionDispatchStatus(
+    val boundPrims: Int,
+    val dispatchedPrims: Int,
+) {
+    val kind: PromotionDispatchKind
+        get() = when {
+            boundPrims <= 0 -> PromotionDispatchKind.NOTHING_BOUND
+            dispatchedPrims >= boundPrims -> PromotionDispatchKind.FULLY_DISPATCHED
+            dispatchedPrims > 0 -> PromotionDispatchKind.PARTIALLY_DISPATCHED
+            else -> PromotionDispatchKind.NONE_DISPATCHED
+        }
+
+    val shouldClaimPromoted: Boolean
+        get() = kind == PromotionDispatchKind.FULLY_DISPATCHED
+
+    companion object {
+        /** Build a status with untrusted counts clamped to a coherent range. */
+        fun of(
+            boundPrims: Int,
+            dispatchedPrims: Int,
+        ): PromotionDispatchStatus {
+            val bound = boundPrims.coerceAtLeast(0)
+            return PromotionDispatchStatus(
+                boundPrims = bound,
+                dispatchedPrims = dispatchedPrims.coerceIn(0, bound),
+            )
+        }
+    }
+}
+
 /**
  * Session-scoped client-only PBR material entry referencing synthetic local texture UUIDs for
  * Base Color, Normal, and packed ORM (shared by `METALLIC_ROUGHNESS` and `OCCLUSION`).

@@ -433,7 +433,30 @@ internal class BoxUnpackCoordinator(
                 return
             }
 
-            val expectedCount = resolvedContents.size
+            val latestObj = gateway.sceneSnapshot().firstOrNull { it.localId == targetObj.localId }
+            val resolvedObj = latestObj ?: targetObj
+            val resolvedFullId = resolvedObj.fullId ?: targetObj.fullId
+            val resolvedProps = resolvedFullId?.let { gateway.objectProperties()[it] }
+            val eligibility = ObjectPermissionsLogic.evaluateBulkUnpackEligibility(
+                objectProperties = resolvedProps,
+                objectOwnerId = resolvedObj.ownerId ?: targetObj.ownerId,
+                items = resolvedContents,
+                agentId = gateway.selfId(),
+                activeGroupId = gateway.activeGroupId(),
+            )
+            if (!eligibility.hasEligibleItems) {
+                returnBoxToInventory(targetObj.localId)
+                val reason = if (eligibility.skippedNotOwnerCount > 0 && eligibility.skippedNoCopyCount == 0) {
+                    UiText.StringResource(R.string.unpack_not_owner, boxName)
+                } else {
+                    UiText.StringResource(R.string.unpack_no_copyable_returned, boxName)
+                }
+                _unpackProgress.value = UnpackProgressState.Error(boxName, reason)
+                return
+            }
+
+            val eligibleContents = eligibility.eligibleItems
+            val expectedCount = eligibleContents.size
             _unpackProgress.value = UnpackProgressState.Working(
                 boxName,
                 UiText.PluralResource(R.plurals.unpack_creating_folder_and_copying, expectedCount, expectedCount),
@@ -459,7 +482,7 @@ internal class BoxUnpackCoordinator(
             val verification = copyAndVerifyDelivery(
                 boxLocalId = targetObj.localId,
                 destFolderId = destFolderId,
-                contents = resolvedContents,
+                contents = eligibleContents,
                 onProgress = { verified, expected ->
                     _unpackProgress.value = UnpackProgressState.Working(
                         boxName,
@@ -544,6 +567,15 @@ internal class BoxUnpackCoordinator(
                 }
                 onUnpackSucceeded()
             } else {
+                if (verification.verifiedCount == 0) {
+                    try {
+                        gateway.removeInventoryFolderAsync(destFolderId)
+                    } catch (err: CancellationException) {
+                        throw err
+                    } catch (_: Exception) {
+                        // Best-effort rollback; preserve the original unconfirmed state below.
+                    }
+                }
                 val hasNoCopyContents = resolvedContents.any { (it.ownerMask and InventoryItem.PERM_COPY) == 0L }
                 _unpackProgress.value = UnpackProgressState.Unconfirmed(
                     itemName = boxName,

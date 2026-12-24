@@ -175,6 +175,24 @@ internal fun handlePrivacyShieldTileClick(
     )
 }
 
+/** Maps Pocket 3D-Off mode enabled state into the Quick Settings tile state for **Pocket 3D-Off**. */
+internal fun mapPocketModeTileState(enabled: Boolean): QuickSettingsTileModel = QuickSettingsTileModel(
+    state = if (enabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE,
+    labelRes = R.string.qs_tile_pocket_mode_label,
+    subtitleRes = if (enabled) R.string.qs_tile_pocket_mode_on else R.string.qs_tile_pocket_mode_off,
+    iconRes = R.drawable.ic_qs_pocket_mode,
+)
+
+/** Pure click handler for the Pocket 3D-Off Quick Settings tile. */
+internal fun handlePocketModeTileClick(
+    currentEnabled: Boolean,
+    onSetEnabled: (Boolean) -> Unit,
+): Boolean {
+    val nextEnabled = !currentEnabled
+    onSetEnabled(nextEnabled)
+    return nextEnabled
+}
+
 /** Requests the Android system shade to re-query all Linkpoint Quick Settings tiles. */
 internal fun requestQuickSettingsTilesRefresh(context: Context) {
     val appContext = context.applicationContext ?: context
@@ -194,6 +212,12 @@ internal fun requestQuickSettingsTilesRefresh(context: Context) {
         TileService.requestListeningState(
             appContext,
             ComponentName(appContext, LinkpointPrivacyShieldTileService::class.java),
+        )
+    }
+    val _ = runCatching {
+        TileService.requestListeningState(
+            appContext,
+            ComponentName(appContext, LinkpointPocketModeTileService::class.java),
         )
     }
 }
@@ -332,5 +356,35 @@ class LinkpointPrivacyShieldTileService : TileService() {
         val state = host?.privacyShieldState?.value
             ?: PrivacyShieldState(manualEnabled = Prefs(this).privacyShieldManualEnabled)
         qsTile?.applyModel(this, mapPrivacyShieldTileState(state))
+    }
+}
+
+/**
+ * Android Quick Settings tile for toggling Linkpoint's Pocket 3D-Off mode from the system shade.
+ */
+class LinkpointPocketModeTileService : TileService() {
+    override fun onStartListening() {
+        super.onStartListening()
+        syncTile()
+    }
+
+    override fun onClick() {
+        super.onClick()
+        val host = resolveViewerHost()
+        val currentEnabled = host?.pocketModeEnabled?.value ?: Prefs(this).pocketModeEnabled
+        val updatedEnabled = handlePocketModeTileClick(currentEnabled) { enabled ->
+            if (host != null) {
+                host.setPocketModeEnabled(enabled)
+            } else {
+                Prefs(this).pocketModeEnabled = enabled
+            }
+        }
+        qsTile?.applyModel(this, mapPocketModeTileState(updatedEnabled))
+    }
+
+    private fun syncTile() {
+        val host = resolveViewerHost()
+        val enabled = host?.pocketModeEnabled?.value ?: Prefs(this).pocketModeEnabled
+        qsTile?.applyModel(this, mapPocketModeTileState(enabled))
     }
 }
