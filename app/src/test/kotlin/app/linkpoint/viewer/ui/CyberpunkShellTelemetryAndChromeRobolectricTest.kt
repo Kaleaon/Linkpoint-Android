@@ -62,6 +62,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w1024dp-h768dp-land")
 class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @get:Rule
@@ -96,7 +97,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     )
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     fun formatCyberpunkRailTelemetry_handlesLiveDegradedAndDisconnectedStates() {
         val live = formatCyberpunkRailTelemetry(
             ShellTelemetrySummary(
@@ -224,14 +224,12 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun landscapeCompactHeight360dp_rendersMergedHeaderTabsAndTelemetryWithAccurateOverflow() {
         assertCompactLandscapeCyberpunkRail(viewportWidthDp = 800, viewportHeightDp = 360)
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun landscapeCompactHeight390dp_rendersMergedHeaderTabsAndTelemetryWithAccurateOverflow() {
         assertCompactLandscapeCyberpunkRail(viewportWidthDp = 844, viewportHeightDp = 390)
@@ -316,7 +314,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     fun cyberpunkRailChromeBudget_preservesMergedHeaderFloorAndFits800dpWithoutScroll() {
         val standardBudget = resolveCyberpunkRailChromeBudget(
             baseGap = 4.dp,
@@ -364,7 +361,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     fun compactCyberpunkBar_rendersCleanlyWithoutRailTelemetry() {
         composeRule.setContent {
             LinkpointTheme(
@@ -389,7 +385,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     fun cyberpunkElevationHierarchy_alignsChamferCardsShellChromeAndFloatingPanels() {
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
@@ -415,7 +410,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideCompactLandscapeCyberpunkRail_rendersContrastVerifiedRailDividerWhenHeaderMerged() {
         val regressionPaletteKeys = listOf("noir", "cyberv", "vaporwave", "solarpunk", "aero", "liquid_glass")
@@ -498,7 +492,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactHeightLandscape560To719dp_rendersLiveTelemetryAndDisconnectedFallbackWithoutClippingTabs() {
         var viewportWidthDp by mutableStateOf(560.dp)
@@ -607,7 +600,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     fun keypadActiveOnCompactLandscape640x360_disablesRailAndTelemetryCollection() {
         var observedTelemetryEnabled = true
         var observedUseStartRail = true
@@ -668,7 +660,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compressedLandscapeCyberpunkRail_rendersFullUppercaseLabelsWithoutTruncationAt89dpWidth() {
         assertCompressedRailLabelsUnclipped(
@@ -678,7 +669,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compressedLandscapeCyberpunkRail_rtlPreservesBoundsAndUnclippedLabels() {
         assertCompressedRailLabelsUnclipped(
@@ -804,7 +794,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
     fun cyberpunkRailChromeBudget_scalesExtraFixedHeightWithFontScale() {
         val defaultBudget = resolveCyberpunkRailChromeBudget(
             baseGap = 4.dp,
@@ -973,6 +962,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactCyberpunkBar_overflowFadeMatchesSurfaceContainerLowestInLtrAndRtl() {
         val palette = Palettes.requireByKey("cyber_ice")
