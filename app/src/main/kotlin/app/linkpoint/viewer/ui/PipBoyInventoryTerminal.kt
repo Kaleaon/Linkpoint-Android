@@ -88,6 +88,9 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
+import app.linkpoint.viewer.ui.components.PipBoyBracketedLabel
+import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -909,7 +912,7 @@ private fun PipBoyCommandButton(
         border = border,
         applySurfaceTreatment = false,
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .defaultMinSize(minWidth = PIP_BOY_MIN_TOUCH_TARGET, minHeight = PIP_BOY_MIN_TOUCH_TARGET)
             .audioClickable(
                 enabled = enabled,
                 role = Role.Button,
@@ -923,8 +926,8 @@ private fun PipBoyCommandButton(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "[$label]",
+            PipBoyBracketedLabel(
+                label = label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp,
@@ -1633,7 +1636,7 @@ internal fun PipBoyInventoryThumbTabs(
                         width = ruleWidth,
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 56.dp, minHeight = PIP_BOY_MIN_TOUCH_TARGET)
                         .linkpointBringIntoViewOnFocus()
                         .audioSelectable(
                             selected = selected,
@@ -1649,16 +1652,28 @@ internal fun PipBoyInventoryThumbTabs(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
-                        Text(
-                            text = if (selected) "> $label" else label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            letterSpacing = 0.8.sp,
-                            color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            softWrap = false,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (selected) {
+                                PipBoyTerminalPromptPrefix(
+                                    glyph = "> ",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                    color = cs.onPrimary,
+                                    testTagValue = "inventory_tab_${entry.id}_pipboy_prompt",
+                                )
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                letterSpacing = 0.8.sp,
+                                color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
+                            )
+                        }
                         if (badgeCount > 0) {
                             LinkpointBadge(
                                 count = badgeCount,
@@ -1687,6 +1702,10 @@ internal class InventoryUiState(
     private val setNotecardEditorMode: (NotecardEditMode?) -> Unit,
     private val getLinkManagerRequest: () -> LinkManagerLaunchRequest?,
     private val setLinkManagerRequest: (LinkManagerLaunchRequest?) -> Unit,
+    initialSortSystemFoldersToTop: Boolean = true,
+    private val onPersistSortSystemFoldersToTop: (Boolean) -> Unit = {},
+    initialAlwaysSortFoldersByName: Boolean = true,
+    private val onPersistAlwaysSortFoldersByName: (Boolean) -> Unit = {},
 ) {
     private var layoutModeState by mutableStateOf(initialLayoutMode)
     var layoutMode: InventoryLayoutMode
@@ -1709,6 +1728,26 @@ internal class InventoryUiState(
             if (recentsStripCollapsedState != value) {
                 recentsStripCollapsedState = value
                 onPersistRecentsStripCollapsed(value)
+            }
+        }
+
+    private var sortSystemFoldersToTopState by mutableStateOf(initialSortSystemFoldersToTop)
+    var sortSystemFoldersToTop: Boolean
+        get() = sortSystemFoldersToTopState
+        set(value) {
+            if (sortSystemFoldersToTopState != value) {
+                sortSystemFoldersToTopState = value
+                onPersistSortSystemFoldersToTop(value)
+            }
+        }
+
+    private var alwaysSortFoldersByNameState by mutableStateOf(initialAlwaysSortFoldersByName)
+    var alwaysSortFoldersByName: Boolean
+        get() = alwaysSortFoldersByNameState
+        set(value) {
+            if (alwaysSortFoldersByNameState != value) {
+                alwaysSortFoldersByNameState = value
+                onPersistAlwaysSortFoldersByName(value)
             }
         }
 
@@ -2690,12 +2729,12 @@ internal fun PipBoyFolderRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
-                Text(
-                    text = if (isPipBoyInverted) ">" else " ",
+                PipBoyTerminalPromptPrefix(
+                    glyph = if (isPipBoyInverted) ">" else " ",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = fgColor,
-                    modifier = if (isPipBoyInverted) Modifier.testTag("inventory_pipboy_cursor") else Modifier,
+                    testTagValue = if (isPipBoyInverted) "inventory_pipboy_cursor" else null,
                 )
                 if (isMultiSelectMode) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
@@ -2725,7 +2764,7 @@ internal fun PipBoyFolderRow(
         containerColor = if (isPipBoyInverted) cs.primary else Color.Transparent,
         contentColor = fgColor,
         verticalPadding = 4.dp,
-        minHeight = 44.dp,
+        minHeight = PIP_BOY_MIN_TOUCH_TARGET,
         modifier = modifier,
     )
 }
@@ -2781,12 +2820,12 @@ internal fun PipBoyItemRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
-                Text(
-                    text = if (isPipBoyInverted) ">" else " ",
+                PipBoyTerminalPromptPrefix(
+                    glyph = if (isPipBoyInverted) ">" else " ",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = fgColor,
-                    modifier = if (isPipBoyInverted) Modifier.testTag("inventory_pipboy_cursor") else Modifier,
+                    testTagValue = if (isPipBoyInverted) "inventory_pipboy_cursor" else null,
                 )
                 if (isMultiSelectMode) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
@@ -2839,7 +2878,7 @@ internal fun PipBoyItemRow(
         containerColor = if (isPipBoyInverted) cs.primary else Color.Transparent,
         contentColor = fgColor,
         verticalPadding = 4.dp,
-        minHeight = 44.dp,
+        minHeight = PIP_BOY_MIN_TOUCH_TARGET,
         modifier = modifier,
     )
 }

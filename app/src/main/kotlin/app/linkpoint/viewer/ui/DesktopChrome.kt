@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -210,7 +212,10 @@ internal fun DesktopWorkspaceShell(
         var topBarHeightPx by remember { mutableIntStateOf(0) }
         var bottomBarHeightPx by remember { mutableIntStateOf(0) }
         val topOverlayInsetDp = with(density) { topBarHeightPx.toDp() }
-        val bottomOverlayInsetDp = with(density) { bottomBarHeightPx.toDp() }
+        val taskbarChromeHeightDp = with(density) { bottomBarHeightPx.toDp() }
+        val uncoveredBottomSafeAreaPx = (safeAreaChromeInsets().getBottom(density) - WindowInsets.ime.getBottom(density))
+            .coerceAtLeast(0)
+        val bottomOverlayInsetDp = with(density) { (bottomBarHeightPx + uncoveredBottomSafeAreaPx).toDp() }
 
         val topInsetReporter = LocalShellTopOverlayInsetReporter.current
         DisposableEffect(topInsetReporter, topOverlayInsetDp) {
@@ -279,7 +284,7 @@ internal fun DesktopWorkspaceShell(
 
             val snackbarWindowInsets = safeSnackbarInsets()
                 .only(WindowInsetsSides.Bottom)
-                .union(WindowInsets(bottom = bottomOverlayInsetDp))
+                .add(WindowInsets(bottom = taskbarChromeHeightDp))
                 .union(safeAreaChromeInsets().only(WindowInsetsSides.Horizontal))
             LinkpointSnackbarHost(
                 hostState = state.snack,
@@ -300,9 +305,18 @@ internal fun DesktopWorkspaceShell(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .onSizeChanged { bottomBarHeightPx = it.height },
+                    .safeBottomBarOrImePadding(),
             ) {
-                DesktopTaskbar(state = state)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { bottomBarHeightPx = it.height },
+                ) {
+                    DesktopTaskbar(
+                        state = state,
+                        applyBottomInsets = false,
+                    )
+                }
             }
         }
         return
@@ -405,6 +419,7 @@ internal fun DesktopMenuBar(
     val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
         desktopAdaptation = state.look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
+        isChamfer = state.layout.look.card == CardStyle.CHAMFER,
     )
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
@@ -645,6 +660,7 @@ internal fun DesktopMenuButtonsRow(
                 val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
                     desktopAdaptation = look.desktopAdaptation,
                     isSharpBevel = isSharpBevel,
+                    isChamfer = layout.look.card == CardStyle.CHAMFER,
                 )
                 val controlShape = menuBarChrome.controlShape
                 val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(
@@ -808,14 +824,7 @@ internal fun DesktopMenuButtonsRow(
                             )
                         } else {
                             val isActive = navState.activeItemIndex == itemIdx
-                            val itemSound = when (item.action) {
-                                DesktopMenuAction.OpenOutfits,
-                                DesktopMenuAction.ToggleWorldMap,
-                                DesktopMenuAction.OpenParcel,
-                                -> null
-
-                                else -> UiInteractionSound.BUTTON_TAP
-                            }
+                            val itemSound = resolveDesktopDropdownItemSound(item.action)
                             val itemToggleSound = resolveDesktopMenuItemToggleSound(
                                 action = item.action,
                                 isDesktopFloatersMode = isDesktopFloatersMode,
@@ -880,6 +889,7 @@ internal fun DesktopMenuTelemetryStrip(
     val controlShape = LookResolver.resolveDesktopMenuBarChrome(
         desktopAdaptation = look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
+        isChamfer = look.look.card == CardStyle.CHAMFER,
     ).controlShape
     Row(
         modifier = Modifier
@@ -961,6 +971,7 @@ internal fun DesktopTaskbar(
     state: ShellChromeState,
     modifier: Modifier = Modifier,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    applyBottomInsets: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val desktop = state.desktopChrome
@@ -990,6 +1001,7 @@ internal fun DesktopTaskbar(
     val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(
         desktopAdaptation = state.look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
+        isChamfer = state.layout.look.card == CardStyle.CHAMFER,
     )
     val dockHorizontalArrangement = when (taskbarChrome.dockAlignment) {
         DesktopDockAlignment.LEFT -> Arrangement.spacedBy(compactGap, Alignment.Start)
@@ -1052,7 +1064,7 @@ internal fun DesktopTaskbar(
     val outerDockModifier = if (isFloatingDock) {
         modifier
             .fillMaxWidth()
-            .safeBottomBarOrImePadding()
+            .then(if (applyBottomInsets) Modifier.safeBottomBarOrImePadding() else Modifier)
             .padding(
                 start = floatingDockHorizontalMargin,
                 end = floatingDockHorizontalMargin,
@@ -1267,6 +1279,9 @@ internal fun DesktopTaskbar(
                     shape = controlShape,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
+                    sound = { nextVisible ->
+                        if (nextVisible) UiInteractionSound.DRAWER_OPEN else UiInteractionSound.DRAWER_CLOSE
+                    },
                     modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
                 ) { contentColor ->
                     Icon(
@@ -1445,9 +1460,28 @@ internal fun resolveDesktopDockButtonSound(
 }
 
 /**
+ * Resolves the pointer-click [UiInteractionSound] for a [DesktopDropdownMenuItemRow],
+ * suppressing `BUTTON_TAP` for actions whose destination or world-tool transition already owns
+ * interface audio.
+ */
+internal fun resolveDesktopDropdownItemSound(
+    action: DesktopMenuAction?,
+): UiInteractionSound? = when (action) {
+    DesktopMenuAction.OpenOutfits,
+    DesktopMenuAction.ToggleWorldMap,
+    DesktopMenuAction.OpenParcel,
+    DesktopMenuAction.OpenCommandPalette,
+    -> null
+
+    else -> UiInteractionSound.BUTTON_TAP
+}
+
+/**
  * Resolves the semantic [UiInteractionSound] for a keyboard-invoked [DesktopMenuAction],
  * staying aligned with pointer deduplication rules so destination-backed actions routed through
- * `handleSelectDestination` (which already emits [UiInteractionSound.TAB_SWITCH]) do not double-fire.
+ * `handleSelectDestination` (which already emits [UiInteractionSound.TAB_SWITCH]) and
+ * `OpenCommandPalette` (whose `activeTool` transition owns [UiInteractionSound.DRAWER_OPEN])
+ * do not double-fire.
  */
 internal fun resolveDesktopMenuActionSound(
     action: DesktopMenuAction,
@@ -1457,6 +1491,7 @@ internal fun resolveDesktopMenuActionSound(
     DesktopMenuAction.OpenOutfits,
     DesktopMenuAction.ToggleWorldMap,
     DesktopMenuAction.OpenParcel,
+    DesktopMenuAction.OpenCommandPalette,
     -> null
 
     is DesktopMenuAction.ToggleFloater -> {

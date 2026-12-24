@@ -520,7 +520,7 @@ internal fun LazyListScope.groupDetailNoticesItems(
                     borderColor = if (isExpanded) {
                         cs.primary.copy(alpha = 0.65f)
                     } else {
-                        cs.outlineVariant.copy(alpha = 0.45f)
+                        cs.outlineVariant
                     },
                     modifier = Modifier
                         .fillMaxWidth()
