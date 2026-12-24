@@ -2039,6 +2039,9 @@ class ViewerHost(
                 purgePriority = 17,
                 bytesUsedProvider = { studioBuildSyncManifestStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { studioBuildSyncManifestStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    studioBuildSyncManifestStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -2351,6 +2354,11 @@ class ViewerHost(
 
     /** Monotonic signal incremented on [trimMemory] so active HUD loupe sessions release their snapshot bitmap. */
     internal val hudLoupeTrimSignal: StateFlow<Long> = _hudLoupeTrimSignal.asStateFlow()
+
+    private val _cameraPassthroughTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on [trimMemory] so active CameraX 2D passthrough pauses under memory pressure. */
+    internal val cameraPassthroughTrimSignal: StateFlow<Long> = _cameraPassthroughTrimSignal.asStateFlow()
 
     data class MemoryTrimEvent(
         val sequence: Long = 0L,
@@ -3461,6 +3469,8 @@ class ViewerHost(
         }
     val studioBuildSyncManifestStore = FileStudioBuildSyncManifestStore(
         rootDir = File(app.filesDir, "studio_build_sync"),
+        maxTotalBytes = prefs.deviceTierDefaults.studioBuildSyncManifestMaxBytes,
+        freeSpaceProvider = ::queryFreeDiskBytesFor,
     ).also { studioBuildSyncManifestStoreRef = it }
     internal var offlineOutboxGatewayOverride: OfflineOutboxSyncGateway? = null
     val pendingOutboxItems = MutableStateFlow<List<OfflineOutboxItem>>(emptyList())
@@ -6084,6 +6094,7 @@ class ViewerHost(
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
+            val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
         }
         McpRuntime.quickRoutineRunner = quickRoutineRunner
         McpRuntime.routinesProvider = { allRoutinesState.value }
@@ -12714,6 +12725,51 @@ class ViewerHost(
         return cleared
     }
 
+    /**
+     * Re-adds a previously removed temporary or permanent [entry] (for example from an Undo
+     * snackbar), persisting permanent blacklist updates and revoking any session exemption.
+     */
+    fun restoreBlacklistEntry(
+        entry: AssetBlacklistEntry,
+        isPermanent: Boolean,
+    ): Boolean {
+        val selfId = session.selfId
+        if (!AssetBlacklistStore.isValidTarget(entry.id, selfId)) return false
+        val added = if (isPermanent) {
+            assetBlacklistStore.addPermanent(entry = entry, selfAvatarId = selfId)
+        } else {
+            assetBlacklistStore.addTemporary(entry = entry, selfAvatarId = selfId)
+        }
+        if (added) {
+            val _ = griefGuard.revokeSessionExempt(entry.id)
+            if (isPermanent) {
+                prefs.saveAssetBlacklist(
+                    activeAccountKey(),
+                    assetBlacklistStore.state.value.permanentEntries,
+                    legacyActiveAccountKey(),
+                )
+            }
+        }
+        return added
+    }
+
+    /**
+     * Re-inserts previously cleared temporary derenders preserving original timestamps and region
+     * names without overwriting newer permanent entries or derendering the local avatar.
+     */
+    fun restoreTemporaryDerenders(entries: List<AssetBlacklistEntry>): Int {
+        val restored = assetBlacklistStore.restoreTemporary(
+            entries = entries,
+            selfAvatarId = session.selfId,
+        )
+        if (restored > 0) {
+            for (entry in entries) {
+                val _ = griefGuard.revokeSessionExempt(entry.id)
+            }
+        }
+        return restored
+    }
+
     /** Record the resident's decision for a pending media domain prompt, persisting permanent choices. */
     fun respondToMediaFilterPrompt(domain: String, decision: MediaDomainDecision) {
         val updatedRules = mediaDomainFilterStore.resolvePrompt(domain, decision)
@@ -13600,10 +13656,21 @@ class ViewerHost(
         }
     }
 
-    internal fun queryVersionedChannelCanBypassDnd(versionedChannelId: String): Boolean = runCatching {
-        val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return@runCatching false
-        nm.getNotificationChannel(versionedChannelId)?.canBypassDnd() == true
-    }.getOrDefault(false)
+    internal fun queryVersionedChannelCanBypassDnd(versionedChannelId: String): Boolean = NotificationChannelRotationCoordinator.priorChannelCanBypassDnd(
+        context = app,
+        versionedChannelId = versionedChannelId,
+    )
+
+    internal fun recordDndOverrideLostChannelIds(newlyLostChannelIds: Set<String>) {
+        if (newlyLostChannelIds.isEmpty()) return
+        synchronized(toneRotationLock) {
+            val merged = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
+                prefs = prefs,
+                newlyLostChannelIds = newlyLostChannelIds,
+            )
+            dndOverrideLostChannelIds.value = merged
+        }
+    }
 
     /**
      * Returns whether the active OS `NotificationChannel` for [channel] currently has Android's
@@ -13699,24 +13766,36 @@ class ViewerHost(
 
     /** Reloads persisted DND-override-lost channels and clears any whose OS override was re-enabled. */
     fun refreshDndOverrideLostChannels() {
-        val persisted = prefs.dndOverrideLostChannelIds()
-        if (persisted.isEmpty()) {
-            dndOverrideLostChannelIds.value = emptySet()
+        val initialPersisted = synchronized(toneRotationLock) { prefs.dndOverrideLostChannelIds() }
+        if (initialPersisted.isEmpty()) {
+            synchronized(toneRotationLock) {
+                dndOverrideLostChannelIds.value = emptySet()
+            }
             return
         }
-        val remaining = persisted.filterNotTo(LinkedHashSet()) { channelKey ->
+        val reEnabled = initialPersisted.filterTo(LinkedHashSet()) { channelKey ->
             activeSpecificChannelKeyCanBypassDnd(channelKey)
         }
-        if (remaining != persisted) {
-            prefs.setDndOverrideLostChannelIds(remaining)
+        synchronized(toneRotationLock) {
+            val currentPersisted = prefs.dndOverrideLostChannelIds()
+            val remaining = if (reEnabled.isEmpty()) {
+                currentPersisted
+            } else {
+                currentPersisted.filterNotTo(LinkedHashSet()) { it in reEnabled }
+            }
+            if (remaining != currentPersisted) {
+                prefs.setDndOverrideLostChannelIds(remaining)
+            }
+            dndOverrideLostChannelIds.value = remaining
         }
-        dndOverrideLostChannelIds.value = remaining
     }
 
     /** Dismisses the persisted Do Not Disturb override re-enable prompt. */
     fun dismissDndOverrideLostNotice() {
-        prefs.setDndOverrideLostChannelIds(emptySet())
-        dndOverrideLostChannelIds.value = emptySet()
+        synchronized(toneRotationLock) {
+            prefs.setDndOverrideLostChannelIds(emptySet())
+            dndOverrideLostChannelIds.value = emptySet()
+        }
     }
 
     /**
@@ -13763,21 +13842,22 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
-            val nextRevision = previousRevision + 1
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.setNotificationToneUri(channel.channelId, cleanUri)
                     notificationToneUris.update { it + (channel to cleanUri) }
                 }
             }
-            backgroundNotifications.rotateChannelTone(
+            val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
+                context = app,
+                prefs = prefs,
                 channel = channel,
                 previousRevision = previousRevision,
-                newRevision = nextRevision,
                 toneUri = cleanUri,
+                rotateChannel = backgroundNotifications::rotateChannelTone,
+                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
-            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
-            notificationChannelRevisions.update { it + (channel to nextRevision) }
+            notificationChannelRevisions.update { it + (channel to result.newRevision) }
         }
     }
 
@@ -13822,21 +13902,20 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
-            val nextRevision = previousRevision + 1
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.incomingVoiceCallRingtoneUri = cleanUri
                     incomingVoiceCallRingtoneUri.value = cleanUri
                 }
             }
-            val _ = VoiceCallNotifications.rotateIncomingCallChannel(
+            val result = NotificationChannelRotationCoordinator.rotateIncomingVoiceCallChannel(
                 context = app,
+                prefs = prefs,
                 previousRevision = previousRevision,
-                newRevision = nextRevision,
                 toneUri = cleanUri,
+                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
-            prefs.incomingVoiceCallChannelRevision = nextRevision
-            incomingVoiceCallChannelRevision.value = nextRevision
+            incomingVoiceCallChannelRevision.value = result.newRevision
         }
     }
 
@@ -13881,21 +13960,20 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
-            val nextRevision = previousRevision + 1
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.missedVoiceCallToneUri = cleanUri
                     missedVoiceCallToneUri.value = cleanUri
                 }
             }
-            val _ = VoiceCallNotifications.rotateMissedCallChannel(
+            val result = NotificationChannelRotationCoordinator.rotateMissedVoiceCallChannel(
                 context = app,
+                prefs = prefs,
                 previousRevision = previousRevision,
-                newRevision = nextRevision,
                 toneUri = cleanUri,
+                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
-            prefs.missedVoiceCallChannelRevision = nextRevision
-            missedVoiceCallChannelRevision.value = nextRevision
+            missedVoiceCallChannelRevision.value = result.newRevision
         }
     }
 
@@ -13940,21 +14018,20 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
-            val nextRevision = previousRevision + 1
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.appUpdatesToneUri = cleanUri
                     appUpdatesToneUri.value = cleanUri
                 }
             }
-            val _ = UpdateNotifications.rotateChannel(
+            val result = NotificationChannelRotationCoordinator.rotateAppUpdatesChannel(
                 context = app,
+                prefs = prefs,
                 previousRevision = previousRevision,
-                newRevision = nextRevision,
                 toneUri = cleanUri,
+                onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
-            prefs.appUpdatesChannelRevision = nextRevision
-            appUpdatesChannelRevision.value = nextRevision
+            appUpdatesChannelRevision.value = result.newRevision
         }
     }
 
@@ -14884,6 +14961,9 @@ class ViewerHost(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
             maxStagedBuildBytes = nextDefaults.offlineOutboxStagedBuildsMaxBytes,
+        )
+        studioBuildSyncManifestStore.updateLimits(
+            maxTotalBytes = nextDefaults.studioBuildSyncManifestMaxBytes,
         )
         offlineInventorySnapshotStore.updateLimits(
             maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
@@ -16246,6 +16326,7 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         _meshScanTrimSignal.value += 1L
         _hudLoupeTrimSignal.value += 1L
+        _cameraPassthroughTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
@@ -16272,6 +16353,7 @@ class ViewerHost(
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
+            val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
         }
         if (aggressive) {
             terrainTilePipeline.clear()

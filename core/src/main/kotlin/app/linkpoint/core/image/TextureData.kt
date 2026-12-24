@@ -1225,7 +1225,10 @@ class TextureFetcher(
     val decodedMipBytes: Long get() = synchronized(decodedLock) { mipDecodedBytes }
 
     /** Full-resolution decoded texture, or null while downloading/decoding or failed. */
+    private fun isNullUuid(id: UUID): Boolean = id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
+
     fun peek(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): TextureData? {
+        if (isNullUuid(id)) return null
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             if (usage.isLuminanceBump) return null
             return peekLocalTexture(id, usage)
@@ -1366,6 +1369,7 @@ class TextureFetcher(
 
     /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
     fun peekMip(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): TextureData? {
+        if (isNullUuid(id)) return null
         if (LocalTextureRegistry.isLocalTextureId(id)) return null
         val key = UsageCacheKey(id, usage)
         val value = mipCache[key]?.completedValueOrNull() ?: return null
@@ -1378,6 +1382,7 @@ class TextureFetcher(
 
     /** True when either a full-resolution fetch or a predictive preview mip fetch is active or decoded. */
     fun hasAny(id: UUID, usage: TextureUsage? = null): Boolean {
+        if (isNullUuid(id)) return false
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             return localTextureResolver?.invoke(id) != null
         }
@@ -1392,6 +1397,7 @@ class TextureFetcher(
     }
 
     fun failure(id: UUID, usage: TextureUsage? = null): Throwable? {
+        if (isNullUuid(id)) return null
         if (usage != null) {
             val key = UsageCacheKey(id, usage)
             return fullCache[key]?.completedFailureOrNull()
@@ -1513,6 +1519,7 @@ class TextureFetcher(
         highPriority: Boolean = false,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): Boolean {
+        if (isNullUuid(id)) return false
         if (AvatarTextureSlots.isBomSentinel(id)) return false
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             if (usage.isLuminanceBump) return false
@@ -1674,6 +1681,7 @@ class TextureFetcher(
         highPriority: Boolean = false,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): Deferred<Result<TextureData>>? {
+        if (isNullUuid(id)) return null
         if (AvatarTextureSlots.isBomSentinel(id)) return null
         if (LocalTextureRegistry.isLocalTextureId(id)) return null
         val safeMax = maxDimension.coerceAtLeast(1)
@@ -1990,6 +1998,7 @@ class TextureFetcher(
         id: UUID,
         targetMaxDimension: Int = maxDimension,
     ): TextureData? {
+        if (isNullUuid(id)) return null
         if (AvatarTextureSlots.isBomSentinel(id)) return null
         val activeMax = targetMaxDimension.coerceIn(1, maxDimension.coerceAtLeast(1))
         peek(id)?.takeUnless { it.pixelFormat.isCompressed || it.pixelFormat == TexturePixelFormat.RG8 }?.let {
@@ -2061,7 +2070,7 @@ class TextureFetcher(
     }
 
     /** Currently requested target max dimension for [id], or null if not yet requested. */
-    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? = getRequestedTarget(UsageCacheKey(id, usage))
+    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? = if (isNullUuid(id)) null else getRequestedTarget(UsageCacheKey(id, usage))
 
     /**
      * Start (or join) a distance-targeted full-resolution async stream for [id] and invoke
@@ -2141,6 +2150,7 @@ class TextureFetcher(
         targetMaxDimension: Int = DEFAULT_PRELOAD_MIP_DIM,
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
     ): MipRequestResult {
+        if (isNullUuid(id)) return MipRequestResult(null, newlyQueued = false)
         if (AvatarTextureSlots.isBomSentinel(id)) return MipRequestResult(null, newlyQueued = false)
         if (LocalTextureRegistry.isLocalTextureId(id)) return MipRequestResult(null, newlyQueued = false)
         val usageKey = UsageCacheKey(id, usage)

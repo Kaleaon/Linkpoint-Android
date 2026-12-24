@@ -420,7 +420,7 @@ internal fun InviteResidentToGroupDialog(
                         ThemedSurface(
                             shape = MaterialTheme.shapes.small,
                             containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                            border = LocalLinkpointLook.current.borderStroke(color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.6f)),
+                            border = LocalLinkpointLook.current.borderStroke(color = if (isSelected) cs.primary else cs.outlineVariant),
                             useDefaultBorder = false,
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -89,6 +89,7 @@
     <string name="automation_match_parcel_label">Filtro terreno (vuoto per tutti)</string>
     <string name="automation_match_region_label">Filtro regione (vuoto per tutte)</string>
     <string name="automation_maturity_adult">Adulti</string>
+    <string name="automation_maturity_any">Qualsiasi classificazione</string>
     <string name="automation_maturity_general">Generale</string>
     <string name="automation_maturity_moderate">Moderato</string>
     <string name="automation_maturity_tiers_label">Livelli di classificazione</string>
@@ -955,6 +956,7 @@
     <string name="world_action_derender_temp">Nascondi (Temp.)</string>
     <string name="world_action_drop_desc">Lascia sul terreno nel mondo</string>
     <string name="world_action_error_request_failed">Richiesta non riuscita</string>
+    <string name="world_action_inspect_attachments">Ispeziona allegati</string>
     <string name="world_action_object_blocked">Oggetto bloccato</string>
     <string name="world_action_object_unblocked">Oggetto sbloccato</string>
     <string name="world_action_owner_fallback">Proprietario</string>
@@ -990,6 +992,10 @@
     <string name="world_action_status_friend_request_sent">Richiesta di amicizia inviata</string>
     <string name="world_action_status_move_to_trash_sent">Richiesta di spostamento nel cestino inviata</string>
     <string name="world_action_status_no_textures_to_refresh">Nessuna texture da aggiornare</string>
+    <string name="world_action_status_resident_ejected">%1$s espulso dalla particella</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s espulso e bannato dalla particella</string>
+    <string name="world_action_status_resident_frozen">%1$s congelato nella particella</string>
+    <string name="world_action_status_resident_unfrozen">%1$s scongelato nella particella</string>
     <string name="world_action_status_return_sent">Richiesta di restituzione inviata</string>
     <string name="world_action_status_take_copy_sent">Richiesta di copia inviata</string>
     <string name="world_action_status_take_sent">Richiesta di prelievo inviata</string>
@@ -1463,6 +1469,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Riconnettiti a una regione prima di rezzare un piano studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Questo piano studio non contiene prim da rezzare.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Il numero di prim del linkset (%1$d) supera il massimo consentito (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">In attesa della tua posizione nella regione prima di rezzare.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">In attesa dei dettagli della parcella attiva dal simulatore.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La creazione di oggetti è attualmente limitata da RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Budget target: %1$d LI (%2$d rimanenti)</string>
@@ -1601,7 +1608,10 @@
         <item quantity="other">%1$d prim</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Passaggio %1$d di %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Spazio di archiviazione libero insufficiente sul dispositivo per mettere in coda questa build Studio offline.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Metti in coda</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Limite di archiviazione raggiunto per le build Studio in coda. Sincronizza o scarta le build in coda per liberare spazio.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Impossibile preparare questa build Studio per la sincronizzazione offline.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" messo in coda nella posta in uscita per la sincronizzazione alla riconnessione.</string>
     <string name="world_build_rez_studio_plan_quote_button">Calcola costi di caricamento</string>
     <string name="world_build_rez_studio_plan_quote_error">Impossibile calcolare i costi di caricamento: %1$s</string>
@@ -2777,6 +2787,30 @@
     <string name="world_inline_gfx_shadows_sun">SOLE</string>
     <string name="world_inline_subview_cam_cd">Preimpostazioni fotocamera</string>
     <string name="world_inline_subview_gfx_cd">Controlli grafici rapidi</string>
+    <string name="world_inspect_attachments_blacklist">Lista nera</string>
+    <string name="world_inspect_attachments_clear_search_cd">Cancella ricerca</string>
+    <string name="world_inspect_attachments_close_cd">Chiudi ispezione allegati</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s triangoli · di %4$s</string>
+    <string name="world_inspect_attachments_creator_label">Creatore: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">Profilo creatore</string>
+    <string name="world_inspect_attachments_derender_cd">Nascondi %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">Nascondi temporaneamente</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="one">%1$s · %2$s ARC · %3$d allegato</item>
+        <item quantity="many">%1$s · %2$s ARC · %3$d allegati</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d allegati</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">Nascosto</string>
+    <string name="world_inspect_attachments_loading">Caricamento…</string>
+    <string name="world_inspect_attachments_mesh_badge">Maglia</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triangoli</string>
+    <string name="world_inspect_attachments_no_matches">Nessun allegato corrispondente.</string>
+    <string name="world_inspect_attachments_owner_profile">Profilo proprietario</string>
+    <string name="world_inspect_attachments_search_placeholder">Cerca allegati o creatori</string>
+    <string name="world_inspect_attachments_sort_attach_point">Punto di attacco</string>
+    <string name="world_inspect_attachments_sort_complexity">Complessità</string>
+    <string name="world_inspect_attachments_sort_name">Nome</string>
+    <string name="world_inspect_attachments_title">Ispeziona allegati</string>
     <string name="world_inspector_action_derender">Nascondi</string>
     <string name="world_inspector_action_reset_scripts">Ripristina script</string>
     <string name="world_inspector_card_geometry">Trasformazione e geometria</string>
@@ -3640,6 +3674,8 @@
     <string name="world_phototools_panel_title">Studio Phototools</string>
     <string name="world_phototools_passthrough_camera_error">Impossibile avviare l’anteprima della fotocamera.</string>
     <string name="world_phototools_passthrough_hint">Inclina per inquadrare, trascina per ruotare o alzare, pizzica per ridimensionare, tocca per ricentrare.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Fotocamera passthrough in pausa con il risparmio energetico attivo.</string>
+    <string name="world_phototools_passthrough_paused_memory">Fotocamera passthrough in pausa per liberare memoria.</string>
     <string name="world_phototools_passthrough_paused_thermal">Fotocamera passthrough in pausa per temperatura elevata del dispositivo.</string>
     <string name="world_phototools_passthrough_recenter">Ricentra</string>
     <string name="world_phototools_passthrough_switch_camera_front">Fotocamera frontale</string>
