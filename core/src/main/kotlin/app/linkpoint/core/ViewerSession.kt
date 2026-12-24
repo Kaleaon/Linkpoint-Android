@@ -164,6 +164,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -6889,8 +6891,9 @@ class ViewerSession(
         fresh.send(initialAgentUpdate)
         agentUpdateCoordinator.recordSent(initialSnapshot)
         syncSimulatorAlwaysRun()
+        val movementRetryDispatcher = currentCoroutineContext()[ContinuationInterceptor] ?: EmptyCoroutineContext
         val movementRetryJob = if (movementRetryIntervalMs > 0L) {
-            scope.launch {
+            scope.launch(movementRetryDispatcher) {
                 while (isActive && !done.isCompleted) {
                     delay(movementRetryIntervalMs)
                     if (!done.isCompleted && circuit === fresh && !tearingDown) {
