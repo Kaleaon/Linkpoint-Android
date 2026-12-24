@@ -377,4 +377,39 @@ class GlesUnderwaterOpticsAndDisplacerTest {
         assertArrayEquals(FloatArray(4), wakes, 1e-5f)
         assertArrayEquals(FloatArray(16), rects, 1e-5f)
     }
+
+    @Test
+    fun uniformPolicyEnablesTerrainAndRipplesForRegionWaterAndAlwaysDisablesThemForWaterPrims() {
+        val bothEnabled = GlesWaterUniformPolicy.resolveRegionSurfaceFlags(
+            hasTerrainHeight = true,
+            rippleActive = true,
+        )
+        assertEquals(1f, bothEnabled.useTerrainHeight, 1e-5f)
+        assertEquals(1f, bothEnabled.useRippleMap, 1e-5f)
+
+        val terrainOnly = GlesWaterUniformPolicy.resolveRegionSurfaceFlags(
+            hasTerrainHeight = true,
+            rippleActive = false,
+        )
+        assertEquals(1f, terrainOnly.useTerrainHeight, 1e-5f)
+        assertEquals(0f, terrainOnly.useRippleMap, 1e-5f)
+
+        val ripplesOnly = GlesWaterUniformPolicy.resolveRegionSurfaceFlags(
+            hasTerrainHeight = false,
+            rippleActive = true,
+        )
+        assertEquals(0f, ripplesOnly.useTerrainHeight, 1e-5f)
+        assertEquals(1f, ripplesOnly.useRippleMap, 1e-5f)
+
+        val neitherEnabled = GlesWaterUniformPolicy.resolveRegionSurfaceFlags(
+            hasTerrainHeight = false,
+            rippleActive = false,
+        )
+        assertEquals(0f, neitherEnabled.useTerrainHeight, 1e-5f)
+        assertEquals(0f, neitherEnabled.useRippleMap, 1e-5f)
+
+        val primFlags = GlesWaterUniformPolicy.resolvePrimSurfaceFlags()
+        assertEquals(0f, primFlags.useTerrainHeight, 1e-5f)
+        assertEquals(0f, primFlags.useRippleMap, 1e-5f)
+    }
 }
