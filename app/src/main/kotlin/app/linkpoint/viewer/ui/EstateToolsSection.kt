@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.RestartAlt
@@ -28,6 +27,7 @@ import app.linkpoint.core.model.canReleaseParcel
 import app.linkpoint.core.model.canSetParcelSale
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -370,7 +370,7 @@ fun EstateToolsSection(
                 enabled = isConnected && broadcastMsg.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("estate_broadcast_btn"),
             ) {
-                Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.settings_estate_tools_broadcast))
             }
@@ -380,7 +380,7 @@ fun EstateToolsSection(
                 enabled = false,
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("estate_broadcast_btn"),
             ) {
-                Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.settings_estate_tools_broadcast))
             }
