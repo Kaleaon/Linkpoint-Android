@@ -1458,7 +1458,11 @@ internal class WorldRendererEnvironmentDelegate(
             view.guardBandOptions = guardBand
             syncRefractionGuardBand(profile.guardBandEnabled)
 
-            terrain.setTriplanarEnabled(profile.terrainTriplanarEnabled)
+            terrain.setTriplanarEnabled(
+                enabled = profile.terrainTriplanarEnabled,
+                fadeStartMeters = profile.terrainTriplanarFadeStartMeters,
+                fadeEndMeters = profile.terrainTriplanarFadeEndMeters,
+            )
         }
     }
 

@@ -247,6 +247,12 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertTrue(fs.contains("const float triWeightEps = 0.01;"))
         assertTrue(fs.contains("const float slopeThreshold = 0.90;"))
         assertTrue(fs.contains("uUseTriplanar > 0.5"))
+        assertTrue(fs.contains("uniform vec2 uTriplanarFadeParams;"))
+        assertTrue(fs.contains("if (triFadeEnd <= 0.0 || camDist >= triFadeEnd)"))
+        assertTrue(fs.contains("triW = mix(vec3(0.0, 0.0, 1.0), triW, distFade);"))
+        assertTrue(fs.contains("float computeHeightBlendWeight("))
+        assertTrue(fs.contains("if (sampleLower && sampleUpper && bothDetailsLoaded)"))
+        assertTrue(fs.contains("f = computeHeightBlendWeight(f, lower, lowerMrAo.z, upper, upperMrAo.z, heightBlendStrength);"))
 
         // Analytic heightfield tangent frame from vNormal + Cook-Torrance PBR.
         assertTrue(fs.contains("mat3 worldTbn = mat3(hT, hB, worldGeoNormal);"))
