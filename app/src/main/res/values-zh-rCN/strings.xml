@@ -842,7 +842,9 @@
     <string name="group_role_abilities_no_matches">没有符合筛选条件的权限。</string>
     <string name="group_role_abilities_overflow_chip">另外 +%1$d 项</string>
     <string name="group_role_abilities_search_clear_cd">清除权限搜索</string>
-    <string name="group_role_abilities_search_placeholder">搜索 %1$d 项权限…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="other">搜索 %1$d 项权限…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">全选</string>
     <string name="group_role_action_delete">删除</string>
     <string name="group_role_action_edit">编辑</string>

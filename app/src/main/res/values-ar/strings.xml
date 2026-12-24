@@ -932,7 +932,14 @@
     <string name="group_role_abilities_no_matches">لا توجد صلاحيات تطابق الفلتر.</string>
     <string name="group_role_abilities_overflow_chip">&#x2066;+%1$d&#x2069; إضافية</string>
     <string name="group_role_abilities_search_clear_cd">مسح بحث الصلاحيات</string>
-    <string name="group_role_abilities_search_placeholder">البحث في %1$d صلاحية…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="zero">البحث في الصلاحيات (%1$d)…</item>
+        <item quantity="one">البحث في صلاحية واحدة (%1$d)…</item>
+        <item quantity="two">البحث في صلاحيتين (%1$d)…</item>
+        <item quantity="few">البحث في %1$d صلاحيات…</item>
+        <item quantity="many">البحث في %1$d صلاحية…</item>
+        <item quantity="other">البحث في %1$d صلاحية…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">تحديد الكل</string>
     <string name="group_role_action_delete">حذف</string>
     <string name="group_role_action_edit">تعديل</string>

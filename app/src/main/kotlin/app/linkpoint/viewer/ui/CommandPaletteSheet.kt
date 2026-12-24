@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -457,7 +458,12 @@ internal fun CommandPaletteSheetContent(
     val announcementText = if (matches.isEmpty()) {
         stringResource(R.string.world_command_palette_no_matches_announcement)
     } else {
-        stringResource(R.string.world_command_palette_matches_announcement, matches.size, matches.first().entry.title)
+        pluralStringResource(
+            R.plurals.world_command_palette_matches_announcement,
+            matches.size,
+            matches.size,
+            matches.first().entry.title,
+        )
     }
 
     ViewportBoundedSheetBody(

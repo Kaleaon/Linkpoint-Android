@@ -878,7 +878,11 @@
     <string name="group_role_abilities_no_matches">Ningún permiso coincide con tu filtro.</string>
     <string name="group_role_abilities_overflow_chip">+%1$d más</string>
     <string name="group_role_abilities_search_clear_cd">Limpiar búsqueda de permisos</string>
-    <string name="group_role_abilities_search_placeholder">Buscar en %1$d permisos…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Buscar en %1$d permiso…</item>
+        <item quantity="many">Buscar en %1$d permisos…</item>
+        <item quantity="other">Buscar en %1$d permisos…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Seleccionar todo</string>
     <string name="group_role_action_delete">Eliminar</string>
     <string name="group_role_action_edit">Editar</string>

@@ -896,7 +896,12 @@
     <string name="group_role_abilities_no_matches">Нет прав, соответствующих фильтру.</string>
     <string name="group_role_abilities_overflow_chip">еще +%1$d</string>
     <string name="group_role_abilities_search_clear_cd">Очистить поиск прав</string>
-    <string name="group_role_abilities_search_placeholder">Поиск среди %1$d прав…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Поиск среди %1$d права…</item>
+        <item quantity="few">Поиск среди %1$d прав…</item>
+        <item quantity="many">Поиск среди %1$d прав…</item>
+        <item quantity="other">Поиск среди %1$d права…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Выбрать все</string>
     <string name="group_role_action_delete">Удалить</string>
     <string name="group_role_action_edit">Изменить</string>

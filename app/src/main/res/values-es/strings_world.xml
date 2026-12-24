@@ -1551,7 +1551,11 @@
     <string name="world_build_rez_studio_plan_error_open_file">No se pudo abrir el archivo seleccionado.</string>
     <string name="world_build_rez_studio_plan_error_too_large">El archivo de plan de estudio supera el límite de %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">La sesión del visor bloqueó la creación del prim \"%1$s\".</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">La creación se detuvo antes de cualquier subida o prim: faltan %1$d datos de recursos incluidos referenciados. Vuelve a exportar el plan con sus recursos o desactiva la subida de recursos incluidos.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">La creación se detuvo antes de cualquier subida o prim: falta %1$d archivo de datos de un recurso incluido referenciado. Vuelve a exportar el plan con sus recursos o desactiva la subida de recursos incluidos.</item>
+        <item quantity="many">La creación se detuvo antes de cualquier subida o prim: faltan %1$d archivos de datos de recursos incluidos referenciados. Vuelve a exportar el plan con sus recursos o desactiva la subida de recursos incluidos.</item>
+        <item quantity="other">La creación se detuvo antes de cualquier subida o prim: faltan %1$d archivos de datos de recursos incluidos referenciados. Vuelve a exportar el plan con sus recursos o desactiva la subida de recursos incluidos.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Se agotó el tiempo de espera del ObjectUpdate del simulador para \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Error al crear (%2$s). Ya se creó %1$d prim en el mundo.</item>
@@ -2379,7 +2383,11 @@
     <string name="world_command_palette_kill_switch_banner">El interruptor de emergencia está activado. Toda ejecución de comandos está deshabilitada hasta reactivarlo en el Centro de control de agentes.</string>
     <string name="world_command_palette_listening">Escuchando… di un comando</string>
     <string name="world_command_palette_listening_muted_voice">Escuchando… voz espacial silenciada temporalmente</string>
-    <string name="world_command_palette_matches_announcement">%1$d coincidencias. Mejor resultado: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d coincidencia. Mejor resultado: %2$s</item>
+        <item quantity="many">%1$d coincidencias. Mejor resultado: %2$s</item>
+        <item quantity="other">%1$d coincidencias. Mejor resultado: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Sin comandos coincidentes</string>
     <string name="world_command_palette_routine_started">Rutina iniciada: %1$s</string>
     <string name="world_command_palette_run">Ejecutar</string>
@@ -3522,7 +3530,17 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Tipo de recurso no compatible con la exportación .oxp</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Exportación detenida: %1$s supera el límite de %2$d MB por recurso de este dispositivo.</string>
     <string name="world_oxp_backup_export_button">Exportar .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">Faltan %1$d recursos y %2$d elementos de contenido que no se pudieron descargar.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">No se pudo descargar %1$d recurso</item>
+        <item quantity="many">No se pudieron descargar %1$d recursos</item>
+        <item quantity="other">No se pudieron descargar %1$d recursos</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">no se pudo descargar %1$d elemento de contenido</item>
+        <item quantity="many">no se pudieron descargar %1$d elementos de contenido</item>
+        <item quantity="other">no se pudieron descargar %1$d elementos de contenido</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Error en la exportación (%1$d de %2$d recursos descargados): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Incluir scripts, tarjetas, sonidos y animaciones permitidos</string>
     <string name="world_oxp_backup_include_contents_title">Incluir contenido del objeto</string>

@@ -1617,7 +1617,12 @@
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Создание прима «%1$s» было заблокировано сеансом клиента.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Создание остановлено до любой загрузки или прима: отсутствуют данные встроенных ресурсов: %1$d. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">Создание остановлено до любой загрузки или прима: отсутствует %1$d файл данных встроенного ресурса. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="few">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файла данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="many">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файлов данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="other">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файла данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Превышено время ожидания ObjectUpdate от симулятора для «%1$s».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Ошибка создания (%2$s). В мире уже создан %1$d прим.</item>
@@ -2470,7 +2475,12 @@
     <string name="world_command_palette_kill_switch_banner">Аварийный выключатель активен. Выполнение команд отключено до повторного включения в Центре управления агентами.</string>
     <string name="world_command_palette_listening">Слушаю… произнесите команду</string>
     <string name="world_command_palette_listening_muted_voice">Слушаю… пространственный голос временно отключён</string>
-    <string name="world_command_palette_matches_announcement">Совпадений: %1$d. Лучшее: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d совпадение. Лучшее: %2$s</item>
+        <item quantity="few">%1$d совпадения. Лучшее: %2$s</item>
+        <item quantity="many">%1$d совпадений. Лучшее: %2$s</item>
+        <item quantity="other">%1$d совпадения. Лучшее: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Нет подходящих команд</string>
     <string name="world_command_palette_routine_started">Сценарий запущен: %1$s</string>
     <string name="world_command_palette_run">Выполнить</string>
@@ -3647,7 +3657,19 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Неподдерживаемый тип ресурса для экспорта .oxp</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Экспорт остановлен: %1$s превышает лимит %2$d МБ на один ресурс для этого устройства.</string>
     <string name="world_oxp_backup_export_button">Экспорт .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">Не удалось загрузить %1$d ресурсов и %2$d элементов содержимого.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">Не удалось загрузить %1$d ресурс</item>
+        <item quantity="few">Не удалось загрузить %1$d ресурса</item>
+        <item quantity="many">Не удалось загрузить %1$d ресурсов</item>
+        <item quantity="other">Не удалось загрузить %1$d ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">не удалось загрузить %1$d элемент содержимого</item>
+        <item quantity="few">не удалось загрузить %1$d элемента содержимого</item>
+        <item quantity="many">не удалось загрузить %1$d элементов содержимого</item>
+        <item quantity="other">не удалось загрузить %1$d элемента содержимого</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Включить разрешённые скрипты, заметки, звуки и анимации</string>
     <string name="world_oxp_backup_include_contents_title">Включить содержимое объекта</string>

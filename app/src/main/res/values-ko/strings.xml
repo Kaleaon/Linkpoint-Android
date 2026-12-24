@@ -842,7 +842,9 @@
     <string name="group_role_abilities_no_matches">필터와 일치하는 권한이 없습니다.</string>
     <string name="group_role_abilities_overflow_chip">+%1$d개 더</string>
     <string name="group_role_abilities_search_clear_cd">권한 검색 지우기</string>
-    <string name="group_role_abilities_search_placeholder">%1$d개 권한 검색…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="other">%1$d개 권한 검색…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">모두 선택</string>
     <string name="group_role_action_delete">삭제</string>
     <string name="group_role_action_edit">편집</string>

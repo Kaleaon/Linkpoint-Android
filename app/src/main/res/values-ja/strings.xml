@@ -842,7 +842,9 @@
     <string name="group_role_abilities_no_matches">条件に一致する権限がありません。</string>
     <string name="group_role_abilities_overflow_chip">他 %1$d 件</string>
     <string name="group_role_abilities_search_clear_cd">権限検索をクリア</string>
-    <string name="group_role_abilities_search_placeholder">%1$d 件の権限を検索…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="other">%1$d 件の権限を検索…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">すべて選択</string>
     <string name="group_role_action_delete">削除</string>
     <string name="group_role_action_edit">編集</string>

@@ -1749,7 +1749,14 @@
     <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
     <string name="world_build_rez_studio_plan_error_too_large">يتجاوز ملف خطة الاستوديو الحد الأقصى البالغ %1$d ميغابايت.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">حظرت جلسة العارض إنشاء الكائن \"%1$s\".</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">توقف الإنشاء قبل أي رفع أو إنشاء كائن: هناك %1$d من بيانات الأصول المدمجة المشار إليها مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="zero">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات الأصول المدمجة المشار إليها المفقودة (%1$d). أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+        <item quantity="one">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات أصل مدمج واحد مفقودة (%1$d). أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+        <item quantity="two">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات أصلين مدمجين مفقودة (%1$d). أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+        <item quantity="few">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات %1$d أصول مدمجة مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+        <item quantity="many">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات %1$d أصلًا مدمجًا مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+        <item quantity="other">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات %1$d أصل مدمج مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="zero">فشل الإنشاء (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d).</item>
@@ -2652,7 +2659,14 @@
     <string name="world_command_palette_kill_switch_banner">مفتاح الإيقاف الطارئ مفعّل. تم تعطيل تنفيذ جميع الأوامر حتى إعادة التفعيل في مركز التحكم بالوكيل.</string>
     <string name="world_command_palette_listening">جارٍ الاستماع… انطق أمراً</string>
     <string name="world_command_palette_listening_muted_voice">جارٍ الاستماع… تم كتم الصوت المكاني مؤقتاً</string>
-    <string name="world_command_palette_matches_announcement">%1$d نتائج مطابقة. أفضل نتيجة: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="zero">لا توجد نتائج مطابقة (%1$d). أفضل نتيجة: %2$s</item>
+        <item quantity="one">نتيجة مطابقة واحدة (%1$d). أفضل نتيجة: %2$s</item>
+        <item quantity="two">نتيجتان مطابقتان (%1$d). أفضل نتيجة: %2$s</item>
+        <item quantity="few">%1$d نتائج مطابقة. أفضل نتيجة: %2$s</item>
+        <item quantity="many">%1$d نتيجة مطابقة. أفضل نتيجة: %2$s</item>
+        <item quantity="other">%1$d نتيجة مطابقة. أفضل نتيجة: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">لا توجد أوامر مطابقة</string>
     <string name="world_command_palette_routine_started">بدأ الإجراء: %1$s</string>
     <string name="world_command_palette_run">تشغيل</string>
@@ -3897,7 +3911,23 @@
     <string name="world_oxp_backup_deny_unsupported_asset">نوع أصل غير مدعوم لتصدير .oxp</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">توقف التصدير: يتجاوز %1$s حد %2$d ميجابايت لكل أصل على هذا الجهاز.</string>
     <string name="world_oxp_backup_export_button">تصدير .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">تعذّر تنزيل %1$d أصول و%2$d عناصر محتوى.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="zero">لم يفشل تنزيل أي أصل (%1$d)</item>
+        <item quantity="one">تعذّر تنزيل أصل واحد (%1$d)</item>
+        <item quantity="two">تعذّر تنزيل أصلين (%1$d)</item>
+        <item quantity="few">تعذّر تنزيل %1$d أصول</item>
+        <item quantity="many">تعذّر تنزيل %1$d أصلًا</item>
+        <item quantity="other">تعذّر تنزيل %1$d أصل</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="zero">لم يفشل تنزيل أي عنصر محتوى (%1$d)</item>
+        <item quantity="one">تعذّر تنزيل عنصر محتوى واحد (%1$d)</item>
+        <item quantity="two">تعذّر تنزيل عنصري محتوى (%1$d)</item>
+        <item quantity="few">تعذّر تنزيل %1$d عناصر محتوى</item>
+        <item quantity="many">تعذّر تنزيل %1$d عنصر محتوى</item>
+        <item quantity="other">تعذّر تنزيل %1$d عنصر محتوى</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s؛ %2$s.</string>
     <string name="world_oxp_backup_failed_summary">فشل التصدير (تم تنزيل %1$d من %2$d أصول): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">تضمين النصوص البرمجية والبطاقات والأصوات والحركات المسموح بها</string>
     <string name="world_oxp_backup_include_contents_title">تضمين محتويات الكائن</string>
