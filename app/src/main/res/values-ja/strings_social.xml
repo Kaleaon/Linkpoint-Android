@@ -26,7 +26,6 @@
     <string name="alt_monitor_title">アルトモニター</string>
     <string name="alt_monitor_topbar_badge">アルト · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">アルトモニターを開く</string>
-    <string name="alt_monitor_topbar_badge_unread">アルト · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="other">未読 %1$d 件</item>
     </plurals>
@@ -561,7 +560,9 @@
     <string name="social_accounts_grid_active">%1$s · 使用中</string>
     <string name="social_accounts_remove_resident_cd">%1$s を削除</string>
     <string name="social_accounts_saved_password_cd">保存済みパスワード</string>
-    <string name="social_alt_monitor_limit_reached">同時に監視できるアルトは最大2つまでです。</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="other">同時に監視できるアルトは最大%1$dつまでです。</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">バックグラウンド監視にはこのアカウントのパスワード保存が必要です。</string>
     <string name="social_alt_monitor_tos_required">監視前にこのグリッドの利用規約に同意してください。</string>
     <string name="social_alt_switch_biometric_cancelled">生体認証によるロック解除がキャンセルされました。アカウント切替を中止しました。</string>
