@@ -629,6 +629,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     bottomCenterBandBottomPadding = bottomCenterBandBottomPadding,
                     showMacroStrip = showMacroStrip,
                     hudTapMacros = hudTapMacros,
+                    activeTopBannerHeightDp = if (activeTopBanner != null && !effectiveOneHandedMode.isActive) {
+                        maxOf(with(density) { topBannerHeightPx.toDp() }, HUD_MIN_TOP_BANNER_HEIGHT)
+                    } else {
+                        0.dp
+                    },
                 )
                 if (!zenMode && hud2dEditLayoutMode) {
                     Hud2dSnapGridOverlay(
