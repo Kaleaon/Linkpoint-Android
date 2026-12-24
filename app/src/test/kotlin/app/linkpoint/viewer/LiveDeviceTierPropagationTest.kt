@@ -936,6 +936,49 @@ class LiveDeviceTierPropagationTest {
         }
     }
 
+    @Test
+    fun `ViewerHost wires voiceLiveCaptions tier limits and runtime reclassification`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val constrainedSp = app.getSharedPreferences("live_tier_voice_captions_constrained_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = constrainedSp.edit().clear().commit()
+        val constrainedHost = ViewerHost(app, Prefs(constrainedSp, DeviceTierDefaults.CONSTRAINED))
+        try {
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+                constrainedHost.voiceLiveCaptions.maxStoredSegments,
+            )
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED_VOICE_CAPTION_RING_BUFFER_BYTES,
+                constrainedHost.voiceLiveCaptions.ringBufferCapacityBytes,
+            )
+        } finally {
+            constrainedHost.close()
+        }
+
+        val standardSp = app.getSharedPreferences("live_tier_voice_captions_standard_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = standardSp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(standardSp, DeviceTierDefaults.STANDARD))
+        try {
+            assertEquals(
+                DeviceTierDefaults.STANDARD_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+                host.voiceLiveCaptions.maxStoredSegments,
+            )
+            assertEquals(
+                DeviceTierDefaults.STANDARD_VOICE_CAPTION_RING_BUFFER_BYTES,
+                host.voiceLiveCaptions.ringBufferCapacityBytes,
+            )
+
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+            assertEquals(
+                DeviceTierDefaults.CONSTRAINED_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+                host.voiceLiveCaptions.maxStoredSegments,
+            )
+        } finally {
+            host.close()
+        }
+    }
+
     private class TierTrackingRenderEngine(
         backend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     ) : FakeWorldRenderEngine(backend) {

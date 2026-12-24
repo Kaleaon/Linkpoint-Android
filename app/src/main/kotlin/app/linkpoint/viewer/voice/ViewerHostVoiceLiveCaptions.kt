@@ -15,6 +15,8 @@ internal fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionCont
     resolveSpeakerName = { session.knownName(it) },
     localAgentIdProvider = { session.selfId },
     initialEnabled = prefs.voiceLiveCaptionsEnabled,
+    maxStoredSegments = prefs.deviceTierDefaults.voiceCaptionMaxStoredSegments,
+    ringBufferCapacityBytes = prefs.deviceTierDefaults.voiceCaptionRingBufferBytes,
     initialTranslationEnabled = prefs.voiceLiveCaptionsTranslationEnabled,
     initialSpokenLanguageTag = prefs.voiceLiveCaptionsSpokenLanguageTag,
     initialDisplayMode = prefs.voiceLiveCaptionsDisplayMode,

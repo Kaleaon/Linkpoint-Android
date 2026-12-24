@@ -178,6 +178,8 @@ data class DeviceTierDefaults(
     val localGridServerConfig: LocalGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
     val environmentAcousticsEnabled: Boolean = true,
     val maxBinauralAudioSources: Int = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
+    val voiceCaptionMaxStoredSegments: Int = STANDARD_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+    val voiceCaptionRingBufferBytes: Int = STANDARD_VOICE_CAPTION_RING_BUFFER_BYTES,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -410,6 +412,12 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES: Int = 8
         const val STANDARD_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
         const val HIGH_END_MAX_BINAURAL_AUDIO_SOURCES: Int = 16
+        const val CONSTRAINED_VOICE_CAPTION_MAX_STORED_SEGMENTS: Int = 64
+        const val STANDARD_VOICE_CAPTION_MAX_STORED_SEGMENTS: Int = 200
+        const val HIGH_END_VOICE_CAPTION_MAX_STORED_SEGMENTS: Int = 200
+        const val CONSTRAINED_VOICE_CAPTION_RING_BUFFER_BYTES: Int = 32 * 1024
+        const val STANDARD_VOICE_CAPTION_RING_BUFFER_BYTES: Int = 64 * 1024
+        const val HIGH_END_VOICE_CAPTION_RING_BUFFER_BYTES: Int = 64 * 1024
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -613,6 +621,8 @@ data class DeviceTierDefaults(
             localGridServerConfig = CONSTRAINED_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = false,
             maxBinauralAudioSources = CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES,
+            voiceCaptionMaxStoredSegments = CONSTRAINED_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+            voiceCaptionRingBufferBytes = CONSTRAINED_VOICE_CAPTION_RING_BUFFER_BYTES,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -739,6 +749,8 @@ data class DeviceTierDefaults(
             localGridServerConfig = STANDARD_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = STANDARD_MAX_BINAURAL_AUDIO_SOURCES,
+            voiceCaptionMaxStoredSegments = STANDARD_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+            voiceCaptionRingBufferBytes = STANDARD_VOICE_CAPTION_RING_BUFFER_BYTES,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -865,6 +877,8 @@ data class DeviceTierDefaults(
             localGridServerConfig = HIGH_END_LOCAL_GRID_SERVER_CONFIG,
             environmentAcousticsEnabled = true,
             maxBinauralAudioSources = HIGH_END_MAX_BINAURAL_AUDIO_SOURCES,
+            voiceCaptionMaxStoredSegments = HIGH_END_VOICE_CAPTION_MAX_STORED_SEGMENTS,
+            voiceCaptionRingBufferBytes = HIGH_END_VOICE_CAPTION_RING_BUFFER_BYTES,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
