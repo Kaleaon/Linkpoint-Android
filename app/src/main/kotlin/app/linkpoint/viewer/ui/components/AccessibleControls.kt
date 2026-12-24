@@ -3658,6 +3658,7 @@ fun ThemedEntityActionButton(
     colors: ButtonColors? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     fallbackEntity: String = "",
+    playInteractionSound: Boolean = true,
 ) {
     val spokenLabel = AccessibleControlsDefaults.formatEntityActionLabel(
         action = actionLabel,
@@ -3701,6 +3702,7 @@ fun ThemedEntityActionButton(
         enabled = enabled,
         colors = colors,
         contentPadding = contentPadding,
+        playInteractionSound = playInteractionSound,
         content = buttonContent,
     )
 }
