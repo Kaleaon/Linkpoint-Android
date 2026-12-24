@@ -12,7 +12,10 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,12 +43,21 @@ class ViewerHostAssetStreamingTierTest {
     private fun buildHost(tierDefaults: DeviceTierDefaults, prefsName: String): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
         val prefs = Prefs(sp, deviceTierDefaults = tierDefaults)
-        return ViewerHost(
+        // These tests exercise explicit startup defaults and manual reclassification,
+        // not the asynchronous hardware probe (covered by DeviceTierPrefsAndProbeTest).
+        // Keep that job on its own test scheduler so the Robolectric renderer cannot
+        // race the selected test tier on the production dispatcher.
+        val probeDispatcher = StandardTestDispatcher(TestCoroutineScheduler())
+        val host = ViewerHost(
             app = app,
             prefs = prefs,
             httpOverride = stubHttp,
+            renderBackendProbeDispatcher = probeDispatcher,
         )
+        assertFalse("Hardware probe must remain queued in this fixture", host.renderBackendProbeJob!!.isCompleted)
+        return host
     }
 
     @Test
