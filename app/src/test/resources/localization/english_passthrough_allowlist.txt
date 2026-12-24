@@ -385,7 +385,6 @@ plurals:commerce_upload_materials_count[one]
 string:world_command_palette_category_social
 string:world_target_picker_type_avatar
 string:alt_monitor_topbar_badge
-string:alt_monitor_topbar_badge_unread
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:world_build_edit_kind_legacy_material
 plurals:social_chat_landmark_avatars[one]
@@ -568,7 +567,6 @@ plurals:service_status_companion_alts_online[other]
 string:alt_monitor_status_offline
 string:alt_monitor_status_online
 string:alt_monitor_topbar_badge
-string:alt_monitor_topbar_badge_unread
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:cmd_palette_slot_wear_or_detach_inventory_query_label
 string:world_build_edit_kind_legacy_material
@@ -823,8 +821,6 @@ string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
 string:dest_grid_console_severity_info
 string:hop_itinerary_hud_pause
-string:offline_build_studio_alpha
-string:offline_build_studio_position_section
 string:shell_soft_key_options
 string:split_detail_label_distance
 string:split_detail_label_position
@@ -865,7 +861,6 @@ string:inventory_filter_section_date
 string:social_voice_captions_layout_spatial
 string:world_target_picker_type_avatar
 string:alt_monitor_topbar_badge
-string:alt_monitor_topbar_badge_unread
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:cmd_palette_slot_control_movement_action_label
 string:cmd_palette_slot_send_local_chat_message_label
@@ -1250,8 +1245,6 @@ string:world_lag_meter_severity_normal
 string:dest_grid_console_severity_info
 string:hop_itinerary_hud_pause
 string:offline_build_shape_torus
-string:offline_build_studio_alpha
-string:offline_build_studio_position_section
 string:split_detail_label_position
 string:split_detail_label_prims
 string:split_detail_label_region
@@ -1290,7 +1283,6 @@ plurals:service_status_companion_alts_online[other]
 string:alt_monitor_status_offline
 string:alt_monitor_status_online
 string:alt_monitor_topbar_badge
-string:alt_monitor_topbar_badge_unread
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 plurals:social_chat_landmark_avatars[one]
 string:world_build_studio_filter_limit_distance_on_chip

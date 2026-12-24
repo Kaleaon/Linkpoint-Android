@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">已折叠</string>
     <string name="a11y_state_expanded">已展开</string>
     <string name="action_cancel">取消</string>
+    <string name="action_close">关闭</string>
     <string name="action_retry">重试</string>
+    <string name="action_undo">撤销</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
     <string name="appearance_grid_hover_min">-2.00 m</string>
     <string name="appearance_grid_hover_step_minus">-0.01 m</string>
@@ -455,6 +457,7 @@
     <string name="diagnostics_copy_system_info">复制系统信息</string>
     <string name="diagnostics_copy_telemetry">复制遥测快照</string>
     <string name="diagnostics_frame_time_label">帧耗时</string>
+    <string name="diagnostics_http_asset_inbound_label">传入的 HTTP 资产</string>
     <string name="diagnostics_live_telemetry_title">实时模拟器遥测</string>
     <string name="diagnostics_network_panel_subtitle">UDP 带宽与模拟器主机</string>
     <string name="diagnostics_network_panel_title">网络与协议栈</string>
@@ -834,13 +837,19 @@
     <string name="group_preferences_subtitle">该组的控制通知和概况列表</string>
     <string name="group_preferences_title">首选项</string>
     <string name="group_role_abilities_clear">清除</string>
-    <string name="group_role_abilities_count">已启用 %1$d/%2$d</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="other">已启用 %1$d/%2$d</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">仅已启用</string>
     <string name="group_role_abilities_heading">权限</string>
     <string name="group_role_abilities_no_matches">没有符合筛选条件的权限。</string>
-    <string name="group_role_abilities_overflow_chip">另外 +%1$d 项</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="other">另外 +%1$d 项</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">清除权限搜索</string>
-    <string name="group_role_abilities_search_placeholder">搜索 %1$d 项权限…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="other">搜索 %1$d 项权限…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">全选</string>
     <string name="group_role_action_delete">删除</string>
     <string name="group_role_action_edit">编辑</string>
@@ -1396,6 +1405,7 @@
     <string name="inventory_undo_action_move">移动</string>
     <string name="inventory_undo_action_rename">重命名</string>
     <string name="inventory_undo_action_trash">移至回收站</string>
+    <string name="inventory_undo_action_triage">整理</string>
     <string name="inventory_undo_applied">已撤销%1$s</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="other">已对%2$d个项目撤销%1$s（%3$d个失败）。</item>
@@ -1795,6 +1805,22 @@
     <string name="outfits_arc_unlimited">无限制</string>
     <string name="outfits_arc_within_limit">在上限 %1$s 以内</string>
     <string name="outfits_collapse_contents_cd">隐藏服装内容</string>
+    <string name="outfits_color_dominant_dots_cd">服装主色</string>
+    <string name="outfits_color_filter_empty">没有已保存的服装与此色样匹配。</string>
+    <string name="outfits_color_manual_picker_subtitle">选择色样，按感知色彩相似度筛选服装。</string>
+    <string name="outfits_color_manual_picker_title">选择色样</string>
+    <string name="outfits_color_manual_swatch_fallback">手动选择色样</string>
+    <string name="outfits_color_match_button">颜色匹配</string>
+    <string name="outfits_color_match_button_cd">用相机采集现实颜色以匹配服装</string>
+    <string name="outfits_color_match_percent">匹配度 %1$d%%</string>
+    <string name="outfits_color_swatch_charcoal">炭灰色</string>
+    <string name="outfits_color_swatch_clear_cd">清除颜色筛选</string>
+    <string name="outfits_color_swatch_cobalt">钴蓝色</string>
+    <string name="outfits_color_swatch_crimson">深红色</string>
+    <string name="outfits_color_swatch_emerald">深翠绿色</string>
+    <string name="outfits_color_swatch_gold">金色</string>
+    <string name="outfits_color_swatch_ivory">象牙色</string>
+    <string name="outfits_color_swatch_sampled">采样色：%1$s</string>
     <string name="outfits_detach_all">全部卸下</string>
     <string name="outfits_detach_all_confirm_body">一步卸下所有已穿戴的身体附件。HUD 和 RLVa 锁定的附件将保持穿戴。</string>
     <string name="outfits_detach_all_confirm_body_with_huds">一步卸下所有已穿戴的身体附件和 HUD。RLVa 锁定的附件将保持穿戴。</string>
@@ -1807,6 +1833,60 @@
     <string name="outfits_diagnostics_section_title">外观诊断</string>
     <string name="outfits_empty_contents">此服装中没有穿戴物或附件。</string>
     <string name="outfits_expand_contents_cd">显示服装内容</string>
+    <string name="outfits_hygiene_broken_links_row">失效链接（%1$d）</string>
+    <string name="outfits_hygiene_button">整理</string>
+    <string name="outfits_hygiene_button_cd">打开衣橱整理检查</string>
+    <string name="outfits_hygiene_cancel">取消</string>
+    <string name="outfits_hygiene_clean_badge">一切正常</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="other">已移除 %1$d 个损坏的链接。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="other">已移除 %1$d 个损坏的链接</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s，并%2$s。</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="other">已删除 %1$d 个空的服装文件夹。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="other">删除了 %1$d 个空的服装文件夹</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">正在整理衣橱…</string>
+    <string name="outfits_hygiene_cleanup_failed">部分衣橱整理操作未能完成。</string>
+    <string name="outfits_hygiene_close_cd">关闭衣橱整理检查</string>
+    <string name="outfits_hygiene_confirm_action">立即整理</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="other">要从“我的服装”中移除 %1$d 个损坏的链接吗？当前穿着的服装和资料库链接永远不会被修改。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="other">移除 %1$d 个损坏的链接</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">要%1$s，并%2$s吗？</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="other">要将 %1$d 个空的服装文件夹移到回收站吗？</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="other">将 %1$d 个空的服装文件夹移到回收站</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">确认整理衣橱</string>
+    <string name="outfits_hygiene_crawl_incomplete">物品栏仍在同步。为避免误报，失效链接检查会等待所有文件夹加载完成。</string>
+    <string name="outfits_hygiene_delete_empty_folders">删除空文件夹</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="other">%1$d 个匹配项</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">重复项（%1$d）</string>
+    <string name="outfits_hygiene_empty_category">此类别未发现问题。</string>
+    <string name="outfits_hygiene_empty_folders_row">空文件夹（%1$d）</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="other">%1$d 个问题</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">请连接网格后再清理失效链接或空文件夹。</string>
+    <string name="outfits_hygiene_remove_broken_links">移除失效链接</string>
+    <string name="outfits_hygiene_review_clean">检查并清理</string>
+    <string name="outfits_hygiene_title">衣橱整理</string>
+    <string name="outfits_hygiene_unworn_days">上次穿戴：%1$d 天前</string>
+    <string name="outfits_hygiene_unworn_never">从未穿戴</string>
+    <string name="outfits_hygiene_unworn_row">90 天以上未穿戴（%1$d）</string>
     <string name="outfits_item_added">已添加 %1$s</string>
     <string name="outfits_item_badge_in_trash">在回收站中</string>
     <string name="outfits_item_detached">已取下 %1$s</string>
@@ -2376,10 +2456,12 @@
     <string name="transactions_session_outflow">本次会话支出</string>
     <string name="try_on_action_copy_and_try_on">复制并试穿</string>
     <string name="try_on_action_keep">保留</string>
+    <string name="try_on_action_keep_and_file">保留并归档</string>
     <string name="try_on_action_remove_item_cd">移除 %1$s</string>
     <string name="try_on_action_restore_item_cd">恢复 %1$s</string>
     <string name="try_on_action_revert">还原</string>
     <string name="try_on_action_reverting">正在还原…</string>
+    <string name="try_on_action_trash_demo_folders">将试穿文件夹移至回收站</string>
     <string name="try_on_action_try_on_folder">试穿（可还原）</string>
     <string name="try_on_action_try_on_folder_desc">在沙盒中试穿，支持实时差异与一键还原</string>
     <string name="try_on_action_unpack_and_try_on">拆包并试穿</string>
@@ -2406,15 +2488,63 @@
     <string name="try_on_diff_wearable_reordered">%1$s 从第 %2$d 层移至第 %3$d 层</string>
     <string name="try_on_diff_wearable_replaced">%1$s 替换了 %2$s</string>
     <string name="try_on_diff_wearables_section_title">服装与透明层</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="other">已将 %1$d 个文件夹归档至 %2$s。</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="other">已将 %1$d 个试用文件夹移至回收站。</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">归档试穿文件夹</string>
     <string name="try_on_notice_partial_revert_pair">%1$s。%2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">还原试穿更改时更新当前装扮文件夹失败。</string>
     <string name="try_on_notice_revert_not_connected">未连接到 Second Life。请先连接再还原试穿更改。</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa 阻止了以下部位的还原：%1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s、%2$s</string>
     <string name="try_on_notice_unresolved_revert">无法还原缺失的原始项目：%1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="other">要将 %1$d 个未保留的试用文件夹移至回收站吗？</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">已还原 %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="other">已变更 %1$d 个槽位</item>
     </plurals>
+    <string name="unpack_triage_action_button">整理并归档</string>
+    <string name="unpack_triage_category_attachments">穿戴附件</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">试用版与其他尺码</string>
+    <string name="unpack_triage_category_huds">HUD 面板</string>
+    <string name="unpack_triage_category_landmarks">地标</string>
+    <string name="unpack_triage_category_notecards">记事卡</string>
+    <string name="unpack_triage_category_other">其他物品</string>
+    <string name="unpack_triage_category_scripts">脚本</string>
+    <string name="unpack_triage_category_wearables">服饰</string>
+    <string name="unpack_triage_choose_folder">选择文件夹…</string>
+    <string name="unpack_triage_confirm_default">应用</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="other">归档并清理 %1$d 项</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">归档文件夹</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="other">将 %1$d 项移至回收站</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">衣橱目标文件夹</string>
+    <string name="unpack_triage_done_filed">已将文件夹归档至衣橱。</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="other">已归档文件夹并将 %1$d 项移至回收站。</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="other">已将 %1$d 项移至回收站。</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">选择要移至回收站的杂项</string>
+    <string name="unpack_triage_keep_current_folder">保留在当前文件夹</string>
+    <string name="unpack_triage_no_copy_badge">不可复制</string>
+    <string name="unpack_triage_no_items">此文件夹中没有物品。</string>
+    <string name="unpack_triage_picker_title">选择衣橱文件夹</string>
+    <string name="unpack_triage_selected_destination">将文件夹移至 %1$s</string>
+    <string name="unpack_triage_sheet_title">整理并归档</string>
+    <string name="unpack_triage_spent_box_section">已拆封的盒子</string>
+    <string name="unpack_triage_trash_spent_box_hint">将已拆封的盒子移至回收站</string>
+    <string name="unpack_triage_undone">已撤销整理更改。</string>
     <string name="upload_encoding_on_device">正在设备上编码 %1$s…</string>
     <string name="upload_failed_detail">资源上传失败：%1$s</string>
     <string name="upload_failed_generic">资源上传失败</string>
