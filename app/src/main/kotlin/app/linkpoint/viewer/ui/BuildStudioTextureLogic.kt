@@ -12,6 +12,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -582,7 +583,7 @@ internal object BuildStudioTextureLogic {
     fun resolvePickerAssetId(state: InventoryState, item: InventoryItem): UUID? {
         val resolved = state.resolveItem(item)
         if (resolved.assetType == InventoryActionLogic.ASSET_LINK) return null
-        return resolved.assetId?.takeIf { it != Llsd.NIL_UUID }
+        return resolved.assetId?.takeIf { it != Llsd.NIL_UUID && !AvatarTextureSlots.isBomSentinel(it) }
     }
 
     /**
@@ -628,7 +629,7 @@ internal object BuildStudioTextureLogic {
                 if (resolved.assetType == InventoryActionLogic.ASSET_LINK) continue
                 if (state.effectiveAssetTypeForResolved(resolved) != assetType) continue
                 val assetId = resolved.assetId
-                if (assetId == null || assetId == Llsd.NIL_UUID) continue
+                if (assetId == null || assetId == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(assetId)) continue
 
                 val displayName = if (resolved === item) item.name else resolved.name.ifBlank { item.name }
                 if (needle != null) {
@@ -742,7 +743,7 @@ internal object BuildStudioTextureLogic {
                 if (state.isItemInTrash(resolved)) continue
                 if (resolved.assetType == InventoryActionLogic.ASSET_LINK) continue
                 val resolvedId = resolved.assetId
-                if (resolvedId == null || resolvedId == Llsd.NIL_UUID) continue
+                if (resolvedId == null || resolvedId == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(resolvedId)) continue
                 if (resolvedId in nameByAssetId) continue
                 val displayName = if (resolved === item) item.name else resolved.name.ifBlank { item.name }
                 if (displayName.isNotBlank()) {
@@ -766,14 +767,14 @@ internal object BuildStudioTextureLogic {
      * `"Blank Texture"` for [FaceAppearance.BLANK_ID] and `null` for `null` / [Llsd.NIL_UUID].
      */
     fun resolveAssetDisplayName(assetDisplayNames: Map<UUID, String>, assetId: UUID?): String? {
-        if (assetId == null || assetId == Llsd.NIL_UUID) return null
+        if (assetId == null || assetId == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(assetId)) return null
         if (assetId == FaceAppearance.BLANK_ID) return "Blank Texture"
         return assetDisplayNames[assetId]
     }
 
     /** Looks up a loaded non-Trash inventory item's name by its resolved [assetId], or returns null. */
     fun resolveAssetDisplayName(state: InventoryState, assetId: UUID?): String? {
-        if (assetId == null || assetId == Llsd.NIL_UUID) return null
+        if (assetId == null || assetId == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(assetId)) return null
         if (assetId == FaceAppearance.BLANK_ID) return "Blank Texture"
         val trashId = state.trashFolderId()
         for ((folderId, list) in state.items.entries) {
