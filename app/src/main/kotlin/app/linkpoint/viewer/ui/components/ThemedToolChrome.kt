@@ -382,7 +382,10 @@ internal fun panelChromeStyle(
         else -> null
     }
     val divider = when {
-        look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+        // BOTTOM_EDITORIAL (PressEditorialShell) gets the double editorial rule
+        // explicitly, not only via HeadStyle.EDITORIAL fall-through.
+        pack.navChrome == NavChrome.BOTTOM_EDITORIAL ||
+            look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
         look.head == HeadStyle.RULE -> PanelDividerStyle.ART_DECO_RULE
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
         look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
