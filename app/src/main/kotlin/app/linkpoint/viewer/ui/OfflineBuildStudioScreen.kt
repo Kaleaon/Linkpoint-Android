@@ -384,7 +384,6 @@ internal fun OfflineBuildStudioScreen(
             assetCacheManager = host?.caches,
             effectiveGridKeyProvider = { effectiveGrid },
             deviceTierProvider = { currentDeviceTier },
-            memoryBudgetProfile = memoryBudgetProfile,
         )
     }
 
