@@ -2082,4 +2082,26 @@ class FilamentVulkanBackendTest {
         assertEquals("", prefs.renderAttemptMarker)
         assertEquals("", prefs.vulkanAutoFallbackFingerprint)
     }
+
+    @Test
+    fun `recoverInterruptedRenderAttempt respects explicit Vulkan request that actually ran GLES`() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        prefs.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+        prefs.filamentGraphicsApiKey = FilamentGraphicsApi.VULKAN.key
+        prefs.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(
+            apiPreference = FilamentGraphicsApi.VULKAN,
+            resolvedApi = FilamentBackendApi.OPENGL_ES,
+        )
+
+        val revertedApi = ViewerHost.recoverInterruptedRenderAttempt(
+            prefs = prefs,
+            currentFingerprint = "test/fp:15",
+            currentAppVersion = "1.5.0:150",
+        )
+        assertEquals(FilamentGraphicsApi.VULKAN, revertedApi)
+        assertEquals(RenderEngineBackend.OPENGL_ES.key, prefs.renderEngineBackendKey)
+        assertEquals(FilamentGraphicsApi.VULKAN, RenderBackendProbe.decodeCrashRecoveryNotice(prefs.renderCrashRecoveryNotice))
+        assertEquals("", prefs.renderAttemptMarker)
+        assertEquals("", prefs.vulkanAutoFallbackFingerprint)
+    }
 }
