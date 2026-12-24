@@ -602,7 +602,8 @@ class LitShaderContractTest {
         }
     }
 
- {
+    @Test
+    fun allShadowCastingMaterialSourcesKeepVsmVariantUnfiltered() {
         val shadowCastingMaterials = listOf(
             "prim",
             "prim_mask",

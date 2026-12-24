@@ -323,6 +323,7 @@ data class RenderTierPolicy(
         -> tier != DeviceTier.CONSTRAINED
 
         MATERIAL_PRIM_LIT_EXT_BLEND -> allowLitBlend && tier != DeviceTier.CONSTRAINED
+
         MATERIAL_PRIM_LIT_REFRACT -> allowScreenSpaceRefraction
 
         else -> true

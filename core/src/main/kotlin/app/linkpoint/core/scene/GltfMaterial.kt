@@ -1091,6 +1091,7 @@ data class ResolvedPbr(
             TextureSlot.SHEEN_COLOR in textures ||
             TextureSlot.SHEEN_ROUGHNESS in textures ||
             TextureSlot.ANISOTROPY in textures
+
     /**
      * Computes Beer-Lambert linear RGB absorption coefficients (`-ln(clamp(attenuationColor, 1e-5, 1.0)) / attenuationDistance`)
      * for Filament's `material.absorption` input when [attenuationDistance] is positive and finite,
