@@ -64,8 +64,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
@@ -634,10 +632,7 @@ fun PlacesDrawer(
         PlacesUiLogic.groupHistoryByDate(filteredHistory)
     }
 
-    val isCompactHeight = with(LocalDensity.current) {
-        val h = LocalWindowInfo.current.containerSize.height.toDp()
-        h > 0.dp && h <= 480.dp
-    }
+    val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight
     val (placesTileView, onTogglePlacesTileView, drawerMaxWidth) = rememberPlacesTileViewState(host, effectiveTab, favoritesReorderMode)
 
     val placesTitle = stringResource(R.string.world_map_places)
