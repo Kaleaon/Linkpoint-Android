@@ -278,7 +278,7 @@
     <string name="experiences_refresh_cd">エクスペリエンス一覧を更新</string>
     <string name="experiences_retry">再試行</string>
     <string name="experiences_search_label">名前、所有者、または UUID で検索</string>
-    <string name="experiences_unsupported_body">このグリッドは AgentExperiences または UpdateAgentExperiences を提供していません。Second Life エクスペリエンスは OpenSim およびローカルグリッドでは利用できません。</string>
+    <string name="experiences_unsupported_body">このグリッドは GetExperiences または ExperiencePreferences を提供していません。Second Life エクスペリエンスは OpenSim およびローカルグリッドでは利用できません。</string>
     <string name="experiences_unsupported_title">このグリッドではエクスペリエンスがサポートされていません</string>
     <string name="experiences_view_allowed">許可済みを表示</string>
     <string name="experiences_view_blocked">ブロック済みを表示</string>
@@ -548,6 +548,7 @@
     <string name="offline_grid_iar_malformed_path">アーカイブに安全でない、または不正なパスが含まれています。</string>
     <string name="offline_grid_iar_open_failed">選択した .iar アーカイブを開けませんでした。</string>
     <string name="offline_grid_iar_select_folders">インポートするフォルダを選択</string>
+    <string name="offline_grid_iar_server_required">.iar アーカイブをインポートする前にローカルグリッドサーバーを起動してください。</string>
     <string name="offline_grid_iar_summary">バージョン %1$s · フォルダ: %2$s · アイテム: %3$s · アセット: %4$s</string>
     <string name="offline_grid_iar_working">.iar アーカイブを読み込み中…</string>
     <string name="offline_grid_pfs_open_btn">.pfsを開く</string>

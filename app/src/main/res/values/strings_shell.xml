@@ -286,7 +286,7 @@
     <string name="experiences_refresh_cd">Refresh Experiences list</string>
     <string name="experiences_retry">Retry</string>
     <string name="experiences_search_label">Search by name, owner, or UUID</string>
-    <string name="experiences_unsupported_body">This grid does not advertise AgentExperiences or UpdateAgentExperiences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
+    <string name="experiences_unsupported_body">This grid does not advertise GetExperiences or ExperiencePreferences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
     <string name="experiences_unsupported_title">Experiences not supported on this grid</string>
     <string name="experiences_view_allowed">Show allowed</string>
     <string name="experiences_view_blocked">Show blocked</string>
@@ -570,6 +570,7 @@
     <string name="offline_grid_iar_malformed_path">Archive contains an unsafe or malformed path.</string>
     <string name="offline_grid_iar_open_failed">Unable to open the selected .iar archive.</string>
     <string name="offline_grid_iar_select_folders">Select folders to import</string>
+    <string name="offline_grid_iar_server_required">Start the local grid server before importing an .iar archive.</string>
     <string name="offline_grid_iar_summary">Version %1$s · Folders: %2$s · Items: %3$s · Assets: %4$s</string>
     <string name="offline_grid_iar_working">Reading .iar archive…</string>
     <string name="offline_grid_pfs_open_btn">Open .pfs</string>

@@ -296,7 +296,7 @@
     <string name="experiences_refresh_cd">Aggiorna elenco Esperienze</string>
     <string name="experiences_retry">Riprova</string>
     <string name="experiences_search_label">Cerca per nome, proprietario o UUID</string>
-    <string name="experiences_unsupported_body">Questa griglia non pubblica AgentExperiences o UpdateAgentExperiences. Le Esperienze di Second Life non sono disponibili su OpenSim e sulle griglie locali.</string>
+    <string name="experiences_unsupported_body">Questa griglia non pubblica GetExperiences o ExperiencePreferences. Le Esperienze di Second Life non sono disponibili su OpenSim e sulle griglie locali.</string>
     <string name="experiences_unsupported_title">Esperienze non supportate su questa griglia</string>
     <string name="experiences_view_allowed">Mostra consentite</string>
     <string name="experiences_view_blocked">Mostra bloccate</string>
@@ -586,6 +586,7 @@
     <string name="offline_grid_iar_malformed_path">L\'archivio contiene un percorso non sicuro o non valido.</string>
     <string name="offline_grid_iar_open_failed">Impossibile aprire l\'archivio .iar selezionato.</string>
     <string name="offline_grid_iar_select_folders">Seleziona cartelle da importare</string>
+    <string name="offline_grid_iar_server_required">Avvia il server grid locale prima di importare un archivio .iar.</string>
     <string name="offline_grid_iar_summary">Versione %1$s · Cartelle: %2$s · Elementi: %3$s · Risorse: %4$s</string>
     <string name="offline_grid_iar_working">Lettura archivio .iar…</string>
     <string name="offline_grid_pfs_open_btn">Apri .pfs</string>
