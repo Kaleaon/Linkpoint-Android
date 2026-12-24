@@ -14945,23 +14945,30 @@ class WorldRenderer(
             cameraFar = CAMERA_FAR,
             filter = renderDebugFilter,
         )
-        if (appliedViewFogPlan == plan) return
-        appliedViewFogPlan = plan
-        val fog = View.FogOptions()
-        fog.enabled = plan.enabled
-        if (plan.enabled) {
-            fog.distance = plan.distance
-            fog.cutOffDistance = plan.cutOffDistance
-            fog.maximumOpacity = plan.maximumOpacity
-            fog.density = plan.density
-            fog.height = plan.height
-            fog.heightFalloff = plan.heightFalloff
-            fog.inScatteringStart = plan.inScatteringStart
-            fog.inScatteringSize = plan.inScatteringSize
-            fog.fogColorFromIbl = plan.fogColorFromIbl
-            fog.color = floatArrayOf(plan.colorR, plan.colorG, plan.colorB)
+        if (appliedViewFogPlan != plan) {
+            appliedViewFogPlan = plan
+            val fog = View.FogOptions()
+            fog.enabled = plan.enabled
+            if (plan.enabled) {
+                fog.distance = plan.distance
+                fog.cutOffDistance = plan.cutOffDistance
+                fog.maximumOpacity = plan.maximumOpacity
+                fog.density = plan.density
+                fog.height = plan.height
+                fog.heightFalloff = plan.heightFalloff
+                fog.inScatteringStart = plan.inScatteringStart
+                fog.inScatteringSize = plan.inScatteringSize
+                fog.fogColorFromIbl = plan.fogColorFromIbl
+                fog.color = floatArrayOf(plan.colorR, plan.colorG, plan.colorB)
+            }
+            view.setFogOptions(fog)
         }
-        view.setFogOptions(fog)
+        val aerialPlan = FilamentRenderPolicy.resolveAerialFog(
+            auroraFrame = aurora,
+            drawDistanceMeters = drawDistanceMeters,
+            filter = renderDebugFilter,
+        )
+        materials.reaerialFog(aerialPlan, lighting.lightDir)
     }
 
     // ---- particles -----------------------------------------------------------------------------
