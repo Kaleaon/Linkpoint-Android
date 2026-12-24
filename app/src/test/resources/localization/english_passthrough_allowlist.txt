@@ -124,6 +124,7 @@ string:try_on_arc_delta_unknown
 string:try_on_bar_subtitle
 string:try_on_complexity_percent_negative
 string:try_on_complexity_percent_positive
+string:try_on_notice_partial_revert_pair
 string:world_soft_key_hud
 string:settings_settings_theme_style_v
 string:settings_theme_combo_frutiger_aero_glass_label
