@@ -21,13 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -972,10 +970,10 @@ private fun BulkQueueItemThumbnail(
 private fun bulkIconForKind(kind: UploadAssetKind?): ImageVector = when (kind) {
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
     UploadAssetKind.SOUND -> Icons.Filled.GraphicEq
-    UploadAssetKind.ANIMATION -> Icons.AutoMirrored.Filled.DirectionsWalk
+    UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Walk
     UploadAssetKind.MATERIAL -> Icons.Filled.AutoAwesome
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
-    UploadAssetKind.MESH, null -> Icons.Filled.Warning
+    UploadAssetKind.MESH, null -> LinkpointIcons.Status.Warning
 }
 
 internal fun formatBulkItemSubtitle(ctx: Context, item: BulkUploadItem): String {

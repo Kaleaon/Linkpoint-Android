@@ -758,6 +758,7 @@ internal fun OfflineBuildStudioScreen(
                                 format = format,
                                 cacheDir = ctx.cacheDir,
                                 faceLimitPolicy = policy,
+                                localTexturePngReader = effectiveLocalAssetStore::readPngBytes,
                             )
                         }
                         Result.success(staged)
