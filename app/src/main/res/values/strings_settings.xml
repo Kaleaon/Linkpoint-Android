@@ -2619,6 +2619,8 @@
     <string name="sound_notif_preview_cd">Preview %1$s</string>
     <string name="sound_notif_tone_default">System Default</string>
     <string name="sound_notif_tone_silent">Silent</string>
+    <string name="sound_notif_tone_unreadable_body">Linkpoint could not read the selected audio file. Your previous notification tone was kept.</string>
+    <string name="sound_notif_tone_unreadable_title">Unable to use selected tone</string>
     <string name="sound_notif_vip_dnd_open_settings">Allow DND Override</string>
     <string name="sound_notif_vip_dnd_status_off">Do Not Disturb override: Off — enable in Android channel settings</string>
     <string name="sound_notif_vip_dnd_status_on">Do Not Disturb override: Enabled</string>
