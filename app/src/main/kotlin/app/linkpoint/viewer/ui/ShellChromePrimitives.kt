@@ -47,6 +47,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -93,6 +94,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -512,6 +514,7 @@ internal fun AdaptiveCompactNavBar(
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
+    overflowChevronTint: Color = Color.Unspecified,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
 ) {
     val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
@@ -530,7 +533,7 @@ internal fun AdaptiveCompactNavBar(
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
         maskColor = overflowFadeColor,
-        fadeWidth = 26.dp + resolvedChevronInset,
+        fadeWidth = ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH + resolvedChevronInset,
     )
 
     Box(modifier = modifier.fillMaxWidth()) {
@@ -583,9 +586,11 @@ internal fun AdaptiveCompactNavBar(
             showStart = showStartOverflow,
             showEnd = showEndOverflow,
             fadeColor = overflowFadeColor,
-            modifier = Modifier.matchParentSize(),
+            surfaceTreatment = surfaceTreatment,
             useFrostedMask = useFrostedMask,
             chevronInset = resolvedChevronInset,
+            chevronTint = overflowChevronTint,
+            modifier = Modifier.matchParentSize(),
         )
     }
 }
@@ -619,6 +624,7 @@ internal fun <T> AdaptiveCompactNavBar(
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
+    overflowChevronTint: Color = Color.Unspecified,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
@@ -638,7 +644,7 @@ internal fun <T> AdaptiveCompactNavBar(
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
         maskColor = overflowFadeColor,
-        fadeWidth = 26.dp + resolvedChevronInset,
+        fadeWidth = ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH + resolvedChevronInset,
     )
 
     Box(modifier = modifier.fillMaxWidth()) {
@@ -693,9 +699,11 @@ internal fun <T> AdaptiveCompactNavBar(
             showStart = showStartOverflow,
             showEnd = showEndOverflow,
             fadeColor = overflowFadeColor,
-            modifier = Modifier.matchParentSize(),
+            surfaceTreatment = surfaceTreatment,
             useFrostedMask = useFrostedMask,
             chevronInset = resolvedChevronInset,
+            chevronTint = overflowChevronTint,
+            modifier = Modifier.matchParentSize(),
         )
     }
 }
@@ -800,21 +808,57 @@ internal fun FocusableHorizontalStrip(
     }
 }
 
+private val ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH: Dp = 26.dp
+
+/**
+ * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) tint for [AdaptiveCompactNavBar] overflow
+ * chevron indicators across frosted glass envelopes and opaque navigation bar surfaces.
+ */
+internal fun resolveAdaptiveNavOverflowChevronTint(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    surfaceTreatment: SurfaceTreatment,
+    fadeColor: Color,
+    glassEnabled: Boolean = true,
+    explicitTint: Color = Color.Unspecified,
+): Color {
+    if (explicitTint.isSpecified) return explicitTint
+    if (surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
+        return look.liquidGlassForeground
+    }
+    return ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = fadeColor.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+}
+
 @Composable
 private fun AdaptiveNavBarOverflowOverlay(
     showStart: Boolean,
     showEnd: Boolean,
     fadeColor: Color,
-    modifier: Modifier = Modifier,
+    surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     useFrostedMask: Boolean = false,
     chevronInset: Dp = 0.dp,
+    chevronTint: Color = Color.Unspecified,
+    modifier: Modifier = Modifier,
 ) {
     if (!showStart && !showEnd) return
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val chevronTint = cs.primary.copy(alpha = 0.88f)
     val resolvedChevronInset = chevronInset.coerceAtLeast(0.dp)
-    val overlayWidth = 26.dp + resolvedChevronInset
+    val overlayWidth = ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH + resolvedChevronInset
+    val resolvedChevronTint = resolveAdaptiveNavOverflowChevronTint(
+        colorScheme = cs,
+        look = look,
+        surfaceTreatment = surfaceTreatment,
+        fadeColor = fadeColor,
+        glassEnabled = glassEnabled,
+        explicitTint = chevronTint,
+    )
     val startColors = listOf(
         fadeColor.copy(alpha = 0.94f),
         fadeColor.copy(alpha = 0.58f),
@@ -846,7 +890,7 @@ private fun AdaptiveNavBarOverflowOverlay(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronLeft,
                     contentDescription = null,
-                    tint = chevronTint,
+                    tint = resolvedChevronTint,
                     modifier = Modifier
                         .padding(start = resolvedChevronInset)
                         .testTag("adaptive_nav_overflow_start_chevron")
@@ -873,7 +917,7 @@ private fun AdaptiveNavBarOverflowOverlay(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronRight,
                     contentDescription = null,
-                    tint = chevronTint,
+                    tint = resolvedChevronTint,
                     modifier = Modifier
                         .padding(end = resolvedChevronInset)
                         .testTag("adaptive_nav_overflow_end_chevron")

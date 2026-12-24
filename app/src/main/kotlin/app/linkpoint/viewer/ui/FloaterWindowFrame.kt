@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LayoutPackStateController
@@ -95,6 +97,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
@@ -121,10 +124,11 @@ import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedBorder
-import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -244,18 +248,53 @@ internal fun resolveCyberpunkFloaterTickColors(
 
 /**
  * Resolves the outer `ThemedSurface` border for [FloaterWindowFrame], omitting [ResolvedFloaterChrome.border]
- * for glossy chrome (which draws its own specular rim), Stargate tactical frames (which draw
- * chamfered corner brackets and chevron notches via `stargateTacticalFrameForSurface`), and
- * Art Deco geometric stepped frames (which draw their own double-rule frame via `artDecoSteppedFrame`).
+ * for glossy chrome (which draws its own specular rim), frosted glass chrome (which draws its own
+ * AGSL rim), Stargate tactical frames (which draw chamfered corner brackets and chevron notches
+ * via `stargateTacticalFrameForSurface`), and Art Deco geometric stepped frames (which draw their
+ * own double-rule frame via `artDecoSteppedFrame`).
  */
 internal fun resolveFloaterSurfaceBorder(
     chrome: ResolvedFloaterChrome,
     isGlossChrome: Boolean,
+    isFrostedChrome: Boolean = false,
     isGeometricSteppedChrome: Boolean = false,
-): BorderStroke? = if (isGlossChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
+): BorderStroke? = if (isGlossChrome || isFrostedChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
     null
 } else {
     chrome.border
+}
+
+/**
+ * Resolves the title [TextStyle] for [FloaterWindowFrame] from [chrome], [look], and [baseStyle].
+ * [DesktopHeaderStyle.EDITORIAL] uses serif [ResolvedLook.bodyFontFamily] (`Source Serif 4`),
+ * [FontWeight.SemiBold], tight `-0.25.sp` tracking, and `1.12x` line height on the compact
+ * `titleSmall` scale so titles fit inside the `26.dp` Press title bar without clipping.
+ */
+internal fun resolveFloaterTitleTextStyle(
+    chrome: ResolvedFloaterChrome,
+    look: ResolvedLook,
+    baseStyle: TextStyle,
+): TextStyle = when {
+    chrome.useMonospaceTitle -> baseStyle.copy(
+        fontFamily = look.monoFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = chrome.titleLetterSpacingEm.em,
+    )
+
+    chrome.headerStyle == DesktopHeaderStyle.EDITORIAL -> {
+        val fontSize = baseStyle.fontSize
+        baseStyle.copy(
+            fontFamily = look.bodyFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.25f).sp,
+            lineHeight = if (fontSize.isSp) (fontSize.value * 1.12f).sp else baseStyle.lineHeight,
+        )
+    }
+
+    else -> baseStyle.copy(
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = chrome.titleLetterSpacingEm.em,
+    )
 }
 
 /**
@@ -479,6 +518,7 @@ internal fun FloaterWindowFrame(
             border = resolveFloaterSurfaceBorder(
                 chrome = chrome,
                 isGlossChrome = isGlossChrome,
+                isFrostedChrome = isFrostedChrome,
                 isGeometricSteppedChrome = isGeometricSteppedChrome,
             ),
             borderColor = null,
@@ -560,14 +600,7 @@ internal fun FloaterWindowFrame(
 
                     isFrostedChrome ->
                         Modifier
-                            .themedLiquidGlass(
-                                cornerRadius = titleBarCornerRadius,
-                                bottomCornerRadius = if (shaded) titleBarCornerRadius else 0.dp,
-                                alpha = titleBarBackground.alpha.coerceIn(0.72f, 0.90f),
-                                refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
-                                tintOverride = titleBarBackground.copy(alpha = 1f),
-                                drawRim = false,
-                            )
+                            .background(titleBarBackground)
                             .drawBehind {
                                 drawLine(
                                     color = chrome.titleBarForeground.copy(alpha = 0.24f),
@@ -605,19 +638,24 @@ internal fun FloaterWindowFrame(
                         }
 
                         DesktopHeaderStyle.EDITORIAL -> Modifier.drawBehind {
-                            val stroke = 1.dp.toPx()
+                            val primaryStroke = 1.5.dp.toPx()
+                            val secondaryStroke = 0.5.dp.toPx()
+                            val gap = 2.dp.toPx()
                             val inset = 8.dp.toPx()
+                            val endX = (size.width - inset).coerceAtLeast(inset)
+                            val secondaryY = size.height - secondaryStroke / 2f
+                            val primaryY = size.height - secondaryStroke - gap - primaryStroke / 2f
                             drawLine(
                                 color = chrome.headerAccentRuleColor,
-                                start = Offset(inset, size.height - stroke * 2.5f),
-                                end = Offset((size.width - inset).coerceAtLeast(inset), size.height - stroke * 2.5f),
-                                strokeWidth = stroke,
+                                start = Offset(inset, primaryY),
+                                end = Offset(endX, primaryY),
+                                strokeWidth = primaryStroke,
                             )
                             drawLine(
-                                color = chrome.headerAccentRuleColor.copy(alpha = 0.6f),
-                                start = Offset(inset, size.height - stroke * 0.5f),
-                                end = Offset((size.width - inset).coerceAtLeast(inset), size.height - stroke * 0.5f),
-                                strokeWidth = stroke,
+                                color = chrome.headerSecondaryRuleColor,
+                                start = Offset(inset, secondaryY),
+                                end = Offset(endX, secondaryY),
+                                strokeWidth = secondaryStroke,
                             )
                         }
 
@@ -660,11 +698,11 @@ internal fun FloaterWindowFrame(
                         -> Modifier
                     }
                 }
-                val titleTextStyle = if (chrome.useMonospaceTitle) {
-                    MaterialTheme.typography.titleSmall.copy(fontFamily = look.monoFontFamily)
-                } else {
-                    MaterialTheme.typography.titleSmall
-                }
+                val titleTextStyle = resolveFloaterTitleTextStyle(
+                    chrome = chrome,
+                    look = look,
+                    baseStyle = MaterialTheme.typography.titleSmall,
+                )
                 val renderedTitle = if (chrome.headerStyle == DesktopHeaderStyle.TERMINAL_BAR) {
                     "> $displayTitle"
                 } else {
@@ -808,13 +846,7 @@ internal fun FloaterWindowFrame(
                     Text(
                         text = renderedTitle,
                         style = titleTextStyle,
-                        fontWeight = if (chrome.headerStyle == DesktopHeaderStyle.EDITORIAL) {
-                            FontWeight.Medium
-                        } else {
-                            FontWeight.SemiBold
-                        },
                         color = chrome.titleBarForeground,
-                        letterSpacing = chrome.titleLetterSpacingEm.em,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -1472,7 +1504,14 @@ private fun FloaterCaptionButton(
                     .fillMaxSize()
                     .then(
                         when {
-                            useSharpBevel -> Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
+                            useSharpBevel -> if (look.retroControlBevel.enabled) {
+                                Modifier.retroBevelChrome(
+                                    look = look,
+                                    polarity = resolveRetroBevelPolarity(pressed = isPressed),
+                                )
+                            } else {
+                                Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
+                            }
 
                             useRoundedBevel -> Modifier.roundedTactileBevel(
                                 cornerRadius = look.desktopAdaptation.windowChrome.controlRadius

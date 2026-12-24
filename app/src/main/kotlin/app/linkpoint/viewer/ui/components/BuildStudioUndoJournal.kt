@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.StudioJournalEntry
@@ -256,6 +257,7 @@ internal class BuildStudioUndoJournal(
                 salePrice = s.sale.salePrice,
             ),
             kind = s.kind.name,
+            sculpt = s.sculpt?.let { JournalSculptDto(it.assetId.toString(), it.type) },
         )
 
         private fun dtoToSnapshot(dto: JournalBuildObjectSnapshotDto): BuildObjectSnapshot = BuildObjectSnapshot(
@@ -330,6 +332,9 @@ internal class BuildStudioUndoJournal(
                 salePrice = dto.sale.salePrice,
             ),
             kind = runCatching { BuildEditKind.valueOf(dto.kind) }.getOrDefault(BuildEditKind.TRANSFORM),
+            sculpt = dto.sculpt?.let {
+                runCatching { SculptInfo(UUID.fromString(it.assetId), it.type) }.getOrNull()
+            },
         )
 
         private fun faceToDto(f: FaceAppearance): JournalFaceDto = JournalFaceDto(
@@ -630,6 +635,12 @@ private data class JournalSaleDto(
 )
 
 @Serializable
+private data class JournalSculptDto(
+    val assetId: String,
+    val type: Int,
+)
+
+@Serializable
 private data class JournalBuildObjectSnapshotDto(
     val position: JournalVec3Dto,
     val rotationEulerDeg: JournalVec3Dto,
@@ -640,6 +651,7 @@ private data class JournalBuildObjectSnapshotDto(
     val flags: JournalFlagsDto,
     val sale: JournalSaleDto,
     val kind: String,
+    val sculpt: JournalSculptDto? = null,
 )
 
 internal class BuildStudioExtendedFields(
@@ -686,6 +698,7 @@ internal class BuildStudioExtendedFields(
         initialEuler: Vec3,
         shapeParams: PrimParams,
         kind: BuildEditKind,
+        sculpt: SculptInfo? = baselineObject?.sculpt,
         beforeTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot = { it },
         afterTransform: (BuildObjectSnapshot) -> BuildObjectSnapshot,
         onRecorded: ((BuildObjectSnapshot, BuildObjectSnapshot) -> Unit)? = null,
@@ -704,6 +717,7 @@ internal class BuildStudioExtendedFields(
                     salePrice = salePrice.toIntOrNull() ?: 0,
                 ),
                 kind = kind,
+                sculpt = sculpt,
             )
         } ?: return
         val preSnapshot = beforeTransform(base)

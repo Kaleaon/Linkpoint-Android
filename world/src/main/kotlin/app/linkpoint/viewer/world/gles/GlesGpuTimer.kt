@@ -143,6 +143,50 @@ internal class GlesGpuTimerRing(
     }
 
     /**
+     * Drains all newly completed in-flight timer queries into [outDurationsNanos] in FIFO order
+     * without blocking or heap allocations, returning the number of positive samples written (up
+     * to `outDurationsNanos.size`).
+     *
+     * If `GL_GPU_DISJOINT_EXT` was raised by the GPU driver, discards all pending samples, clears
+     * [lastMeasuredGpuNanos], and returns `0`.
+     */
+    fun drainCompleted(outDurationsNanos: LongArray): Int {
+        if (!enabled || pendingCount <= 0) return 0
+
+        if (backend.checkAndClearDisjoint()) {
+            discardPendingQueries(deleteFromGl = true)
+            lastMeasuredGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+            return 0
+        }
+
+        val maxOut = outDurationsNanos.size
+        var written = 0
+        var newestDurationNs = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        while (pendingCount > 0) {
+            val queryId = pendingQueryIds[head]
+            val elapsedNs = backend.pollQueryResultNanos(queryId)
+            if (elapsedNs < 0L) {
+                break
+            }
+            pendingQueryIds[head] = 0
+            head = (head + 1) % slotCount
+            pendingCount--
+            recycleOrDeleteQuery(queryId)
+            if (elapsedNs > 0L) {
+                newestDurationNs = elapsedNs
+                if (written < maxOut) {
+                    outDurationsNanos[written] = elapsedNs
+                    written++
+                }
+            }
+        }
+        if (newestDurationNs > 0L) {
+            lastMeasuredGpuNanos = newestDurationNs
+        }
+        return written
+    }
+
+    /**
      * Polls completed in-flight timer queries without blocking.
      *
      * If `GL_GPU_DISJOINT_EXT` was raised by the GPU driver, discards all pending samples without

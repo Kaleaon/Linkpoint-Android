@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Typography
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
@@ -837,16 +838,35 @@ class ThemedToolPanelStyleTest {
                 chipBorderColor = chipBorderColor,
                 activeCueColor = activeCueColor,
             )
-            val expectedActiveBorder = if (pack.navChrome == NavChrome.TOP_PIVOT) {
-                BorderStroke(1.dp, chipBorderColor)
-            } else {
-                BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor)
+            when {
+                pack.navChrome == NavChrome.WINAMP_CLASSIC ||
+                    pack.navChrome == NavChrome.WIN95_CLASSIC -> {
+                    assertNull(
+                        "${pack.key} active retro bevel HUD chip must not stack a flat border",
+                        activeBorder,
+                    )
+                    assertNull(
+                        "${pack.key} active retro bevel HUD chip border policy must suppress modifierBorder",
+                        resolveHudChipBorderPolicy(
+                            pack = pack,
+                            isActive = true,
+                            effectiveBorder = activeBorder,
+                        ).modifierBorder,
+                    )
+                }
+
+                pack.navChrome == NavChrome.TOP_PIVOT -> assertEquals(
+                    "${pack.key} stateful active HUD chip must preserve its active cue border",
+                    BorderStroke(1.dp, chipBorderColor),
+                    activeBorder,
+                )
+
+                else -> assertEquals(
+                    "${pack.key} stateful active HUD chip must preserve its active cue border",
+                    BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor),
+                    activeBorder,
+                )
             }
-            assertEquals(
-                "${pack.key} stateful active HUD chip must preserve its active cue border",
-                expectedActiveBorder,
-                activeBorder,
-            )
             assertEquals(
                 "${pack.key} hudChipActiveCueThickness must stay synchronized with ResolvedLook.hudChipActiveBorderWidth",
                 resolved.hudChipActiveBorderWidth,
@@ -873,6 +893,99 @@ class ThemedToolPanelStyleTest {
                 "M3_EXPRESSIVE floating button border (active=$active) contrast ${"%.2f".format(ratio)}:1 < 3.0:1",
                 ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
             )
+        }
+    }
+
+    @Test
+    fun retroBevelChromeResolvesCanonicalTokensAndBorderlessActiveHudChips() {
+        val palette = Palettes.ALL.first()
+
+        fun extractBevelElement(modifier: Modifier): Bevel3DFrameElement? = modifier.foldIn<Bevel3DFrameElement?>(null) { acc, element ->
+            acc ?: (element as? Bevel3DFrameElement)
+        }
+
+        val winampCs = buildLinkpointColorScheme(palette, LayoutPacks.WINAMP)
+        val winampLook = LookResolver.resolve(
+            LayoutPacks.WINAMP,
+            winampCs,
+            buildLinkpointExtraColors(palette, LayoutPacks.WINAMP, winampCs),
+        )
+        val winampRaised = extractBevelElement(Modifier.retroBevelChrome(look = winampLook))
+        assertNotNull("Winamp Classic must produce a Bevel3DFrameElement", winampRaised)
+        assertEquals(1.25.dp, winampRaised!!.strokeWidth)
+        assertFalse("Winamp Classic must render a single bevel ring", winampRaised.doubleBevel)
+        assertFalse("Default polarity must be raised", winampRaised.sunken)
+
+        val winampSunken = extractBevelElement(
+            Modifier.retroBevelChrome(look = winampLook, polarity = RetroBevelPolarity.SUNKEN),
+        )
+        assertNotNull("Winamp Classic sunken bevel must be present", winampSunken)
+        assertEquals(1.25.dp, winampSunken!!.strokeWidth)
+        assertFalse("Winamp Classic sunken bevel must stay single-ring", winampSunken.doubleBevel)
+        assertTrue("SUNKEN polarity must set sunken = true", winampSunken.sunken)
+
+        val winampPressed = extractBevelElement(
+            Modifier.retroBevelChrome(look = winampLook, polarity = RetroBevelPolarity.PRESSED),
+        )
+        assertNotNull("Winamp Classic pressed bevel must be present", winampPressed)
+        assertTrue("PRESSED polarity must set sunken = true", winampPressed!!.sunken)
+        assertFalse("Winamp Classic pressed bevel must stay single-ring", winampPressed.doubleBevel)
+
+        val win95Cs = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
+        val win95Look = LookResolver.resolve(
+            LayoutPacks.WIN95,
+            win95Cs,
+            buildLinkpointExtraColors(palette, LayoutPacks.WIN95, win95Cs),
+        )
+        val win95Raised = extractBevelElement(Modifier.retroBevelChrome(look = win95Look))
+        assertNotNull("Win95 Classic must produce a Bevel3DFrameElement", win95Raised)
+        assertEquals(2.dp, win95Raised!!.strokeWidth)
+        assertTrue("Win95 Classic must preserve 2-ring double bevel", win95Raised.doubleBevel)
+        assertFalse("Default Win95 polarity must be raised", win95Raised.sunken)
+
+        val win95Sunken = extractBevelElement(
+            Modifier.retroBevelChrome(look = win95Look, polarity = RetroBevelPolarity.SUNKEN),
+        )
+        assertNotNull("Win95 Classic sunken bevel must be present", win95Sunken)
+        assertEquals(2.dp, win95Sunken!!.strokeWidth)
+        assertTrue("Win95 Classic sunken bevel must preserve double bevel", win95Sunken.doubleBevel)
+        assertTrue("Win95 SUNKEN polarity must set sunken = true", win95Sunken.sunken)
+
+        val nonRetroPacks = listOf(
+            LayoutPacks.SKEUOMORPH,
+            LayoutPacks.POLISHED,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.METRO,
+            LayoutPacks.LCARS,
+            LayoutPacks.M3_EXPRESSIVE,
+        )
+        for (pack in nonRetroPacks) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val look = LookResolver.resolve(pack, cs, buildLinkpointExtraColors(palette, pack, cs))
+            assertNull(
+                "${pack.key} must not attach a Bevel3DFrameElement via retroBevelChrome",
+                extractBevelElement(Modifier.retroBevelChrome(look = look)),
+            )
+        }
+
+        for (pack in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val syntheticBorder = BorderStroke(2.dp, cs.primary)
+            for (active in listOf(false, true)) {
+                val policy = resolveHudChipBorderPolicy(
+                    pack = pack,
+                    isActive = active,
+                    effectiveBorder = syntheticBorder,
+                )
+                assertNull(
+                    "${pack.key} (active=$active) must suppress flat modifierBorder on retro bevel HUD chips",
+                    policy.modifierBorder,
+                )
+                assertNull(
+                    "${pack.key} (active=$active) must not emit frosted rimBorderColor",
+                    policy.rimBorderColor,
+                )
+            }
         }
     }
 
