@@ -6505,20 +6505,11 @@ class ViewerHost(
                                 gridScope = prefs.activeGridCacheKey,
                             )
                             _hudTapMacros.value = multiHudState.hudTapMacros
-                            val savedHover = prefs.avatarHoverHeight(selfId)
-                            if (kotlin.math.abs(savedHover) > 0.005f) {
-                                localHoverHeight.value = savedHover
-                                session.setLocalHoverHeight(
-                                    zMeters = savedHover,
-                                    syncToGrid = true,
-                                )
-                            } else {
-                                val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
-                                    ?.takeIf { it.isFinite() }
-                                    ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
-                                    ?: 0f
-                                localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
-                            }
+                            val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
+                                ?.takeIf { it.isFinite() }
+                                ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                                ?: 0f
+                            localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                         }
                         val accountKey = activeAccountKey()
                         val legacyAccount = legacyActiveAccountKey()
@@ -6749,14 +6740,16 @@ class ViewerHost(
                 }
             }
         }
-        // Synchronize UI hover sliders to authoritative server AvatarAppearance.hoverHeight.z
-        // whenever no local hover override is pending.
+        // Synchronize UI hover sliders and persisted preference to authoritative server
+        // AvatarAppearance.hoverHeight.z whenever no local hover override is pending.
         scope.launch {
             session.authoritativeSelfHoverHeight.collect { update ->
                 val (_, serverHoverZ) = update ?: return@collect
                 if (!session.hasPendingHoverHeightOverride) {
                     val clamped = serverHoverZ.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
-                    localHoverHeight.value = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
+                    val snapped = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
+                    session.selfId?.let { prefs.setAvatarHoverHeight(it, snapped) }
+                    localHoverHeight.value = snapped
                 }
             }
         }
