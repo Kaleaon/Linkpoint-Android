@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -1086,7 +1087,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
         val offlineHiddenStatusLabel = stringResource(R.string.commerce_grid_search_status_offline_hidden)
 
         val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
+        val look = LocalLinkpointLook.current
+        val screenPadding = look.densityTokens.screenPadding
+        val listSpacing = look.densityTokens.listSpacing
+        val headerExtraBottomSpace = (listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -1097,17 +1101,25 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
             } else {
                 PaddingValues()
             },
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
         ) {
             if (!isConnected) {
                 item(key = "grid_search_reconnecting_banner") {
-                    SimulatorReconnectingBanner(testTag = "grid_search_reconnecting_banner")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = headerExtraBottomSpace),
+                    ) {
+                        SimulatorReconnectingBanner(testTag = "grid_search_reconnecting_banner")
+                    }
                 }
             }
             item(key = "grid_search_filter_controls") {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = headerExtraBottomSpace),
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
                     FilterControlsSection(
                         isConnected = isConnected,
@@ -2442,11 +2454,11 @@ internal fun SearchResultCard(
     secondaryEnabled: Boolean = true,
     secondaryActionTestTag: String? = null,
 ) {
-    ThemedSurface(
-        shape = MaterialTheme.shapes.small,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-        useDefaultBorder = false,
-        modifier = Modifier.fillMaxWidth(),
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("grid_search_result_card"),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: AdaptiveContentActionRow applies density card/row padding
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         AdaptiveContentActionRow(
