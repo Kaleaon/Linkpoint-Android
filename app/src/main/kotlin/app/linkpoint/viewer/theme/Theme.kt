@@ -230,9 +230,15 @@ const val HUD_OVERLAY_SURFACE_ALPHA: Float = 0.95f
  * Resolves to opaque `1.0f` in Brutalist mode while preserving >= 4.5:1 WCAG 2.1 AA text
  * contrast over arbitrary 3D viewports across all 128 canonical palette modes.
  */
+fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color = hudOverlaySurface(look = look, baseColor = surfaceContainer)
+
+/**
+ * Returns a look-aware, scene-safe HUD backdrop fill using [baseColor] and
+ * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor.
+ */
 fun ColorScheme.hudOverlaySurface(
     look: ResolvedLook,
-    baseColor: Color = surfaceContainer,
+    baseColor: Color,
 ): Color = baseColor.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA))
 
 /**

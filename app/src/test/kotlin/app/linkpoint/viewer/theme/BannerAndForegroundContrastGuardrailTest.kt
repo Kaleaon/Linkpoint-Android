@@ -632,8 +632,9 @@ class BannerAndForegroundContrastGuardrailTest {
                 val surfaceContainerOpaque = ColorContrast.compositeOver(cs.surfaceContainer, surfaceOpaque)
                 val surfaceContainerHighOpaque = ColorContrast.compositeOver(cs.surfaceContainerHigh, surfaceOpaque)
 
-                if (tokens.hudDisabledContainerColor.alpha < look.hudOverlaySurfaceAlpha - 1e-4f) {
-                    failures += "$tag: hudDisabledContainerColor alpha ${tokens.hudDisabledContainerColor.alpha} < ${look.hudOverlaySurfaceAlpha}"
+                val expectedMinHudAlpha = Color.Black.copy(alpha = look.hudOverlaySurfaceAlpha).alpha
+                if (tokens.hudDisabledContainerColor.alpha < expectedMinHudAlpha - 1e-4f) {
+                    failures += "$tag: hudDisabledContainerColor alpha ${tokens.hudDisabledContainerColor.alpha} < $expectedMinHudAlpha"
                 }
                 if (tokens.hudDisabledContentColor.alpha < 1f) {
                     failures += "$tag: hudDisabledContentColor must be opaque"

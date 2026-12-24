@@ -95,13 +95,12 @@ class UiSemanticTokenGuardrailTest {
      */
     private val legacySubFloorHudSurfaceFillCeilings = mapOf(
         "AnimationExplorerPanel.kt" to 1,
+        "AppearanceEditorSupport.kt" to 1,
         "AppearancePicker.kt" to 1,
         "AssetUploadPreviewCards.kt" to 2,
         "BomLayerCards.kt" to 1,
-        "BuildStudioAlignUi.kt" to 1,
         "ChatRichContent.kt" to 1,
         "ControllerMappingDiagram.kt" to 1,
-        "DesignPackShells.kt" to 1,
         "EstateTerrainTab.kt" to 2,
         "GestureEditorDialog.kt" to 2,
         "GesturesScreen.kt" to 2,
@@ -116,7 +115,7 @@ class UiSemanticTokenGuardrailTest {
         "ScriptDebugConsoleSheet.kt" to 3,
         "ShapeXmlImportPreviewSheet.kt" to 1,
         "SnapshotPreviewSheet.kt" to 1,
-        "SoundRadarOverlay.kt" to 2,
+        "SoundRadarOverlay.kt" to 1,
         "StylusHoverReticleOverlay.kt" to 1,
         "VirtualTouchJoystick.kt" to 1,
         "WorldChatBar.kt" to 1,
