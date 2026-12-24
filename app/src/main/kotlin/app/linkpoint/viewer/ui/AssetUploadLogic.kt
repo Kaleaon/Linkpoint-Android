@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.audio.TranscodedAudioResult
@@ -415,24 +417,55 @@ object AssetUploadLogic {
     const val UNKNOWN_PLACEHOLDER = "—"
 
     const val MAX_IMAGE_INGESTION_BYTES: Long = InboundShareParser.MAX_SHARED_IMAGE_BYTES
-    const val MAX_MESH_INGESTION_BYTES: Long = 50L * 1024L * 1024L
-    const val MAX_ANIMATION_INGESTION_BYTES: Long = 10L * 1024L * 1024L
-    const val MAX_SOUND_INGESTION_BYTES: Long = 20L * 1024L * 1024L
-    const val MAX_MATERIAL_INGESTION_BYTES: Long = 2L * 1024L * 1024L
-    const val MAX_TEXT_INGESTION_BYTES: Long = 2L * 1024L * 1024L
+    const val MAX_MESH_INGESTION_BYTES: Long = DeviceTierDefaults.DEFAULT_UPLOAD_MAX_MESH_BYTES
+    const val MAX_ANIMATION_INGESTION_BYTES: Long = DeviceTierDefaults.DEFAULT_UPLOAD_MAX_ANIMATION_BYTES
+    const val MAX_SOUND_INGESTION_BYTES: Long = DeviceTierDefaults.DEFAULT_UPLOAD_MAX_SOUND_BYTES
+    const val MAX_MATERIAL_INGESTION_BYTES: Long = DeviceTierDefaults.DEFAULT_UPLOAD_MAX_MATERIAL_BYTES
+    const val MAX_TEXT_INGESTION_BYTES: Long = DeviceTierDefaults.DEFAULT_UPLOAD_MAX_TEXT_BYTES
     const val MAX_ANY_INGESTION_BYTES: Long = MAX_MESH_INGESTION_BYTES
 
     internal const val HEADER_SNIFF_MAX_BYTES: Int = 4096
     private const val STREAM_READ_BUFFER_SIZE: Int = 16 * 1024
 
-    /** Maximum permitted raw file byte size for on-device ingestion of [kind]. */
-    fun maxIngestionBytes(kind: UploadAssetKind): Long = when (kind) {
-        UploadAssetKind.MESH -> MAX_MESH_INGESTION_BYTES
-        UploadAssetKind.IMAGE -> MAX_IMAGE_INGESTION_BYTES
-        UploadAssetKind.ANIMATION -> MAX_ANIMATION_INGESTION_BYTES
-        UploadAssetKind.SOUND -> MAX_SOUND_INGESTION_BYTES
-        UploadAssetKind.MATERIAL -> MAX_MATERIAL_INGESTION_BYTES
-        UploadAssetKind.TEXT -> MAX_TEXT_INGESTION_BYTES
+    /** Maximum permitted raw file byte size for on-device ingestion of [kind] on [deviceTier]. */
+    fun maxIngestionBytes(
+        kind: UploadAssetKind,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Long = maxIngestionBytes(kind, DeviceTierDefaults.forTier(deviceTier))
+
+    /** Maximum permitted raw file byte size for on-device ingestion of [kind] using [tierDefaults]. */
+    fun maxIngestionBytes(
+        kind: UploadAssetKind,
+        tierDefaults: DeviceTierDefaults,
+    ): Long = when (kind) {
+        UploadAssetKind.MESH -> tierDefaults.uploadMaxMeshBytes
+        UploadAssetKind.IMAGE -> tierDefaults.uploadMaxImageBytes
+        UploadAssetKind.ANIMATION -> tierDefaults.uploadMaxAnimationBytes
+        UploadAssetKind.SOUND -> tierDefaults.uploadMaxSoundBytes
+        UploadAssetKind.MATERIAL -> tierDefaults.uploadMaxMaterialBytes
+        UploadAssetKind.TEXT -> tierDefaults.uploadMaxTextBytes
+    }
+
+    /** Highest single-asset ingestion byte limit across all asset kinds for [deviceTier]. */
+    fun maxAnyIngestionBytes(deviceTier: DeviceTier = DeviceTier.STANDARD): Long = UploadAssetKind.entries.maxOf { kind ->
+        maxIngestionBytes(kind, deviceTier)
+    }
+
+    /**
+     * Returns true when `rawBytes` must stay retained in Upload Studio after inspection completes:
+     * Collada meshes (for re-conversion), BVH animations (for re-encoding), materials, and text.
+     * Direct glTF/GLB meshes, images, and transcoded sounds read encoded bytes from [AssetInspection].
+     */
+    internal fun shouldRetainRawBytesAfterInspection(
+        kind: UploadAssetKind,
+        inspection: AssetInspection?,
+    ): Boolean = when (kind) {
+        UploadAssetKind.MESH -> (inspection as? AssetInspection.Mesh)?.isColladaSource == true
+        UploadAssetKind.IMAGE -> false
+        UploadAssetKind.ANIMATION -> true
+        UploadAssetKind.SOUND -> false
+        UploadAssetKind.MATERIAL -> true
+        UploadAssetKind.TEXT -> true
     }
 
     /** Format a clear user-facing error message when a picked file exceeds [maxBytes]. */
@@ -660,8 +693,9 @@ object AssetUploadLogic {
         bytes: ByteArray,
         fileName: String,
         colladaOptions: ColladaToGltfOptions = ColladaToGltfOptions(),
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): MeshUploadEncoder.ParsedModel {
-        val maxBytes = maxIngestionBytes(UploadAssetKind.MESH)
+        val maxBytes = maxIngestionBytes(UploadAssetKind.MESH, deviceTier)
         require(bytes.isNotEmpty()) { "Selected mesh file is empty" }
         require(bytes.size <= maxBytes) { formatTooLargeError(UploadAssetKind.MESH, maxBytes) }
         val parsed = if (isColladaSource(fileName, bytes)) {

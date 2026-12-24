@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.image.J2kDecoder
@@ -483,6 +484,7 @@ private fun decodePickedImage(
     headerBytes: ByteArray,
     reportedSize: Long?,
     maxBytes: Long,
+    options: J2kEncodeOptions = J2kEncodeOptions(),
 ): Pair<AssetInspection.Image, Bitmap?> = decodeAndEncodeImageFromUri(
     contentResolver = ctx.contentResolver,
     uri = uri,
@@ -490,6 +492,7 @@ private fun decodePickedImage(
     headerBytes = headerBytes,
     reportedByteSize = reportedSize,
     maxBytes = maxBytes,
+    options = options,
     emptyFileError = ctx.getString(R.string.commerce_upload_error_selected_file_empty),
     openImageError = { name ->
         ctx.getString(R.string.commerce_upload_error_open_image_file, name)
@@ -498,6 +501,128 @@ private fun decodePickedImage(
         ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
     },
 )
+
+/** Snapshot of single-asset Upload Studio state used for deterministic memory-trim eviction. */
+internal class SingleAssetTrimSnapshot(
+    val kind: UploadAssetKind,
+    val rawBytes: ByteArray?,
+    val inspection: AssetInspection?,
+    val meshUploadOptions: MeshUploadOptions,
+    val meshStage: MeshConversionStage,
+    val imagePreviewBitmap: Bitmap?,
+    val arPreviewSubject: ArSpatialInspectorSubject?,
+    val pbrPackSession: PbrPackUploadSession?,
+    val uploading: Boolean,
+    val transcodingBusy: Boolean,
+)
+
+/** Result of applying a [MemoryTrimTier] to [SingleAssetTrimSnapshot]. */
+internal class SingleAssetTrimResult(
+    val rawBytes: ByteArray?,
+    val inspection: AssetInspection?,
+    val meshUploadOptions: MeshUploadOptions,
+    val meshStage: MeshConversionStage,
+    val imagePreviewBitmap: Bitmap?,
+    val bitmapToRecycle: Bitmap?,
+    val arPreviewSubject: ArSpatialInspectorSubject?,
+    val pbrPackSession: PbrPackUploadSession?,
+    val cancelMeshReencodeJob: Boolean,
+    val invalidateQuotes: Boolean,
+    val showMemoryTrimmedNotice: Boolean,
+)
+
+internal fun applySingleAssetMemoryTrim(
+    tier: MemoryTrimTier,
+    state: SingleAssetTrimSnapshot,
+): SingleAssetTrimResult {
+    if (state.uploading || state.transcodingBusy) {
+        return SingleAssetTrimResult(
+            rawBytes = state.rawBytes,
+            inspection = state.inspection,
+            meshUploadOptions = state.meshUploadOptions,
+            meshStage = state.meshStage,
+            imagePreviewBitmap = state.imagePreviewBitmap,
+            bitmapToRecycle = null,
+            arPreviewSubject = state.arPreviewSubject,
+            pbrPackSession = state.pbrPackSession,
+            cancelMeshReencodeJob = false,
+            invalidateQuotes = false,
+            showMemoryTrimmedNotice = false,
+        )
+    }
+    return when (tier) {
+        MemoryTrimTier.MODERATE -> SingleAssetTrimResult(
+            rawBytes = state.rawBytes,
+            inspection = state.inspection,
+            meshUploadOptions = state.meshUploadOptions,
+            meshStage = state.meshStage,
+            imagePreviewBitmap = state.imagePreviewBitmap,
+            bitmapToRecycle = null,
+            arPreviewSubject = state.arPreviewSubject,
+            pbrPackSession = state.pbrPackSession,
+            cancelMeshReencodeJob = false,
+            invalidateQuotes = false,
+            showMemoryTrimmedNotice = false,
+        )
+
+        MemoryTrimTier.NORMAL -> {
+            val nextRawBytes = if (
+                state.rawBytes != null &&
+                !AssetUploadLogic.shouldRetainRawBytesAfterInspection(state.kind, state.inspection)
+            ) {
+                null
+            } else {
+                state.rawBytes
+            }
+            SingleAssetTrimResult(
+                rawBytes = nextRawBytes,
+                inspection = state.inspection,
+                meshUploadOptions = state.meshUploadOptions,
+                meshStage = state.meshStage,
+                imagePreviewBitmap = null,
+                bitmapToRecycle = state.imagePreviewBitmap,
+                arPreviewSubject = state.arPreviewSubject,
+                pbrPackSession = state.pbrPackSession,
+                cancelMeshReencodeJob = false,
+                invalidateQuotes = false,
+                showMemoryTrimmedNotice = false,
+            )
+        }
+
+        MemoryTrimTier.AGGRESSIVE -> {
+            val pack = state.pbrPackSession
+            val hadUnconfirmedPackMaps = pack != null &&
+                pack.encodedMapsJ2c.keys.any { it !in pack.confirmedTextureIds }
+            val hadSingleAssetState = state.rawBytes != null ||
+                state.inspection != null ||
+                state.imagePreviewBitmap != null ||
+                state.arPreviewSubject != null ||
+                state.meshUploadOptions.hasCustomModels() ||
+                hadUnconfirmedPackMaps ||
+                (pack != null && pack.confirmedTextureIds.isEmpty())
+            val nextPack = pack?.let { activePack ->
+                if (activePack.confirmedTextureIds.isEmpty()) {
+                    null
+                } else {
+                    activePack.evictUnconfirmedMapBytes()
+                }
+            }
+            SingleAssetTrimResult(
+                rawBytes = null,
+                inspection = null,
+                meshUploadOptions = state.meshUploadOptions.clearCustomModels(),
+                meshStage = MeshConversionStage.NO_FILE,
+                imagePreviewBitmap = null,
+                bitmapToRecycle = state.imagePreviewBitmap,
+                arPreviewSubject = null,
+                pbrPackSession = nextPack,
+                cancelMeshReencodeJob = true,
+                invalidateQuotes = true,
+                showMemoryTrimmedNotice = hadSingleAssetState,
+            )
+        }
+    }
+}
 
 /**
  * Full Local Asset Upload Studio supporting on-device encoding and two-step server fee quotes:
@@ -576,12 +701,6 @@ fun AssetUploadScreen(
     }
     var bulkPickerAutoLaunched by remember { mutableStateOf(false) }
 
-    LaunchedEffect(host, bulkController) {
-        host.bulkUploadTrimEvent.drop(1).collect { event ->
-            bulkController.trimMemory(event.tier)
-        }
-    }
-
     // Next-owner permission toggles & target folder option
     var permModify by remember { mutableStateOf(true) }
     var permCopy by remember { mutableStateOf(true) }
@@ -631,6 +750,47 @@ fun AssetUploadScreen(
         pbrPackSession?.let { activePack ->
             if (activePack.quotedMaps.isNotEmpty() || activePack.quotedMaterial != null) {
                 pbrPackSession = activePack.invalidateQuotes()
+            }
+        }
+    }
+
+    LaunchedEffect(host, bulkController) {
+        host.bulkUploadTrimEvent.drop(1).collect { event ->
+            bulkController.trimMemory(event.tier)
+            val trimmed = applySingleAssetMemoryTrim(
+                tier = event.tier,
+                state = SingleAssetTrimSnapshot(
+                    kind = kind,
+                    rawBytes = rawBytes,
+                    inspection = inspection,
+                    meshUploadOptions = meshUploadOptions,
+                    meshStage = meshStage,
+                    imagePreviewBitmap = imagePreviewBitmap,
+                    arPreviewSubject = arPreviewSubject,
+                    pbrPackSession = pbrPackSession,
+                    uploading = uploading,
+                    transcodingBusy = transcodingBusy,
+                ),
+            )
+            if (trimmed.cancelMeshReencodeJob) {
+                meshReencodeJob?.cancel()
+                meshReencodeJob = null
+            }
+            rawBytes = trimmed.rawBytes
+            inspection = trimmed.inspection
+            meshUploadOptions = trimmed.meshUploadOptions
+            meshStage = trimmed.meshStage
+            imagePreviewBitmap = trimmed.imagePreviewBitmap
+            trimmed.bitmapToRecycle?.let { bmp ->
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+            arPreviewSubject = trimmed.arPreviewSubject
+            pbrPackSession = trimmed.pbrPackSession
+            if (trimmed.invalidateQuotes) {
+                invalidateQuote()
+            }
+            if (trimmed.showMemoryTrimmedNotice) {
+                statusNotice = ctx.getString(R.string.commerce_upload_notice_memory_trimmed)
             }
         }
     }
@@ -769,10 +929,11 @@ fun AssetUploadScreen(
                     val resolvedName = metadata.displayName
                     val reportedSize = metadata.reportedSizeBytes
 
+                    val activeTier = host.deviceTierState.value
                     val preReadLimit = if (preferredKind != null) {
-                        AssetUploadLogic.maxIngestionBytes(preferredKind)
+                        AssetUploadLogic.maxIngestionBytes(preferredKind, activeTier)
                     } else {
-                        AssetUploadLogic.MAX_ANY_INGESTION_BYTES
+                        AssetUploadLogic.maxAnyIngestionBytes(activeTier)
                     }
                     if (reportedSize != null && reportedSize > preReadLimit) {
                         val errKind = preferredKind ?: UploadAssetKind.MESH
@@ -800,7 +961,7 @@ fun AssetUploadScreen(
                     }
                     resolvedKindForError = resolvedKind
 
-                    val maxBytes = AssetUploadLogic.maxIngestionBytes(resolvedKind)
+                    val maxBytes = AssetUploadLogic.maxIngestionBytes(resolvedKind, activeTier)
                     if (reportedSize != null && reportedSize > maxBytes) {
                         return@withContext PickedUriIngestion.Failure(
                             AssetUploadLogic.formatTooLargeError(resolvedKind, maxBytes),
@@ -808,7 +969,16 @@ fun AssetUploadScreen(
                     }
 
                     if (resolvedKind == UploadAssetKind.IMAGE) {
-                        val (info, preview) = decodePickedImage(ctx, uri, resolvedName, headerBytes, reportedSize, maxBytes)
+                        val imageOpts = J2kEncodeOptions(maxDimension = host.session.localTextures.maxDimension)
+                        val (info, preview) = decodePickedImage(
+                            ctx = ctx,
+                            uri = uri,
+                            fileName = resolvedName,
+                            headerBytes = headerBytes,
+                            reportedSize = reportedSize,
+                            maxBytes = maxBytes,
+                            options = imageOpts,
+                        )
                         PickedUriIngestion.ImageReady(
                             fileName = resolvedName,
                             inspection = info,
@@ -918,6 +1088,7 @@ fun AssetUploadScreen(
                                 }
                                 result.onSuccess { mesh ->
                                     inspection = mesh
+                                    rawBytes = null
                                     meshStage = MeshConversionStage.DIRECT_GLTF_READY
                                     statusNotice = ctx.resources.getQuantityString(
                                         R.plurals.commerce_upload_notice_packaged_mesh,
@@ -927,6 +1098,7 @@ fun AssetUploadScreen(
                                     )
                                 }.onFailure { err ->
                                     inspection = null
+                                    rawBytes = null
                                     meshStage = MeshConversionStage.CONVERSION_FAILED
                                     parseError = err.toUserFacingError(
                                         context = ctx,
@@ -956,6 +1128,7 @@ fun AssetUploadScreen(
                                 onBusyChange = { transcodingBusy = it },
                                 onOutcome = { soundInspection, notice, error ->
                                     inspection = soundInspection
+                                    rawBytes = null
                                     statusNotice = notice
                                     parseError = error
                                 },
@@ -1123,8 +1296,15 @@ fun AssetUploadScreen(
         resetBeforePbrStaging()
         scope.launch {
             transcodingBusy = true
+            val maxDim = host.session.localTextures.maxDimension
             val staged = withContext(Dispatchers.Default) {
-                runCatching { PbrPackUploadSession.fromSynthesizedMaps(packName = displayName, maps = maps) }
+                runCatching {
+                    PbrPackUploadSession.fromSynthesizedMaps(
+                        packName = displayName,
+                        maps = maps,
+                        maxDimension = maxDim,
+                    )
+                }
             }
             transcodingBusy = false
             applyStagedPbrPack(staged)
@@ -1156,11 +1336,13 @@ fun AssetUploadScreen(
         invalidateQuote()
         scope.launch {
             transcodingBusy = true
+            val imageOpts = J2kEncodeOptions(maxDimension = host.session.localTextures.maxDimension)
             val encodedResult = withContext(Dispatchers.Default) {
                 runCatching {
                     decodeAndEncodeImageForUpload(
                         pngBytes,
                         displayName,
+                        options = imageOpts,
                         decodeImageError = { name ->
                             ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
                         },
@@ -1226,6 +1408,7 @@ fun AssetUploadScreen(
                 onBusyChange = { transcodingBusy = it },
                 onOutcome = { soundInspection, notice, error ->
                     inspection = soundInspection
+                    rawBytes = null
                     statusNotice = notice
                     parseError = error
                 },
@@ -1364,7 +1547,8 @@ fun AssetUploadScreen(
                         contentResolver = ctx.contentResolver,
                         uri = uri,
                     )
-                    val maxBytes = AssetUploadLogic.maxIngestionBytes(UploadAssetKind.MESH)
+                    val activeTier = host.deviceTierState.value
+                    val maxBytes = AssetUploadLogic.maxIngestionBytes(UploadAssetKind.MESH, activeTier)
                     val reported = metadata.reportedSizeBytes
                     if (reported != null && reported > maxBytes) {
                         return@withContext Result.failure(
@@ -1407,6 +1591,7 @@ fun AssetUploadScreen(
                                 bytes = bytes,
                                 fileName = pickedName,
                                 colladaOptions = colladaOptions,
+                                deviceTier = host.deviceTierState.value,
                             ),
                         )
                     } catch (ce: CancellationException) {
@@ -1500,7 +1685,7 @@ fun AssetUploadScreen(
 
     val activePbrPack = if (kind == UploadAssetKind.MATERIAL) pbrPackSession else null
     val payloadReadyForQuote = !transcodingBusy && (
-        activePbrPack != null ||
+        activePbrPack?.hasAllRemainingPayloads == true ||
             AssetUploadLogic.isPayloadReadyForQuote(kind, meshStage, inspection, rawBytes, parseError)
         )
 
@@ -1816,7 +2001,7 @@ fun AssetUploadScreen(
             if (kind == UploadAssetKind.MESH) {
                 ColladaToGltfPipelineCard(
                     fileName = fileName,
-                    rawByteSize = rawBytes?.size ?: 0,
+                    rawByteSize = rawBytes?.size ?: (inspection as? AssetInspection.Mesh)?.glbBytes?.size ?: 0,
                     stage = meshStage,
                     options = colladaOptions,
                     meshInspection = inspection as? AssetInspection.Mesh,

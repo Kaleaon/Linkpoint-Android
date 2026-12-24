@@ -457,6 +457,7 @@
     <string name="commerce_upload_notice_copied_uuid">已将 UUID %1$s 复制到剪贴板。</string>
     <string name="commerce_upload_notice_encoded_bvh">已将 BVH 编码为 SL .anim v1.0（%1$s，优先级 %2$d）。</string>
     <string name="commerce_upload_notice_encoded_j2c">已编码为 JPEG2000 .j2c（%1$d×%2$d，%3$s）。</string>
+    <string name="commerce_upload_notice_memory_trimmed">已清除暂存资源以释放内存。请重新选择文件以继续。</string>
     <string name="commerce_upload_notice_ogg_ready">Ogg Vorbis 音频已就绪 (%1$s)。</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="other">已打包多级 LOD LLMesh（高模 %1$d 三角面，物理外壳 %2$d 顶点）。</item>
