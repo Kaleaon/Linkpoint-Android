@@ -9,6 +9,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
+import app.linkpoint.viewer.theme.SoundRadarReticleStyle
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -60,6 +61,10 @@ class ExhaustiveNavChromeTokensTest {
         assertEquals(
             RadarPerimeterStyle.RETRO_BEVEL_RING,
             LookResolver.radarChromeProfileFor(NavChrome.WINAMP_CLASSIC).perimeterStyle,
+        )
+        assertEquals(
+            SoundRadarReticleStyle.FRUTIGER_AERO_ORB,
+            LookResolver.radarChromeProfileFor(NavChrome.FRUTIGER_AERO).soundRadarReticleStyle,
         )
         for (chrome in NavChrome.entries) {
             val profile = LookResolver.radarChromeProfileFor(chrome)

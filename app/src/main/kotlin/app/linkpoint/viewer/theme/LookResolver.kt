@@ -356,6 +356,7 @@ enum class SoundRadarReticleStyle {
     STARGATE_CHEVRONS,
     PIP_BOY_COMPASS,
     CYBERPUNK_OCTAGON,
+    FRUTIGER_AERO_ORB,
     ART_DECO_PERIMETER,
     CARDINAL_TICKS,
 }
@@ -1406,6 +1407,8 @@ object LookResolver {
 
             NavChrome.CYBERPUNK -> SoundRadarReticleStyle.CYBERPUNK_OCTAGON
 
+            NavChrome.FRUTIGER_AERO -> SoundRadarReticleStyle.FRUTIGER_AERO_ORB
+
             NavChrome.LEFT_RAIL -> SoundRadarReticleStyle.ART_DECO_PERIMETER
 
             NavChrome.BOTTOM_DOCK,
@@ -1419,7 +1422,6 @@ object LookResolver {
             NavChrome.M3_EXPRESSIVE,
             NavChrome.WINAMP_CLASSIC,
             NavChrome.WIN95_CLASSIC,
-            NavChrome.FRUTIGER_AERO,
             NavChrome.PSP_XMB,
             NavChrome.MAC_AQUA,
             NavChrome.SWISS_GRID,
