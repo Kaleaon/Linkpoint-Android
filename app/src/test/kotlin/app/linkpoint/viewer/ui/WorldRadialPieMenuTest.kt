@@ -372,4 +372,29 @@ class WorldRadialPieMenuTest {
         assertEquals(cs.onSurface.copy(alpha = 0.16f), metroColors.inactiveStroke)
         assertEquals(cs.onSurface, metroColors.inactiveText)
     }
+
+    @Test
+    fun resolveRadialPieSlicesDisablesSitWithUnavailableStateForWornAttachments() {
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = false,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = true,
+            isAttachment = true,
+        )
+
+        assertEquals(8, slices.size)
+        assertEquals(RadialPieAction.entries, slices.map { it.action })
+        val byAction = slices.associateBy { it.action }
+        assertTrue("TOUCH must remain enabled on worn attachments", byAction.getValue(RadialPieAction.TOUCH).enabled)
+        assertFalse("SIT must be disabled on worn attachments", byAction.getValue(RadialPieAction.SIT).enabled)
+        assertEquals(
+            "Unavailable",
+            byAction.getValue(RadialPieAction.SIT).stateDescription,
+        )
+    }
 }

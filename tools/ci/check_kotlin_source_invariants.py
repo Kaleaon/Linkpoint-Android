@@ -8,7 +8,7 @@ under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
-     components/ThemedDialog.kt and components/AccessibleControls.kt.
+     components/ThemedDialog.kt and components/AccessibleModalOverlayHost.kt.
   2. Raw Material IconButton(...) and DropdownMenuItem(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
      components/ThemedControls.kt.
@@ -129,7 +129,7 @@ EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
 ALLOWED_RAW_DIALOG_FILES = frozenset(
     {
         "components/ThemedDialog.kt",
-        "components/AccessibleControls.kt",
+        "components/AccessibleModalOverlayHost.kt",
     }
 )
 ALLOWED_RAW_CONTROLS_FILES = frozenset(

@@ -99,6 +99,31 @@ internal fun NavDestination.toDesktopFloaterPanelId(): String? = when (this) {
 }
 
 /**
+ * Maps a `More` subscreen route key (such as `"SETTINGS"`, `"AREA_SEARCH"`, or `"CACHE"`) to its
+ * dedicated desktop floater panel ID, or returns `null` when it should open inside the desktop
+ * `More` modal overlay.
+ */
+internal fun resolveDesktopFloaterPanelIdForMoreScreen(moreScreen: String): String? = when (moreScreen.trim().uppercase()) {
+    "INVENTORY" -> "inventory"
+    "OUTFITS" -> "outfits"
+    "TELEPORT" -> "teleport"
+    "AREA_SEARCH", "OBJECTS" -> "objects"
+    "PARCEL" -> "parcel"
+    "GROUPS" -> "groups"
+    "NOTICES" -> "notices"
+    "PROFILE" -> "profile"
+    "GRID_SEARCH", "SEARCH" -> "search"
+    "TRANSACTIONS" -> "transactions"
+    "MUTE_LIST" -> "mute_list"
+    "SETTINGS" -> "settings"
+    "CACHE" -> "cache"
+    "DIAGNOSTICS" -> "diagnostics"
+    "LOCAL_GRID", "OFFLINE_GRID" -> "offline_grid"
+    "GRID_CONSOLE" -> "grid_console"
+    else -> null
+}
+
+/**
  * Resolves the on-canvas floating rectangle for [panelId] in [DesktopFloatersHost].
  *
  * Uses persisted `floatRectDp` when present; otherwise derives a deterministic, non-overlapping

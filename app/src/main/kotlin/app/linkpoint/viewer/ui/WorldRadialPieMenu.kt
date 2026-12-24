@@ -97,6 +97,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
@@ -106,6 +107,7 @@ import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossBase
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
@@ -327,6 +329,7 @@ internal fun resolveRadialPieSlices(
     isMuted: Boolean,
     touchBlockedByRlva: Boolean,
     sitBlockedByRlva: Boolean,
+    isAttachment: Boolean = false,
     touchLabel: String = "TOUCH",
     payLabel: String = "PAY",
     profileLabel: String = "PROFILE",
@@ -354,9 +357,9 @@ internal fun resolveRadialPieSlices(
     val muteState = if (muteEnabled) null else unavailableState
     val takeEnabled = !isAvatar && canPerformWorldInventoryActions
     val takeState = if (takeEnabled) null else unavailableState
-    val sitEnabled = !isAvatar && hasTargetId && !sitBlockedByRlva
+    val sitEnabled = !isAvatar && !isAttachment && hasTargetId && !sitBlockedByRlva
     val sitState = when {
-        isAvatar || !hasTargetId -> unavailableState
+        isAvatar || isAttachment || !hasTargetId -> unavailableState
         sitBlockedByRlva -> sitRlvaBlockedState
         else -> null
     }
@@ -449,6 +452,12 @@ fun WorldRadialPieMenu(
     val rawOwnerId = props?.ownerId ?: obj.ownerId
     val resolvedOwnerId = rawOwnerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
     val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val liveObj = if (!hit.isAvatar && targetId != null) {
+        session.scene.findByFullId(targetId) ?: obj
+    } else {
+        obj
+    }
+    val isAttachment = !hit.isAvatar && (session.scene.isAttached(obj) || session.scene.isAttached(liveObj))
     val worldActionRoot = if (!hit.isAvatar && attachRoot == null) {
         session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
     } else {
@@ -498,6 +507,7 @@ fun WorldRadialPieMenu(
         isMuted = isMuted,
         touchBlockedByRlva = touchBlockedByRlva,
         sitBlockedByRlva = sitBlockedByRlva,
+        isAttachment = isAttachment,
         touchLabel = stringResource(R.string.world_radial_pie_slice_touch),
         payLabel = stringResource(R.string.world_radial_pie_slice_pay),
         profileLabel = stringResource(R.string.world_radial_pie_slice_profile),
@@ -610,7 +620,7 @@ fun WorldRadialPieMenu(
                 }
 
                 RadialPieAction.SIT -> {
-                    if (!hit.isAvatar && targetId != null && !sitBlockedByRlva) {
+                    if (!hit.isAvatar && !isAttachment && targetId != null && !sitBlockedByRlva) {
                         val _ = runConnectedSessionAction(session) {
                             val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
                             val _ = session.sitOn(targetId, sitOffset)
@@ -828,12 +838,14 @@ internal fun WorldRadialPieMenuContent(
         val useFrostedGlass = isFrostedSurface && glassEnabled
         val isGlossSurface = look.surfaceTreatment == SurfaceTreatment.GLOSS
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
-        val sliceColors = remember(cs, lp, look, glassEnabled) {
+        val stateTokens = rememberThemedControlStateTokens()
+        val sliceColors = remember(cs, lp, look, glassEnabled, stateTokens) {
             resolveRadialPieSliceColors(
                 colorScheme = cs,
                 extra = lp,
                 look = look,
                 glassEnabled = glassEnabled,
+                stateTokens = stateTokens,
             )
         }
         val activeSliceColor = sliceColors.activeFill
@@ -1275,6 +1287,11 @@ internal fun resolveRadialPieSliceColors(
     extra: LinkpointColors,
     look: ResolvedLook,
     glassEnabled: Boolean,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        trackFill = extra.trackFill,
+    ),
 ): RadialPieSliceColors {
     val surfaceTreatment = look.surfaceTreatment
     if (surfaceTreatment == SurfaceTreatment.GLOSS) {
@@ -1282,7 +1299,7 @@ internal fun resolveRadialPieSliceColors(
         val activeFill = resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled)
         val inactiveFill = resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled)
         val disabledFill = resolveFrutigerAeroGlossBase(
-            colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
+            stateTokens.hudDisabledContainerColor,
             glassEnabled,
         )
         return RadialPieSliceColors(
@@ -1305,8 +1322,8 @@ internal fun resolveRadialPieSliceColors(
                 minRatio = ColorContrast.WCAG_AA_TEXT,
             ),
             disabledFill = disabledFill,
-            disabledStroke = colorScheme.outlineVariant.copy(alpha = if (glassEnabled) 0.28f else 0.45f),
-            disabledText = colorScheme.onSurfaceVariant.copy(alpha = 0.42f),
+            disabledStroke = stateTokens.hudDisabledBorderColor,
+            disabledText = stateTokens.hudDisabledContentColor,
         )
     }
     val isFrostedSurface = surfaceTreatment == SurfaceTreatment.FROSTED
@@ -1366,11 +1383,11 @@ internal fun resolveRadialPieSliceColors(
             colorScheme.onSurface
         },
         disabledFill = if (isFrostedSurface && !glassEnabled) {
-            colorScheme.surfaceContainerLowest.copy(alpha = 1f)
+            stateTokens.hudDisabledContainerColor.copy(alpha = 1f)
         } else {
-            colorScheme.surfaceContainerLowest.copy(alpha = 0.55f)
+            stateTokens.hudDisabledContainerColor
         },
-        disabledStroke = colorScheme.outlineVariant.copy(alpha = 0.20f),
-        disabledText = colorScheme.onSurfaceVariant.copy(alpha = 0.42f),
+        disabledStroke = stateTokens.hudDisabledBorderColor,
+        disabledText = stateTokens.hudDisabledContentColor,
     )
 }
