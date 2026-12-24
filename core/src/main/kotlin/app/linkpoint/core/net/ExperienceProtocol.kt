@@ -5,6 +5,7 @@ import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.AgentExperienceAction
 import app.linkpoint.core.model.ExperienceSummary
+import app.linkpoint.core.scene.AvatarTextureSlots
 import java.net.URLEncoder
 import java.util.UUID
 
@@ -194,7 +195,8 @@ object ExperienceProtocol {
             entry["OwnerName"],
         )
         val groupId = parseUuid(entry["group_id"] ?: entry["GroupID"])
-        val logoId = parseUuid(entry["logo"] ?: entry["logo_id"])
+        // A BoM sentinel names no logo texture: mask like null. Blank/invisible stay real.
+        val logoId = parseUuid(entry["logo"] ?: entry["logo_id"])?.takeUnless { AvatarTextureSlots.isBomSentinel(it) }
         val maturity = (entry["maturity"] as? Number)?.toInt() ?: 0
         val properties = (entry["properties"] as? Number)?.toInt() ?: 0
         val slurl = firstNonBlankString(entry["slurl"], entry["Slurl"])
