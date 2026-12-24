@@ -936,8 +936,7 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
  * sharp grid; sharp [CardStyle.QUIET] layouts (Press) use [RoundedCornerShape] (`2.dp`) to match
  * their micro-radius controls; other layouts use [CircleShape].
  */
-internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape =
-    LookResolver.desktopTaskbarFocusIndicatorShapeFor(look)
+internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = LookResolver.desktopTaskbarFocusIndicatorShapeFor(look)
 
 /**
  * Pure, JVM-testable resolver for the Mac OS Aqua desktop taskbar SAY pill button.
