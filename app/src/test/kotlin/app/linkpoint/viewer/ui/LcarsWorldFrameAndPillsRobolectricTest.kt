@@ -495,4 +495,173 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         val _ = composeRule.onNodeWithTag("shell_compact_bar").assertExists()
         val _ = composeRule.onNodeWithTag("shell_header_title_slot").assertExists()
     }
+
+    private fun assertSingleLineNoOverflow(label: String, context: String) {
+        val node = composeRule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("Expected GetTextLayoutResult semantics action on '$label' ($context)", action != null)
+        assertTrue("Expected TextLayoutResult to populate for '$label' ($context)", action!!.invoke(results))
+        assertTrue("Expected at least one TextLayoutResult for '$label' ($context)", results.isNotEmpty())
+        val layout = results.first()
+        assertEquals(
+            "'$label' must render on a single line in $context",
+            1,
+            layout.lineCount,
+        )
+        assertFalse(
+            "'$label' must not overflow width in $context (size=${layout.size}, lineRight=${layout.getLineRight(0)}, bounds=${node.boundsInRoot})",
+            layout.didOverflowWidth,
+        )
+        assertFalse(
+            "'$label' must not have visual overflow or ellipsis in $context (size=${layout.size}, lineRight=${layout.getLineRight(0)}, bounds=${node.boundsInRoot})",
+            layout.hasVisualOverflow,
+        )
+    }
+
+    private fun assertAllLcarsNumericCodesVisible(context: String) {
+        val expectedCodes = listOf(
+            "01-CHT",
+            "02-FRN",
+            "03-RDR",
+            "04-MAP",
+            "05-WRL",
+            "06-INV",
+            "07-OTF",
+            "08-OBJ",
+            "09-PRC",
+            "10-L$",
+            "11-MUT",
+            "12-SYS",
+        )
+        for (code in expectedCodes) {
+            val _ = composeRule.onNodeWithText(code, useUnmergedTree = true).assertExists(
+                "Expected LCARS rail numeric code '$code' to be visible in $context",
+            )
+        }
+    }
+
+    @Test
+    fun shouldUseCompactSingleRowLcarsRailItem_gatesOnHeightAndFontScale() {
+        assertFalse("58.dp at 1.0x must stay two-row", shouldUseCompactSingleRowLcarsRailItem(58.dp, 1.0f))
+        assertFalse("56.dp at 1.0x must stay two-row", shouldUseCompactSingleRowLcarsRailItem(56.dp, 1.0f))
+        assertFalse("48.dp at 1.0x must stay two-row", shouldUseCompactSingleRowLcarsRailItem(48.dp, 1.0f))
+        assertFalse("44.dp at 1.0x must stay two-row", shouldUseCompactSingleRowLcarsRailItem(44.dp, 1.0f))
+        assertTrue("43.dp at 1.0x must collapse to single-row", shouldUseCompactSingleRowLcarsRailItem(43.dp, 1.0f))
+        assertTrue(
+            "Pass 4 dense 30.dp must collapse to single-row",
+            shouldUseCompactSingleRowLcarsRailItem(SHELL_FIT_RAIL_DENSE_MIN_HEIGHT, 1.0f),
+        )
+        assertTrue("48.dp at 1.5x font scale must collapse to single-row", shouldUseCompactSingleRowLcarsRailItem(48.dp, 1.5f))
+        assertFalse("56.dp at 1.5x font scale can stay two-row", shouldUseCompactSingleRowLcarsRailItem(56.dp, 1.5f))
+        assertTrue("58.dp at 2.0x font scale must collapse to single-row", shouldUseCompactSingleRowLcarsRailItem(58.dp, 2.0f))
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideTablet1024x768_preservesLcarsCodesAndSingleLineLabelsInWorldAndChatModes() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1024x768 World mode (76.dp slim rail)
+        val worldRailBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+        assertTrue("World LCARS rail width (${worldRailBounds.width}) must stay 76.dp", worldRailBounds.width in 74.dp..78.dp)
+        val worldBounds = composeRule.onNodeWithTag("lcars_test_viewport").getUnclippedBoundsInRoot()
+        val unobstructedFraction = (worldBounds.width.value * worldBounds.height.value) / (1024f * 768f)
+        assertTrue(
+            "World 1024x768 unobstructed viewport ($unobstructedFraction) must meet >= 0.858",
+            unobstructedFraction >= 0.858f,
+        )
+        assertAllLcarsNumericCodesVisible("1024x768 World mode")
+        for (label in listOf("FRIENDS", "OUTFITS", "OBJECTS")) {
+            assertSingleLineNoOverflow(label, "1024x768 World mode (76.dp rail)")
+        }
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue("World rail tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48.dp", tabBounds.width >= 48.dp)
+            assertTrue("World rail tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48.dp", tabBounds.height >= 48.dp)
+        }
+
+        // 1024x768 Chat mode (132.dp wide tablet rail)
+        composeRule.runOnUiThread { selected = NavDestination.CHAT }
+        composeRule.waitForIdle()
+
+        val chatRailBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+        assertTrue("Chat LCARS rail width (${chatRailBounds.width}) must stay 132.dp", chatRailBounds.width in 130.dp..134.dp)
+        assertAllLcarsNumericCodesVisible("1024x768 Chat mode")
+        for (label in listOf("FRIENDS", "OUTFITS", "OBJECTS")) {
+            assertSingleLineNoOverflow(label, "1024x768 Chat mode (132.dp rail)")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun wide840x800_preservesSlimLcarsRailCodesAndSingleLineLabels() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            viewportWidthDp = 840.dp,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+        assertTrue("840x800 LCARS rail width (${railBounds.width}) must stay 76.dp", railBounds.width in 74.dp..78.dp)
+        assertAllLcarsNumericCodesVisible("840x800 wide Chat mode")
+        for (label in listOf("FRIENDS", "OUTFITS", "OBJECTS")) {
+            assertSingleLineNoOverflow(label, "840x800 wide Chat mode (76.dp rail)")
+        }
+        val activeChatBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").getUnclippedBoundsInRoot()
+        assertTrue("Active 840x800 CHAT tab width (${activeChatBounds.width}) must be >= 48.dp", activeChatBounds.width >= 48.dp)
+        assertTrue("Active 840x800 CHAT tab height (${activeChatBounds.height}) must be >= 48.dp", activeChatBounds.height >= 48.dp)
+
+        // Switching to WORLD (no inline sub-views) keeps all 12 rail tabs >= 48.dp touch targets.
+        composeRule.runOnUiThread { selected = NavDestination.WORLD }
+        composeRule.waitForIdle()
+
+        assertAllLcarsNumericCodesVisible("840x800 wide World mode")
+        for (label in listOf("FRIENDS", "OUTFITS", "OBJECTS")) {
+            assertSingleLineNoOverflow(label, "840x800 wide World mode (76.dp rail)")
+        }
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue("840x800 rail tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48.dp", tabBounds.width >= 48.dp)
+            assertTrue("840x800 rail tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48.dp", tabBounds.height >= 48.dp)
+        }
+    }
 }
