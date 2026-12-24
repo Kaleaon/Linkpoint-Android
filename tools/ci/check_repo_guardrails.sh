@@ -704,7 +704,11 @@ python3 ./tools/ci/report_benchmarks.py \
   --require-max-spread \
   --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
   --check-suites-root "$REPO_ROOT"
-python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/opensim_workload_baseline.json --require-commit
+python3 ./tools/ci/report_benchmarks.py \
+  --validate-baseline tools/ci/opensim_workload_baseline.json \
+  --require-commit \
+  --require-max-spread \
+  --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/macrobenchmark_baseline.json \
   --require-commit \
@@ -3623,6 +3627,126 @@ end
 if [ "$RULESET_ONLY" = true ]; then
     exit 0
 fi
+
+# Verify ci.yml non-cancelling main push concurrency and publish.yml verified-commit promotion contract.
+ruby -ryaml - "$REPO_ROOT" <<'RUBY'
+repo_root = ARGV[0]
+errors = []
+
+ci_path = File.join(repo_root, ".github", "workflows", "ci.yml")
+ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
+ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
+unless ci_cancel.is_a?(String) && ci_cancel.strip == "${{ github.event_name == 'pull_request' }}"
+  errors << "ci.yml: concurrency.cancel-in-progress must be \"${{ github.event_name == 'pull_request' }}\" so main pushes finish without self-cancellation while pull_request runs cancel superseded runs (got #{ci_cancel.inspect})"
+end
+
+publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
+publish_wf = YAML.safe_load(File.read(publish_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+publish_jobs = publish_wf.is_a?(Hash) && publish_wf["jobs"].is_a?(Hash) ? publish_wf["jobs"] : {}
+
+check_changes_job = publish_jobs["check-changes"]
+if !check_changes_job.is_a?(Hash)
+  errors << "publish.yml: missing check-changes job"
+else
+  check_outputs = check_changes_job["outputs"]
+  %w[should_publish target_sha verification_mode ci_run_id].each do |out_key|
+    unless check_outputs.is_a?(Hash) && !check_outputs[out_key].to_s.strip.empty?
+      errors << "publish.yml (job check-changes): outputs must export #{out_key}"
+    end
+  end
+  check_steps = check_changes_job["steps"].is_a?(Array) ? check_changes_job["steps"] : []
+  check_runs = check_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+  unless check_runs.include?("GITHUB_STEP_SUMMARY")
+    errors << "publish.yml (job check-changes): must write release check status to GITHUB_STEP_SUMMARY"
+  end
+  unless check_runs.include?("exit 1")
+    errors << "publish.yml (job check-changes): must fail loud (exit 1) when unreleased non-docs changes are blocked"
+  end
+end
+
+verify_full_job = publish_jobs["verify-full"]
+if !verify_full_job.is_a?(Hash)
+  errors << "publish.yml: missing verify-full job"
+else
+  unless verify_full_job["uses"].to_s.strip == "./.github/workflows/reusable-verify.yml"
+    errors << "publish.yml (job verify-full): must call ./.github/workflows/reusable-verify.yml (got #{verify_full_job["uses"].inspect})"
+  end
+  vf_if = verify_full_job["if"].to_s
+  unless vf_if.include?("needs.check-changes.outputs.verification_mode == 'reusable-verify'")
+    errors << "publish.yml (job verify-full): must gate on needs.check-changes.outputs.verification_mode == 'reusable-verify' (got #{verify_full_job["if"].inspect})"
+  end
+end
+
+verify_job = publish_jobs["verify"]
+if verify_job.is_a?(Hash)
+  raw_verify_needs = verify_job["needs"]
+  verify_needs_list = case raw_verify_needs
+                      when Array then raw_verify_needs.map(&:to_s)
+                      when String then [raw_verify_needs]
+                      else []
+                      end
+  %w[check-changes verify-full].each do |required_need|
+    unless verify_needs_list.include?(required_need)
+      errors << "publish.yml (job verify): must declare needs including #{required_need} (got #{raw_verify_needs.inspect})"
+    end
+  end
+  verify_outputs = verify_job["outputs"]
+  %w[target_sha verification_mode ci_run_id].each do |out_key|
+    unless verify_outputs.is_a?(Hash) && !verify_outputs[out_key].to_s.strip.empty?
+      errors << "publish.yml (job verify): outputs must export #{out_key}"
+    end
+  end
+  verify_steps = verify_job["steps"].is_a?(Array) ? verify_job["steps"] : []
+  verify_runs = verify_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+  unless verify_runs.include?("verify / Verify Gate")
+    errors << "publish.yml (job verify): must validate required \"verify / Verify Gate\" job status for promoted ci.yml runs"
+  end
+end
+
+%w[build build-wear].each do |job_id|
+  job = publish_jobs[job_id]
+  next unless job.is_a?(Hash)
+
+  job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
+  checkout_steps = job_steps.select do |step|
+    step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/checkout@")
+  end
+  if checkout_steps.empty?
+    errors << "publish.yml (job #{job_id}): missing actions/checkout step"
+  else
+    checkout_steps.each do |step|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      checkout_ref = with_cfg["ref"].to_s.strip
+      unless checkout_ref == "${{ needs.verify.outputs.target_sha }}"
+        errors << "publish.yml (job #{job_id}): actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }} (got #{with_cfg["ref"].inspect})"
+      end
+    end
+  end
+end
+
+release_job = publish_jobs["release"]
+if release_job.is_a?(Hash)
+  release_steps = release_job["steps"].is_a?(Array) ? release_job["steps"] : []
+  publish_release_steps = release_steps.select do |step|
+    step.is_a?(Hash) && step["name"].to_s == "Publish GitHub Release"
+  end
+  if publish_release_steps.empty?
+    errors << "publish.yml (job release): missing Publish GitHub Release step"
+  else
+    pub_env = publish_release_steps.first["env"].is_a?(Hash) ? publish_release_steps.first["env"] : {}
+    unless pub_env["COMMIT_SHA"].to_s.strip == "${{ needs.verify.outputs.target_sha }}"
+      errors << "publish.yml (job release): Publish GitHub Release must set COMMIT_SHA: ${{ needs.verify.outputs.target_sha }} (got #{pub_env["COMMIT_SHA"].inspect})"
+    end
+  end
+end
+
+unless errors.empty?
+  errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
+  exit 1
+end
+puts "[check_repo_guardrails] OK: ci.yml main-push concurrency and publish.yml verified-commit promotion contract verified."
+RUBY
 
 # Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py,
 # and verify all tracked *.gradle and *.gradle.kts scripts are protected under categories.security.paths.

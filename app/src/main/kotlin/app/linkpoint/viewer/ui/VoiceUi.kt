@@ -276,10 +276,12 @@ fun VoiceCockpitPill(
         audioFocusSuspended = audioFocusSuspended,
     )
 
-    Row(
+    ThemedFlowActionRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalSpacing = itemSpacing,
+        verticalSpacing = itemSpacing,
+        itemVerticalAlignment = Alignment.CenterVertically,
+        fillMaxWidth = false,
     ) {
         if (directHoldToTalk) {
             val pack = LocalLinkpointLayout.current
@@ -1457,10 +1459,12 @@ fun VoiceControlsSheet(
                     .weight(1f)
                     .testTag("voice_ptt_switch"),
             )
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
             ) {
                 ThemedChip(
                     selected = !pttToggleMode,
