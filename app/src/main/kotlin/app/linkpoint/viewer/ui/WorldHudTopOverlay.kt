@@ -50,6 +50,7 @@ import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
@@ -122,7 +123,8 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
-        val singleRowTopEssentials = maxWidth < 340.dp && maxHeight < 420.dp
+        val singleRowTopEssentials = (maxWidth < 340.dp && maxHeight < 420.dp) ||
+            (maxWidth < 400.dp && currentEffectiveFontScale() >= 1.75f)
         val chipsContent: @Composable () -> Unit = {
             if (isTabletViewport || audioSettings.masterMuted) {
                 AudioMuteHudChip(
@@ -159,6 +161,26 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     minHeight = topEssentialsChipMinHeight,
                 )
             }
+            ThemedHudChip(
+                label = stringResource(R.string.world_command_palette_chip_label),
+                icon = LinkpointIcons.Action.Search,
+                checked = activeTool == ActiveWorldTool.COMMAND_PALETTE,
+                accent = cs.primary,
+                playInteractionSound = false,
+                onClick = {
+                    selectedPick = null
+                    camControlsExpanded = false
+                    commandPaletteStartVoice = false
+                    activeTool = if (activeTool == ActiveWorldTool.COMMAND_PALETTE) {
+                        ActiveWorldTool.NONE
+                    } else {
+                        ActiveWorldTool.COMMAND_PALETTE
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                    .testTag("world_command_palette_chip"),
+            )
             ThemedHudChip(
                 label = stringResource(R.string.world_hud_quick_chip),
                 icon = LinkpointIcons.System.Sliders,

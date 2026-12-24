@@ -32,6 +32,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.inventoryLayoutMode
 import app.linkpoint.viewer.data.inventoryLayoutModeOverride
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -782,7 +784,85 @@ fun InventoryScreen(
             }
         }
 
-        var hasScrollableHeader by remember { mutableStateOf(false) }
+        val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+        var scrollStickyToolbarInsideList by remember { mutableStateOf(false) }
+        if (isPipBoyTerminal) {
+            SideEffect {
+                scrollStickyToolbarInsideList = false
+            }
+        }
+        val unpackProgressState by host.unpackProgress.collectAsStateWithLifecycle()
+        val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+        val quickRecentsCutoffSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec)
+        val quickRecentItems = remember(inv, knownNames, filterState.tab, visible.isGlobalSearch, quickRecentsCutoffSec) {
+            if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
+                inv.recentItems(
+                    minCreationDateSec = quickRecentsCutoffSec,
+                    sortOrder = InventorySortOrder.NEWEST_FIRST,
+                    knownNames = knownNames,
+                ).take(INVENTORY_QUICK_RECENTS_LIMIT)
+            } else {
+                emptyList()
+            }
+        }
+        val hasStatusBanners = remember(
+            visible.unloadedFolderCount,
+            visible.isRecentView,
+            visible.isGlobalSearch,
+            uiState.selectedAssetTypes,
+            unpackProgressState,
+            tabContext,
+            inv,
+            folders,
+            items,
+            filterState.tab,
+            filterQuery,
+            inventoryClipboard,
+            activeGridCacheKey,
+            host.session.selfId,
+            uiState.outfitNotice,
+            uiState.error,
+            uiState.loading,
+            uiState.bulkFailureDetails,
+        ) {
+            val hasUnloadedBanner = visible.unloadedFolderCount > 0 &&
+                (visible.isRecentView || visible.isGlobalSearch || uiState.selectedAssetTypes.isNotEmpty())
+            val hasUnpackBanner = unpackProgressState !is UnpackProgressState.Idle
+            val hasTrashBanner = tabContext.canEmptyTrash
+            val hasOutfitBar = tabContext.canWearFolderOutfit &&
+                tabContext.actionFolderId != null &&
+                items.any { InventoryActionLogic.isWearableOrAttachable(inv, it) }
+            val isWornBrowseView = filterState.tab == InventoryTab.WORN && filterQuery.isBlank()
+            val clipboardTargetFolderId = tabContext.actionFolderId?.takeIf {
+                isWornBrowseView || (!visible.isGlobalSearch && !visible.isRecentView)
+            }
+            val hasClipboardBar = InventoryClipboardPolicy.project(
+                state = inv,
+                clipboard = inventoryClipboard,
+                targetFolderId = clipboardTargetFolderId,
+                activeGridCacheKey = activeGridCacheKey,
+                activeAgentId = host.session.selfId,
+            ).isVisible
+            val hasInlineErrorBanner = uiState.error != null &&
+                (folders.isNotEmpty() || items.isNotEmpty() || uiState.loading)
+            hasUnloadedBanner ||
+                hasUnpackBanner ||
+                hasTrashBanner ||
+                hasOutfitBar ||
+                hasClipboardBar ||
+                uiState.outfitNotice != null ||
+                hasInlineErrorBanner ||
+                uiState.bulkFailureDetails.isNotEmpty()
+        }
+        val leadingHeaderItemCount = if (isPipBoyTerminal || filterState.tab == InventoryTab.MARKETPLACE) {
+            0
+        } else {
+            classicInventoryLeadingHeaderItemCount(
+                hasStatusBanners = hasStatusBanners,
+                hasQuickRecents = quickRecentItems.isNotEmpty(),
+                scrollStickyToolbarInsideList = scrollStickyToolbarInsideList,
+            )
+        }
 
         InventoryLoadingEffects(
             host = host,
@@ -816,17 +896,9 @@ fun InventoryScreen(
             reduceMotion = reduceMotion,
             listState = listState,
             gridState = gridState,
+            leadingHeaderItemCount = leadingHeaderItemCount,
             defaultLoadError = defaultLoadError,
-            hasScrollableHeader = hasScrollableHeader,
         )
-
-        val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
-        if (isPipBoyTerminal) {
-            SideEffect {
-                hasScrollableHeader = false
-            }
-        }
-
         PredictiveBackContentHost(
             enabled = inventoryBackEnabled,
             previewEnabled = !mutationBusy,
@@ -900,7 +972,6 @@ fun InventoryScreen(
                         uiState = uiState,
                         enableCrossPaneDrag = enableCrossPaneDrag,
                         inv = inv,
-                        knownNames = knownNames,
                         crawlProgress = crawlProgress,
                         activeOutfitOperationFolderId = activeOutfitOperationFolderId,
                         isOutfitSwapBusy = isOutfitSwapBusy,
@@ -945,6 +1016,8 @@ fun InventoryScreen(
                         inventoryClipboard = inventoryClipboard,
                         selectedTargets = selectedTargets,
                         bulkCaps = bulkCaps,
+                        hasStatusBanners = hasStatusBanners,
+                        quickRecentItems = quickRecentItems,
                         clearActiveSelection = ::clearActiveSelection,
                         clearSearchAndFilters = ::clearSearchAndFilters,
                         onPasteClipboard = ::pasteClipboardIntoFolder,
@@ -957,7 +1030,7 @@ fun InventoryScreen(
                             runBulkOperation(verb = verb, pastTense = pastTense, block = block)
                         },
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
-                        onScrollableHeaderChange = { hasScrollableHeader = it },
+                        onScrollableHeaderChange = { scrollStickyToolbarInsideList = it },
                     )
                 }
                 if (hostSnack == null) {
@@ -999,6 +1072,18 @@ fun InventoryScreen(
     }
 }
 
+internal fun classicInventoryLeadingHeaderItemCount(
+    hasStatusBanners: Boolean,
+    hasQuickRecents: Boolean,
+    scrollStickyToolbarInsideList: Boolean = false,
+): Int {
+    if (scrollStickyToolbarInsideList) return 1
+    var count = 2
+    if (hasStatusBanners) count++
+    if (hasQuickRecents) count++
+    return count
+}
+
 @Composable
 private fun ClassicInventoryBody(
     host: ViewerHost,
@@ -1006,7 +1091,6 @@ private fun ClassicInventoryBody(
     uiState: InventoryUiState,
     enableCrossPaneDrag: Boolean,
     inv: InventoryState,
-    knownNames: Map<UUID, String>,
     crawlProgress: InventoryCrawlProgress,
     activeOutfitOperationFolderId: UUID?,
     isOutfitSwapBusy: Boolean,
@@ -1051,6 +1135,8 @@ private fun ClassicInventoryBody(
     inventoryClipboard: List<InventoryClipboardItem>,
     selectedTargets: List<InventoryTarget>,
     bulkCaps: InventoryBulkCapabilities,
+    hasStatusBanners: Boolean,
+    quickRecentItems: List<InventoryItem>,
     clearActiveSelection: () -> Unit,
     clearSearchAndFilters: () -> Unit,
     onPasteClipboard: (InventoryFolder) -> Unit,
@@ -1071,17 +1157,18 @@ private fun ClassicInventoryBody(
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val keypadActive = LocalKeypadMode.current.isKeypadActive
-            val scrollHeaderInsideList = filterState.tab != InventoryTab.MARKETPLACE &&
+            val scrollStickyToolbarInsideList = filterState.tab != InventoryTab.MARKETPLACE &&
                 (maxHeight < INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT || keypadActive)
             SideEffect {
-                onScrollableHeaderChange(scrollHeaderInsideList)
+                onScrollableHeaderChange(scrollStickyToolbarInsideList)
             }
             Column(Modifier.fillMaxSize()) {
                 if (filterState.tab == InventoryTab.MARKETPLACE) {
                     MarketplaceListingsView(host, inv, isConnected, filterQuery, onFilterQueryChange, uiScope, snack)
                 } else {
-                    val headerBlock: @Composable () -> Unit = {
-                        InventoryHeaderAndBreadcrumbs(
+                    val stickyToolbar: @Composable () -> Unit = {
+                        ClassicInventoryStickyToolbar(
+                            host = host,
                             uiState = uiState,
                             inv = inv,
                             crawlProgress = crawlProgress,
@@ -1090,22 +1177,16 @@ private fun ClassicInventoryBody(
                             onPathChange = onPathChange,
                             onLibraryPathChange = onLibraryPathChange,
                             filterQuery = filterQuery,
+                            onFilterQueryChange = onFilterQueryChange,
                             isLibraryTab = isLibraryTab,
                             filterState = filterState,
                             hasActiveSearch = hasActiveSearch,
                             clearActiveSelection = clearActiveSelection,
                             clearSearchAndFilters = clearSearchAndFilters,
                             activePath = activePath,
-                            libraryMissing = libraryMissing,
-                            current = current,
-                            currentFolder = currentFolder,
-                            visible = visible,
                             tabContext = tabContext,
                             folders = folders,
                             items = items,
-                            totalCount = totalCount,
-                            indexedCount = indexedCount,
-                            isLoaded = isLoaded,
                             isConnected = isConnected,
                             canGoBack = canGoBack,
                             canGoForward = canGoForward,
@@ -1117,48 +1198,136 @@ private fun ClassicInventoryBody(
                             onRedo = onRedo,
                             triggerManualRefresh = triggerManualRefresh,
                         )
-                        InventorySearchAndStatusSection(
-                            host = host,
-                            ctx = ctx,
+                    }
+                    if (!scrollStickyToolbarInsideList) {
+                        stickyToolbar()
+                    }
+                    val headerHorizontalPadding = if (uiState.layoutMode == InventoryLayoutMode.GRID && (folders.isNotEmpty() || items.isNotEmpty())) {
+                        0.dp
+                    } else {
+                        12.dp
+                    }
+                    val folderBreadcrumbsSection: @Composable () -> Unit = {
+                        ClassicInventoryFolderHeaderAndBreadcrumbs(
                             uiState = uiState,
                             inv = inv,
-                            activeOutfitOperationFolderId = activeOutfitOperationFolderId,
-                            isOutfitSwapBusy = isOutfitSwapBusy,
-                            isConnected = isConnected,
                             crawlProgress = crawlProgress,
-                            uiScope = uiScope,
+                            path = path,
+                            onPathChange = onPathChange,
+                            onLibraryPathChange = onLibraryPathChange,
                             filterQuery = filterQuery,
-                            onFilterQueryChange = onFilterQueryChange,
+                            isLibraryTab = isLibraryTab,
                             filterState = filterState,
+                            hasActiveSearch = hasActiveSearch,
                             clearActiveSelection = clearActiveSelection,
                             clearSearchAndFilters = clearSearchAndFilters,
+                            libraryMissing = libraryMissing,
+                            current = current,
+                            currentFolder = currentFolder,
                             visible = visible,
-                            tabContext = tabContext,
-                            items = items,
-                            inventoryClipboard = inventoryClipboard,
-                            onPasteClipboard = onPasteClipboard,
-                            onPasteClipboardAsLink = onPasteClipboardAsLink,
-                            onClearClipboard = onClearClipboard,
-                            onRetryInventoryLoad = onRetryInventoryLoad,
-                            triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
-                            wornWearables = wornWearables,
-                            wornAttachmentIds = wornAttachmentIds,
-                        )
-                        InventoryQuickRecentsHost(
-                            host = host,
-                            inv = inv,
-                            knownNames = knownNames,
-                            tab = filterState.tab,
-                            isGlobalSearch = visible.isGlobalSearch,
-                            minCreationDateSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec),
-                            collapsed = uiState.recentsStripCollapsed,
-                            busy = uiState.mutationBusy,
-                            onToggleCollapsed = { uiState.recentsStripCollapsed = !uiState.recentsStripCollapsed },
-                            onItemTap = handlePrimaryItemTap,
+                            totalCount = totalCount,
+                            indexedCount = indexedCount,
+                            isLoaded = isLoaded,
+                            horizontalPadding = headerHorizontalPadding,
                         )
                     }
-                    if (!scrollHeaderInsideList) {
-                        headerBlock()
+                    val utilityRowSection: @Composable () -> Unit = {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            InventoryUtilityChipRow(
+                                uiState = uiState,
+                                inv = inv,
+                                isConnected = isConnected,
+                                filterState = filterState,
+                                clearActiveSelection = clearActiveSelection,
+                                clearSearchAndFilters = clearSearchAndFilters,
+                                visible = visible,
+                                wornWearables = wornWearables,
+                                wornAttachmentIds = wornAttachmentIds,
+                                horizontalPadding = headerHorizontalPadding,
+                            )
+                            if (!hasStatusBanners && quickRecentItems.isEmpty()) {
+                                ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                    }
+                    val statusBannersSection: @Composable () -> Unit = {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            InventorySearchAndStatusSection(
+                                host = host,
+                                ctx = ctx,
+                                uiState = uiState,
+                                inv = inv,
+                                activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+                                isOutfitSwapBusy = isOutfitSwapBusy,
+                                isConnected = isConnected,
+                                crawlProgress = crawlProgress,
+                                uiScope = uiScope,
+                                filterQuery = filterQuery,
+                                onFilterQueryChange = onFilterQueryChange,
+                                filterState = filterState,
+                                clearActiveSelection = clearActiveSelection,
+                                clearSearchAndFilters = clearSearchAndFilters,
+                                visible = visible,
+                                tabContext = tabContext,
+                                items = items,
+                                inventoryClipboard = inventoryClipboard,
+                                onPasteClipboard = onPasteClipboard,
+                                onPasteClipboardAsLink = onPasteClipboardAsLink,
+                                onClearClipboard = onClearClipboard,
+                                onRetryInventoryLoad = onRetryInventoryLoad,
+                                triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
+                                wornWearables = wornWearables,
+                                wornAttachmentIds = wornAttachmentIds,
+                                showSearchAndUtility = false,
+                                showDivider = false,
+                            )
+                            if (quickRecentItems.isEmpty()) {
+                                ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                    }
+                    val quickRecentsSection: @Composable () -> Unit = {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            InventoryQuickRecentsStrip(
+                                host = host,
+                                inv = inv,
+                                recentItems = quickRecentItems,
+                                collapsed = uiState.recentsStripCollapsed,
+                                busy = uiState.mutationBusy,
+                                onToggleCollapsed = { uiState.recentsStripCollapsed = !uiState.recentsStripCollapsed },
+                                onItemTap = handlePrimaryItemTap,
+                                horizontalPadding = headerHorizontalPadding,
+                            )
+                            ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                    val leadingHeaderItems = if (scrollStickyToolbarInsideList) {
+                        listOf(
+                            InventoryScrollHeaderItem(key = "classic_header_compact_group") {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    stickyToolbar()
+                                    folderBreadcrumbsSection()
+                                    utilityRowSection()
+                                    if (hasStatusBanners) {
+                                        statusBannersSection()
+                                    }
+                                    if (quickRecentItems.isNotEmpty()) {
+                                        quickRecentsSection()
+                                    }
+                                }
+                            },
+                        )
+                    } else {
+                        buildList {
+                            add(InventoryScrollHeaderItem(key = "classic_header_folder_breadcrumbs", content = folderBreadcrumbsSection))
+                            add(InventoryScrollHeaderItem(key = "classic_header_utility_row", content = utilityRowSection))
+                            if (hasStatusBanners) {
+                                add(InventoryScrollHeaderItem(key = "classic_header_status_banners", content = statusBannersSection))
+                            }
+                            if (quickRecentItems.isNotEmpty()) {
+                                add(InventoryScrollHeaderItem(key = "classic_header_quick_recents", content = quickRecentsSection))
+                            }
+                        }
                     }
                     InventoryContentListSection(
                         host = host,
@@ -1190,7 +1359,7 @@ private fun ClassicInventoryBody(
                         folders = folders,
                         items = items,
                         handlePrimaryItemTap = handlePrimaryItemTap,
-                        headerContent = if (scrollHeaderInsideList) headerBlock else null,
+                        leadingHeaderItems = leadingHeaderItems,
                     )
                 }
             }
@@ -1402,8 +1571,8 @@ private fun InventoryLoadingEffects(
     reduceMotion: Boolean,
     listState: LazyListState,
     gridState: LazyGridState,
+    leadingHeaderItemCount: Int,
     defaultLoadError: String,
-    hasScrollableHeader: Boolean = false,
 ) {
     with(uiState) {
         val ctx = LocalContext.current
@@ -1581,20 +1750,20 @@ private fun InventoryLoadingEffects(
             }
         }
 
-        LaunchedEffect(pendingScrollTarget, folders, items, isBrowseMode, isLoaded, current, hasScrollableHeader) {
+        LaunchedEffect(pendingScrollTarget, folders, items, isBrowseMode, isLoaded, current, leadingHeaderItemCount) {
             val target = pendingScrollTarget ?: return@LaunchedEffect
             if (!isBrowseMode) return@LaunchedEffect
             val expectedFolderId = target.navigationPath.lastOrNull()
                 ?: if (target.isLibrary) libraryRoot else root
             if (expectedFolderId != current) return@LaunchedEffect
-            val baseScrollIndex = if (target.isFolder) {
+            val entryIndex = if (target.isFolder) {
                 folders.indexOfFirst { it.id == target.targetId }
             } else {
                 val itemIdx = items.indexOfFirst { it.id == target.targetId }
                 if (itemIdx >= 0) folders.size + itemIdx else -1
             }
-            if (baseScrollIndex >= 0) {
-                val scrollIndex = baseScrollIndex + if (hasScrollableHeader) 1 else 0
+            if (entryIndex >= 0) {
+                val scrollIndex = leadingHeaderItemCount + entryIndex
                 if (layoutMode == InventoryLayoutMode.GRID) {
                     if (reduceMotion) {
                         gridState.scrollToItem(scrollIndex)
