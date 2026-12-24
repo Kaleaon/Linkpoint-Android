@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -223,27 +224,36 @@ class PipBoyBottomSubViewTabsRobolectricTest {
             subViewBounds.bottom <= dockBounds.top + 1.dp,
         )
 
-        // Active tab renders `> LOCAL` with >= 48dp touch target, inactive tabs have no `>` prefix.
+        // Active tab renders clean TalkBack label `LOCAL` with >= 48dp touch target and cleared `>` prompt node;
+        // inactive tabs have no prompt node.
         val _ = composeRule.onNodeWithTag("chat_tab_local")
             .assertIsDisplayed()
             .assertIsSelected()
             .assertHeightIsAtLeast(48.dp)
-            .assertTextContains("> LOCAL")
+            .assertTextEquals("LOCAL")
+        val _ = composeRule.onNodeWithTag("chat_tab_local_pipboy_prompt", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_tab_messages_pipboy_prompt", useUnmergedTree = true)
+            .assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("chat_tab_messages")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-            .assertTextContains("MESSAGES")
+            .assertTextEquals("MESSAGES")
         val _ = composeRule.onNodeWithTag("chat_tab_groups")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
 
-        // Switching to Messages moves the `> ` active cursor prefix and updates selection.
+        // Switching to Messages moves the cleared `>` active prompt node and keeps merged semantics clean.
         val _ = composeRule.onNodeWithTag("chat_tab_messages").performClick()
         composeRule.waitForIdle()
         assertEquals("im", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_CHAT))
         val _ = composeRule.onNodeWithTag("chat_tab_messages")
             .assertIsSelected()
-            .assertTextContains("> MESSAGES")
+            .assertTextEquals("MESSAGES")
+        val _ = composeRule.onNodeWithTag("chat_tab_messages_pipboy_prompt", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_tab_local_pipboy_prompt", useUnmergedTree = true)
+            .assertDoesNotExist()
     }
 
     @Test
@@ -282,7 +292,9 @@ class PipBoyBottomSubViewTabsRobolectricTest {
         val _ = composeRule.onNodeWithTag("chat_tab_local")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-            .assertTextContains("> LOCAL")
+            .assertTextEquals("LOCAL")
+        val _ = composeRule.onNodeWithTag("chat_tab_local_pipboy_prompt", useUnmergedTree = true)
+            .assertIsDisplayed()
     }
 
     @Test
@@ -358,12 +370,16 @@ class PipBoyBottomSubViewTabsRobolectricTest {
             .assertIsDisplayed()
             .assertIsSelected()
             .assertHeightIsAtLeast(48.dp)
-            .assertTextContains("> FRIENDS")
+            .assertTextEquals("FRIENDS")
+        val _ = composeRule.onNodeWithTag("people_hub_tab_friends_pipboy_prompt", useUnmergedTree = true)
+            .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("people_tab_all")
             .assertIsDisplayed()
             .assertIsSelected()
             .assertHeightIsAtLeast(48.dp)
-            .assertTextContains("> ALL", substring = true)
+            .assertTextContains("ALL", substring = true)
+        val _ = composeRule.onNodeWithTag("people_tab_all_pipboy_prompt", useUnmergedTree = true)
+            .assertIsDisplayed()
     }
 
     @Test
@@ -394,6 +410,8 @@ class PipBoyBottomSubViewTabsRobolectricTest {
             .assertIsDisplayed()
             .assertIsSelected()
             .assertHeightIsAtLeast(48.dp)
-            .assertTextContains("> LOCAL")
+            .assertTextEquals("LOCAL")
+        val _ = composeRule.onNodeWithTag("chat_tab_local_pipboy_prompt", useUnmergedTree = true)
+            .assertIsDisplayed()
     }
 }

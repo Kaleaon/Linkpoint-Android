@@ -435,7 +435,6 @@ fun ThemedSegmentedSubViewBar(
                             segStyle == SegStyle.PIVOT -> rawLabel.lowercase(currentLocale)
                             else -> if (look.uppercaseLabels) rawLabel.uppercase(currentLocale) else rawLabel
                         }
-                        val displayLabel = if (isPipBoy && selected) "> $baseLabel" else baseLabel
                         val stateTokens = rememberThemedControlStateTokens()
                         val macAquaTabGel = if (isMacAquaFill && selected) {
                             resolveMacAquaSegmentedTabGel(
@@ -666,16 +665,28 @@ fun ThemedSegmentedSubViewBar(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 ) {
-                                    Text(
-                                        text = displayLabel,
-                                        style = textStyle,
-                                        fontWeight = textWeight,
-                                        letterSpacing = textLetterSpacing,
-                                        color = segFg,
-                                        maxLines = 1,
-                                        softWrap = !useScroll,
-                                        overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (isPipBoy && selected) {
+                                            PipBoyTerminalPromptPrefix(
+                                                glyph = "> ",
+                                                style = textStyle,
+                                                fontWeight = textWeight,
+                                                letterSpacing = textLetterSpacing,
+                                                color = segFg,
+                                                testTagValue = "${testTagProvider(entry)}_pipboy_prompt",
+                                            )
+                                        }
+                                        Text(
+                                            text = baseLabel,
+                                            style = textStyle,
+                                            fontWeight = textWeight,
+                                            letterSpacing = textLetterSpacing,
+                                            color = segFg,
+                                            maxLines = 1,
+                                            softWrap = !useScroll,
+                                            overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                        )
+                                    }
                                     if (badgeCount > 0) {
                                         LinkpointBadge(count = badgeCount, tag = badgeTag)
                                     }

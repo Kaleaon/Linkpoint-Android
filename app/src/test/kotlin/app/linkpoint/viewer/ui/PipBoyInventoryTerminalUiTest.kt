@@ -594,8 +594,8 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithTag("inventory_pipboy_filter_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("[CHERCHER]", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("[FILTRE(1)]", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CHERCHER", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("FILTRE(1)", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
 
         val breadcrumbBounds = composeRule.onNodeWithTag("inventory_pipboy_breadcrumb")
             .assertIsDisplayed()
