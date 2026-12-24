@@ -1550,6 +1550,92 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertTrue(any("OutfitAppearanceSnapshot'" in v for v in violations))
             self.assertTrue(any("SnapshotAttachment'" in v for v in violations))
 
+    def test_world_modal_tool_sheet_scroll_contract(self) -> None:
+        from check_kotlin_source_invariants import (
+            find_world_modal_tool_sheet_scroll_contract_violations,
+        )
+
+        host_src = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun WorldOverlaySheetHost() {
+    WorldModalToolSheet(onDismissRequest = {}) {
+        when (activeTool) {
+            ActiveWorldTool.TOOLS_MENU -> WorldToolsMenuSheetContent()
+            else -> Box {
+                when (activeTool) {
+                    ActiveWorldTool.SCROLLABLE -> ScrollableToolSheet(embeddedInSheet = true)
+                    ActiveWorldTool.LAZY -> WeightedLazyToolSheet(embeddedInSheet = true)
+                    ActiveWorldTool.VERTICAL -> VerticalScrollToolSheet()
+                    ActiveWorldTool.DELEGATED -> DelegatedToolSheet(embeddedInSheet = true)
+                    else -> Unit
+                }
+            }
+        }
+    }
+}
+"""
+        valid_ui = {
+            "WorldOverlaySheetHost.kt": host_src,
+            "ScrollableToolSheet.kt": """
+@Composable
+fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
+    ThemedToolPanel(title = "S", scrollableBody = true, embeddedInSheet = embeddedInSheet) {
+        Text("ok")
+    }
+}
+""",
+            "WeightedLazyToolSheet.kt": """
+@Composable
+fun WeightedLazyToolSheet(embeddedInSheet: Boolean = false) {
+    ThemedToolPanel(title = "L", embeddedInSheet = embeddedInSheet) {
+        LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            item { Text("ok") }
+        }
+    }
+}
+""",
+            "VerticalScrollToolSheet.kt": """
+@Composable
+fun VerticalScrollToolSheet() {
+    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Text("ok")
+    }
+}
+""",
+            "DelegatedToolSheet.kt": """
+@Composable
+fun DelegatedToolSheet(embeddedInSheet: Boolean = false) {
+    DelegatedToolSheetContent(embeddedInSheet = embeddedInSheet)
+}
+@Composable
+internal fun DelegatedToolSheetContent(embeddedInSheet: Boolean = false) {
+    ThemedToolPanel(title = "D", scrollableBody = embeddedInSheet, embeddedInSheet = embeddedInSheet) {
+        Text("ok")
+    }
+}
+""",
+        }
+        self.assertEqual(find_world_modal_tool_sheet_scroll_contract_violations(valid_ui), [])
+
+        # Omitting both scrollableBody = true and a weighted LazyColumn must fail.
+        broken_ui = dict(valid_ui)
+        broken_ui["ScrollableToolSheet.kt"] = """
+@Composable
+fun ScrollableToolSheet(embeddedInSheet: Boolean = false) {
+    ThemedToolPanel(title = "S", embeddedInSheet = embeddedInSheet) {
+        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp)) {
+            item { Text("unweighted") }
+        }
+    }
+}
+"""
+        violations = find_world_modal_tool_sheet_scroll_contract_violations(broken_ui)
+        self.assertEqual(len(violations), 1)
+        self.assertIn("ActiveWorldTool.SCROLLABLE", violations[0])
+        self.assertIn("ScrollableToolSheet", violations[0])
+
 
 if __name__ == "__main__":
     unittest.main()

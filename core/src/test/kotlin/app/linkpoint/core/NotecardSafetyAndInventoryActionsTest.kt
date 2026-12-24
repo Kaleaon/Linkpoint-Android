@@ -21,6 +21,8 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -1886,7 +1888,106 @@ class NotecardSafetyAndInventoryActionsTest {
                 // expected
             }
 
-            assertEquals("No HTTP requests should be issued for NULL_UUID", 0, httpCalls.get())
+            // Blank/invisible/BoM texture sentinels name no notecard, LSL
+            // text, or landmark asset either: same fail-closed refusal,
+            // before any disk-cache serve or HTTP fetch.
+            val sentinels = listOf(
+                FaceAppearance.BLANK_ID,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (sentinel in sentinels) {
+                diskCache.put(
+                    "notecard_$sentinel",
+                    NotecardParser.encodeLindenNotecard("Poisoned cached notecard", null),
+                )
+                try {
+                    val _ = session.readNotecard(sentinel)
+                    fail("Expected IOException when calling readNotecard($sentinel)")
+                } catch (_: IOException) {
+                    // expected
+                }
+                for (assetType in listOf(7, 10, ViewerSession.FT_LANDMARK)) {
+                    try {
+                        val _ = session.fetchAssetText(sentinel, assetType = assetType)
+                        fail("Expected IOException when calling fetchAssetText($sentinel, assetType = $assetType)")
+                    } catch (_: IOException) {
+                        // expected
+                    }
+                }
+                assertNull(
+                    "fetchLandmarkAsset must refuse sentinel $sentinel",
+                    session.fetchLandmarkAsset(sentinel),
+                )
+            }
+
+            assertEquals("No HTTP requests should be issued for NULL_UUID or sentinels", 0, httpCalls.get())
+        } finally {
+            scope.cancel()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rawExportFetchRefusesSentinelIdsButKeepsBlankAndInvisibleTextures() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val cacheDir = Files.createTempDirectory("raw-export-sentinel-test").toFile()
+        val diskCache = DiskByteCache(cacheDir, initialMaxBytes = 1024L * 1024L)
+        val httpCalls = AtomicInteger(0)
+        val poison = "Poisoned cached bytes".toByteArray()
+        val sentinels = listOf(
+            Messages.NULL_UUID,
+            FaceAppearance.BLANK_ID,
+            AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.BOM_HEAD,
+            AvatarTextureSlots.BOM_AUX3,
+        )
+        // Poison every cache key the raw-export paths could serve.
+        for (sentinel in sentinels) {
+            diskCache.put("tex_$sentinel", poison)
+            diskCache.put("sound_id_$sentinel", poison)
+            diskCache.put("notecard_id_$sentinel", poison)
+            diskCache.put("${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}$sentinel", poison)
+            diskCache.put("animatn_id_$sentinel", poison)
+            diskCache.put("material_id_$sentinel", poison)
+        }
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return HttpResponse(500, ByteArray(0))
+            }
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                val _ = httpCalls.incrementAndGet()
+                return HttpResponse(500, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http = http, scope = scope, assetDiskCache = diskCache)
+        try {
+            // Null and BoM ids name no texture asset: refused before disk/HTTP.
+            assertNull(session.fetchRawTextureBytesForExport(Messages.NULL_UUID))
+            assertNull(session.fetchRawTextureBytesForExport(AvatarTextureSlots.BOM_HEAD))
+            assertNull(session.fetchRawTextureBytesForExport(AvatarTextureSlots.BOM_AUX3))
+            // Blank and invisible are real textures: still served for export.
+            val blankBytes = session.fetchRawTextureBytesForExport(FaceAppearance.BLANK_ID)
+            assertTrue(blankBytes != null && blankBytes.contentEquals(poison))
+            val invisibleBytes = session.fetchRawTextureBytesForExport(AvatarTextureSlots.IMG_INVISIBLE)
+            assertTrue(invisibleBytes != null && invisibleBytes.contentEquals(poison))
+            // Non-texture export refuses the full sentinel set, every type.
+            for (sentinel in sentinels) {
+                for (assetType in listOf(1, 7, 10, 20, 57)) {
+                    assertNull(
+                        "fetchRawAssetBytesForExport must refuse sentinel $sentinel type $assetType",
+                        session.fetchRawAssetBytesForExport(sentinel, assetType),
+                    )
+                }
+            }
+            // Texture-typed raw export keeps blank/invisible, refuses BoM.
+            val blankRaw = session.fetchRawAssetBytesForExport(FaceAppearance.BLANK_ID, 0)
+            assertTrue(blankRaw != null && blankRaw.contentEquals(poison))
+            assertNull(session.fetchRawAssetBytesForExport(AvatarTextureSlots.BOM_HEAD, 0))
+            assertEquals("No HTTP requests should be issued for sentinel export fetches", 0, httpCalls.get())
         } finally {
             scope.cancel()
             val _ = cacheDir.deleteRecursively()

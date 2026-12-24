@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GeometrySnapAlignMove
 import app.linkpoint.core.scene.GeometrySnapTarget
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MaterialOverride
@@ -103,6 +104,7 @@ internal class OfflineSceneBuildBackend(
             rotation = worldRot,
         )
         val sourceOverrides = scene.overridesFor(localId)?.toMap().orEmpty()
+        val sourceLegacyMaterials = scene.localLegacyMaterialsFor(localId)?.toMap().orEmpty()
         val sourceInspect = state.inspectInfoFor(localId)
         val sourceInventory = state.taskInventoryFor(localId)
         return state.commitMutation(
@@ -111,10 +113,14 @@ internal class OfflineSceneBuildBackend(
             label = "Duplicate #$localId",
             beforeObjectsOverride = emptyMap(),
             beforeOverridesOverride = emptyMap(),
+            beforeLegacyMaterialsOverride = emptyMap(),
         ) {
             scene.putObject(duplicate)
             for ((face, ov) in sourceOverrides) {
                 scene.setLocalFaceOverride(newLocalId, face, ov)
+            }
+            for ((face, mat) in sourceLegacyMaterials) {
+                scene.setLocalLegacyMaterial(newLocalId, face, mat)
             }
             if (sourceInspect != null) {
                 state.setInspectInfoInternal(
@@ -420,6 +426,30 @@ internal class OfflineSceneBuildBackend(
             }
         }
         return result
+    }
+
+    override suspend fun commitLegacyMaterialEdit(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: LegacyMaterial?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        val validFaces = faceIndices.filter { it >= 0 }.distinct()
+        if (validFaces.isEmpty()) return false
+        val alreadyMatches = validFaces.all { face ->
+            scene.localLegacyMaterialsFor(localId)?.get(face) == material
+        }
+        if (alreadyMatches) return true
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.LEGACY_MATERIAL,
+            affectedLocalIds = listOf(localId),
+            label = "Legacy Material",
+        ) {
+            for (face in validFaces) {
+                scene.setLocalLegacyMaterial(localId, face, material)
+            }
+        }
     }
 
     override suspend fun applyBaseMaterial(

@@ -677,6 +677,7 @@ fun PlacesDrawer(
             scrollableBody = false,
             embeddedInSheet = true,
             fillHeight = panelFillHeight,
+            applyReadingMeasure = !isFullWidth,
             bodyPaddingOverride = if (isCompactHeight) PaddingValues(horizontal = 12.dp, vertical = 4.dp) else null,
             bodySpacingOverride = if (isCompactHeight) 2.dp else null,
             modifier = panelModifier,
