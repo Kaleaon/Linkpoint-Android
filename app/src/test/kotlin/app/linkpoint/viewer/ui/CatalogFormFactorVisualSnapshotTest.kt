@@ -109,6 +109,7 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "radar",
         "map",
         "groups",
+        "world",
     )
 
     val ACCESSIBILITY_AND_DENSITY_BUCKETS: List<String> = listOf(

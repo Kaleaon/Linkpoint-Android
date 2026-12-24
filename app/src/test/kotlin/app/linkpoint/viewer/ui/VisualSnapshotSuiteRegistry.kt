@@ -9,8 +9,10 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import java.io.File
 import java.util.Locale
@@ -216,6 +218,17 @@ object VisualSnapshotTestSupport {
         captureSnapshot: Boolean = true,
         roborazziOptions: RoborazziOptions = DEFAULT_SNAPSHOT_OPTIONS,
     ): List<LayoutInvariantViolation> {
+        if (entry.id == "cache") {
+            val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+            runBlocking { host.awaitGridCacheIdle() }
+            host.cacheTopologyEpoch.incrementAndGet()
+            host.setCacheOverviewForTest(host.caches.initialOverview())
+            if (!composeRule.mainClock.autoAdvance) {
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            composeRule.waitForIdle()
+        }
         if (captureSnapshot) {
             when {
                 filePath != null -> composeRule.onRoot().captureRoboImage(
