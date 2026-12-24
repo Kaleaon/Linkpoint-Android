@@ -263,37 +263,35 @@ fun LslBridgeControlsContent(
                 modifier = Modifier.testTag("lsl_bridge_movelock_autorelease_toggle"),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onReconnect,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("lsl_bridge_reconnect_button"),
-                ) {
-                    Text(stringResource(R.string.lsl_bridge_reconnect_button))
-                }
-                ThemedButton(
-                    onClick = { showSetupGuide = !showSetupGuide },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("lsl_bridge_setup_guide_toggle"),
-                ) {
-                    Text(
-                        if (showSetupGuide) {
-                            stringResource(R.string.lsl_bridge_hide_setup_guide)
-                        } else {
-                            stringResource(R.string.lsl_bridge_show_setup_guide)
-                        },
-                    )
-                }
-            }
+            AdaptiveCompactActionRow(
+                spacing = density.listSpacing,
+                primaryAction = { buttonModifier ->
+                    ThemedButton(
+                        onClick = onReconnect,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = buttonModifier
+                            .testTag("lsl_bridge_reconnect_button"),
+                    ) {
+                        Text(stringResource(R.string.lsl_bridge_reconnect_button))
+                    }
+                },
+                secondaryAction = { buttonModifier ->
+                    ThemedButton(
+                        onClick = { showSetupGuide = !showSetupGuide },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = buttonModifier
+                            .testTag("lsl_bridge_setup_guide_toggle"),
+                    ) {
+                        Text(
+                            if (showSetupGuide) {
+                                stringResource(R.string.lsl_bridge_hide_setup_guide)
+                            } else {
+                                stringResource(R.string.lsl_bridge_show_setup_guide)
+                            },
+                        )
+                    }
+                },
+            )
 
             if (showSetupGuide) {
                 ThemedCard(

@@ -55,8 +55,10 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SoundRadarReticleStyle
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
@@ -1322,8 +1324,8 @@ private fun DrawScope.drawSoundRadarRing(
     )
 
     val tickHaloPadPx = 2.dp.toPx()
-    when (navChrome) {
-        NavChrome.STARGATE_COMMAND -> {
+    when (LookResolver.radarChromeProfileFor(navChrome).soundRadarReticleStyle) {
+        SoundRadarReticleStyle.STARGATE_CHEVRONS -> {
             // 7 radial chevron ticks around the peripheral ring matching PeopleScreens radar reticle
             val innerOffset = 6.dp.toPx()
             val outerOffset = 4.dp.toPx()
@@ -1353,7 +1355,7 @@ private fun DrawScope.drawSoundRadarRing(
             }
         }
 
-        NavChrome.PIP_BOY -> {
+        SoundRadarReticleStyle.PIP_BOY_COMPASS -> {
             drawPipBoyPeripheralCompassReticle(
                 center = center,
                 radius = radius,
@@ -1364,7 +1366,7 @@ private fun DrawScope.drawSoundRadarRing(
             )
         }
 
-        NavChrome.CYBERPUNK -> {
+        SoundRadarReticleStyle.CYBERPUNK_OCTAGON -> {
             // Octagonal chamfered wireframe perimeter aligned to radius (zero Path allocations)
             val octStrokePx = 1.6.dp.toPx()
             for (i in 0 until 8) {
@@ -1428,7 +1430,7 @@ private fun DrawScope.drawSoundRadarRing(
             }
         }
 
-        NavChrome.FRUTIGER_AERO -> {
+        SoundRadarReticleStyle.FRUTIGER_AERO_ORB -> {
             if (aeroGlossColors != null) {
                 val bandHalfWidth = 3.5.dp.toPx()
                 val outerBandRadius = radius + bandHalfWidth
@@ -1489,7 +1491,7 @@ private fun DrawScope.drawSoundRadarRing(
             }
         }
 
-        NavChrome.LEFT_RAIL -> {
+        SoundRadarReticleStyle.ART_DECO_PERIMETER -> {
             drawArtDecoSoundRadarPerimeter(
                 center = center,
                 radius = radius,
@@ -1504,7 +1506,7 @@ private fun DrawScope.drawSoundRadarRing(
             )
         }
 
-        else -> {
+        SoundRadarReticleStyle.CARDINAL_TICKS -> {
             val cardinalAnglesDeg = floatArrayOf(-90f, 0f, 90f, 180f)
             for (deg in cardinalAnglesDeg) {
                 val isFront = deg == -90f

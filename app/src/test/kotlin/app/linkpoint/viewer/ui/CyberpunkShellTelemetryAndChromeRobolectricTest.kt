@@ -962,6 +962,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactCyberpunkBar_overflowFadeMatchesSurfaceContainerLowestInLtrAndRtl() {
         val palette = Palettes.requireByKey("cyber_ice")
