@@ -2,9 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
@@ -904,12 +902,7 @@ object InboundShareStager {
         val ownPackage = context.packageName
         if (InboundShareParser.isOwnPackageAuthority(authority, ownPackage)) return false
         val providerInfo = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.resolveContentProvider(authority, PackageManager.ComponentInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.resolveContentProvider(authority, 0)
-            }
+            context.packageManager.resolveContentProviderCompat(authority)
         }.getOrNull()
         if (providerInfo != null && providerInfo.packageName.equals(ownPackage, ignoreCase = true)) {
             return false

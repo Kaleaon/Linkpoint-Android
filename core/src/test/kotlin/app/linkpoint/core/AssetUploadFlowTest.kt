@@ -15,7 +15,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -275,11 +274,10 @@ class AssetUploadFlowTest {
                 session.connect(login)
 
                 // Wait until seed capability is fetched
-                var waited = 0
-                while (!session.hasUploadCapability() && waited < 40) {
-                    delay(50)
-                    waited++
-                }
+                val _ =
+                    session.capabilities.awaitState(what = "upload capability loaded") {
+                        session.hasUploadCapability()
+                    }
                 assertTrue("NewFileAgentInventory capability should be loaded", session.hasUploadCapability())
 
                 val model = buildGridMesh(cells = 4)
@@ -322,12 +320,11 @@ class AssetUploadFlowTest {
                 assertEquals("Cyber Helmet v2", added!!.name)
                 assertEquals(mintedAssetId, added.assetId)
 
-                // Wait briefly for UDP MoneyBalanceRequest to arrive at FakeSim
-                var balWait = 0
-                while (sim.received.count { it == Msg.MoneyBalanceRequest } <= balanceReqsBefore && balWait < 20) {
-                    delay(25)
-                    balWait++
-                }
+                // Wait for UDP MoneyBalanceRequest to arrive at FakeSim
+                val _ =
+                    sim.awaitState(what = "MoneyBalanceRequest after upload") { fakeSim ->
+                        fakeSim.received.count { it == Msg.MoneyBalanceRequest }.takeIf { it > balanceReqsBefore }
+                    }
                 assertTrue(
                     "Confirmed upload must trigger refreshBalance() (MoneyBalanceRequest)",
                     sim.received.count { it == Msg.MoneyBalanceRequest } > balanceReqsBefore,
@@ -482,11 +479,10 @@ class AssetUploadFlowTest {
                 )
                 session.connect(login)
 
-                var waited = 0
-                while (!session.hasUploadCapability() && waited < 40) {
-                    delay(50)
-                    waited++
-                }
+                val _ =
+                    session.capabilities.awaitState(what = "upload capability loaded") {
+                        session.hasUploadCapability()
+                    }
                 assertTrue("NewFileAgentInventory capability should be loaded", session.hasUploadCapability())
 
                 // Step 1: Request snapshot quote ONLY — must not call step 2 uploader

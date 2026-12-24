@@ -1,10 +1,12 @@
 package app.linkpoint.core.mcp
 
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -400,6 +402,95 @@ object CommandPaletteRegistry {
 }
 
 /**
+ * Pure-JVM localized alias table for [CommandSlotExtractor.extract], mapping canonical
+ * `(toolName, slotKey, canonicalValue)` options and text-slot command prefixes to
+ * locale-specific phrases without Android dependencies.
+ */
+data class CommandSlotAliasTable(
+    val choiceAliases: Map<String, Map<String, List<Pair<String, String>>>> = emptyMap(),
+    val tailPrefixes: Map<String, List<String>> = emptyMap(),
+) {
+    companion object {
+        val EMPTY: CommandSlotAliasTable = CommandSlotAliasTable()
+    }
+}
+
+/**
+ * Pure-JVM locale-aware text normalization helpers for [CommandPaletteMatcher] and
+ * [CommandSlotExtractor].
+ *
+ * Applies `NFKC` compatibility normalization, locale-aware lowercasing, Latin/Cyrillic/Greek/Arabic
+ * diacritic folding (preserving Japanese kana voicing marks and Korean Hangul syllables), and
+ * Arabic orthographic folding (`أ`/`إ`/`آ` → `ا`, `ة` → `ه`, `ى` → `ي`, tatweel removal).
+ */
+object CommandPaletteTextNormalizer {
+    private val TOKEN_SPLIT_REGEX = Regex("""[\s\u3000_\-/:.,،、。・：]+""")
+
+    fun normalize(text: String, locale: Locale = Locale.US): String {
+        if (text.isEmpty()) return ""
+        val nfkc = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase(locale)
+        val out = StringBuilder(nfkc.length)
+        for (ch in nfkc) {
+            when (ch) {
+                '\u0640' -> continue
+
+                // Arabic tatweel
+                '\u0622', '\u0623', '\u0625', '\u0671' -> out.append('\u0627')
+
+                // Alef variants -> ا
+                '\u0629' -> out.append('\u0647')
+
+                // Teh marbuta ة -> ه
+                '\u0649' -> out.append('\u064A')
+
+                // Alef maksura ى -> ي
+                else -> {
+                    val code = ch.code
+                    // Keep Hangul syllables and Hiragana/Katakana intact so dakuten/handakuten and Jamo are not stripped.
+                    if (code in 0xAC00..0xD7A3 || code in 0x3040..0x30FF || code in 0x4E00..0x9FFF) {
+                        out.append(ch)
+                    } else if (code < 0x80) {
+                        out.append(ch)
+                    } else {
+                        val decomposed = Normalizer.normalize(ch.toString(), Normalizer.Form.NFD)
+                        for (d in decomposed) {
+                            if (Character.getType(d) != Character.NON_SPACING_MARK.toInt()) {
+                                out.append(d)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return out.toString()
+    }
+
+    fun tokenize(normalizedText: String): List<String> = normalizedText
+        .split(TOKEN_SPLIT_REGEX)
+        .filter { it.isNotEmpty() }
+
+    fun containsCjkScript(text: String): Boolean {
+        for (ch in text) {
+            val block = Character.UnicodeBlock.of(ch)
+            if (
+                block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS ||
+                block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A ||
+                block == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS ||
+                block == Character.UnicodeBlock.HIRAGANA ||
+                block == Character.UnicodeBlock.KATAKANA ||
+                block == Character.UnicodeBlock.KATAKANA_PHONETIC_EXTENSIONS ||
+                block == Character.UnicodeBlock.HANGUL_SYLLABLES ||
+                block == Character.UnicodeBlock.HANGUL_JAMO ||
+                block == Character.UnicodeBlock.HANGUL_COMPATIBILITY_JAMO
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+/**
  * Deterministic slot specification and argument extraction for MCP tools.
  */
 object CommandSlotExtractor {
@@ -671,47 +762,121 @@ object CommandSlotExtractor {
     }
 
     /**
-     * Deterministically extracts argument values from [rawQuery] for [entry].
+     * Deterministically extracts argument values from [rawQuery] for [entry], supporting
+     * locale-aware normalization, localized [CommandSlotAliasTable] aliases/prefixes, and
+     * localized [CommandSlotOption.label] values while preserving English fallback parsing.
      */
-    fun extract(entry: CommandPaletteEntry, rawQuery: String): Map<String, String> {
+    fun extract(
+        entry: CommandPaletteEntry,
+        rawQuery: String,
+        locale: Locale = Locale.US,
+        aliases: CommandSlotAliasTable = CommandSlotAliasTable.EMPTY,
+    ): Map<String, String> {
         val toolName = entry.mcpToolName ?: return emptyMap()
         val trimmed = rawQuery.trim()
         if (trimmed.isEmpty()) return emptyMap()
-        val lower = trimmed.lowercase(Locale.US)
+        val normalized = CommandPaletteTextNormalizer.normalize(trimmed, locale)
 
-        return when (toolName) {
-            "set_weather" -> extractWeatherPreset(lower)?.let { mapOf("preset" to it) }.orEmpty()
+        val extracted = LinkedHashMap<String, String>()
 
-            "set_eep_environment" -> extractEepSky(lower)
+        // 1. Localized choice aliases (longest-first for deterministic specificity) + localized option labels
+        val toolChoiceAliases = aliases.choiceAliases[toolName].orEmpty()
+        for (slot in entry.slots) {
+            if (slot.kind != CommandSlotKind.CHOICE) continue
+            val aliasCandidates = buildList {
+                toolChoiceAliases[slot.key].orEmpty().forEach { (phrase, canonical) ->
+                    val normPhrase = CommandPaletteTextNormalizer.normalize(phrase, locale)
+                    if (normPhrase.isNotEmpty()) add(normPhrase to canonical)
+                }
+                for (opt in slot.options) {
+                    val normLabel = CommandPaletteTextNormalizer.normalize(opt.label, locale)
+                    if (normLabel.isNotEmpty()) add(normLabel to opt.value)
+                }
+            }.sortedByDescending { it.first.length }
 
-            "set_camera_preset" -> extractCameraPreset(lower)?.let { mapOf("preset" to it) }.orEmpty()
+            for ((normPhrase, canonical) in aliasCandidates) {
+                if (normPhrase in normalized) {
+                    extracted[slot.key] = canonical
+                    break
+                }
+            }
+        }
 
-            "sit_or_stand" -> extractSitOrStand(lower)?.let { mapOf("action" to it) }.orEmpty()
+        // 2. English fallback choice & text-tail rules (plus localized tail prefixes)
+        val localizedPrefixes = aliases.tailPrefixes[toolName].orEmpty()
+        val englishFallback: Map<String, String> = when (toolName) {
+            "set_weather" -> extractWeatherPreset(normalized)?.let { mapOf("preset" to it) }.orEmpty()
 
-            "teleport_to_slurl" -> extractTeleportDestination(trimmed)?.let { mapOf("destination" to it) }.orEmpty()
+            "set_eep_environment" -> extractEepSky(normalized)
 
-            "teleport_history_action" -> extractTeleportHistoryAction(lower)?.let { mapOf("action" to it) }.orEmpty()
+            "set_camera_preset" -> extractCameraPreset(normalized)?.let { mapOf("preset" to it) }.orEmpty()
 
-            "apply_avatar_pose" -> extractPosePreset(lower)?.let { mapOf("preset" to it) }.orEmpty()
+            "sit_or_stand" -> extractSitOrStand(normalized)?.let { mapOf("action" to it) }.orEmpty()
 
-            "control_movement" -> extractMovementAction(lower)?.let { mapOf("action" to it) }.orEmpty()
+            "teleport_to_slurl" -> extractTeleportDestination(trimmed, locale, localizedPrefixes)
+                ?.let { mapOf("destination" to it) }.orEmpty()
 
-            "voice_media_control" -> extractVoiceAction(lower)?.let { mapOf("action" to it) }.orEmpty()
+            "teleport_history_action" -> extractTeleportHistoryAction(normalized)?.let { mapOf("action" to it) }.orEmpty()
 
-            "search_scene_objects" -> extractSearchTail(trimmed, listOf("search objects", "find objects", "find object", "search scene", "objects", "object", "find", "search"))
-                ?.let { mapOf("query" to it) }.orEmpty()
+            "apply_avatar_pose" -> extractPosePreset(normalized)?.let { mapOf("preset" to it) }.orEmpty()
 
-            "get_inventory_summary" -> extractSearchTail(trimmed, listOf("search inventory", "find inventory", "inventory", "inv", "find", "search"))
-                ?.let { mapOf("query" to it) }.orEmpty()
+            "control_movement" -> extractMovementAction(normalized)?.let { mapOf("action" to it) }.orEmpty()
 
-            "wear_or_detach_inventory" -> extractWearOrDetach(trimmed, lower)
+            "voice_media_control" -> extractVoiceAction(normalized)?.let { mapOf("action" to it) }.orEmpty()
 
-            "rez_prim" -> extractPrimShape(lower)?.let { mapOf("shape" to it) }.orEmpty()
+            "search_scene_objects" -> extractSearchTail(
+                raw = trimmed,
+                prefixes = localizedPrefixes + listOf(
+                    "search objects",
+                    "find objects",
+                    "find object",
+                    "search scene",
+                    "objects",
+                    "object",
+                    "find",
+                    "search",
+                ),
+                locale = locale,
+            )?.let { mapOf("query" to it) }.orEmpty()
 
-            "configure_viewer_settings" -> extractViewerSettings(lower)
+            "get_inventory_summary" -> extractSearchTail(
+                raw = trimmed,
+                prefixes = localizedPrefixes + listOf(
+                    "search inventory",
+                    "find inventory",
+                    "inventory",
+                    "inv",
+                    "find",
+                    "search",
+                ),
+                locale = locale,
+            )?.let { mapOf("query" to it) }.orEmpty()
+
+            "wear_or_detach_inventory" -> extractWearOrDetach(
+                trimmed = trimmed,
+                normalized = normalized,
+                locale = locale,
+                localizedAction = extracted["action"],
+                localizedPrefixes = localizedPrefixes,
+            )
+
+            "send_local_chat" -> extractSearchTail(
+                raw = trimmed,
+                prefixes = localizedPrefixes + listOf("send local chat", "local chat", "whisper", "shout", "say", "chat"),
+                locale = locale,
+            )?.let { mapOf("message" to it) }.orEmpty()
+
+            "rez_prim" -> extractPrimShape(normalized)?.let { mapOf("shape" to it) }.orEmpty()
+
+            "configure_viewer_settings" -> extractViewerSettings(normalized)
 
             else -> emptyMap()
         }
+
+        for ((key, value) in englishFallback) {
+            extracted.putIfAbsent(key, value)
+        }
+        return extracted
     }
 
     /**
@@ -798,9 +963,17 @@ object CommandSlotExtractor {
         else -> null
     }
 
-    private fun extractTeleportDestination(trimmed: String): String? {
+    private fun extractTeleportDestination(
+        trimmed: String,
+        locale: Locale,
+        localizedPrefixes: List<String>,
+    ): String? {
         SLURL_REGEX.find(trimmed)?.value?.let { return it }
-        return extractSearchTail(trimmed, listOf("teleport to", "tp to", "go to", "teleport", "tp"))
+        return extractSearchTail(
+            raw = trimmed,
+            prefixes = localizedPrefixes + listOf("teleport to", "tp to", "go to", "teleport", "tp"),
+            locale = locale,
+        )
     }
 
     private fun extractTeleportHistoryAction(lower: String): String? = when {
@@ -837,17 +1010,33 @@ object CommandSlotExtractor {
         else -> null
     }
 
-    private fun extractWearOrDetach(trimmed: String, lower: String): Map<String, String> {
-        val action = when {
-            "detach" in lower || "remove" in lower || "take off" in lower -> "detach_item"
-            "outfit" in lower -> "wear_outfit"
-            "wear" in lower || "attach" in lower -> "wear_item"
+    private fun extractWearOrDetach(
+        trimmed: String,
+        normalized: String,
+        locale: Locale,
+        localizedAction: String?,
+        localizedPrefixes: List<String>,
+    ): Map<String, String> {
+        val action = localizedAction ?: when {
+            "detach" in normalized || "remove" in normalized || "take off" in normalized -> "detach_item"
+            "outfit" in normalized -> "wear_outfit"
+            "wear" in normalized || "attach" in normalized -> "wear_item"
             else -> null
         } ?: return emptyMap()
 
         val tail = extractSearchTail(
-            trimmed,
-            listOf("detach item", "wear outfit", "wear item", "take off", "detach", "remove", "wear", "outfit"),
+            raw = trimmed,
+            prefixes = localizedPrefixes + listOf(
+                "detach item",
+                "wear outfit",
+                "wear item",
+                "take off",
+                "detach",
+                "remove",
+                "wear",
+                "outfit",
+            ),
+            locale = locale,
         )
         return buildMap {
             put("action", action)
@@ -877,30 +1066,90 @@ object CommandSlotExtractor {
         }
     }
 
-    private fun extractSearchTail(raw: String, prefixes: List<String>): String? {
-        val lower = raw.lowercase(Locale.US)
-        for (prefix in prefixes) {
-            val idx = lower.indexOf(prefix)
+    private fun extractSearchTail(
+        raw: String,
+        prefixes: List<String>,
+        locale: Locale = Locale.US,
+    ): String? {
+        val orderedPrefixes = prefixes
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sortedByDescending { it.length }
+
+        // Direct lowercased substring match (handles CJK unspaced prefixes and exact spelling)
+        val lower = raw.lowercase(locale)
+        for (prefix in orderedPrefixes) {
+            val lowerPrefix = prefix.lowercase(locale)
+            val idx = lower.indexOf(lowerPrefix)
             if (idx >= 0) {
-                val after = raw.substring(idx + prefix.length).trim().trimStart(':', '-', ' ')
+                val after = raw.substring(idx + lowerPrefix.length).trim().trimStart(':', '-', ' ', '：', '、')
                 if (after.isNotEmpty()) return after
+            }
+        }
+
+        // Diacritic-folded token-sequence match (handles e.g. "teletransportar" / "búsqueda" without accents)
+        val tokenSpans = extractTokenSpans(raw, locale)
+        if (tokenSpans.isEmpty()) return null
+        for (prefix in orderedPrefixes) {
+            val prefixTokens = CommandPaletteTextNormalizer.tokenize(
+                CommandPaletteTextNormalizer.normalize(prefix, locale),
+            )
+            if (prefixTokens.isEmpty() || prefixTokens.size > tokenSpans.size) continue
+            for (startIdx in 0..(tokenSpans.size - prefixTokens.size)) {
+                var allMatch = true
+                for (offset in prefixTokens.indices) {
+                    if (tokenSpans[startIdx + offset].normalized != prefixTokens[offset]) {
+                        allMatch = false
+                        break
+                    }
+                }
+                if (allMatch) {
+                    val endCharIdx = tokenSpans[startIdx + prefixTokens.size - 1].endExclusive
+                    val after = raw.substring(endCharIdx).trim().trimStart(':', '-', ' ', '：', '、')
+                    if (after.isNotEmpty()) return after
+                }
             }
         }
         return null
     }
+
+    private data class TokenSpan(
+        val normalized: String,
+        val start: Int,
+        val endExclusive: Int,
+    )
+
+    private fun extractTokenSpans(raw: String, locale: Locale): List<TokenSpan> {
+        val spans = mutableListOf<TokenSpan>()
+        var i = 0
+        while (i < raw.length) {
+            while (i < raw.length && isSeparatorChar(raw[i])) i++
+            if (i >= raw.length) break
+            val start = i
+            while (i < raw.length && !isSeparatorChar(raw[i])) i++
+            val norm = CommandPaletteTextNormalizer.normalize(raw.substring(start, i), locale)
+            if (norm.isNotEmpty()) {
+                spans += TokenSpan(norm, start, i)
+            }
+        }
+        return spans
+    }
+
+    private fun isSeparatorChar(ch: Char): Boolean = ch.isWhitespace() || ch == '\u3000' || ch in "_-/:.,،、。・："
 }
 
 /**
  * Offline deterministic fuzzy matcher and ranker for [CommandPaletteEntry] items.
  */
 object CommandPaletteMatcher {
-    private val TOKEN_SPLIT = Regex("""[\s_\-/:.,]+""")
-
     fun search(
         query: String,
         entries: List<CommandPaletteEntry>,
         category: CommandPaletteCategory = CommandPaletteCategory.ALL,
         recentIds: List<String> = emptyList(),
+        locale: Locale = Locale.US,
+        slotAliases: CommandSlotAliasTable = CommandSlotAliasTable.EMPTY,
     ): List<CommandPaletteMatch> {
         val filtered = if (category == CommandPaletteCategory.ALL) {
             entries
@@ -926,8 +1175,8 @@ object CommandPaletteMatcher {
             }
         }
 
-        val lowerQuery = trimmed.lowercase(Locale.US)
-        val queryTokens = lowerQuery.split(TOKEN_SPLIT).filter { it.isNotEmpty() }
+        val normalizedQuery = CommandPaletteTextNormalizer.normalize(trimmed, locale)
+        val queryTokens = CommandPaletteTextNormalizer.tokenize(normalizedQuery)
         if (queryTokens.isEmpty()) return emptyList()
 
         val matches = ArrayList<CommandPaletteMatch>(filtered.size)
@@ -935,18 +1184,21 @@ object CommandPaletteMatcher {
             val match = scoreEntry(
                 entry = entry,
                 rawQuery = trimmed,
-                lowerQuery = lowerQuery,
+                normalizedQuery = normalizedQuery,
                 queryTokens = queryTokens,
                 recentBoost = (recentRankById[entry.id] ?: 0) * 8,
+                locale = locale,
+                slotAliases = slotAliases,
             )
             if (match != null) {
                 matches += match
             }
         }
 
+        val titleComparator = LocaleCollation.stringComparator(locale)
         matches.sortWith(
             compareByDescending<CommandPaletteMatch> { it.score }
-                .thenBy { it.entry.title.lowercase(Locale.US) }
+                .thenComparator { a, b -> titleComparator.compare(a.entry.title, b.entry.title) }
                 .thenBy { it.entry.id },
         )
         return matches
@@ -955,65 +1207,85 @@ object CommandPaletteMatcher {
     private fun scoreEntry(
         entry: CommandPaletteEntry,
         rawQuery: String,
-        lowerQuery: String,
+        normalizedQuery: String,
         queryTokens: List<String>,
         recentBoost: Int,
+        locale: Locale,
+        slotAliases: CommandSlotAliasTable,
     ): CommandPaletteMatch? {
-        val titleLower = entry.title.lowercase(Locale.US)
-        val descLower = entry.description.lowercase(Locale.US)
-        val idLower = entry.id.lowercase(Locale.US)
-        val titleTokens = titleLower.split(TOKEN_SPLIT).filter { it.isNotEmpty() }
-        val descTokens = descLower.split(TOKEN_SPLIT).filter { it.isNotEmpty() }
-        val keywordLowers = entry.keywords.map { it.lowercase(Locale.US) }
+        val titleNorm = CommandPaletteTextNormalizer.normalize(entry.title, locale)
+        val descNorm = CommandPaletteTextNormalizer.normalize(entry.description, locale)
+        val idNorm = CommandPaletteTextNormalizer.normalize(entry.id, locale)
+        val titleTokens = CommandPaletteTextNormalizer.tokenize(titleNorm)
+        val descTokens = CommandPaletteTextNormalizer.tokenize(descNorm)
+        val keywordNorms = entry.keywords.map { CommandPaletteTextNormalizer.normalize(it, locale) }
 
         var score = 0
         val matchedSynonyms = LinkedHashSet<String>()
 
         // Exact & prefix whole-query matches
         when {
-            titleLower == lowerQuery || idLower == lowerQuery || entry.mcpToolName == lowerQuery -> score += 1100
+            titleNorm == normalizedQuery || idNorm == normalizedQuery || entry.mcpToolName == normalizedQuery -> score += 1100
 
-            titleLower.startsWith(lowerQuery) -> score += 950
+            titleNorm.startsWith(normalizedQuery) -> score += 950
 
-            keywordLowers.any { it == lowerQuery } -> {
+            keywordNorms.any { it == normalizedQuery } -> {
                 score += 620
-                matchedSynonyms += lowerQuery
+                matchedSynonyms += normalizedQuery
             }
 
-            titleLower.contains(lowerQuery) -> score += 450
+            titleNorm.contains(normalizedQuery) -> score += 450
 
-            keywordLowers.any { it.startsWith(lowerQuery) } -> {
+            keywordNorms.any { it.startsWith(normalizedQuery) } -> {
                 score += 420
-                matchedSynonyms += lowerQuery
+                matchedSynonyms += normalizedQuery
             }
 
-            descLower.contains(lowerQuery) -> score += 200
+            descNorm.contains(normalizedQuery) -> score += 200
         }
 
         // Token-by-token scoring
         var matchedTokenCount = 0
         for (qTok in queryTokens) {
+            val isCjk = CommandPaletteTextNormalizer.containsCjkScript(qTok)
             var tokenScore = 0
             when {
                 titleTokens.any { it == qTok } -> tokenScore = 220
 
                 titleTokens.any { it.startsWith(qTok) } -> tokenScore = 170
 
-                keywordLowers.any { it == qTok } -> {
+                keywordNorms.any { it == qTok } -> {
                     tokenScore = 190
                     matchedSynonyms += qTok
                 }
 
-                keywordLowers.any { it.startsWith(qTok) || it.split(TOKEN_SPLIT).any { kw -> kw.startsWith(qTok) } } -> {
+                keywordNorms.any { it.startsWith(qTok) || CommandPaletteTextNormalizer.tokenize(it).any { kw -> kw.startsWith(qTok) } } -> {
                     tokenScore = 140
                     matchedSynonyms += qTok
                 }
 
+                isCjk && titleNorm.contains(qTok) -> tokenScore = 165
+
+                isCjk && keywordNorms.any { it.contains(qTok) } -> {
+                    tokenScore = 155
+                    matchedSynonyms += qTok
+                }
+
+                isCjk && qTok.length >= 2 && keywordNorms.any { kw -> kw.isNotEmpty() && CommandPaletteTextNormalizer.containsCjkScript(kw) && qTok.contains(kw) } -> {
+                    val matchedKws = keywordNorms.filter { kw ->
+                        kw.isNotEmpty() && CommandPaletteTextNormalizer.containsCjkScript(kw) && qTok.contains(kw)
+                    }
+                    tokenScore = 150 + (matchedKws.size - 1).coerceAtMost(3) * 35
+                    matchedSynonyms += matchedKws
+                }
+
+                isCjk && descNorm.contains(qTok) -> tokenScore = 95
+
                 descTokens.any { it.startsWith(qTok) } -> tokenScore = 80
 
-                titleLower.contains(qTok) -> tokenScore = 90
+                titleNorm.contains(qTok) -> tokenScore = 90
 
-                isSubsequence(qTok, titleLower) -> tokenScore = 45
+                isSubsequence(qTok, titleNorm) -> tokenScore = 45
             }
             if (tokenScore > 0) {
                 matchedTokenCount++
@@ -1022,12 +1294,17 @@ object CommandPaletteMatcher {
         }
 
         // Subsequence match on full query (for queries like "swr" -> Set Weather or "priv" -> Privacy Shield)
-        if (score == 0 && isSubsequence(lowerQuery.replace(" ", ""), titleLower.replace(" ", ""))) {
+        if (score == 0 && isSubsequence(normalizedQuery.replace(" ", ""), titleNorm.replace(" ", ""))) {
             score += 90
         }
 
         // Deterministic slot extraction bonus (e.g. "set weather rain" extracts preset=light_rain)
-        val extracted = CommandSlotExtractor.extract(entry, rawQuery)
+        val extracted = CommandSlotExtractor.extract(
+            entry = entry,
+            rawQuery = rawQuery,
+            locale = locale,
+            aliases = slotAliases,
+        )
         if (extracted.isNotEmpty() && score > 0) {
             score += 180 + extracted.size * 40
         }
