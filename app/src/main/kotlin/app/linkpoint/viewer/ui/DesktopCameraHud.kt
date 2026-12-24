@@ -203,7 +203,6 @@ internal fun DesktopCameraHud(
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
-    val densityTokens = look.densityTokens
     val performHaptic = rememberHapticPerformer()
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isChamfer = look.look.card == CardStyle.CHAMFER
