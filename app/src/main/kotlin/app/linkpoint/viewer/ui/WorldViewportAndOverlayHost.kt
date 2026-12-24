@@ -42,6 +42,13 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import kotlinx.coroutines.launch
 
+internal fun shouldCancelActiveTouchGestures(
+    isActive: Boolean,
+    isInPip: Boolean,
+    anyOverlayOpen: Boolean,
+    hudLoupeActive: Boolean,
+): Boolean = (!isActive || isInPip) || (anyOverlayOpen && !hudLoupeActive)
+
 internal fun resolveWorldHudSafeDrawingSides(
     shellOverlayInsets: PaddingValues,
     layoutDirection: LayoutDirection,
@@ -132,6 +139,15 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {
             dragAndStylusState.clearStylusHover()
+            if (shouldCancelActiveTouchGestures(
+                    isActive = isActive,
+                    isInPip = isInPip,
+                    anyOverlayOpen = anyOverlayOpen,
+                    hudLoupeActive = hudLoupeActive,
+                )
+            ) {
+                renderer.cancelActiveTouchGestures()
+            }
         }
     }
 

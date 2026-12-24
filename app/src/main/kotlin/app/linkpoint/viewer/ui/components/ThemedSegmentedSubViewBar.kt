@@ -93,9 +93,11 @@ internal fun shouldScrollSegmentedSubViewBar(
     fontScale: Float,
     largeTypeEnabled: Boolean = false,
     panelWidthDp: Dp = windowWidthDp,
+    wideTrackedText: Boolean = false,
 ): Boolean = explicitScrollable ||
     entryCount > 3 ||
     segStyle == SegStyle.PIVOT ||
+    (segStyle == SegStyle.TEXT && wideTrackedText) ||
     panelWidthDp < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP ||
     shouldScrollCompactNavBar(
         windowWidthDp = windowWidthDp,
@@ -116,10 +118,10 @@ internal fun segmentedSubViewLetterSpacing(
 
         SegStyle.FILL -> if (uppercaseLabels) 0.8.sp else 0.sp
 
-        SegStyle.TEXT -> when {
-            uppercaseLabels && headerLetterSpacing > 0f -> 0.8.sp
-            headerLetterSpacing != 0f -> headerLetterSpacing.sp
-            else -> 0.sp
+        SegStyle.TEXT -> if (headerLetterSpacing != 0f) {
+            headerLetterSpacing.sp
+        } else {
+            0.sp
         }
     }
 }
@@ -381,8 +383,13 @@ fun ThemedSegmentedSubViewBar(
                         measuredWidthDp = with(density) { size.width.toDp() }
                     },
             ) {
+                val isWideTrackedText = !isPipBoy &&
+                    segStyle == SegStyle.TEXT &&
+                    look.uppercaseLabels &&
+                    look.headerLetterSpacing > 0.8f
                 val useScroll = scrollable ||
                     (!isPipBoy && segStyle == SegStyle.PIVOT) ||
+                    isWideTrackedText ||
                     adaptiveScroll ||
                     (measuredWidthDp?.let { it < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP } ?: false)
                 val scrollState = rememberScrollState()

@@ -479,17 +479,25 @@ class EventQueue(
                             )
                         }
                     }
+                    // A successful HTTP status is not proof that the event queue is live.
+                    // Do not refresh the watchdog or reset backoff until the LLSD envelope
+                    // has decoded; proxies and broken simulators can return a 200 error body.
+                    val root = requireNotNull(Llsd.parseXml(r.body).asLlsdMap()) {
+                        "Event queue response is not an LLSD map"
+                    }
+                    val events = requireNotNull(root["events"].asLlsdList()) {
+                        "Event queue response has no LLSD events array"
+                    }
                     recordPollElapsed(elapsedMs)
                     onPollElapsed(elapsedMs, r.status)
                     failures = 0
                     onPollSuccess()
-                    val root = Llsd.parseXml(r.body).asLlsdMap() ?: continue
                     (root["id"] as? Number)?.toInt()?.let {
                         ack = it
                         onAckUpdated(it)
                         onAck(it)
                     }
-                    for (e in root["events"].asLlsdList().orEmpty()) {
+                    for (e in events) {
                         val m = e.asLlsdMap() ?: continue
                         val name = m["message"] as? String ?: continue
                         try {
