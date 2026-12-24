@@ -2758,6 +2758,22 @@
         <item quantity="other">Reset %1$d scripts</item>
     </plurals>
     <string name="world_inspector_uuid_label">Object UUID</string>
+    <string name="world_inventory_restore_no_copy_blocked">Restoring no-copy item \"%1$s\" to its last position is blocked on Second Life to prevent permanent item loss. Use Rez in World instead.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Restoring no-copy objects to their last position on Second Life can cause permanent item loss if the region rejects placement. %1$d selected item is no-copy (%2$s).</item>
+        <item quantity="other">Restoring no-copy objects to their last position on Second Life can cause permanent item loss if the region rejects placement. %1$d selected items are no-copy (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Restoring no-copy objects to their last position on Second Life can cause permanent item loss if the region rejects placement. %1$s is no-copy.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">No-copy item protected on Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">Restore %1$d Copyable Item</item>
+        <item quantity="other">Restore %1$d Copyable Items</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Rez in World Instead</string>
+    <string name="world_inventory_restore_to_last_position">Restore to Last Position</string>
+    <string name="world_inventory_restore_to_last_position_desc">Return object to its prior region coordinates and rotation</string>
+    <string name="world_inventory_restore_to_world">Restore to World</string>
+    <string name="world_inventory_restored_to_last_position">Restored %1$s to last position</string>
     <string name="world_inventory_rez_in_world">Rez in World</string>
     <string name="world_inventory_rez_in_world_desc">Place object in front of your avatar</string>
     <string name="world_joystick_mode_strafe">Strafe</string>
@@ -3503,6 +3519,8 @@
     <string name="world_parcel_section_allowed_banned">Allowed &amp; Banned Residents</string>
     <string name="world_parcel_section_rights_flags">Parcel Rights &amp; Flags</string>
     <string name="world_parcel_section_terraform_brush">Terraform Brush (Around Avatar)</string>
+    <string name="world_perf_overlay_arc_summary" translatable="false">ARC: total %1$s · self %2$s · over %3$s · jelly %4$s (cap %5$s)</string>
+    <string name="world_perf_overlay_arc_top" translatable="false">Top ARC: %1$s</string>
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Join %4$s · Err %5$s (%6$s act)</string>
     <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s · sculpt %4$s</string>
@@ -3512,6 +3530,7 @@
     <string name="world_perf_overlay_hide_cd">Hide Performance Monitor Overlay</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (avg %3$s, max %4$s)</string>
     <string name="world_perf_overlay_network_eq_idle" translatable="false">EQ idle timeouts: %1$s</string>
+    <string name="world_perf_overlay_network_http" translatable="false">HTTP assets: ↓%1$s kbps · %2$s MB</string>
     <string name="world_perf_overlay_network_resend_rate" translatable="false">UDP resend rate: %1$s</string>
     <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">Times: frame %1$s · net %2$s · phys %3$s · scr %4$s · ag %5$s · img %6$s</string>
