@@ -353,6 +353,7 @@ internal fun InventorySharePickerSheet(
         onClose = onDismiss,
         closeTestTag = "inventory_share_picker_close",
         closeContentDescription = closeCd,
+        scrollableBody = false,
         modifier = modifier.testTag("inventory_share_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -425,6 +426,7 @@ internal fun GroupNoticeAttachmentPickerSheet(
         onClose = onDismiss,
         closeTestTag = "group_notice_attachment_picker_close",
         closeContentDescription = closeCd,
+        scrollableBody = false,
         modifier = modifier.testTag("group_notice_attachment_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

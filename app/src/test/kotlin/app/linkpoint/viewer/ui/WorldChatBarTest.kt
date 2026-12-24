@@ -1246,7 +1246,7 @@ class WorldChatBarTest {
     }
 
     @Test
-    fun macAquaChatBarUsesTransparentSurfaceForGelAndPreservesFocusBorders() {
+    fun macAquaChatBarUsesPorcelainSurfaceAndPreservesFocusBorders() {
         val aquaPack = LayoutPacks.MAC_AQUA
         val lightPalette = Palettes.ALL.first { it.light }
         val darkPalette = Palettes.ALL.first { !it.light }
@@ -1271,23 +1271,27 @@ class WorldChatBarTest {
                         color = if (inputFocused) aquaLook.inputFocusedBorder else aquaLook.inputUnfocusedBorder,
                     )
                     assertEquals(aquaLook.inputShape, config.shape)
-                    assertEquals(Color.Transparent, config.containerColor)
+                    assertEquals(aquaLook.panelSurface, config.containerColor)
                     assertEquals(expectedBorder, config.border)
+                    assertTrue(config.applySurfaceTreatment)
 
-                    val policy = resolveThemedSurfaceBackdropPolicy(
-                        surfaceTreatment = aquaLook.surfaceTreatment,
+                    val (style, policy) = resolveThemedSurfacePolicy(
+                        look = aquaLook,
                         colorScheme = colorScheme,
                         glassEnabled = glassEnabled,
-                        resolvedContainerColor = config.containerColor,
-                        defaultBorder = aquaLook.panelBorder,
-                        callerBorder = config.border,
+                        role = ThemedSurfaceRole.PANEL,
+                        shape = config.shape,
+                        containerColor = config.containerColor,
+                        border = config.border,
                         useDefaultBorder = false,
-                        shadowElevation = 0.dp,
+                        shadowElevation = null,
+                        allowSurfaceTreatment = config.applySurfaceTreatment,
                     )
                     assertFalse(policy.useShaderBackdrop)
-                    assertEquals(Color.Transparent, policy.surfaceColor)
+                    assertEquals(aquaLook.panelSurface, policy.surfaceColor)
                     assertEquals(expectedBorder, policy.surfaceBorder)
-                    assertEquals(0.dp, policy.shadowElevation)
+                    assertTrue(policy.shadowElevation > 0.dp)
+                    assertEquals(style.shadowElevation, policy.shadowElevation)
                 }
             }
         }

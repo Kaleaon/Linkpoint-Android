@@ -629,6 +629,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     bottomCenterBandBottomPadding = bottomCenterBandBottomPadding,
                     showMacroStrip = showMacroStrip,
                     hudTapMacros = hudTapMacros,
+                    activeTopBannerHeightDp = if (activeTopBanner != null && !effectiveOneHandedMode.isActive) {
+                        maxOf(with(density) { topBannerHeightPx.toDp() }, HUD_MIN_TOP_BANNER_HEIGHT)
+                    } else {
+                        0.dp
+                    },
                 )
                 if (!zenMode && hud2dEditLayoutMode) {
                     Hud2dSnapGridOverlay(
@@ -638,24 +643,19 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                     )
                 }
-                val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
+                val radarSuppressed = resolveSoundRadarOverlaySuppressed(
+                    zenMode = zenMode,
+                    capturing360 = capturing360,
+                    dockedViewportHostActive = dockedViewportHostActive,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                    showArPassthroughHud = showArPassthroughHud,
+                    imeVisible = imeVisible,
+                    anyOverlayOpen = anyOverlayOpen,
+                )
                 LaunchedEffect(host.soundController, radarSuppressed, effectiveShowEdgeVoiceCaptionPills) {
                     host.soundController.setRadarOverlaySuppressed(radarSuppressed)
                     host.soundController.setVoiceCaptionRadarActive(effectiveShowEdgeVoiceCaptionPills)
                 }
-                SoundRadarOverlay(
-                    blipsFlow = host.soundController.radarBlips,
-                    visible = !radarSuppressed && (audioSettings.isSoundRadarActive || effectiveShowEdgeVoiceCaptionPills),
-                    hudTopClearance = hudTopClearance,
-                    hudBottomClearance = stackedHudBottomClearance,
-                    extraHudPadH = extraHudPadH,
-                    trailingDrawerClearance = trailingDrawerClearance,
-                    projectedWorldLabelsFlow = renderer.projectedWorldLabels,
-                    showRadarRing = audioSettings.isSoundRadarActive,
-                    showEdgeVoiceCaptionPills = effectiveShowEdgeVoiceCaptionPills,
-                    allowVoiceSpeakerNames = allowAvatarNames && !privacyShield.isActive,
-                    allowVoiceCaptions = rlvaCanReceiveChat && !privacyShield.isActive,
-                )
                 if (showArPassthroughHud) {
                     val videoState = renderer.videoRecordingState.collectAsStateWithLifecycle().value
                     WorldCameraPassthroughOverlay(
@@ -687,6 +687,141 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         videoElapsedMs = videoState.elapsedMs,
                     )
                 } else {
+                    val soundRadarVisible = !radarSuppressed &&
+                        (audioSettings.isSoundRadarActive || effectiveShowEdgeVoiceCaptionPills)
+                    val soundRadarObstacles = if (soundRadarVisible) {
+                        val hasWornHud = displayedHud != null && rlvaCanShowHud
+                        val (fallbackPadW, fallbackPadH) = computeMovementPadFallbackSizeDp(
+                            isNarrowToolbar = isNarrowActionStack,
+                            useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                            autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+                            movementPadRevealed = movementPadRevealed,
+                            joystickDiameterDp = joystickDiameter,
+                            isTabletViewport = isTabletViewport,
+                            movementPadScale = hudOverlayLayout.movementPadScale,
+                        )
+                        val effectivePadW = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp().value } else fallbackPadW.value
+                        val effectivePadH = if (movementPadHeightPx > 0) with(density) { movementPadHeightPx.toDp().value } else fallbackPadH.value
+                        val fallbackActionW = (
+                            computeActionClusterFallbackWidthDp(
+                                compactActionRows = isNarrowActionStack,
+                                isSeated = isSeated,
+                                isGroundSitting = isGroundSitting,
+                                isFlying = isFlying,
+                                hasWornHud = hasWornHud,
+                                hudAdjustActive = hudEditLayoutMode,
+                            ).value * hudOverlayLayout.actionClusterScale
+                            ).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+                        val fallbackActionH = computeActionClusterFallbackHeightDp(
+                            compactActionRows = isNarrowActionStack,
+                            isSeated = isSeated,
+                            isGroundSitting = isGroundSitting,
+                            isFlying = isFlying,
+                            hasWornHud = hasWornHud,
+                            hudAdjustActive = hudEditLayoutMode,
+                            actionClusterScale = hudOverlayLayout.actionClusterScale,
+                        ).value
+                        val effectiveActionW = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp().value } else fallbackActionW
+                        val effectiveActionH = if (actionClusterHeightPx > 0) with(density) { actionClusterHeightPx.toDp().value } else fallbackActionH
+                        val radarTopBannerBounds = if (activeTopBanner != null && !effectiveOneHandedMode.isActive) {
+                            computeTopBannerBounds(
+                                viewportWidthDp = maxWidth,
+                                hudTopClearance = hudTopClearance,
+                                topBannerLayout = minimapClearance.topBannerLayout,
+                                measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
+                            )
+                        } else {
+                            null
+                        }
+                        val radarMinimapBounds = if (
+                            miniMapState.visible &&
+                            !anyBottomSheetExpanded &&
+                            !dockedTrailingDrawerActive &&
+                            !effectiveOneHandedMode.isActive
+                        ) {
+                            computeDefaultMinimapBounds(
+                                viewportWidthDp = maxWidth,
+                                viewportHeightDp = maxHeight,
+                                minimapTopClearance = minimapClearance.minimapTopClearance,
+                                minimapBudget = minimapClearance.minimapBudget,
+                                extraHorizontalInsetDp = extraHudPadH,
+                            )
+                        } else {
+                            null
+                        }
+                        val radarOneHandedGeometry = if (effectiveOneHandedMode.isActive) {
+                            WorldHudSlotLayout.solveOneHandedSlots(
+                                viewportWidthDp = maxWidth.value,
+                                viewportHeightDp = maxHeight.value,
+                                layoutSettings = hudOverlayLayout,
+                                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                                useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                                isSeated = isSeated,
+                                isGroundSitting = isGroundSitting,
+                                isFlying = isFlying,
+                                hasWornHud = hasWornHud,
+                                hudAdjustActive = hudEditLayoutMode,
+                                chatBarVisible = chatBarVisible,
+                                bannerActive = activeTopBanner != null,
+                                bannerHeightDp = maxOf(
+                                    with(density) { topBannerHeightPx.toDp().value },
+                                    HUD_MIN_TOP_BANNER_HEIGHT.value,
+                                ),
+                                zenMode = zenMode,
+                            )
+                        } else {
+                            null
+                        }
+                        val perfLagMeasured = hud2dClusterSizesDp[Hud2dClusterId.PERF_LAG]
+                        collectSoundRadarHudObstacles(
+                            viewportWidthDp = maxWidth.value,
+                            viewportHeightDp = maxHeight.value,
+                            thumbstickPlacement = thumbstickPlacement,
+                            effectiveOneHandedMode = effectiveOneHandedMode,
+                            resolved2dClusterPlacements = resolved2dClusterPlacements,
+                            topBannerBounds = radarTopBannerBounds,
+                            minimapBounds = radarMinimapBounds,
+                            movementPadVisible = shouldReserveMovementPadCluster(
+                                showMovementPadSetting = hudVisibility.showMovementPad,
+                                keypadActive = keypadActive,
+                                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                            ),
+                            movementPadSizeDp = effectivePadW to effectivePadH,
+                            actionClusterVisible = hudVisibility.showActionCluster,
+                            actionClusterSizeDp = effectiveActionW to effectiveActionH,
+                            perfLagVisible = hudVisibility.showPerformanceOverlays &&
+                                (perfMonitorEnabled || showRenderStats || showLagMeter),
+                            perfLagSizeDp = perfLagMeasured ?: (0f to 0f),
+                            oneHandedGeometry = radarOneHandedGeometry,
+                            macroStripBounds = macroStripObstacleBounds,
+                            desktopCameraHudObstacles = desktopCameraHudObstacles,
+                            topStartEndPaddingDp = topStartEndPadding.value,
+                            perfLagTopOffsetDp = perfLagTopOffsetDp.value,
+                            perfLagEndPaddingDp = perfLagEndPaddingDp.value,
+                            minimapTopClearanceDp = minimapClearance.minimapTopClearance.value,
+                            hudBottomClearanceDp = hudBottomClearance.value,
+                            extraHudPadHDp = extraHudPadH.value,
+                            extraHudPadTopDp = extraHudPadTop.value,
+                            extraHudPadBottomDp = extraHudPadBottom.value,
+                            trailingDrawerClearanceDp = trailingDrawerClearance.value,
+                        )
+                    } else {
+                        emptyList()
+                    }
+                    SoundRadarOverlay(
+                        blipsFlow = host.soundController.radarBlips,
+                        visible = soundRadarVisible,
+                        hudTopClearance = hudTopClearance,
+                        hudBottomClearance = stackedHudBottomClearance,
+                        extraHudPadH = extraHudPadH,
+                        trailingDrawerClearance = trailingDrawerClearance,
+                        projectedWorldLabelsFlow = renderer.projectedWorldLabels,
+                        showRadarRing = audioSettings.isSoundRadarActive,
+                        showEdgeVoiceCaptionPills = effectiveShowEdgeVoiceCaptionPills,
+                        allowVoiceSpeakerNames = allowAvatarNames && !privacyShield.isActive,
+                        allowVoiceCaptions = rlvaCanReceiveChat && !privacyShield.isActive,
+                        obstacleRects = soundRadarObstacles,
+                    )
                     WorldHudTopOverlay(
                         boxScope = this,
                         metrics = metrics,
