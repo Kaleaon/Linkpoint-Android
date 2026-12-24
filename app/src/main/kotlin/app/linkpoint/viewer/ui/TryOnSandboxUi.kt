@@ -83,18 +83,21 @@ internal fun TryOnSandboxBannerHost(
     modifier: Modifier = Modifier,
     maxWidth: Dp = 560.dp,
 ) {
+    val recompositionObserver = LocalOutfitsRecompositionObserver.current
+    recompositionObserver?.onTryOnSandboxBannerHostComposed()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val session = tryOnSession ?: return
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val selfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     var diffSheetExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(wornWearables, wornAttachmentIds, structuralRevision, selfComplexity) {
+    LaunchedEffect(wornWearables, wornAttachmentIds, selfAttachmentRevision, selfComplexity) {
+        recompositionObserver?.onTryOnDiffRefreshed()
         host.refreshTryOnDiff()
     }
 

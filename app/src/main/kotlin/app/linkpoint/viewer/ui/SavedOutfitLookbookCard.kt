@@ -60,6 +60,8 @@ internal fun SavedOutfitLookbookCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     tags: List<OutfitTag> = emptyList(),
+    dominantColors: List<Int> = emptyList(),
+    targetColorArgb: Int? = null,
     onEditTags: (() -> Unit)? = null,
     isOutfitSwapBusy: Boolean = false,
     isThisOutfitBusy: Boolean = false,
@@ -147,6 +149,11 @@ internal fun SavedOutfitLookbookCard(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+                OutfitDominantPaletteRow(
+                    dominantColors = dominantColors,
+                    targetColorArgb = targetColorArgb,
+                    modifier = Modifier.testTag("outfit_palette_${folder.id}"),
+                )
                 OutfitTagBadgesRow(
                     tags = tags,
                     modifier = Modifier.testTag("outfit_tags_${folder.id}"),

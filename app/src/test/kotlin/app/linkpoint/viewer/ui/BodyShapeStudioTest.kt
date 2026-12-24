@@ -271,7 +271,7 @@ class BodyShapeStudioTest {
             "AppearanceEditorTab must never synthesize LLWearable.createDefault on load failure",
             outfitsSrc.contains("LLWearable.createDefault"),
         )
-        assertTrue("BomWearablesStatusCard must observe structuralRevision", bomDialogsSrc.contains("structuralRevision"))
+        assertTrue("BomWearablesStatusCard must observe selfAttachmentRevision", bomDialogsSrc.contains("selfAttachmentRevision"))
         assertTrue("BomWearablesStatusCard must pass baseColorResolver to hiddenClassicSlots", bomDialogsSrc.contains("baseColorResolver"))
         assertTrue("OutfitsAppearanceScreen must call takeOffWearableItemResult", outfitsSrc.contains("takeOffWearableItemResult"))
     }

@@ -1,7 +1,3 @@
-settings|catalog_snapshot_foldable_tabletop_font_scale_1.5x|collapsed_node|text='SHOUT 100m'
-settings|catalog_snapshot_foldable_tabletop_font_scale_1.5x|text_visual_overflow|text='CHAT 20m'
-settings|catalog_snapshot_tablet_1024dp_font_scale_2.0x|text_visual_overflow|text='Ahern · 128,128'
-settings|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_visual_overflow|text='Ahern · 128,128'
 settings|layout_pack_foldable_book_600dp_metro|collapsed_node|text='CRT Off'
 settings|layout_pack_foldable_book_600dp_polished|collapsed_node|text='CRT Off'
 settings|layout_pack_foldable_book_600dp_press|collapsed_node|text='CRT Off'

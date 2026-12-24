@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,7 +37,9 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -46,11 +49,21 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
+import java.util.UUID
 
 object ResponsiveLayoutsVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "ResponsiveLayoutsVisualSnapshotTest",
     testMethodNames = listOf(
+        "compactPhone320dpAppearanceBottomSheet",
+        "compactPhone320dpInventoryCreateMenuBottomSheet",
+        "compactPhone320dpNotecardBottomSheet",
+        "compactPhone360dpAppearanceBottomSheet",
+        "compactPhone360dpFontScale200AppearanceBottomSheet",
+        "compactPhone360dpFontScale200InventoryCreateMenuBottomSheet",
+        "compactPhone360dpFontScale200NotecardBottomSheet",
+        "compactPhone360dpInventoryCreateMenuBottomSheet",
         "compactPhone360dpMoreScreen",
+        "compactPhone360dpNotecardBottomSheet",
         "compactPhone360dpSettingsScreen",
         "desktop1440dpWideSplitHostSettingsScreen",
         "desktop1440dpWorkspaceWithCanonicalFloaters",
@@ -139,6 +152,36 @@ class ResponsiveLayoutsVisualSnapshotTest {
         )
     }
 
+    private fun captureAndAssertModalSheetInvariants(
+        surfaceId: String,
+        surfaceDisplayName: String,
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        fontScale: Float = 1.0f,
+        settleTimeMs: Long = 1000L,
+    ) {
+        advanceDeterministicFrames(settleTimeMs = settleTimeMs)
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = surfaceId,
+            surfaceDisplayName = surfaceDisplayName,
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            fontScale = fontScale,
+            useDialogRootIfPresent = true,
+        )
+        assertTrue(
+            "Expected zero layout invariant violations on $surfaceId ($configName), got ${violations.size}:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.isEmpty(),
+        )
+        composeRule.onRoot().captureRoboImage(
+            roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
+        )
+    }
+
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpSettingsScreen() {
@@ -187,7 +230,13 @@ class ResponsiveLayoutsVisualSnapshotTest {
                 )
             }
         }
-        captureRootSnapshot(settleTimeMs = 1000L)
+        captureAndAssertModalSheetInvariants(
+            surfaceId = "notecard_reader_sheet",
+            surfaceDisplayName = "NotecardReaderBottomSheet",
+            configName = "standard_phone_412dp_notecard_sheet",
+            viewportWidthDp = 412f,
+            viewportHeightDp = 915f,
+        )
     }
 
     @Test
@@ -200,7 +249,265 @@ class ResponsiveLayoutsVisualSnapshotTest {
                 AppearanceBottomSheet(host = app.host, onDismiss = {})
             }
         }
-        captureRootSnapshot(settleTimeMs = 1000L)
+        captureAndAssertModalSheetInvariants(
+            surfaceId = "appearance_sheet",
+            surfaceDisplayName = "AppearanceBottomSheet",
+            configName = "standard_phone_412dp_appearance_sheet",
+            viewportWidthDp = 412f,
+            viewportHeightDp = 915f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactPhone320dpNotecardBottomSheet() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NotecardReaderBottomSheet(
+                    notecardKey = "note-320",
+                    title = "Welcome Note",
+                    loading = false,
+                    error = null,
+                    body = "Hello world from Linkpoint responsive snapshot coverage.",
+                    embeddedItems = emptyList(),
+                    canEdit = false,
+                    onDismiss = {},
+                    onRetryLoad = {},
+                    onEdit = {},
+                    onTeleportSlurl = {},
+                    onCopyItem = {},
+                )
+            }
+        }
+        captureAndAssertModalSheetInvariants(
+            surfaceId = "notecard_reader_sheet",
+            surfaceDisplayName = "NotecardReaderBottomSheet",
+            configName = "compact_phone_320dp_notecard_sheet",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactPhone320dpAppearanceBottomSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        captureAndAssertModalSheetInvariants(
+            surfaceId = "appearance_sheet",
+            surfaceDisplayName = "AppearanceBottomSheet",
+            configName = "compact_phone_320dp_appearance_sheet",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactPhone320dpInventoryCreateMenuBottomSheet() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryCreateMenuBottomSheet(
+                    folderId = UUID(0L, 1L),
+                    folderName = "Clothing",
+                    initialPage = InventoryCreateMenuPage.ROOT,
+                    onDismiss = {},
+                    onNewFolder = {},
+                    onNewNotecard = {},
+                    onNewScript = {},
+                    onCreateWearable = { _, _ -> },
+                    onUploadLocalAsset = {},
+                )
+            }
+        }
+        captureAndAssertModalSheetInvariants(
+            surfaceId = "inventory_create_menu_sheet",
+            surfaceDisplayName = "InventoryCreateMenuBottomSheet",
+            configName = "compact_phone_320dp_inventory_create_menu_sheet",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpNotecardBottomSheet() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                NotecardReaderBottomSheet(
+                    notecardKey = "note-360",
+                    title = "Welcome Note",
+                    loading = false,
+                    error = null,
+                    body = "Hello world from Linkpoint responsive snapshot coverage.",
+                    embeddedItems = emptyList(),
+                    canEdit = false,
+                    onDismiss = {},
+                    onRetryLoad = {},
+                    onEdit = {},
+                    onTeleportSlurl = {},
+                    onCopyItem = {},
+                )
+            }
+        }
+        captureAndAssertModalSheetInvariants(
+            surfaceId = "notecard_reader_sheet",
+            surfaceDisplayName = "NotecardReaderBottomSheet",
+            configName = "compact_phone_360dp_notecard_sheet",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpAppearanceBottomSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        captureAndAssertModalSheetInvariants(
+            surfaceId = "appearance_sheet",
+            surfaceDisplayName = "AppearanceBottomSheet",
+            configName = "compact_phone_360dp_appearance_sheet",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpInventoryCreateMenuBottomSheet() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryCreateMenuBottomSheet(
+                    folderId = UUID(0L, 1L),
+                    folderName = "Clothing",
+                    initialPage = InventoryCreateMenuPage.ROOT,
+                    onDismiss = {},
+                    onNewFolder = {},
+                    onNewNotecard = {},
+                    onNewScript = {},
+                    onCreateWearable = { _, _ -> },
+                    onUploadLocalAsset = {},
+                )
+            }
+        }
+        captureAndAssertModalSheetInvariants(
+            surfaceId = "inventory_create_menu_sheet",
+            surfaceDisplayName = "InventoryCreateMenuBottomSheet",
+            configName = "compact_phone_360dp_inventory_create_menu_sheet",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpFontScale200NotecardBottomSheet() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NotecardReaderBottomSheet(
+                        notecardKey = "note-360-2x",
+                        title = "Welcome Note",
+                        loading = false,
+                        error = null,
+                        body = "Hello world from Linkpoint responsive snapshot coverage.",
+                        embeddedItems = emptyList(),
+                        canEdit = false,
+                        onDismiss = {},
+                        onRetryLoad = {},
+                        onEdit = {},
+                        onTeleportSlurl = {},
+                        onCopyItem = {},
+                    )
+                }
+            }
+        }
+        captureAndAssertModalSheetInvariants(
+            surfaceId = "notecard_reader_sheet",
+            surfaceDisplayName = "NotecardReaderBottomSheet",
+            configName = "compact_phone_360dp_font_scale_2.0x_notecard_sheet",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 2.0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpFontScale200AppearanceBottomSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceBottomSheet(host = app.host, onDismiss = {})
+                }
+            }
+        }
+        captureAndAssertModalSheetInvariants(
+            surfaceId = "appearance_sheet",
+            surfaceDisplayName = "AppearanceBottomSheet",
+            configName = "compact_phone_360dp_font_scale_2.0x_appearance_sheet",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 2.0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpFontScale200InventoryCreateMenuBottomSheet() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryCreateMenuBottomSheet(
+                        folderId = UUID(0L, 1L),
+                        folderName = "Clothing",
+                        initialPage = InventoryCreateMenuPage.ROOT,
+                        onDismiss = {},
+                        onNewFolder = {},
+                        onNewNotecard = {},
+                        onNewScript = {},
+                        onCreateWearable = { _, _ -> },
+                        onUploadLocalAsset = {},
+                    )
+                }
+            }
+        }
+        captureAndAssertModalSheetInvariants(
+            surfaceId = "inventory_create_menu_sheet",
+            surfaceDisplayName = "InventoryCreateMenuBottomSheet",
+            configName = "compact_phone_360dp_font_scale_2.0x_inventory_create_menu_sheet",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = 2.0f,
+        )
     }
 
     @Test

@@ -19,7 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -96,6 +98,10 @@ object OverlayAndDesktopVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val SNAPSHOT_THEMED_DIALOG_STARGATE = "overlay_themed_dialog_stargate.png"
     const val SNAPSHOT_SHEET_BOTTOM_STARGATE = "overlay_themed_sheet_bottom_sheet_stargate.png"
 
+    const val SNAPSHOT_THEMED_DIALOG_LCARS = "overlay_themed_dialog_lcars.png"
+    const val SNAPSHOT_THEMED_DIALOG_LCARS_RTL = "overlay_themed_dialog_lcars_rtl.png"
+    const val SNAPSHOT_SHEET_BOTTOM_LCARS = "overlay_themed_sheet_bottom_sheet_lcars.png"
+
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_DESKTOP_DARK,
         SNAPSHOT_DESKTOP_LIGHT,
@@ -119,6 +125,9 @@ object OverlayAndDesktopVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         SNAPSHOT_DESKTOP_STARGATE,
         SNAPSHOT_THEMED_DIALOG_STARGATE,
         SNAPSHOT_SHEET_BOTTOM_STARGATE,
+        SNAPSHOT_THEMED_DIALOG_LCARS,
+        SNAPSHOT_THEMED_DIALOG_LCARS_RTL,
+        SNAPSHOT_SHEET_BOTTOM_LCARS,
     )
 
     const val CONFIG_DESKTOP_INTERMEDIATE_840DP = "overlay_desktop_workspace_840dp"
@@ -172,6 +181,7 @@ class OverlayAndDesktopVisualSnapshotTest {
     private val lightPalette: PaletteDef by lazy { CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE }
     private val aquaPinstripePalette: PaletteDef by lazy { Palettes.byKey("aqua_pinstripe") }
     private val stargateAtlantisPalette: PaletteDef by lazy { Palettes.byKey("stargate_atlantis") }
+    private val lcarsTngPalette: PaletteDef by lazy { Palettes.byKey("lcars_tng") }
 
     @Before
     fun pinUtcTimeZone() {
@@ -1103,6 +1113,114 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_STARGATE,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            settleTimeMs = 1000L,
+        )
+        assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)
+        assertTrue(!observedTwoColumn)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogLcarsSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = lcarsTngPalette, layout = LayoutPacks.LCARS) {
+                    ThemedDialog(
+                        title = "LCARS Telemetry Override",
+                        subtitle = "Sector 001 · 128,128",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Engage")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Verify LCARS panel spine elbow geometry and controls in dialog chrome.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_LCARS,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogLcarsRtlSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                LinkpointTheme(palette = lcarsTngPalette, layout = LayoutPacks.LCARS) {
+                    ThemedDialog(
+                        title = "LCARS Telemetry Override",
+                        subtitle = "Sector 001 · 128,128",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Engage")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Verify mirrored LCARS panel spine elbow geometry in RTL dialog chrome.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_LCARS_RTL,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedBottomSheetLcarsSnapshot() {
+        var observedPresentation: AdaptiveSheetPresentation? = null
+        var observedTwoColumn = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AdaptiveSheetSnapshotHost(
+                title = "LCARS Telemetry Drawer",
+                subtitle = "LCARS Bottom Sheet",
+                archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                palette = lcarsTngPalette,
+                layout = LayoutPacks.LCARS,
+                onSpecObserved = { presentation, twoColumn ->
+                    observedPresentation = presentation
+                    observedTwoColumn = twoColumn
+                },
+            )
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM_LCARS,
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,
             settleTimeMs = 1000L,

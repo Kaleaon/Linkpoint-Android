@@ -2221,6 +2221,7 @@ internal fun AutoReplaceSettingsDialogHost(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
+        hingeSafe = false,
     ) { dismiss ->
         HingeSafeModalFrame(
             paneContentAlignment = Alignment.Center,

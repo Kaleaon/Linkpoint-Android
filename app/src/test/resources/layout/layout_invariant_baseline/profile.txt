@@ -1,6 +1,0 @@
-profile|catalog_snapshot_foldable_book_font_scale_1.5x|collapsed_node|text='Groups'
-profile|catalog_snapshot_foldable_tabletop_font_scale_1.5x|collapsed_node|text='SHOUT 100m'
-profile|catalog_snapshot_foldable_tabletop_font_scale_1.5x|text_visual_overflow|text='CHAT 20m'
-profile|catalog_snapshot_tablet_1024dp_font_scale_2.0x|text_visual_overflow|text='Ahern · 128,128'
-profile|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_visual_overflow|text='Ahern · 128,128'
-profile|font_scale_2.0x_360dp|collapsed_node|text='Groups'

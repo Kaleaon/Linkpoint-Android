@@ -501,6 +501,13 @@
     <string name="outfits_worn_attachment_touched">Коснулись %1$s.</string>
     <string name="outfits_worn_layer">%1$s · Слой %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Обязательная часть тела</string>
+    <string name="parcel_action_eject_and_ban">Выгнать и забанить</string>
+    <string name="parcel_action_eject_only">Только выгнать</string>
+    <string name="parcel_action_unfreeze">Разморозить</string>
+    <string name="parcel_eject_confirm_message">Удалите этого резидента с вашего участка или выгоните и добавьте в список заблокированных участка.</string>
+    <string name="parcel_eject_confirm_title">Выгнать %1$s?</string>
+    <string name="parcel_freeze_confirm_message">Заморозьте этого резидента на месте на вашем участке или разморозьте, чтобы вернуть движение.</string>
+    <string name="parcel_freeze_confirm_title">Заморозить %1$s?</string>
     <string name="radar_action_derender">Скрыть</string>
     <string name="radar_action_estate_ban">Заблокировать в имении</string>
     <string name="radar_action_freeze">Заморозить</string>
