@@ -63,7 +63,9 @@ import java.net.NetworkInterface
 import java.security.SecureRandom
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -480,7 +482,7 @@ open class LocalGridService : Service() {
                 val saveState = rootDir?.let(::projectSaveState)
                 // The previous host's teardown must commit before reading the same project.
                 // Only this startup worker waits; onDestroy remains non-blocking.
-                val _ = saveState?.pendingTeardown?.get()
+                if (saveState != null) awaitProjectTeardown(saveState)
                 ensureActive()
                 val grid = createAndStartServer(
                     storageFile = storageFile,
@@ -490,11 +492,20 @@ open class LocalGridService : Service() {
                 )
                 val (restored, saveGeneration) = try {
                     if (saveState != null) {
-                        synchronized(saveState) {
-                            ensureActive()
-                            val nextGeneration = ++saveState.generation
-                            restoreSavedProjectNow(grid) to nextGeneration
+                        var restoredGeneration: Pair<StudioProjectRecoveryResult?, Long>? = null
+                        while (restoredGeneration == null) {
+                            awaitProjectTeardown(saveState)
+                            restoredGeneration = synchronized(saveState) {
+                                ensureActive()
+                                // Recheck publication under the same short lock before advancing
+                                // generation; a shutdown may have queued while the grid started.
+                                val nextGeneration = synchronized(saveState.pendingLock) {
+                                    if (saveState.pendingTeardown == null) ++saveState.generation else null
+                                }
+                                nextGeneration?.let { restoreSavedProjectNow(grid) to it }
+                            }
                         }
+                        checkNotNull(restoredGeneration)
                     } else {
                         restoreSavedProjectNow(grid) to 0L
                     }
@@ -768,11 +779,13 @@ open class LocalGridService : Service() {
             generation = saveGeneration,
             prims = active.sceneObjectsSnapshot(),
         )
-        return persistAutosaveSnapshot(
-            snapshot = snapshot,
-            rootDir = rootDir,
-            tierDefaults = tierDefaults,
-        )
+        return runCatching {
+            persistAutosaveSnapshot(
+                snapshot = snapshot,
+                rootDir = rootDir,
+                tierDefaults = tierDefaults,
+            )
+        }.getOrNull()
     }
 
     private data class AutosaveSnapshot(
@@ -798,17 +811,27 @@ open class LocalGridService : Service() {
             generation = saveGeneration,
             prims = active.sceneObjectsSnapshot(),
         )
-        val future = dispatchTeardownAutosave {
-            if (alreadySaved && LocalGridRuntime.studioProjectStore(rootDir, tierDefaults).projectFile.isFile) {
-                return@dispatchTeardownAutosave
+        val saveState = projectSaveState(rootDir)
+        val pending = PendingTeardown {
+            if (!alreadySaved || !LocalGridRuntime.studioProjectStore(rootDir, tierDefaults).projectFile.isFile) {
+                val _ = persistAutosaveSnapshot(
+                    snapshot = snapshot,
+                    rootDir = rootDir,
+                    tierDefaults = tierDefaults,
+                )
             }
-            val _ = persistAutosaveSnapshot(
-                snapshot = snapshot,
-                rootDir = rootDir,
-                tierDefaults = tierDefaults,
-            )
         }
-        projectSaveState(rootDir).pendingTeardown = future
+        // Publish dispatch and its future under a short lock distinct from the disk lock.
+        // Startup cannot observe a partially published teardown, and teardown never waits for I/O.
+        val future = synchronized(saveState.pendingLock) {
+            pending.future = try {
+                dispatchTeardownAutosave { pending.save() }
+            } catch (e: Exception) {
+                CompletableFuture<Unit>().apply { val _ = completeExceptionally(e) }
+            }
+            saveState.pendingTeardown = pending
+            pending.future
+        }
         lastTeardownAutosaveFuture = future
         return future
     }
@@ -817,7 +840,7 @@ open class LocalGridService : Service() {
         snapshot: AutosaveSnapshot,
         rootDir: File,
         tierDefaults: DeviceTierDefaults,
-    ): PfsExportResult? = runCatching {
+    ): PfsExportResult? = try {
         val saveState = projectSaveState(rootDir)
         synchronized(saveState) {
             // A periodic worker can outlive cancellation; never let its old snapshot
@@ -840,9 +863,28 @@ open class LocalGridService : Service() {
             }
             result
         }
-    }.onFailure { err ->
+    } catch (err: Exception) {
         val _ = runCatching { Log.w(TAG, "LocalGrid autosave failed: ${err.message}") }
-    }.getOrNull()
+        throw err
+    }
+
+    private fun awaitProjectTeardown(saveState: ProjectSaveState) {
+        while (true) {
+            val pending = synchronized(saveState.pendingLock) { saveState.pendingTeardown } ?: return
+            try {
+                val _ = pending.future.get()
+            } catch (_: ExecutionException) {
+                // Retry the exact immutable snapshot before restoring; on repeated failure
+                // the caller fails startup and retains the snapshot for another retry.
+                pending.save()
+            } catch (_: java.util.concurrent.CancellationException) {
+                pending.save()
+            }
+            synchronized(saveState.pendingLock) {
+                if (saveState.pendingTeardown === pending) saveState.pendingTeardown = null
+            }
+        }
+    }
 
     internal open fun dispatchTeardownAutosave(task: () -> Unit): Future<*> = teardownAutosaveExecutor.submit(task)
 
@@ -1049,15 +1091,27 @@ open class LocalGridService : Service() {
         private const val LOCAL_SECRET_LENGTH = 16
         private const val LOCAL_SECRET_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
+        private class PendingTeardown(task: () -> Unit) {
+            lateinit var future: Future<*>
+            @Volatile private var retry: (() -> Unit)? = task
+
+            @Synchronized
+            fun save() {
+                retry?.invoke()
+                retry = null
+            }
+        }
+
         private class ProjectSaveState {
             var generation: Long = 0L
-            @Volatile var pendingTeardown: Future<*>? = null
+            val pendingLock = Any()
+            var pendingTeardown: PendingTeardown? = null
         }
 
         private val projectSaveStates = ConcurrentHashMap<String, ProjectSaveState>()
 
         private fun projectSaveState(rootDir: File): ProjectSaveState =
-            projectSaveStates.computeIfAbsent(rootDir.absoluteFile.normalize().path) { ProjectSaveState() }
+            projectSaveStates.computeIfAbsent(runCatching { rootDir.canonicalPath }.getOrElse { rootDir.absoluteFile.normalize().path }) { ProjectSaveState() }
 
         private val teardownAutosaveExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
             Thread(r, "linkpoint-local-grid-teardown-io").apply { isDaemon = true }

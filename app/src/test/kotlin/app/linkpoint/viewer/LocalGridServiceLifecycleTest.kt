@@ -1001,6 +1001,45 @@ class LocalGridServiceLifecycleTest {
     }
 
     @Test
+    fun `startup retries failed teardown snapshot before reading older project`() {
+        val old = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            lanAddressProvider = { "127.0.0.1" },
+            onTeardownTaskStart = { error("Synthetic teardown executor failure") },
+        )
+        val restarted = FakeLocalGridService(
+            workerDispatcher = workerDispatcher,
+            storageRoot = tempDir,
+            lanAddressProvider = { "127.0.0.1" },
+        )
+        try {
+            val _ = old.onStartCommand(Intent(), 0, 209)
+            assertTrue(old.hostingLatch.await(5, TimeUnit.SECONDS))
+            assertNotNull(old.autosaveActiveProjectNow())
+            old.server!!.replaceSceneObjects(
+                listOf(
+                    LocalScenePrim(
+                        localId = 90L,
+                        name = "Recovered pending save",
+                        x = 130f, y = 130f, z = 26f,
+                        sx = 1f, sy = 1f, sz = 5f,
+                    ),
+                ),
+            )
+            old.onDestroy()
+            assertFalse(old.awaitPendingTeardownAutosave())
+            val _ = restarted.onStartCommand(Intent(), 0, 210)
+            assertTrue(restarted.hostingLatch.await(5, TimeUnit.SECONDS))
+            assertEquals(listOf("Recovered pending save"), restarted.server!!.sceneObjectsSnapshot().map { it.name })
+        } finally {
+            old.onDestroy()
+            restarted.onDestroy()
+            val _ = restarted.awaitPendingTeardownAutosave()
+        }
+    }
+
+    @Test
     fun `teardown during startup restore never overwrites saved project with default prims`() {
         val store = LocalGridRuntime.studioProjectStore(tempDir)
         val savedProject = PrimforgeProject(
