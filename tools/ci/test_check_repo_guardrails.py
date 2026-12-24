@@ -41,6 +41,8 @@ FIXTURE_FILES = (
     "AGENTS.md",
     "README.md",
     "app/build.gradle.kts",
+    "app/src/benchmark/res/xml/network_security_config.xml",
+    "app/src/debug/res/xml/network_security_config.xml",
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
@@ -53,7 +55,9 @@ FIXTURE_FILES = (
     "gradlew",
     "macrobenchmark/build.gradle.kts",
     "macrobenchmark/src/main/AndroidManifest.xml",
+    "macrobenchmark/src/main/res/xml/network_security_config.xml",
     "media-audio/build.gradle.kts",
+    "media-audio/src/main/AndroidManifest.xml",
     "settings.gradle.kts",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
@@ -2950,6 +2954,71 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(metadata_idx, -1, msg=result.stderr)
         self.assertLess(manifest_idx, res_idx)
         self.assertLess(res_idx, metadata_idx)
+
+    def test_validates_all_module_manifests_and_variant_res_xml(self) -> None:
+        discovered_xml_paths = (
+            "media-audio/src/main/AndroidManifest.xml",
+            "app/src/debug/res/xml/network_security_config.xml",
+            "app/src/benchmark/res/xml/network_security_config.xml",
+            "macrobenchmark/src/main/res/xml/network_security_config.xml",
+        )
+        for rel_path in discovered_xml_paths:
+            with self.subTest(xml_path=rel_path):
+                fixture = self._create_repo_fixture()
+                target = fixture / rel_path
+                target.write_text("<root><unclosed></root>\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{rel_path} is not well-formed XML", result.stderr)
+                self.assertIn("line 1, column", result.stderr)
+
+    def test_xml_discovery_ignores_test_resources_and_handles_git_tracked_optional_xml(self) -> None:
+        with self.subTest(case="ignores_test_resources_xml"):
+            fixture = self._create_repo_fixture()
+            test_fixture_xml = fixture / "app/src/test/resources/malformed_fixture.xml"
+            test_fixture_xml.parent.mkdir(parents=True, exist_ok=True)
+            test_fixture_xml.write_text("<fixture><unclosed></fixture>\n", encoding="utf-8")
+
+            nested_test_manifest = fixture / "app/src/test/resources/src/main/AndroidManifest.xml"
+            nested_test_manifest.parent.mkdir(parents=True, exist_ok=True)
+            nested_test_manifest.write_text("<manifest><unclosed></manifest>\n", encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=(
+                    "Expected malformed XML under src/test/resources/ to be ignored.\n"
+                    f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+                ),
+            )
+
+        with self.subTest(case="git_tracked_optional_xml_deleted_or_corrupted"):
+            fixture_git = self._create_repo_fixture(writable_dirs=FIXTURE_DIRS)
+            subprocess.run(["git", "init", "-q"], cwd=fixture_git, check=True, capture_output=True, text=True)
+            subprocess.run(["git", "add", "-A"], cwd=fixture_git, check=True, capture_output=True, text=True)
+
+            optional_xml = fixture_git / "app/src/debug/res/xml/network_security_config.xml"
+            optional_xml.unlink()
+            deleted_result = self._run_guardrails(fixture_git)
+            self.assertEqual(
+                deleted_result.returncode,
+                0,
+                msg=(
+                    "Expected deleted optional tracked XML file not to emit missing-file error.\n"
+                    f"stdout:\n{deleted_result.stdout}\nstderr:\n{deleted_result.stderr}"
+                ),
+            )
+
+            optional_xml.write_text("<network-security-config><unclosed></network-security-config>\n", encoding="utf-8")
+            corrupted_result = self._run_guardrails(fixture_git)
+            self.assertNotEqual(corrupted_result.returncode, 0)
+            self.assertIn(
+                "app/src/debug/res/xml/network_security_config.xml is not well-formed XML",
+                corrupted_result.stderr,
+            )
+            self.assertIn("line 1, column", corrupted_result.stderr)
 
     def test_fails_with_clear_error_when_python3_is_missing(self) -> None:
         fixture = self._create_repo_fixture()

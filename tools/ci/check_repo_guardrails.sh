@@ -41,8 +41,9 @@
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
 #  11. Verifies all actions/cache* references across .github/workflows/*.yml and
 #      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
-#  12. Verifies XML well-formedness for app/src/main/AndroidManifest.xml,
-#      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
+#  12. Verifies XML well-formedness for all module AndroidManifest.xml files
+#      (<module>/src/<variant>/AndroidManifest.xml), all variant resource XML files
+#      (<module>/src/<variant>/res/**/*.xml), and gradle/verification-metadata.xml
 #      using Python's xml.etree.ElementTree, and validates AAPT2 string escaping
 #      and per-locale duplicate keys across app/ and wear/ resource catalogs via
 #      tools/ci/check_android_string_escapes.py and
@@ -223,13 +224,13 @@ fi
 
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
-# Verify XML well-formedness for AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml, Wear XML when wear/build.gradle.kts exists, and Macrobenchmark manifest XML when macrobenchmark/build.gradle.kts exists.
+# Verify XML well-formedness for required app/wear/macrobenchmark XML paths, gradle/verification-metadata.xml, and all discovered Android module manifests (<module>/src/<variant>/AndroidManifest.xml) and variant resource XML files (<module>/src/<variant>/res/**/*.xml).
 if ! command -v python3 >/dev/null 2>&1; then
     echo "check_repo_guardrails error: python3 is required to validate XML files but was not found on PATH." >&2
     exit 1
 fi
-if ! python3 -c 'import sys, xml.etree.ElementTree as ET
-from pathlib import Path
+if ! python3 -c 'import os, subprocess, sys, xml.etree.ElementTree as ET
+from pathlib import Path, PurePosixPath
 
 repo_root = Path(sys.argv[1])
 has_wear = (repo_root / "wear/build.gradle.kts").is_file()
@@ -245,15 +246,37 @@ if has_wear:
 if has_macrobenchmark:
     required_files.append("macrobenchmark/src/main/AndroidManifest.xml")
 
+skip_dirs = {".git", ".gradle", "build", ".idea"}
+
+
+def is_android_xml_path(rel: str) -> bool:
+    parts = PurePosixPath(rel).parts
+    if any(part in skip_dirs for part in parts):
+        return False
+    for idx, part in enumerate(parts):
+        if part != "src":
+            continue
+        if idx == 0:
+            return False
+        remaining = parts[idx + 1 :]
+        if len(remaining) == 2 and remaining[1] == "AndroidManifest.xml":
+            return True
+        if len(remaining) >= 3 and remaining[1] == "res" and remaining[-1].endswith(".xml"):
+            return True
+        return False
+    return False
+
+
 errors: list[str] = []
-xml_files: list[Path] = []
+xml_files_by_rel: dict[str, Path] = {}
+required_file_set = set(required_files)
 
 for rel in required_files:
     path = repo_root / rel
     if not path.is_file():
         errors.append(f"check_repo_guardrails error: required file '\''{rel}'\'' is missing.")
     else:
-        xml_files.append(path)
+        xml_files_by_rel[rel] = path
 
 for res_rel in res_dirs:
     res_dir = repo_root / res_rel
@@ -267,9 +290,46 @@ for res_rel in res_dirs:
         if not res_xml:
             errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' contains no XML files.")
         else:
-            xml_files.extend(res_xml)
+            for p in res_xml:
+                xml_files_by_rel[p.relative_to(repo_root).as_posix()] = p
 
-xml_files.sort(key=lambda p: p.relative_to(repo_root).as_posix())
+discovered_rel: list[str] = []
+if (repo_root / ".git").exists():
+    proc = subprocess.run(
+        ["git", "ls-files", "-z", "--", "*.xml"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        errors.append(
+            f"check_repo_guardrails error: failed to list tracked XML files via git ls-files (exit {proc.returncode}): {proc.stderr.strip()}"
+        )
+    else:
+        for entry in proc.stdout.split("\0"):
+            rel = entry.strip().replace("\\", "/")
+            while rel.startswith("./"):
+                rel = rel[2:]
+            if rel and is_android_xml_path(rel):
+                discovered_rel.append(rel)
+else:
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+        for name in sorted(filenames):
+            if name.endswith(".xml"):
+                rel = (Path(dirpath) / name).relative_to(repo_root).as_posix()
+                if is_android_xml_path(rel):
+                    discovered_rel.append(rel)
+
+for rel in sorted(set(discovered_rel)):
+    if rel in xml_files_by_rel or rel in required_file_set:
+        continue
+    path = repo_root / rel
+    if path.is_file():
+        xml_files_by_rel[rel] = path
+
+xml_files = [xml_files_by_rel[rel] for rel in sorted(xml_files_by_rel)]
 
 for xml_path in xml_files:
     rel = xml_path.relative_to(repo_root).as_posix()
@@ -292,17 +352,10 @@ if errors:
     sys.exit(1)
 
 scope_parts = [
-    "app/src/main/AndroidManifest.xml",
-    "app/src/main/res/**/*.xml",
+    "<module>/src/<variant>/AndroidManifest.xml",
+    "<module>/src/<variant>/res/**/*.xml",
+    "gradle/verification-metadata.xml",
 ]
-if has_wear:
-    scope_parts.extend([
-        "wear/src/main/AndroidManifest.xml",
-        "wear/src/main/res/**/*.xml",
-    ])
-if has_macrobenchmark:
-    scope_parts.append("macrobenchmark/src/main/AndroidManifest.xml")
-scope_parts.append("gradle/verification-metadata.xml")
 checked_scope = ", ".join(scope_parts)
 print(
     f"[check_repo_guardrails] OK: {len(xml_files)} XML files are well-formed ({checked_scope})."
