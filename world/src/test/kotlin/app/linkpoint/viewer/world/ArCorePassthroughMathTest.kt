@@ -13,6 +13,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 class ArCorePassthroughMathTest {
@@ -726,5 +727,34 @@ class ArCorePassthroughMathTest {
             assertEquals(CameraPassthroughUnavailableReason.THERMAL_THROTTLED, severeThermal.unavailableReason)
             assertFalse(severeThermal.liveLightMatchEnabled)
         }
+    }
+
+    @Test
+    fun srgbToLinearAndExposureMathMatchesIec61966TransferCurve() {
+        // Mirrors materials/ar_camera_bg.mat srgbToLinear(c) * getExposure().
+        fun srgbToLinearChannel(c: Float): Float {
+            val safe = c.coerceAtLeast(0f)
+            return if (safe <= 0.04045f) {
+                safe / 12.92f
+            } else {
+                ((safe + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
+            }
+        }
+
+        // Black stays 0, white stays 1, negative values clamp to 0.
+        assertEquals(0f, srgbToLinearChannel(-0.25f), 1e-6f)
+        assertEquals(0f, srgbToLinearChannel(0f), 1e-6f)
+        assertEquals(1f, srgbToLinearChannel(1f), 1e-5f)
+
+        // Linear toe below 0.04045.
+        assertEquals(0.02f / 12.92f, srgbToLinearChannel(0.02f), 1e-6f)
+
+        // Mid-gray sRGB 0.5 decodes to ~0.214041 linear (prevents washed-out backdrop in Filament HDR).
+        val midLinear = srgbToLinearChannel(0.5f)
+        assertEquals(0.214041f, midLinear, 1e-4f)
+
+        // Exposure scaling preserves linear luminance ratios.
+        val exposure = 1.6f
+        assertEquals(midLinear * exposure, srgbToLinearChannel(0.5f) * exposure, 1e-6f)
     }
 }

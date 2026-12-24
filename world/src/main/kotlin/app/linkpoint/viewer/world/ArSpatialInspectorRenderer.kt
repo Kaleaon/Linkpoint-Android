@@ -134,12 +134,6 @@ class ArSpatialInspectorRenderer(
     private var cameraState: BuildStudioCameraState = defaultOrbitCameraFor(subject)
 
     private val pendingTrim = PendingTrimSignal()
-    private val sharedEglContext: FilamentSharedEglContext? =
-        if (requestedFilamentApi == FilamentBackendApi.OPENGL_ES) {
-            FilamentSharedEglContext.createOrNull()
-        } else {
-            null
-        }
 
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
@@ -149,7 +143,6 @@ class ArSpatialInspectorRenderer(
                 deviceTier = deviceTier,
                 memoryBudgetProfile = memoryBudgetProfile,
                 workload = FilamentEngineWorkload.BUILD_STUDIO,
-                sharedEglContext = if (api == FilamentBackendApi.OPENGL_ES) sharedEglContext?.eglContext else null,
                 isSoftwareOpenGlEs = api == FilamentBackendApi.OPENGL_ES &&
                     !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false),
             )
@@ -509,7 +502,6 @@ class ArSpatialInspectorRenderer(
                     cameraEntity = 0
                 }
                 engine.destroy()
-                sharedEglContext?.destroy()
             },
             onAbandonStalledBackend = { stage ->
                 view = null
@@ -517,7 +509,6 @@ class ArSpatialInspectorRenderer(
                 renderer = null
                 camera = null
                 cameraEntity = 0
-                sharedEglContext?.destroy()
                 Log.e(TAG, "Abandoned stalled Filament teardown in ArSpatialInspectorRenderer at $stage")
             },
         )
