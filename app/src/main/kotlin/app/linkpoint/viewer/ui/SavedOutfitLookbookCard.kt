@@ -60,6 +60,8 @@ internal fun SavedOutfitLookbookCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     tags: List<OutfitTag> = emptyList(),
+    dominantColors: List<Int> = emptyList(),
+    targetColorArgb: Int? = null,
     onEditTags: (() -> Unit)? = null,
     isOutfitSwapBusy: Boolean = false,
     isThisOutfitBusy: Boolean = false,
@@ -86,9 +88,10 @@ internal fun SavedOutfitLookbookCard(
                 null
             }
         }
+    val look = LocalLinkpointLook.current
     ThemedCard(
         modifier = modifier.testTag("outfit_card_${folder.id}"),
-        border = if (isActiveOutfit) LocalLinkpointLook.current.borderStroke(cs.primary, width = 2.dp) else null,
+        border = if (isActiveOutfit) look.borderStroke(cs.primary, width = look.emphasisBorderWidth()) else null,
         accentBarColor = if (isActiveOutfit) cs.primary else null,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of outfit card
     ) {
@@ -147,6 +150,11 @@ internal fun SavedOutfitLookbookCard(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+                OutfitDominantPaletteRow(
+                    dominantColors = dominantColors,
+                    targetColorArgb = targetColorArgb,
+                    modifier = Modifier.testTag("outfit_palette_${folder.id}"),
+                )
                 OutfitTagBadgesRow(
                     tags = tags,
                     modifier = Modifier.testTag("outfit_tags_${folder.id}"),

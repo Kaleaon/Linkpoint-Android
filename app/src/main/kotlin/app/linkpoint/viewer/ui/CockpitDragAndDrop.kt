@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -382,6 +383,7 @@ internal object CockpitDropRouter {
         selfId: UUID?,
         rlvaEnabled: Boolean,
         rlvaAllowsShare: Boolean,
+        activeWornItemIds: Set<UUID> = emptySet(),
         resolveShareBlockedReason: (InventoryShareBlockedReason) -> UiText = { UiText.StringResource(it.messageResId) },
     ): ChatDropAction {
         val item = inv.findItem(payload.itemId)
@@ -404,7 +406,11 @@ internal object CockpitDropRouter {
         if (!InventorySharePickerLogic.canOpenForRecipient(isConnected = true, recipientId = recipient.first, selfId = selfId)) {
             return ChatDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_select_other_resident, item.name))
         }
-        val eval = InventorySharePickerLogic.evaluateItem(inv, item)
+        val eval = InventorySharePickerLogic.evaluateItem(
+            state = inv,
+            item = item,
+            activeWornItemIds = activeWornItemIds,
+        )
         if (!eval.canShare) {
             val reason = eval.blockedReason?.let(resolveShareBlockedReason)
                 ?: UiText.StringResource(R.string.inventory_share_blocked_item_generic)
@@ -547,7 +553,7 @@ internal fun CockpitDropZoneOverlay(
         modifier = modifier
             .fillMaxSize()
             .background(accentColor.copy(alpha = if (accepted) 0.10f else 0.08f))
-            .themedBorder(color = accentColor.copy(alpha = 0.85f), width = 2.dp, shape = look.panelShape)
+            .themedBorder(color = accentColor.copy(alpha = 0.85f), width = look.emphasisBorderWidth(), shape = look.panelShape)
             .testTag(testTag),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -558,11 +564,11 @@ internal fun CockpitDropZoneOverlay(
             contentColor = chipColors.content,
             border = LocalLinkpointLook.current.borderStroke(color = accentColor.copy(alpha = 0.7f)),
             modifier = Modifier
-                .padding(top = 16.dp, start = 16.dp, end = 16.dp)
+                .padding(top = LocalLinkpointDensity.current.sectionSpacing, start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.sectionSpacing)
                 .testTag("${testTag}_chip"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {

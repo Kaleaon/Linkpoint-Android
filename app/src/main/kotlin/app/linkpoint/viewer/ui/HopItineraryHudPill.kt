@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
@@ -41,8 +40,12 @@ import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.CrossGridHopStopPrompt
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -88,6 +91,7 @@ fun HopItineraryHudPill(
         else -> nextStop.title
     }
 
+    val pillContainerColor = cs.hudOverlaySurface(look)
     ThemedSurface(
         modifier = modifier
             .widthIn(max = maxWidth)
@@ -95,22 +99,31 @@ fun HopItineraryHudPill(
             .testTag("hop_itinerary_hud_pill"),
         role = ThemedSurfaceRole.PANEL,
         shape = look.panelShape,
-        containerColor = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha),
+        containerColor = pillContainerColor,
         contentColor = cs.onSurface,
-        border = look.borderStroke(
-            color = cs.primary.copy(alpha = look.hudOverlayBorderAlpha),
-            width = look.controlBorderWidth,
-        ),
+        border = if (look.look.card == CardStyle.TONAL) {
+            null
+        } else {
+            look.borderStroke(
+                color = cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.primary,
+                    surfaceBackground = pillContainerColor,
+                ),
+                width = look.controlBorderWidth,
+            )
+        },
     ) {
+        val densityTokens = look.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 ThemedIconButton(
                     onClick = onToggleCollapsed,
@@ -176,13 +189,13 @@ fun HopItineraryHudPill(
                 ThemedButton(
                     onClick = onNextStop,
                     enabled = nextStop != null,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("hop_hud_next_stop"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Explore,
+                        imageVector = LinkpointIcons.World.Compass,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -229,7 +242,7 @@ fun HopItineraryHudPill(
                             onClick = onSkipStop,
                             enabled = nextStop != null && itinerary.pendingCount > 0,
                             variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("hop_hud_skip"),
@@ -250,7 +263,7 @@ fun HopItineraryHudPill(
                         ThemedButton(
                             onClick = onTogglePause,
                             variant = ThemedButtonVariant.TONAL,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("hop_hud_pause"),
@@ -273,7 +286,7 @@ fun HopItineraryHudPill(
                         ThemedButton(
                             onClick = onExit,
                             variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("hop_hud_exit"),

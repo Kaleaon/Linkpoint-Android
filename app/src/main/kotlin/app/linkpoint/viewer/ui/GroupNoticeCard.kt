@@ -27,12 +27,14 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -93,7 +95,7 @@ internal fun GroupNoticeCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = formattedTime,
                     style = MaterialTheme.typography.labelSmall,
@@ -142,7 +144,7 @@ internal fun GroupNoticeCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
@@ -177,7 +179,10 @@ internal fun GroupNoticeCard(
                         }
                         if (notice.attachmentState == NoticeAttachmentState.AVAILABLE) {
                             val onSecondaryContainer = MaterialTheme.colorScheme.onSecondaryContainer
-                            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                            ThemedFlowActionRow(
+                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            ) {
                                 ThemedButton(
                                     onClick = { host.session.acceptGroupNoticeAttachment(notice) },
                                     modifier = Modifier

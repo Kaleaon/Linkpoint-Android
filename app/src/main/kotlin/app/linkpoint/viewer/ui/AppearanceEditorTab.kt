@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +60,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -87,7 +88,6 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.poseStandControlItem
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -149,7 +149,13 @@ internal fun AppearanceEditorTab(
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val pendingWearableEdit by host.pendingWearableEdit.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val loadingPreviewSlots by host.appearanceBomPreview.loadingTextureSlots.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    DisposableEffect(host) {
+        onDispose {
+            host.appearanceBomPreview.clearAll()
+        }
+    }
     val cs = MaterialTheme.colorScheme
     val isConnected = connState == ConnectionState.CONNECTED
     val isSyncActive = syncState.isActive || sessionSaveActive
@@ -549,7 +555,7 @@ internal fun AppearanceEditorTab(
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             ) {
                                 Text(
                                     text = if (chipHasDirty) "$slotTitle •" else slotTitle,
@@ -700,7 +706,7 @@ internal fun AppearanceEditorTab(
                                 modifier = Modifier.fillMaxWidth().testTag("appearance_load_error_banner"),
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
@@ -1160,7 +1166,7 @@ internal fun AppearanceEditorTab(
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 12.dp),
+                            modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding),
                         )
                     }
                 } else {
@@ -1172,7 +1178,7 @@ internal fun AppearanceEditorTab(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in visibleShapeSliders) {
@@ -1288,7 +1294,7 @@ internal fun AppearanceEditorTab(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in sliders) {
@@ -1345,27 +1351,21 @@ internal fun AppearanceEditorTab(
                                     Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 72.dp)
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier =
-                                        Modifier
-                                            .size(48.dp)
-                                            .background(
-                                                if (hasTex) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                                                MaterialTheme.shapes.extraSmall,
-                                            ).themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.extraSmall),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Inventory.Texture,
-                                            contentDescription = null,
-                                            tint = if (hasTex) cs.primary else cs.onSurfaceVariant,
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                    }
+                                    WearableTextureThumbnail(
+                                        host = host,
+                                        textureId = currentTexId,
+                                        contentDescription = null,
+                                        previewSize = 48.dp,
+                                        isLoadingComposite = slotSpec.teIndex in loadingPreviewSlots,
+                                        imageTestTag = "appearance_texture_thumbnail_image_${slotSpec.teIndex}",
+                                        placeholderTestTag = "appearance_texture_thumbnail_placeholder_${slotSpec.teIndex}",
+                                        loadingTestTag = "appearance_texture_loading_${slotSpec.teIndex}",
+                                        modifier = Modifier.testTag("appearance_texture_thumbnail_${slotSpec.teIndex}"),
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = slotSpec.label,
@@ -1483,6 +1483,7 @@ internal fun AppearanceEditorTab(
             onApplyTexture = { textureUuid ->
                 val wearable = activeWearable ?: return@AppearanceTexturePickerDialog
                 applyPreview(wearable.withTexture(activeTextureSlot.teIndex, textureUuid), params)
+                host.appearanceBomPreview.previewTextureSlotEdit(activeTextureSlot.teIndex)
                 pickingTextureSlot = null
             },
             onDismiss = { pickingTextureSlot = null },

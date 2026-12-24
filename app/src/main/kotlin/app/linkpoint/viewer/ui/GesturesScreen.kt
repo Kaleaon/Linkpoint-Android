@@ -7,9 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +33,7 @@ import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -337,7 +335,7 @@ internal fun GesturesScreenContent(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
                             Text(
@@ -606,7 +604,7 @@ private fun GesturesSearchAndFilterBar(
             leadingIcon = if (filterMode == GestureFilterMode.ACTIVE_ONLY) {
                 {
                     Icon(
-                        Icons.Filled.Check,
+                        LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -711,7 +709,7 @@ private fun ActiveGestureRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -825,7 +823,7 @@ private fun ActiveGestureRow(
                         .minimumInteractiveComponentSize(),
                 ) {
                     Icon(
-                        Icons.Filled.Close,
+                        LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.world_gestures_deactivate_cd, gestureName),
                     )
                 }
@@ -871,7 +869,7 @@ private fun InventoryGestureRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -948,7 +946,7 @@ private fun InventoryGestureRow(
                     modifier = Modifier.minimumInteractiveComponentSize(),
                 ) {
                     Icon(
-                        Icons.Filled.PowerSettingsNew,
+                        LinkpointIcons.System.PowerDisconnect,
                         contentDescription = stringResource(
                             if (isActive) {
                                 R.string.world_gestures_deactivate_cd

@@ -59,6 +59,7 @@ constructor(
 
 interface CompileVorbisObjectParams : WorkParameters {
     val cCompiler: Property<String>
+    val optimizationFlag: Property<String>
     val includeDirs: ListProperty<String>
     val sourceFile: RegularFileProperty
     val objectFile: RegularFileProperty
@@ -71,10 +72,11 @@ constructor(
 ) : WorkAction<CompileVorbisObjectParams> {
     override fun execute() {
         val cc = parameters.cCompiler.get()
+        val optFlag = parameters.optimizationFlag.get()
         val cFile = parameters.sourceFile.get().asFile
         val objFile = parameters.objectFile.get().asFile
         objFile.delete()
-        val cmd = mutableListOf(cc, "-O2", "-fvisibility=hidden", "-c")
+        val cmd = mutableListOf(cc, optFlag, "-fvisibility=hidden", "-c")
         parameters.includeDirs.get().forEach { cmd.add("-I$it") }
         cmd.add(cFile.absolutePath)
         cmd.add("-o")
@@ -117,6 +119,9 @@ constructor(
     abstract val cCompilerVersion: Property<String>
 
     @get:Input
+    abstract val optimizationFlag: Property<String>
+
+    @get:Input
     abstract val hostOsName: Property<String>
 
     @get:Input
@@ -129,6 +134,7 @@ constructor(
     fun compileOpenJpeg() {
         val opjDir = openjpegDir.get().asFile
         val cc = cCompilerExecutable.get()
+        val optFlag = optimizationFlag.get()
         val cFile = opjDir.resolve("openjp2_amalgam.c")
         val objFile = objectFile.get().asFile
         objFile.parentFile?.mkdirs()
@@ -138,7 +144,7 @@ constructor(
                 execOperations.exec { spec ->
                     spec.commandLine(
                         cc,
-                        "-O2",
+                        optFlag,
                         "-DOPJ_STATIC",
                         "-I${opjDir.absolutePath}",
                         "-c",
@@ -184,6 +190,9 @@ constructor(
     abstract val cCompilerVersion: Property<String>
 
     @get:Input
+    abstract val optimizationFlag: Property<String>
+
+    @get:Input
     abstract val hostOsName: Property<String>
 
     @get:Input
@@ -200,6 +209,7 @@ constructor(
         val ogg = oggDir.get().asFile
         val vorbis = vorbisDir.get().asFile
         val cc = cCompilerExecutable.get()
+        val optFlag = optimizationFlag.get()
         val oggObj = oggObjectFile.get().asFile
         val vorbisObj = vorbisObjectFile.get().asFile
         oggObj.parentFile?.mkdirs()
@@ -208,12 +218,14 @@ constructor(
         val workQueue = workerExecutor.noIsolation()
         workQueue.submit(CompileVorbisObjectWorkAction::class.java) { params ->
             params.cCompiler.set(cc)
+            params.optimizationFlag.set(optFlag)
             params.includeDirs.set(listOf(ogg.absolutePath))
             params.sourceFile.set(ogg.resolve("ogg_amalgam.c"))
             params.objectFile.set(oggObj)
         }
         workQueue.submit(CompileVorbisObjectWorkAction::class.java) { params ->
             params.cCompiler.set(cc)
+            params.optimizationFlag.set(optFlag)
             params.includeDirs.set(listOf(ogg.absolutePath, vorbis.absolutePath))
             params.sourceFile.set(vorbis.resolve("vorbis_amalgam.c"))
             params.objectFile.set(vorbisObj)
@@ -948,116 +960,6 @@ constructor(
         }
         if (!report.isFile) {
             throw GradleException("linkpoint_vorbis_benchmark did not write report JSON to ${report.absolutePath}.")
-        }
-    }
-}
-
-abstract class BenchmarkNativeVoiceApmTask
-@Inject
-constructor(
-    private val execOperations: ExecOperations,
-) : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val sourceFile: RegularFileProperty
-
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val benchmarkHeaderFile: RegularFileProperty
-
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val benchmarkSourceFile: RegularFileProperty
-
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val hostStubsDir: DirectoryProperty
-
-    @get:Input
-    abstract val cxxCompilerExecutable: Property<String>
-
-    @get:Input
-    abstract val cxxCompilerVersion: Property<String>
-
-    @get:Input
-    abstract val hostOsName: Property<String>
-
-    @get:Input
-    abstract val hostOsArch: Property<String>
-
-    @get:Internal
-    abstract val outputDir: DirectoryProperty
-
-    @get:OutputFile
-    abstract val reportFile: RegularFileProperty
-
-    @TaskAction
-    fun runNativeBenchmark() {
-        val source = sourceFile.get().asFile
-        val benchHeader = benchmarkHeaderFile.get().asFile
-        val benchSource = benchmarkSourceFile.get().asFile
-        val stubs = hostStubsDir.get().asFile
-        val cxx = cxxCompilerExecutable.get()
-        val outDir = outputDir.get().asFile
-        val report = reportFile.get().asFile
-        outDir.mkdirs()
-        report.parentFile?.mkdirs()
-        report.delete()
-
-        val isWindows = hostOsName.get().lowercase().contains("win")
-        val binary = outDir.resolve(if (isWindows) "linkpoint_voice_apm_benchmark.exe" else "linkpoint_voice_apm_benchmark")
-        binary.delete()
-
-        val cmd =
-            mutableListOf(
-                cxx,
-                "-std=c++17",
-                "-O3",
-                "-Wall",
-                "-Wextra",
-                "-I${stubs.absolutePath}",
-                "-I${benchHeader.parentFile.absolutePath}",
-                source.absolutePath,
-                benchSource.absolutePath,
-                "-o",
-                binary.absolutePath,
-            )
-        if (!isWindows) {
-            cmd.add("-rdynamic")
-            cmd.add("-ldl")
-        }
-
-        val compileResult =
-            try {
-                execOperations.exec { spec ->
-                    spec.commandLine(cmd)
-                    spec.isIgnoreExitValue = true
-                }
-            } catch (e: Exception) {
-                throw GradleException(
-                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
-                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
-                    e,
-                )
-            }
-        if (compileResult.exitValue != 0) {
-            throw GradleException(
-                "Failed to compile linkpoint_voice_apm_benchmark with '$cxx' (exit code ${compileResult.exitValue}).",
-            )
-        }
-
-        val runResult =
-            execOperations.exec { spec ->
-                spec.commandLine(binary.absolutePath, report.absolutePath)
-                spec.isIgnoreExitValue = true
-            }
-        if (runResult.exitValue != 0) {
-            throw GradleException(
-                "linkpoint_voice_apm_benchmark failed (exit code ${runResult.exitValue}).",
-            )
-        }
-        if (!report.isFile) {
-            throw GradleException("linkpoint_voice_apm_benchmark did not write report JSON to ${report.absolutePath}.")
         }
     }
 }

@@ -86,6 +86,20 @@ class BoundedRenderCachesTest {
                 File(file.parentFile, "WorldEngineLifecycleEffects.kt"),
             )
 
+            "WorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldRendererPolicies.kt"),
+                File(file.parentFile, "WorldRendererHelpers.kt"),
+                File(file.parentFile, "WorldRendererHudDelegate.kt"),
+                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
             else -> listOf(file)
         }
         return files.joinToString("\n") { it.readText() }
@@ -662,7 +676,7 @@ class BoundedRenderCachesTest {
         assertTrue("WorldRenderer uses BoundedGpuGeometryCache", worldRenderer.contains("BoundedGpuGeometryCache<PrimCacheKey, GpuFace>"))
         assertTrue("WorldRenderer sweeps active HUD faces", worldRenderer.contains("hudRenderer.collectActiveFaces(active)"))
         assertTrue("HudRenderer exposes collectActiveFaces", hud.contains("fun collectActiveFaces("))
-        assertTrue("WorldRenderer uses PendingTrimSignal", worldRenderer.contains("private val pendingTrim = PendingTrimSignal()"))
+        assertTrue("WorldRenderer uses PendingTrimSignal", worldRenderer.contains("internal val pendingTrim = PendingTrimSignal()"))
         assertTrue("WorldRenderer evicts inactive caches on region change", worldRenderer.contains("evictInactiveCachesOnRegionChange()"))
         assertTrue("WorldRenderer clears shared sculptFaceCache on trim/region change", worldRenderer.contains("pickingSupport.clearSculptFaceCache()"))
 
@@ -691,7 +705,7 @@ class BoundedRenderCachesTest {
         )
         assertTrue(
             "WorldRenderer uses PendingGpuCacheFlushSignal and drains it on the render thread",
-            worldRenderer.contains("private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
+            worldRenderer.contains("internal val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
                 worldRenderer.contains("drainPendingGpuCacheFlush()") &&
                 worldRenderer.contains("gpuTextures.flushCachedTextures()") &&
                 "gpuTextures.clearMediaTextures()" in worldRenderer,
@@ -859,5 +873,147 @@ class BoundedRenderCachesTest {
         }
 
         assertEquals(List(10) { expectedSteadyBytes }, bytesAfterTeleport)
+    }
+
+    @Test
+    fun `renderThreadTrimDispatcher schedules bounded exponential backoff retries and resets on completion`() {
+        val pendingTrim = PendingTrimSignal()
+        val immediateQueue = ArrayList<Runnable>()
+        val delayedQueue = ArrayList<Pair<Runnable, Long>>()
+        var started = false
+        var destroyed = false
+        var flushSucceedsAfterAttempts = 2
+        var drainAttempts = 0
+        var completedDrains = 0
+
+        lateinit var dispatcher: RenderThreadTrimDispatcher
+        dispatcher = RenderThreadTrimDispatcher(
+            pendingTrim = pendingTrim,
+            postToMain = { runnable -> val _ = immediateQueue.add(runnable) },
+            removeFromMain = { runnable ->
+                val _ = immediateQueue.removeAll { it === runnable }
+                val _ = delayedQueue.removeAll { it.first === runnable }
+            },
+            isStarted = { started },
+            isDestroyed = { destroyed },
+            onDrainStopped = {
+                val tier = pendingTrim.consumeTier() ?: return@RenderThreadTrimDispatcher
+                drainAttempts++
+                if (drainAttempts <= flushSucceedsAfterAttempts) {
+                    val _ = dispatcher.scheduleRetry(tier)
+                } else {
+                    completedDrains++
+                    dispatcher.resetRetries()
+                }
+            },
+            postDelayedToMain = { runnable, delayMs -> val _ = delayedQueue.add(runnable to delayMs) },
+            maxRetryAttempts = 4,
+            initialRetryDelayMs = 250L,
+        )
+
+        // Initial stopped trim times out twice, scheduling 250ms then 500ms retries, then succeeds on attempt 3.
+        dispatcher.requestTrim(app.linkpoint.core.MemoryTrimTier.NORMAL)
+        assertEquals(1, immediateQueue.size)
+        immediateQueue.removeAt(0).run()
+        assertEquals(1, drainAttempts)
+        assertEquals(0, completedDrains)
+        assertEquals(1, dispatcher.retryAttemptCount)
+        assertEquals(listOf(250L), delayedQueue.map { it.second })
+
+        delayedQueue.removeAt(0).first.run()
+        assertEquals(2, drainAttempts)
+        assertEquals(0, completedDrains)
+        assertEquals(2, dispatcher.retryAttemptCount)
+        assertEquals(listOf(500L), delayedQueue.map { it.second })
+
+        delayedQueue.removeAt(0).first.run()
+        assertEquals(3, drainAttempts)
+        assertEquals(1, completedDrains)
+        assertEquals(0, dispatcher.retryAttemptCount)
+        assertTrue(delayedQueue.isEmpty())
+        assertFalse(pendingTrim.isPending)
+
+        // Subsequent wedged driver times out repeatedly and stops after maxRetryAttempts (4).
+        flushSucceedsAfterAttempts = Int.MAX_VALUE
+        drainAttempts = 0
+        val recordedDelays = ArrayList<Long>()
+        dispatcher.requestTrim(app.linkpoint.core.MemoryTrimTier.NORMAL)
+        assertEquals(1, immediateQueue.size)
+        immediateQueue.removeAt(0).run()
+        while (delayedQueue.isNotEmpty()) {
+            val (runnable, delayMs) = delayedQueue.removeAt(0)
+            val _ = recordedDelays.add(delayMs)
+            runnable.run()
+        }
+        assertEquals(listOf(250L, 500L, 1000L, 2000L), recordedDelays)
+        assertEquals(5, drainAttempts) // 1 initial + 4 bounded retries
+        assertEquals(4, dispatcher.retryAttemptCount)
+        assertFalse(dispatcher.scheduleRetry(app.linkpoint.core.MemoryTrimTier.NORMAL))
+        assertTrue(delayedQueue.isEmpty())
+    }
+
+    @Test
+    fun `renderThreadTrimDispatcher cancels pending delayed retry on higher-severity trim and on destroy cancel`() {
+        val pendingTrim = PendingTrimSignal()
+        val immediateQueue = ArrayList<Runnable>()
+        val delayedQueue = ArrayList<Pair<Runnable, Long>>()
+        var destroyed = false
+        val drainedTiers = ArrayList<app.linkpoint.core.MemoryTrimTier>()
+
+        lateinit var dispatcher: RenderThreadTrimDispatcher
+        dispatcher = RenderThreadTrimDispatcher(
+            pendingTrim = pendingTrim,
+            postToMain = { runnable -> val _ = immediateQueue.add(runnable) },
+            removeFromMain = { runnable ->
+                val _ = immediateQueue.removeAll { it === runnable }
+                val _ = delayedQueue.removeAll { it.first === runnable }
+            },
+            isStarted = { false },
+            isDestroyed = { destroyed },
+            onDrainStopped = {
+                val tier = pendingTrim.consumeTier() ?: return@RenderThreadTrimDispatcher
+                val _ = drainedTiers.add(tier)
+                if (tier != app.linkpoint.core.MemoryTrimTier.AGGRESSIVE) {
+                    val _ = dispatcher.scheduleRetry(tier)
+                } else {
+                    dispatcher.resetRetries()
+                }
+            },
+            postDelayedToMain = { runnable, delayMs -> val _ = delayedQueue.add(runnable to delayMs) },
+        )
+
+        // NORMAL trim times out and schedules a delayed retry.
+        dispatcher.requestTrim(app.linkpoint.core.MemoryTrimTier.NORMAL)
+        immediateQueue.removeAt(0).run()
+        assertEquals(1, delayedQueue.size)
+        assertEquals(1, dispatcher.retryAttemptCount)
+
+        // Lower or equal severity trim does not bypass the scheduled backoff retry.
+        dispatcher.requestTrim(app.linkpoint.core.MemoryTrimTier.MODERATE)
+        assertTrue(immediateQueue.isEmpty())
+        assertEquals(1, delayedQueue.size)
+
+        // Higher-severity AGGRESSIVE trim cancels the delayed retry and dispatches immediately.
+        dispatcher.requestTrim(app.linkpoint.core.MemoryTrimTier.AGGRESSIVE)
+        assertTrue(delayedQueue.isEmpty())
+        assertEquals(1, immediateQueue.size)
+        assertEquals(0, dispatcher.retryAttemptCount)
+        immediateQueue.removeAt(0).run()
+        assertEquals(
+            listOf(app.linkpoint.core.MemoryTrimTier.NORMAL, app.linkpoint.core.MemoryTrimTier.AGGRESSIVE),
+            drainedTiers,
+        )
+
+        // Destroy cancel removes both immediate and delayed callbacks and blocks further retries.
+        dispatcher.requestTrim(app.linkpoint.core.MemoryTrimTier.NORMAL)
+        immediateQueue.removeAt(0).run()
+        assertEquals(1, delayedQueue.size)
+        destroyed = true
+        dispatcher.cancel()
+        assertTrue(immediateQueue.isEmpty())
+        assertTrue(delayedQueue.isEmpty())
+        assertEquals(0, dispatcher.retryAttemptCount)
+        assertFalse(pendingTrim.isPending)
+        assertFalse(dispatcher.scheduleRetry(app.linkpoint.core.MemoryTrimTier.NORMAL))
     }
 }

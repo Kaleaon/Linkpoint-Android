@@ -19,7 +19,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,6 +73,7 @@ class GridSearchFilterAndLandTest {
         val placesQueries = CopyOnWriteArrayList<CapturedPlacesQuery>()
         val eventsQueries = CopyOnWriteArrayList<CapturedEventsQuery>()
         val classifiedQueries = CopyOnWriteArrayList<CapturedClassifiedQuery>()
+        val querySignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -176,9 +176,10 @@ class GridSearchFilterAndLandTest {
                         r.str1() // simName
                         val start = r.s32()
                         placesQueries += CapturedPlacesQuery(qid, text, flags, catByte, start)
+                        querySignal.signal()
                     }
 
-                    Msg.DirEventsQuery -> {
+                    Msg.DirFindQuery -> {
                         r.uuid()
                         r.uuid()
                         val qid = r.uuid()
@@ -186,6 +187,7 @@ class GridSearchFilterAndLandTest {
                         val flags = r.u32()
                         val start = r.s32()
                         eventsQueries += CapturedEventsQuery(qid, text, flags, start)
+                        querySignal.signal()
                     }
 
                     Msg.DirClassifiedQuery -> {
@@ -197,6 +199,7 @@ class GridSearchFilterAndLandTest {
                         val cat = r.u32()
                         val start = r.s32()
                         classifiedQueries += CapturedClassifiedQuery(qid, text, flags, cat, start)
+                        querySignal.signal()
                     }
                 }
             }
@@ -386,11 +389,10 @@ class GridSearchFilterAndLandTest {
                 session.searchDirectory(GridSearchTab.LAND_SALES, "", filter = landFilter, queryStart = 0)
 
                 // Wait for page 1 DirLandReply
-                var waited = 0
-                while (session.gridSearch.value.landSales.isEmpty() && waited < 2000) {
-                    delay(20)
-                    waited += 20
-                }
+                val _ =
+                    session.gridSearch.awaitState(what = "page 1 DirLandReply") {
+                        it.landSales.isNotEmpty()
+                    }
                 assertEquals(1, sim.landQueries.size)
                 assertEquals(0, sim.landQueries[0].queryStart)
                 assertEquals(GridSearchLandType.MAINLAND.searchType, sim.landQueries[0].searchType)
@@ -402,11 +404,10 @@ class GridSearchFilterAndLandTest {
 
                 // Page 2 replaces page 1 results and clears hasMorePages when reply has no sentinel.
                 session.searchDirectory(GridSearchTab.LAND_SALES, "", filter = landFilter, queryStart = 100)
-                waited = 0
-                while (session.gridSearch.value.landSales.firstOrNull()?.name != "Harbor View Flat Grass" && waited < 2000) {
-                    delay(20)
-                    waited += 20
-                }
+                val _ =
+                    session.gridSearch.awaitState(what = "page 2 DirLandReply") {
+                        it.landSales.firstOrNull()?.name == "Harbor View Flat Grass"
+                    }
                 assertEquals(2, sim.landQueries.size)
                 assertEquals(100, sim.landQueries[1].queryStart)
                 assertEquals(1, session.gridSearch.value.landSales.size)
@@ -425,10 +426,10 @@ class GridSearchFilterAndLandTest {
                 val classifiedFilter = GridSearchFilter(includeGeneral = true, includeModerate = false, includeAdult = true, classifiedCategory = 2)
                 session.searchDirectory(GridSearchTab.CLASSIFIEDS, "beach", filter = classifiedFilter, queryStart = 0)
 
-                waited = 0
-                while ((sim.placesQueries.isEmpty() || sim.eventsQueries.isEmpty() || sim.classifiedQueries.isEmpty()) && waited < 2000) {
-                    delay(20)
-                    waited += 20
+                sim.querySignal.awaitCondition(what = "places, events, and classified queries") {
+                    sim.placesQueries.isNotEmpty() &&
+                        sim.eventsQueries.isNotEmpty() &&
+                        sim.classifiedQueries.isNotEmpty()
                 }
 
                 assertEquals(11, sim.placesQueries[0].category)

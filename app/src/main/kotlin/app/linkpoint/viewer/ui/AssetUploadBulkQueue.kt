@@ -21,13 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,9 +59,12 @@ import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -582,9 +582,10 @@ internal fun BulkUploadActionBar(
     onAddFiles: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         ThemedButton(
             onClick = onAddPhotos,
@@ -695,7 +696,7 @@ internal fun BulkUploadQueueSection(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(24.dp),
+                        .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -754,9 +755,9 @@ private fun BulkUploadQueueRow(
     val canEdit = !busy && !isUploaded && item.skipReason == null && item.kind != null && item.kind != UploadAssetKind.MESH
 
     val rowBackground = when {
-        isSkipped -> cs.tertiaryContainer.copy(alpha = 0.16f)
-        isFailed -> cs.errorContainer.copy(alpha = 0.18f)
-        isUploaded -> lp.ok.copy(alpha = 0.10f)
+        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.16f)
+        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR, alpha = 0.18f)
+        isUploaded -> cs.subtleContainerTint(ContainerTone.SECONDARY, alpha = 0.10f)
         else -> cs.surfaceContainerLow
     }
 
@@ -764,7 +765,7 @@ private fun BulkUploadQueueRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(rowBackground)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
             .testTag("bulk_queue_row_${item.id}"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -910,8 +911,8 @@ private fun BulkQueueItemThumbnail(
         else -> cs.outlineVariant
     }
     val boxBg = when {
-        isSkipped -> cs.tertiaryContainer.copy(alpha = 0.25f)
-        isFailed -> cs.errorContainer.copy(alpha = 0.25f)
+        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY)
+        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR)
         else -> cs.surfaceContainerHigh
     }
     Box(
@@ -972,10 +973,10 @@ private fun BulkQueueItemThumbnail(
 private fun bulkIconForKind(kind: UploadAssetKind?): ImageVector = when (kind) {
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
     UploadAssetKind.SOUND -> Icons.Filled.GraphicEq
-    UploadAssetKind.ANIMATION -> Icons.AutoMirrored.Filled.DirectionsWalk
-    UploadAssetKind.MATERIAL -> Icons.Filled.AutoAwesome
+    UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Walk
+    UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
-    UploadAssetKind.MESH, null -> Icons.Filled.Warning
+    UploadAssetKind.MESH, null -> LinkpointIcons.Status.Warning
 }
 
 internal fun formatBulkItemSubtitle(ctx: Context, item: BulkUploadItem): String {
@@ -1066,7 +1067,7 @@ internal fun BulkUploadSharedSettingsCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
@@ -1176,7 +1177,7 @@ internal fun BulkUploadBottomTray(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -1337,7 +1338,7 @@ internal fun BulkUploadBottomTray(
                     .testTag("bulk_confirm_upload_btn"),
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = ctaLabel,
                     maxLines = 1,

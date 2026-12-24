@@ -77,7 +77,10 @@ import app.linkpoint.viewer.setCinematicLookBypass
 import app.linkpoint.viewer.setCinematicLookSplitRatio
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -86,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -240,6 +244,7 @@ private fun PressAndHoldCompareChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val stateTokens = rememberThemedControlStateTokens()
     val shape = look.chipShape
     val label = stringResource(R.string.phototools_compare_hold)
     val cd = stringResource(R.string.phototools_compare_hold_cd)
@@ -256,16 +261,20 @@ private fun PressAndHoldCompareChip(
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
 
     val bgColor = when {
-        !enabled -> cs.surfaceContainerHigh.copy(alpha = 0.5f)
+        !enabled -> stateTokens.hudDisabledContainerColor
         active -> cs.primaryContainer
         else -> cs.surfaceContainerHigh
     }
     val fgColor = when {
-        !enabled -> cs.onSurfaceVariant.copy(alpha = 0.5f)
+        !enabled -> stateTokens.hudDisabledContentColor
         active -> cs.onPrimaryContainer
         else -> cs.onSurface
     }
-    val borderColor = if (active && enabled) cs.primary else cs.outlineVariant.copy(alpha = 0.7f)
+    val borderColor = when {
+        !enabled -> stateTokens.hudDisabledBorderColor
+        active -> cs.primary
+        else -> cs.outlineVariant
+    }
 
     ThemedSurface(
         modifier = modifier
@@ -336,7 +345,7 @@ private fun PressAndHoldCompareChip(
         borderColor = borderColor,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
@@ -507,14 +516,14 @@ private fun SplitWipeDividerChrome(
                 text = beforeLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopLeft)
-                    .padding(8.dp)
+                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .testTag(beforeBadgeTestTag),
             )
             SplitBadgePill(
                 text = afterLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopRight)
-                    .padding(8.dp)
+                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .testTag(afterBadgeTestTag),
             )
         }
@@ -534,7 +543,7 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(2.dp)
                 .absoluteOffset { IntOffset(splitXPx - lineHalfWidthPx, 0) }
-                .background(cs.inverseOnSurface.copy(alpha = 0.92f)),
+                .background(cs.inverseOnSurface.copy(alpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else 0.92f)),
         )
 
         // Dedicated 48dp touch strip centered on the split line so drags move the seam
@@ -589,7 +598,7 @@ private fun SplitWipeDividerChrome(
             ThemedSurface(
                 modifier = Modifier.size(32.dp),
                 shape = look.badgeShape,
-                containerColor = cs.surfaceContainerLowest.copy(alpha = 0.92f),
+                containerColor = cs.hudOverlaySurface(look, cs.surfaceContainerLowest),
                 contentColor = cs.primary,
                 borderColor = cs.primary,
             ) {
@@ -615,15 +624,15 @@ private fun SplitBadgePill(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val shape = LocalLinkpointLook.current.badgeShape
+    val look = LocalLinkpointLook.current
     ThemedSurface(
         modifier = modifier,
-        shape = shape,
-        containerColor = cs.surfaceContainerLowest.copy(alpha = 0.82f),
+        shape = look.badgeShape,
+        containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+        borderColor = cs.hudOverlayBorderColor(look),
     ) {
-        Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Box(modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
@@ -768,12 +777,13 @@ internal fun RecycleBitmapOnDispose(bitmap: Bitmap?) {
 @Composable
 internal fun rememberFramedSnapshotBeforeBitmap(
     beforeBitmap: Bitmap?,
+    enabled: Boolean = true,
     vararg keys: Any?,
     buildFramed: suspend (Bitmap) -> Bitmap?,
 ): Bitmap? {
     var framedBeforeBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(beforeBitmap, *keys) {
-        framedBeforeBitmap = if (beforeBitmap != null && !beforeBitmap.isRecycled) {
+    LaunchedEffect(beforeBitmap, enabled, *keys) {
+        framedBeforeBitmap = if (enabled && beforeBitmap != null && !beforeBitmap.isRecycled) {
             buildFramed(beforeBitmap)
         } else {
             null
@@ -787,7 +797,7 @@ internal fun rememberFramedSnapshotBeforeBitmap(
             }
         }
     }
-    return framedBeforeBitmap
+    return if (enabled) framedBeforeBitmap else null
 }
 
 @Composable
@@ -835,7 +845,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.SnapshotPreviewBeforeAf
             onClick = { onSplitCurtainEnabledChange(!splitCurtainEnabled) },
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(8.dp)
+                .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                 .testTag("snapshot_preview_split_compare_toggle"),
         )
     }

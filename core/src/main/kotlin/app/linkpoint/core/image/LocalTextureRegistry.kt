@@ -5,6 +5,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
@@ -86,6 +87,57 @@ data class LocalTextureFacePromotion(
     val serverAssetId: UUID,
 )
 
+/** How much of a local-texture promotion actually reached the simulator. */
+enum class PromotionDispatchKind {
+    /** No prim faces were bound, so there was nothing to dispatch. */
+    NOTHING_BOUND,
+
+    /** Every bound prim was sent the server texture UUID. */
+    FULLY_DISPATCHED,
+
+    /** Some bound prims were sent the server texture UUID, others were not. */
+    PARTIALLY_DISPATCHED,
+
+    /** Prims were bound but none were sent the server texture UUID. */
+    NONE_DISPATCHED,
+}
+
+/**
+ * Outcome of promoting a local texture to a confirmed server asset: [boundPrims] distinct
+ * prims had bound faces, [dispatchedPrims] of them were actually sent `ObjectImage` while
+ * connected. A local-only scene update is not dispatch, so callers must only claim the
+ * promotion landed on the grid when [shouldClaimPromoted] is true.
+ */
+data class PromotionDispatchStatus(
+    val boundPrims: Int,
+    val dispatchedPrims: Int,
+) {
+    val kind: PromotionDispatchKind
+        get() = when {
+            boundPrims <= 0 -> PromotionDispatchKind.NOTHING_BOUND
+            dispatchedPrims >= boundPrims -> PromotionDispatchKind.FULLY_DISPATCHED
+            dispatchedPrims > 0 -> PromotionDispatchKind.PARTIALLY_DISPATCHED
+            else -> PromotionDispatchKind.NONE_DISPATCHED
+        }
+
+    val shouldClaimPromoted: Boolean
+        get() = kind == PromotionDispatchKind.FULLY_DISPATCHED
+
+    companion object {
+        /** Build a status with untrusted counts clamped to a coherent range. */
+        fun of(
+            boundPrims: Int,
+            dispatchedPrims: Int,
+        ): PromotionDispatchStatus {
+            val bound = boundPrims.coerceAtLeast(0)
+            return PromotionDispatchStatus(
+                boundPrims = bound,
+                dispatchedPrims = dispatchedPrims.coerceIn(0, bound),
+            )
+        }
+    }
+}
+
 /**
  * Session-scoped client-only PBR material entry referencing synthetic local texture UUIDs for
  * Base Color, Normal, and packed ORM (shared by `METALLIC_ROUGHNESS` and `OCCLUSION`).
@@ -152,6 +204,7 @@ class LocalTextureRegistry(
     private val onEvictedFaces: (List<LocalTextureFaceRestore>) -> Unit = {},
     private val externalTextureExists: (UUID) -> Boolean = { false },
     private val onEvictedPbrFaces: (List<LocalPbrFaceRestore>) -> Unit = {},
+    private val onClearedBomSlots: (List<Int>) -> Unit = {},
 ) : LocalTextureStore {
     private val lock = Any()
     private val sequence = AtomicLong(1L)
@@ -250,6 +303,9 @@ class LocalTextureRegistry(
         if (result.pbrFaceRestores.isNotEmpty()) {
             onEvictedPbrFaces(result.pbrFaceRestores)
         }
+        if (result.clearedBomSlots.isNotEmpty()) {
+            onClearedBomSlots(result.clearedBomSlots)
+        }
         return result
     }
 
@@ -263,51 +319,57 @@ class LocalTextureRegistry(
      * Returns all evicted synthetic UUIDs (for GPU eviction) and affected prim faces (for local
      * restoration without sending simulator packets).
      */
-    override fun trimMemory(aggressive: Boolean): LocalTextureTrimResult = synchronized(lock) {
-        if (entries.isEmpty() && faceBindings.isEmpty() && bomBindings.isEmpty() && pbrMaterials.isEmpty() && pbrFaceBindings.isEmpty()) {
-            return@synchronized LocalTextureTrimResult(emptyList(), emptyList())
-        }
-        if (aggressive) {
-            val evictedIds = entries.keys.toList()
-            val evictedMatIds = pbrMaterials.keys.toList()
-            val clearedBom = bomBindings.keys.toList()
-            val restores = faceBindings.values.map { binding ->
-                LocalTextureFaceRestore(
-                    localId = binding.localId,
-                    faceIndex = binding.faceIndex,
-                    originalServerTextureId = binding.originalServerTextureId,
+    override fun trimMemory(aggressive: Boolean): LocalTextureTrimResult {
+        val result = synchronized(lock) {
+            if (entries.isEmpty() && faceBindings.isEmpty() && bomBindings.isEmpty() && pbrMaterials.isEmpty() && pbrFaceBindings.isEmpty()) {
+                return@synchronized LocalTextureTrimResult(emptyList(), emptyList())
+            }
+            if (aggressive) {
+                val evictedIds = entries.keys.toList()
+                val evictedMatIds = pbrMaterials.keys.toList()
+                val clearedBom = bomBindings.keys.toList()
+                val restores = faceBindings.values.map { binding ->
+                    LocalTextureFaceRestore(
+                        localId = binding.localId,
+                        faceIndex = binding.faceIndex,
+                        originalServerTextureId = binding.originalServerTextureId,
+                    )
+                }
+                val pbrRestores = pbrFaceBindings.values.map { binding ->
+                    LocalPbrFaceRestore(
+                        localId = binding.localId,
+                        faceIndex = binding.faceIndex,
+                        originalServerMaterialId = binding.originalServerMaterialId,
+                        originalServerOverride = binding.originalServerOverride,
+                    )
+                }
+                entries.clear()
+                faceBindings.clear()
+                bomBindings.clear()
+                pbrMaterials.clear()
+                pbrFaceBindings.clear()
+                publishLocked()
+                LocalTextureTrimResult(
+                    evictedTextureIds = evictedIds,
+                    faceRestores = restores,
+                    evictedMaterialIds = evictedMatIds,
+                    pbrFaceRestores = pbrRestores,
+                    clearedBomSlots = clearedBom,
+                )
+            } else {
+                val targetEntries = (_maxEntries / 2).coerceAtLeast(1)
+                val targetBytes = (_maxTotalBytes / 2L).coerceAtLeast(1L)
+                evictToLimitsLocked(
+                    targetMaxEntries = targetEntries,
+                    targetMaxBytes = targetBytes,
+                    protectedIds = emptySet(),
                 )
             }
-            val pbrRestores = pbrFaceBindings.values.map { binding ->
-                LocalPbrFaceRestore(
-                    localId = binding.localId,
-                    faceIndex = binding.faceIndex,
-                    originalServerMaterialId = binding.originalServerMaterialId,
-                    originalServerOverride = binding.originalServerOverride,
-                )
-            }
-            entries.clear()
-            faceBindings.clear()
-            bomBindings.clear()
-            pbrMaterials.clear()
-            pbrFaceBindings.clear()
-            publishLocked()
-            LocalTextureTrimResult(
-                evictedTextureIds = evictedIds,
-                faceRestores = restores,
-                evictedMaterialIds = evictedMatIds,
-                pbrFaceRestores = pbrRestores,
-                clearedBomSlots = clearedBom,
-            )
-        } else {
-            val targetEntries = (_maxEntries / 2).coerceAtLeast(1)
-            val targetBytes = (_maxTotalBytes / 2L).coerceAtLeast(1L)
-            evictToLimitsLocked(
-                targetMaxEntries = targetEntries,
-                targetMaxBytes = targetBytes,
-                protectedIds = emptySet(),
-            )
         }
+        if (result.clearedBomSlots.isNotEmpty()) {
+            onClearedBomSlots(result.clearedBomSlots)
+        }
+        return result
     }
 
     /**
@@ -353,6 +415,9 @@ class LocalTextureRegistry(
         }
         if (trimResult.pbrFaceRestores.isNotEmpty()) {
             onEvictedPbrFaces(trimResult.pbrFaceRestores)
+        }
+        if (trimResult.clearedBomSlots.isNotEmpty()) {
+            onClearedBomSlots(trimResult.clearedBomSlots)
         }
         return entry to trimResult.evictedTextureIds
     }
@@ -407,6 +472,9 @@ class LocalTextureRegistry(
         }
         if (trimResult.pbrFaceRestores.isNotEmpty()) {
             onEvictedPbrFaces(trimResult.pbrFaceRestores)
+        }
+        if (trimResult.clearedBomSlots.isNotEmpty()) {
+            onClearedBomSlots(trimResult.clearedBomSlots)
         }
         return updated to trimResult.evictedTextureIds
     }
@@ -495,6 +563,9 @@ class LocalTextureRegistry(
         }
         if (trimResult.pbrFaceRestores.isNotEmpty()) {
             onEvictedPbrFaces(trimResult.pbrFaceRestores)
+        }
+        if (trimResult.clearedBomSlots.isNotEmpty()) {
+            onClearedBomSlots(trimResult.clearedBomSlots)
         }
         return pbrEntry to trimResult.evictedTextureIds
     }
@@ -912,7 +983,7 @@ class LocalTextureRegistry(
      * Returns the list of faces whose original server texture should be restored locally.
      */
     override fun removeTexture(localTextureId: UUID): List<LocalTextureFaceRestore> {
-        val (restores, pbrRestores) = synchronized(lock) {
+        val (restores, pbrRestores, clearedBomSlots) = synchronized(lock) {
             val _ = entries.remove(localTextureId)
             val restores = ArrayList<LocalTextureFaceRestore>()
             val it = faceBindings.entries.iterator()
@@ -929,15 +1000,19 @@ class LocalTextureRegistry(
                     it.remove()
                 }
             }
-            removeBomBindingsForTextureLocked(localTextureId)
+            val clearedBomSlots = ArrayList<Int>()
+            removeBomBindingsForTextureLocked(localTextureId, clearedBomSlots)
             val evictedMats = ArrayList<UUID>()
             val pbrRestores = ArrayList<LocalPbrFaceRestore>()
             cascadePbrEvictionForTextureLocked(localTextureId, evictedMats, pbrRestores)
             publishLocked()
-            restores to pbrRestores
+            Triple(restores, pbrRestores, clearedBomSlots)
         }
         if (pbrRestores.isNotEmpty()) {
             onEvictedPbrFaces(pbrRestores)
+        }
+        if (clearedBomSlots.isNotEmpty()) {
+            onClearedBomSlots(clearedBomSlots)
         }
         return restores
     }
@@ -954,7 +1029,7 @@ class LocalTextureRegistry(
         require(!isLocalTextureId(serverAssetId)) {
             "Server asset UUID cannot be a synthetic local texture UUID ($serverAssetId)"
         }
-        return synchronized(lock) {
+        val (promotions, clearedBomSlots) = synchronized(lock) {
             val _ = entries.remove(localTextureId)
             val promotions = ArrayList<LocalTextureFacePromotion>()
             val it = faceBindings.entries.iterator()
@@ -971,10 +1046,15 @@ class LocalTextureRegistry(
                     it.remove()
                 }
             }
-            removeBomBindingsForTextureLocked(localTextureId)
+            val clearedBomSlots = ArrayList<Int>()
+            removeBomBindingsForTextureLocked(localTextureId, clearedBomSlots)
             publishLocked()
-            promotions
+            promotions to clearedBomSlots
         }
+        if (clearedBomSlots.isNotEmpty()) {
+            onClearedBomSlots(clearedBomSlots)
+        }
+        return promotions
     }
 
     /**
@@ -1023,46 +1103,60 @@ class LocalTextureRegistry(
      * texture entries (used on logout or region change when textures are backed by
      * [StudioLocalAssetStore]). Returns all synthetic UUIDs that had active face or BoM bindings.
      */
-    fun clearFaceBindings(): Set<UUID> = synchronized(lock) {
-        val boundIds = faceBindings.values.mapTo(LinkedHashSet()) { it.localTextureId }
-        for (binding in pbrFaceBindings.values) {
-            val mat = pbrMaterials[binding.localMaterialId]
-            if (mat != null) {
-                val _ = boundIds.addAll(mat.textureIds)
+    fun clearFaceBindings(): Set<UUID> {
+        val (boundIds, clearedBomSlots) = synchronized(lock) {
+            val boundIds = faceBindings.values.mapTo(LinkedHashSet()) { it.localTextureId }
+            for (binding in pbrFaceBindings.values) {
+                val mat = pbrMaterials[binding.localMaterialId]
+                if (mat != null) {
+                    val _ = boundIds.addAll(mat.textureIds)
+                }
             }
+            val clearedBomSlots = bomBindings.keys.toList()
+            for (binding in bomBindings.values) {
+                val _ = boundIds.add(binding.localTextureId)
+            }
+            if (faceBindings.isNotEmpty() || pbrFaceBindings.isNotEmpty() || bomBindings.isNotEmpty()) {
+                faceBindings.clear()
+                pbrFaceBindings.clear()
+                bomBindings.clear()
+                publishLocked()
+            }
+            boundIds to clearedBomSlots
         }
-        for (binding in bomBindings.values) {
-            val _ = boundIds.add(binding.localTextureId)
+        if (clearedBomSlots.isNotEmpty()) {
+            onClearedBomSlots(clearedBomSlots)
         }
-        if (faceBindings.isNotEmpty() || pbrFaceBindings.isNotEmpty() || bomBindings.isNotEmpty()) {
-            faceBindings.clear()
-            pbrFaceBindings.clear()
-            bomBindings.clear()
-            publishLocked()
-        }
-        boundIds
+        return boundIds
     }
 
     /**
      * Clear all session-scoped local textures and face bindings (called on disconnect, logout,
      * or region change). Returns all cleared synthetic UUIDs so renderers can evict GPU memory.
      */
-    fun clear(): Set<UUID> = synchronized(lock) {
-        val cleared = LinkedHashSet<UUID>(entries.size + faceBindings.size + bomBindings.size)
-        val _ = cleared.addAll(entries.keys)
-        for (binding in faceBindings.values) {
-            val _ = cleared.add(binding.localTextureId)
+    fun clear(): Set<UUID> {
+        val (cleared, clearedBomSlots) = synchronized(lock) {
+            val cleared = LinkedHashSet<UUID>(entries.size + faceBindings.size + bomBindings.size)
+            val _ = cleared.addAll(entries.keys)
+            for (binding in faceBindings.values) {
+                val _ = cleared.add(binding.localTextureId)
+            }
+            val clearedBomSlots = bomBindings.keys.toList()
+            for (binding in bomBindings.values) {
+                val _ = cleared.add(binding.localTextureId)
+            }
+            entries.clear()
+            faceBindings.clear()
+            bomBindings.clear()
+            pbrMaterials.clear()
+            pbrFaceBindings.clear()
+            publishLocked()
+            cleared to clearedBomSlots
         }
-        for (binding in bomBindings.values) {
-            val _ = cleared.add(binding.localTextureId)
+        if (clearedBomSlots.isNotEmpty()) {
+            onClearedBomSlots(clearedBomSlots)
         }
-        entries.clear()
-        faceBindings.clear()
-        bomBindings.clear()
-        pbrMaterials.clear()
-        pbrFaceBindings.clear()
-        publishLocked()
-        cleared
+        return cleared
     }
 
     private fun nextSyntheticUuid(): UUID = generateSyntheticUuid(sequence.getAndIncrement(), clockMs())
@@ -1124,6 +1218,7 @@ class LocalTextureRegistry(
             onEvictedFaces: (List<LocalTextureFaceRestore>) -> Unit = {},
             externalTextureExists: (UUID) -> Boolean = { false },
             onEvictedPbrFaces: (List<LocalPbrFaceRestore>) -> Unit = {},
+            onClearedBomSlots: (List<Int>) -> Unit = {},
         ): LocalTextureRegistry {
             val budget = budgetForTier(deviceTier)
             return LocalTextureRegistry(
@@ -1134,6 +1229,7 @@ class LocalTextureRegistry(
                 onEvictedFaces = onEvictedFaces,
                 externalTextureExists = externalTextureExists,
                 onEvictedPbrFaces = onEvictedPbrFaces,
+                onClearedBomSlots = onClearedBomSlots,
             )
         }
 
@@ -1172,6 +1268,10 @@ class LocalTextureRegistry(
 
         /** True when [material] references any synthetic local texture UUID in any slot. */
         fun containsSyntheticUuid(material: GltfMaterial): Boolean = material.textures.values.any { isLocalTextureId(it) }
+
+        /** True when [material] references any synthetic local texture UUID in `normMap` or `specMap`. */
+        fun containsSyntheticUuid(material: LegacyMaterial): Boolean = (material.normMap?.let(::isLocalTextureId) == true) ||
+            (material.specMap?.let(::isLocalTextureId) == true)
 
         /**
          * Sanitize an avatar [TextureEntry] before sending `AgentSetAppearance` so NO synthetic

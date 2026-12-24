@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +45,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -278,7 +278,7 @@ internal fun SelfAvatarComplexitySummaryCard(
     ThemedSurface(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag(cardTestTag),
@@ -375,7 +375,7 @@ internal fun SelfAvatarComplexityMetricsContent(
                     text = badgeLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = complexityColors.badgeTextColor,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 3.dp),
                 )
             }
         }
@@ -465,7 +465,7 @@ internal fun RadarAvatarArcBadge(
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.SemiBold,
             color = colors.badgeTextColor,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
         )
     }
 }
@@ -551,7 +551,7 @@ internal fun AvatarComplexityTriageSection(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.badgeTextColor,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                     )
                 }
             }
@@ -626,13 +626,16 @@ internal fun WorldComplexityXRayHudChip(
     val xrayCd = stringResource(R.string.world_hud_complexity_xray_cd)
     ThemedHudChip(
         label = stringResource(R.string.world_hud_complexity_xray_chip),
-        icon = Icons.Filled.Speed,
+        icon = LinkpointIcons.System.PerformanceFps,
         checked = checked,
         accent = cs.tertiary,
         playInteractionSound = false,
         onClick = onToggle,
         modifier = Modifier
-            .defaultMinSize(minHeight = minHeight)
+            .defaultMinSize(
+                minWidth = HUD_MIN_TOUCH_TARGET,
+                minHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET),
+            )
             .semantics { contentDescription = xrayCd }
             .testTag("world_complexity_xray_chip"),
     )

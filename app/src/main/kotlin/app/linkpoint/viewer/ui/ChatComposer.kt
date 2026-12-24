@@ -6,7 +6,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,6 +27,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -247,13 +247,13 @@ internal fun Composer(
                 ChatAutoReplaceUndoBanner(
                     edit = autoReplace.pendingUndo,
                     onUndo = autoReplace.onUndo,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 )
                 smartReplyBanner?.invoke()
                 previewBanner?.invoke()
                 ChatComposerAssistStrip(
                     controller = composerAssist,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 )
                 val isListening = dictationState is DictationState.Listening
                 val dictateStateLabel = if (isListening) {
@@ -310,7 +310,7 @@ internal fun Composer(
                         add(
                             AdaptiveActionItem(
                                 label = replyTranslateLabel,
-                                icon = Icons.Filled.Translate,
+                                icon = LinkpointIcons.System.Locale,
                                 selected = replyTranslateEnabled,
                                 iconTint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
                                 onClick = onToggleReplyTranslate,
@@ -320,7 +320,7 @@ internal fun Composer(
                     }
                 }
                 AdaptiveComposerInputBar(
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
                     horizontalSpacing = 6.dp,
                     leadingContent = leadingControl,
                     leadingOverflowActions = leadingOverflowActions,

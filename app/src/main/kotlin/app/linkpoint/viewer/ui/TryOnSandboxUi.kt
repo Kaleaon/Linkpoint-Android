@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -49,6 +50,7 @@ import app.linkpoint.viewer.TryOnSessionState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -58,6 +60,7 @@ import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -81,18 +84,21 @@ internal fun TryOnSandboxBannerHost(
     modifier: Modifier = Modifier,
     maxWidth: Dp = 560.dp,
 ) {
+    val recompositionObserver = LocalOutfitsRecompositionObserver.current
+    recompositionObserver?.onTryOnSandboxBannerHostComposed()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val session = tryOnSession ?: return
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val selfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     var diffSheetExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(wornWearables, wornAttachmentIds, structuralRevision, selfComplexity) {
+    LaunchedEffect(wornWearables, wornAttachmentIds, selfAttachmentRevision, selfComplexity) {
+        recompositionObserver?.onTryOnDiffRefreshed()
         host.refreshTryOnDiff()
     }
 
@@ -167,7 +173,9 @@ internal fun TryOnFloatingBar(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val numberFormat = remember(activeLocale) { NumberFormat.getIntegerInstance(activeLocale) }
+    val noticeText = state.lastNotice?.asString()
     val slotsLabel = pluralStringResource(
         R.plurals.try_on_slots_changed,
         state.diff.changedSlotCount,
@@ -193,7 +201,7 @@ internal fun TryOnFloatingBar(
                     .defaultMinSize(minHeight = 56.dp)
                     .audioClickable(role = Role.Button, onClick = onExpandDiff)
                     .semantics { contentDescription = expandCd }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
@@ -236,15 +244,17 @@ internal fun TryOnFloatingBar(
                     )
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    fillMaxWidth = false,
                 ) {
                     ThemedButton(
                         onClick = onRevert,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_bar_revert_button"),
@@ -262,7 +272,7 @@ internal fun TryOnFloatingBar(
                         onClick = onKeep,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.PRIMARY,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = 6.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_bar_keep_button"),
@@ -277,7 +287,7 @@ internal fun TryOnFloatingBar(
                 }
             }
 
-            if (!state.lastNotice.isNullOrBlank()) {
+            if (!noticeText.isNullOrBlank()) {
                 val errorNoticeColors = if (state.lastNoticeIsError) {
                     cs.opaqueContainerColors(ContainerTone.ERROR)
                 } else {
@@ -287,7 +297,7 @@ internal fun TryOnFloatingBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(errorNoticeColors?.container ?: cs.surfaceContainerHigh)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
                         .linkpointAssertiveAlert()
                         .testTag("try_on_bar_notice"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -300,7 +310,7 @@ internal fun TryOnFloatingBar(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = state.lastNotice,
+                        text = noticeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = errorNoticeColors?.content ?: cs.onSurfaceVariant,
                         maxLines = 2,
@@ -331,7 +341,9 @@ internal fun TryOnDiffBottomSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val numberFormat = remember(activeLocale) { NumberFormat.getIntegerInstance(activeLocale) }
+    val noticeText = state.lastNotice?.asString()
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -342,13 +354,13 @@ internal fun TryOnDiffBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 20.dp)
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing)
                 .testTag("try_on_diff_sheet"),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -381,10 +393,10 @@ internal fun TryOnDiffBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             ) {
-                if (!state.lastNotice.isNullOrBlank()) {
+                if (!noticeText.isNullOrBlank()) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         modifier = Modifier
@@ -395,7 +407,7 @@ internal fun TryOnDiffBottomSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
@@ -406,7 +418,7 @@ internal fun TryOnDiffBottomSheet(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = state.lastNotice,
+                                text = noticeText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurface,
                                 modifier = Modifier.weight(1f),
@@ -545,6 +557,7 @@ private fun TryOnAttachmentDiffRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val localizedPointLabel = attachmentPointLabelUiText(entry.pointId).asString()
     val descriptionText = when (entry.kind) {
         TryOnAttachmentDiffKind.DISPLACED -> stringResource(
             R.string.try_on_diff_attachment_replaced,
@@ -562,7 +575,7 @@ private fun TryOnAttachmentDiffRow(
             entry.displacedName ?: "—",
         )
     }
-    val actionTargetName = entry.addedName ?: entry.displacedName ?: entry.pointLabel
+    val actionTargetName = entry.addedName ?: entry.displacedName ?: localizedPointLabel
     val isRemoveAction = entry.kind == TryOnAttachmentDiffKind.ADDED
     val toggleCd = stringResource(
         if (isRemoveAction) R.string.try_on_action_remove_item_cd else R.string.try_on_action_restore_item_cd,
@@ -574,7 +587,7 @@ private fun TryOnAttachmentDiffRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("try_on_diff_attachment_row_${entry.pointId}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -585,7 +598,7 @@ private fun TryOnAttachmentDiffRow(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
-                text = entry.pointLabel,
+                text = localizedPointLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
@@ -664,7 +677,7 @@ private fun TryOnWearableDiffRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("try_on_diff_wearable_row_${entry.slot.code}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -748,7 +761,7 @@ private fun TryOnComplexityImpactSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Row(
@@ -766,7 +779,7 @@ private fun TryOnComplexityImpactSection(
                         color = cs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(modifier = Modifier.size(8.dp))
+                    Spacer(modifier = Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                     Text(
                         text = percentText,
                         style = MaterialTheme.typography.labelMedium,

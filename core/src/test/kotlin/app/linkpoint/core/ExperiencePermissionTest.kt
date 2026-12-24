@@ -1,7 +1,6 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
-import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AgentExperienceAction
@@ -11,15 +10,26 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.ExperienceProtocol
 import app.linkpoint.core.net.GridPlatform
+import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,6 +41,42 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class ExperiencePermissionTest {
+
+    private class ExperienceTestHttp(
+        private val reply: suspend (method: String, url: String, body: String) -> HttpResponse,
+    ) : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = reply("GET", url, "")
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = reply("POST", url, body.toString(Charsets.UTF_8))
+
+        override suspend fun put(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = reply("PUT", url, body.toString(Charsets.UTF_8))
+
+        override suspend fun delete(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = reply("DELETE", url, "")
+    }
 
     private fun testScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -53,73 +99,92 @@ class ExperiencePermissionTest {
         raw = emptyMap(),
     )
 
+    private fun scriptQuestionBody(
+        taskId: UUID,
+        itemId: UUID,
+        objectName: String,
+        objectOwner: String,
+        questions: Int,
+        experienceId: UUID? = null,
+    ): ByteArray {
+        val w = WireWriter()
+            .uuid(taskId)
+            .uuid(itemId)
+            .str1(objectName)
+            .str1(objectOwner)
+            .s32(questions)
+        if (experienceId != null) {
+            w.uuid(experienceId)
+        }
+        return w.toByteArray()
+    }
+
     @Test
     fun capsNegotiatesExperienceEndpointsOnSecondLifeAndExcludesOnOpenSimAndLocal() {
         val slWanted = Caps.wantedFor(GridPlatform.SECOND_LIFE)
         val openSimWanted = Caps.wantedFor(GridPlatform.OPENSIM)
         val localWanted = Caps.wantedFor(GridPlatform.LOCAL)
 
-        val experienceCaps = listOf("UpdateAgentExperiences", "GetExperienceInfo", "AgentExperiences")
+        val experienceCaps = listOf("ExperiencePreferences", "GetExperiences", "GetExperienceInfo", "AgentExperiences")
         for (cap in experienceCaps) {
             assertTrue("Second Life must request $cap", cap in slWanted)
             assertFalse("OpenSim must exclude $cap", cap in openSimWanted)
             assertFalse("Local grid must omit $cap", cap in localWanted)
         }
+        assertFalse("UpdateAgentExperiences must not be requested on Second Life", "UpdateAgentExperiences" in slWanted)
+        assertFalse("UpdateAgentExperiences must not be requested on OpenSim", "UpdateAgentExperiences" in openSimWanted)
+        assertFalse("UpdateAgentExperiences must not be requested on Local grid", "UpdateAgentExperiences" in localWanted)
     }
 
     @Test
-    fun parseExperiencePermissionRequestSupportsSnakeCasePascalCaseAndRejectsNullUuid() {
+    fun decodeScriptQuestionParsesOptionalTrailingExperienceBlock() {
+        val taskId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val itemId = UUID.fromString("11111111-bbbb-cccc-dddd-eeeeeeeeeeee")
         val expId = UUID.fromString("11111111-2222-3333-4444-555555556666")
-        val objId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
-        val ownerId = UUID.fromString("99999999-8888-7777-6666-555555554444")
 
-        val snakePrompt = ExperienceProtocol.parseExperiencePermissionRequest(
-            body = mapOf(
-                "experience_id" to expId,
-                "object_id" to objId,
-                "object_name" to "Portal Archway",
-                "owner_id" to ownerId,
-                "owner_name" to "Linden Experience",
-                "experience_name" to "Welcome Hub Portal",
+        val withExperience = Messages.parse(
+            Msg.ScriptQuestion,
+            scriptQuestionBody(
+                taskId = taskId,
+                itemId = itemId,
+                objectName = "Portal Archway",
+                objectOwner = "Linden Experience",
+                questions = 0x1010,
+                experienceId = expId,
             ),
-            receivedAtMs = 1_000L,
-        )
-        assertNotNull(snakePrompt)
-        assertEquals(expId, snakePrompt!!.experienceId)
-        assertEquals(objId, snakePrompt.objectId)
-        assertEquals("Portal Archway", snakePrompt.objectName)
-        assertEquals(ownerId, snakePrompt.ownerId)
-        assertEquals("Linden Experience", snakePrompt.ownerName)
-        assertEquals("Welcome Hub Portal", snakePrompt.displayTitle)
-        assertEquals(1_000L, snakePrompt.receivedAt)
+        ) as Incoming.ScriptQuestion
+        assertEquals(taskId, withExperience.taskId)
+        assertEquals(itemId, withExperience.itemId)
+        assertEquals("Portal Archway", withExperience.objectName)
+        assertEquals("Linden Experience", withExperience.objectOwner)
+        assertEquals(0x1010, withExperience.questions)
+        assertEquals(expId, withExperience.experienceId)
 
-        val pascalPrompt = ExperienceProtocol.parseExperiencePermissionRequest(
-            body = mapOf(
-                "Data" to listOf(
-                    mapOf(
-                        "ExperienceID" to expId.toString(),
-                        "ObjectName" to "HUD Dispenser",
-                    ),
-                ),
+        val withNilExperience = Messages.parse(
+            Msg.ScriptQuestion,
+            scriptQuestionBody(
+                taskId = taskId,
+                itemId = itemId,
+                objectName = "Standard Prim",
+                objectOwner = "Builder Resident",
+                questions = 0x0010,
+                experienceId = Messages.NULL_UUID,
             ),
-            receivedAtMs = 2_000L,
-        )
-        assertNotNull(pascalPrompt)
-        assertEquals(expId, pascalPrompt!!.experienceId)
-        assertEquals("HUD Dispenser", pascalPrompt.displayTitle)
-        assertEquals("—", pascalPrompt.displayOwner)
+        ) as Incoming.ScriptQuestion
+        assertNull("Nil ExperienceID must decode as null", withNilExperience.experienceId)
 
-        val missingUuid = ExperienceProtocol.parseExperiencePermissionRequest(
-            body = mapOf("object_name" to "Broken Prim"),
-            receivedAtMs = 3_000L,
-        )
-        assertNull(missingUuid)
-
-        val nilUuid = ExperienceProtocol.parseExperiencePermissionRequest(
-            body = mapOf("experience_id" to UUID(0L, 0L)),
-            receivedAtMs = 4_000L,
-        )
-        assertNull(nilUuid)
+        val withoutExperience = Messages.parse(
+            Msg.ScriptQuestion,
+            scriptQuestionBody(
+                taskId = taskId,
+                itemId = itemId,
+                objectName = "Legacy Prim",
+                objectOwner = "OpenSim Builder",
+                questions = 0x0010,
+                experienceId = null,
+            ),
+        ) as Incoming.ScriptQuestion
+        assertNull("Omitted Experience block must decode as null", withoutExperience.experienceId)
     }
 
     @Test
@@ -157,7 +222,7 @@ class ExperiencePermissionTest {
     }
 
     @Test
-    fun parseExperienceSummaryAndEncodeUpdateAgentExperiencesPayload() {
+    fun parseExperienceSummaryAndEncodeExperiencePreferencesPayload() {
         val expId = UUID.fromString("33333333-4444-5555-6666-777777778888")
         val ownerId = UUID.fromString("44444444-5555-6666-7777-888888889999")
 
@@ -183,19 +248,44 @@ class ExperiencePermissionTest {
         assertEquals(ownerId, summary.ownerId)
         assertEquals("Governor Linden", summary.ownerName)
 
-        val allowBytes = ExperienceProtocol.encodeUpdateAgentExperiencesPayload(expId, ExperiencePermissionDecision.ALLOW)
+        val allowBytes = ExperienceProtocol.encodeExperiencePreferencesPutPayload(expId, AgentExperienceAction.ALLOW)
         assertNotNull(allowBytes)
         val allowMap = Llsd.parseXml(allowBytes!!).asLlsdMap()
-        assertEquals(listOf(expId), allowMap?.get("allowed").asLlsdList())
-        assertNull(allowMap?.get("blocked"))
+        assertEquals("Allow", allowMap?.get(expId.toString()).asLlsdMap()?.get("permission"))
 
-        val blockBytes = ExperienceProtocol.encodeUpdateAgentExperiencesPayload(expId, ExperiencePermissionDecision.BLOCK)
+        val blockBytes = ExperienceProtocol.encodeExperiencePreferencesPutPayload(expId, AgentExperienceAction.BLOCK)
         assertNotNull(blockBytes)
         val blockMap = Llsd.parseXml(blockBytes!!).asLlsdMap()
-        assertEquals(listOf(expId), blockMap?.get("blocked").asLlsdList())
-        assertNull(blockMap?.get("allowed"))
+        assertEquals("Block", blockMap?.get(expId.toString()).asLlsdMap()?.get("permission"))
 
-        assertNull(ExperienceProtocol.encodeUpdateAgentExperiencesPayload(expId, ExperiencePermissionDecision.IGNORE))
+        assertNull(ExperienceProtocol.encodeExperiencePreferencesPutPayload(expId, AgentExperienceAction.FORGET))
+        assertEquals(
+            "https://sim.example/cap/exp-prefs?experience=$expId",
+            ExperienceProtocol.buildExperiencePreferencesDeleteUrl("https://sim.example/cap/exp-prefs", expId),
+        )
+        assertEquals(
+            "http://127.0.0.1:9000/cap/exp-prefs?tok=1&experience=$expId",
+            ExperienceProtocol.buildExperiencePreferencesDeleteUrl("http://127.0.0.1:9000/cap/exp-prefs?tok=1", expId),
+        )
+    }
+
+    @Test
+    fun parseExperienceSummaryMasksBomSentinelLogoLikeNull() {
+        val expId = UUID.fromString("33333333-4444-5555-6666-777777778888")
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+
+        fun summaryWithLogo(logo: UUID) = ExperienceProtocol.parseExperienceSummary(
+            raw = mapOf(
+                "public_id" to expId,
+                "name" to "Logo Experience",
+                "logo" to logo,
+            ),
+            requestedExperienceId = expId,
+        )
+        // BoM sentinel names no experience logo texture: masked like null. Blank/invisible stay real.
+        assertNull(summaryWithLogo(bomUpper)!!.logoId)
+        assertEquals(invisible, summaryWithLogo(invisible)!!.logoId)
     }
 
     @Test
@@ -203,7 +293,6 @@ class ExperiencePermissionTest {
         val requestedId = UUID.fromString("33333333-4444-5555-6666-777777778888")
         val otherId = UUID.fromString("99999999-8888-7777-6666-555555554444")
 
-        // List reply with only a different Experience UUID must return null instead of falling back to the first entry.
         val mismatchedList = ExperienceProtocol.parseExperienceSummary(
             raw = mapOf(
                 "experience_keys" to listOf(
@@ -219,14 +308,12 @@ class ExperiencePermissionTest {
         )
         assertNull("Mismatched experience_keys list must return null", mismatchedList)
 
-        // Empty experience_keys list must also return null.
         val emptyList = ExperienceProtocol.parseExperienceSummary(
             raw = mapOf("experience_keys" to emptyList<Any>()),
             requestedExperienceId = requestedId,
         )
         assertNull("Empty experience_keys list must return null", emptyList)
 
-        // List reply with ExperienceID key matching requestedExperienceId must select the matching entry.
         val matchedViaExperienceIdKey = ExperienceProtocol.parseExperienceSummary(
             raw = mapOf(
                 "experience_keys" to listOf(
@@ -247,7 +334,6 @@ class ExperiencePermissionTest {
         assertEquals(requestedId, matchedViaExperienceIdKey!!.experienceId)
         assertEquals("Correct Experience", matchedViaExperienceIdKey.name)
 
-        // Flat map reply with a differing UUID must return null.
         val mismatchedFlat = ExperienceProtocol.parseExperienceSummary(
             raw = mapOf(
                 "public_id" to otherId,
@@ -258,7 +344,6 @@ class ExperiencePermissionTest {
         )
         assertNull("Flat map with mismatched UUID must return null", mismatchedFlat)
 
-        // Flat map reply with matching ExperienceID succeeds.
         val matchedFlat = ExperienceProtocol.parseExperienceSummary(
             raw = mapOf(
                 "ExperienceID" to requestedId,
@@ -281,7 +366,7 @@ class ExperiencePermissionTest {
             val expBackfill = UUID.fromString("10000000-0000-0000-0000-000000000011")
             val ownerId = UUID.fromString("20000000-0000-0000-0000-000000000011")
 
-            val http = FakeHttp { url, _ ->
+            val http = ExperienceTestHttp { _, url, _ ->
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
@@ -289,14 +374,15 @@ class ExperiencePermissionTest {
                             mapOf(
                                 "EventQueueGet" to "https://caps.test/eq",
                                 "GetExperienceInfo" to "https://caps.test/exp-info",
-                                "UpdateAgentExperiences" to "https://caps.test/exp-update",
+                                "GetExperiences" to "https://caps.test/get-exp",
+                                "ExperiencePreferences" to "https://caps.test/exp-prefs",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
                     url.endsWith("/eq") -> eq.pollResponse()
 
-                    url.startsWith("https://caps.test/exp-info") && url.contains(expMismatch.toString()) -> HttpResponse(
+                    url == "https://caps.test/exp-info/id/?page_size=1&public_id=$expMismatch" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -312,7 +398,7 @@ class ExperiencePermissionTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url.startsWith("https://caps.test/exp-info") && url.contains(expBackfill.toString()) -> HttpResponse(
+                    url == "https://caps.test/exp-info/id/?page_size=1&public_id=$expBackfill" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -335,15 +421,21 @@ class ExperiencePermissionTest {
             val s = createTestViewerSession(http = http, scope = sc)
             try {
                 s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
+                val _ = s.capabilitiesSettled.awaitState(what = "capabilities settled") { it }
 
                 // 1. Mismatched GetExperienceInfo reply keeps raw prompt with original UUID and object name.
-                eq.enqueue(
-                    mapOf(
-                        "message" to "ExperiencePermissionRequest",
-                        "body" to mapOf(
-                            "experience_id" to expMismatch,
-                            "object_name" to "Raw Portal Prim",
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptQuestion,
+                        scriptQuestionBody(
+                            taskId = UUID.randomUUID(),
+                            itemId = UUID.randomUUID(),
+                            objectName = "Raw Portal Prim",
+                            objectOwner = "",
+                            questions = 0x1010,
+                            experienceId = expMismatch,
                         ),
+                        true,
                     ),
                 )
                 val rawPrompt = s.experiencePermissions.awaitStateValue(what = "raw experience prompt") { queue ->
@@ -351,13 +443,18 @@ class ExperiencePermissionTest {
                 }
 
                 // 2. Prompt enriched with ownerId but blank ownerName starts with dash placeholder, then backfills.
-                eq.enqueue(
-                    mapOf(
-                        "message" to "ExperiencePermissionRequest",
-                        "body" to mapOf(
-                            "experience_id" to expBackfill,
-                            "object_name" to "Skyrail Gate",
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptQuestion,
+                        scriptQuestionBody(
+                            taskId = UUID.randomUUID(),
+                            itemId = UUID.randomUUID(),
+                            objectName = "Skyrail Gate",
+                            objectOwner = "",
+                            questions = 0x1010,
+                            experienceId = expBackfill,
                         ),
+                        true,
                     ),
                 )
                 val enrichedBeforeName = s.experiencePermissions.awaitStateValue(what = "enriched experience prompt") { queue ->
@@ -366,7 +463,6 @@ class ExperiencePermissionTest {
                 assertEquals("Skyrail Transit", enrichedBeforeName.displayTitle)
                 assertEquals(ownerId, enrichedBeforeName.ownerId)
 
-                // Verify mismatched prompt still has null summary and original object name.
                 val mismatchAfter = s.experiencePermissions.value.first { it.experienceId == expMismatch }
                 assertNull("Mismatched GetExperienceInfo must not attach wrong summary", mismatchAfter.summary)
                 assertEquals("Raw Portal Prim", mismatchAfter.displayTitle)
@@ -380,8 +476,6 @@ class ExperiencePermissionTest {
                     }
                 }
 
-                // FakeSim replies asynchronously to requestNames(listOf(ownerId)) with UUIDNameReply ("Pal Friendly"),
-                // which triggers applyAvatarNameUpdates to backfill both the prompt and the Notification Center card.
                 val backfilledPrompt = s.experiencePermissions.awaitStateValue(what = "backfilled experience prompt") { queue ->
                     queue.firstOrNull { it.experienceId == expBackfill && it.displayOwner != "—" }
                 }
@@ -412,10 +506,10 @@ class ExperiencePermissionTest {
             val expIgnore = UUID.fromString("10000000-0000-0000-0000-000000000003")
             val ownerId = UUID.fromString("20000000-0000-0000-0000-000000000001")
 
-            val updatePosts = CopyOnWriteArrayList<Map<String, Any?>>()
-            val nextUpdateStatus = AtomicInteger(200)
+            val prefPuts = CopyOnWriteArrayList<Map<String, Any?>>()
+            val nextPrefStatus = AtomicInteger(200)
 
-            val http = FakeHttp { url, body ->
+            val http = ExperienceTestHttp { method, url, body ->
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
@@ -423,14 +517,15 @@ class ExperiencePermissionTest {
                             mapOf(
                                 "EventQueueGet" to "https://caps.test/eq",
                                 "GetExperienceInfo" to "https://caps.test/exp-info",
-                                "UpdateAgentExperiences" to "https://caps.test/exp-update",
+                                "GetExperiences" to "https://caps.test/get-exp",
+                                "ExperiencePreferences" to "https://caps.test/exp-prefs",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
                     url.endsWith("/eq") -> eq.pollResponse()
 
-                    url.startsWith("https://caps.test/exp-info") && url.contains(expAllow.toString()) -> HttpResponse(
+                    url == "https://caps.test/exp-info/id/?page_size=1&public_id=$expAllow" -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
@@ -447,12 +542,12 @@ class ExperiencePermissionTest {
                         ).toByteArray(Charsets.UTF_8),
                     )
 
-                    url.startsWith("https://caps.test/exp-info") -> HttpResponse(503, ByteArray(0))
+                    url.startsWith("https://caps.test/exp-info/id/") -> HttpResponse(503, ByteArray(0))
 
-                    url == "https://caps.test/exp-update" -> {
-                        val status = nextUpdateStatus.get()
+                    method == "PUT" && url == "https://caps.test/exp-prefs" -> {
+                        val status = nextPrefStatus.get()
                         if (status in 200..299 && body.isNotEmpty()) {
-                            Llsd.parseXml(body).asLlsdMap()?.let { updatePosts.add(it) }
+                            Llsd.parseXml(body).asLlsdMap()?.let { prefPuts.add(it) }
                         }
                         HttpResponse(status, Llsd.toXml(mapOf("ok" to (status in 200..299))).toByteArray(Charsets.UTF_8))
                     }
@@ -464,15 +559,47 @@ class ExperiencePermissionTest {
             val s = createTestViewerSession(http = http, scope = sc)
             try {
                 s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
+                val _ = s.capabilitiesSettled.awaitState(what = "capabilities settled") { it }
 
-                // 1. ExperiencePermissionRequest enriched via GetExperienceInfo -> ALLOW
-                eq.enqueue(
-                    mapOf(
-                        "message" to "ExperiencePermissionRequest",
-                        "body" to mapOf(
-                            "experience_id" to expAllow,
-                            "object_name" to "Welcome Teleporter",
+                // 0. Standard ScriptQuestion without Experience block still routes to standard scriptPermissions.
+                val stdTaskId = UUID.randomUUID()
+                val stdItemId = UUID.randomUUID()
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptQuestion,
+                        scriptQuestionBody(
+                            taskId = stdTaskId,
+                            itemId = stdItemId,
+                            objectName = "Dance Ball",
+                            objectOwner = "DJ Resident",
+                            questions = 0x0010,
+                            experienceId = null,
                         ),
+                        true,
+                    ),
+                )
+                val stdPrompt = s.scriptPermissions.awaitStateValue(what = "standard script permission prompt") { queue ->
+                    queue.firstOrNull { it.taskId == stdTaskId && it.itemId == stdItemId }
+                }
+                assertEquals("Dance Ball", stdPrompt.objectName)
+                assertTrue("Standard ScriptQuestion must not queue experiencePermissions", s.experiencePermissions.value.isEmpty())
+
+                // 1. Live UDP ScriptQuestion with ExperienceID enriched via GetExperienceInfo -> ALLOW sends UDP ScriptAnswerYes.
+                val allowTaskId = UUID.randomUUID()
+                val allowItemId = UUID.randomUUID()
+                val allowQuestions = 0x1010
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptQuestion,
+                        scriptQuestionBody(
+                            taskId = allowTaskId,
+                            itemId = allowItemId,
+                            objectName = "Welcome Teleporter",
+                            objectOwner = "",
+                            questions = allowQuestions,
+                            experienceId = expAllow,
+                        ),
+                        true,
                     ),
                 )
                 val enriched = s.experiencePermissions.awaitStateValue(what = "enriched experience prompt") { queue ->
@@ -481,6 +608,9 @@ class ExperiencePermissionTest {
                 assertEquals("Portal Hub Experience", enriched.displayTitle)
                 assertEquals("Governor Linden", enriched.displayOwner)
                 assertEquals("Teleports and temporary HUDs in Welcome Hub.", enriched.displayDescription)
+                assertEquals(allowTaskId, enriched.taskId)
+                assertEquals(allowItemId, enriched.itemId)
+                assertEquals(allowQuestions, enriched.questions)
 
                 val linkedNotif = s.notifications.awaitStateValue(what = "enriched experience notification") { list ->
                     list.firstOrNull {
@@ -491,21 +621,22 @@ class ExperiencePermissionTest {
                 }
                 assertEquals(NotificationStatus.UNREAD, linkedNotif.status)
 
-                // HTTP 500 keeps the prompt actionable and returns failure
-                nextUpdateStatus.set(500)
-                val failedAllow = s.answerExperiencePermission(enriched, ExperiencePermissionDecision.ALLOW)
-                assertTrue("HTTP 500 must fail answerExperiencePermission", failedAllow.isFailure)
-                assertTrue(
-                    "Prompt must stay actionable after HTTP error",
-                    s.experiencePermissions.value.any { it.experienceId == expAllow },
-                )
-
-                // HTTP 200 succeeds, removes prompt, resolves notification, and logs nearby chat
-                nextUpdateStatus.set(200)
+                val allowAnswerDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        sim.inboundPackets.first { it.first == Msg.ScriptAnswerYes }
+                    }
+                }
                 val okAllow = s.answerExperiencePermission(enriched, ExperiencePermissionDecision.ALLOW)
                 assertTrue(okAllow.isSuccess)
+                val (_, allowAnswerBody) = allowAnswerDeferred.await()
+                val allowReader = WireReader(allowAnswerBody)
+                val _ = allowReader.uuid() // AgentID
+                val _ = allowReader.uuid() // SessionID
+                assertEquals(allowTaskId, allowReader.uuid())
+                assertEquals(allowItemId, allowReader.uuid())
+                assertEquals(allowQuestions, allowReader.s32())
+                assertTrue("ALLOW on live prompt uses UDP ScriptAnswerYes without ExperiencePreferences PUT", prefPuts.isEmpty())
                 assertFalse(s.experiencePermissions.value.any { it.experienceId == expAllow })
-                assertEquals(listOf(expAllow), updatePosts.last()["allowed"].asLlsdList())
                 assertTrue(
                     s.chat.value.any { it.text.contains("[Experience Permissions] Allowed Portal Hub Experience") },
                 )
@@ -513,34 +644,71 @@ class ExperiencePermissionTest {
                 assertEquals(NotificationStatus.RESOLVED, resolvedAllow.status)
                 assertEquals("Allowed", resolvedAllow.resolutionSummary)
 
-                // 2. Fallback when GetExperienceInfo fails (HTTP 503) -> BLOCK
-                eq.enqueue(
-                    mapOf(
-                        "message" to "ExperiencePermissionRequest",
-                        "body" to mapOf(
-                            "experience_id" to expBlock,
-                            "object_name" to "Untrusted Trap",
+                // 2. Fallback when GetExperienceInfo fails (HTTP 503) -> BLOCK sends ExperiencePreferences PUT + UDP ScriptAnswerYes(0).
+                val blockTaskId = UUID.randomUUID()
+                val blockItemId = UUID.randomUUID()
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptQuestion,
+                        scriptQuestionBody(
+                            taskId = blockTaskId,
+                            itemId = blockItemId,
+                            objectName = "Untrusted Trap",
+                            objectOwner = "",
+                            questions = 0x1010,
+                            experienceId = expBlock,
                         ),
+                        true,
                     ),
                 )
                 val fallbackPrompt = s.experiencePermissions.awaitStateValue(what = "fallback experience prompt") { queue ->
                     queue.firstOrNull { it.experienceId == expBlock }
                 }
                 assertEquals("Untrusted Trap", fallbackPrompt.displayTitle)
+
+                // HTTP 500 on ExperiencePreferences PUT keeps the prompt actionable and returns failure.
+                nextPrefStatus.set(500)
+                val failedBlock = s.answerExperiencePermission(fallbackPrompt, ExperiencePermissionDecision.BLOCK)
+                assertTrue("HTTP 500 must fail answerExperiencePermission(BLOCK)", failedBlock.isFailure)
+                assertTrue(
+                    "Prompt must stay actionable after HTTP error",
+                    s.experiencePermissions.value.any { it.experienceId == expBlock },
+                )
+
+                // HTTP 200 succeeds, sends ExperiencePreferences PUT + UDP ScriptAnswerYes(0), removes prompt.
+                nextPrefStatus.set(200)
+                val blockAnswerDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                    withTimeout(5_000) {
+                        sim.inboundPackets.first { it.first == Msg.ScriptAnswerYes }
+                    }
+                }
                 val okBlock = s.answerExperiencePermission(fallbackPrompt, ExperiencePermissionDecision.BLOCK)
                 assertTrue(okBlock.isSuccess)
-                assertEquals(listOf(expBlock), updatePosts.last()["blocked"].asLlsdList())
+                assertEquals("Block", prefPuts.last()[expBlock.toString()].asLlsdMap()?.get("permission"))
+                val (_, blockAnswerBody) = blockAnswerDeferred.await()
+                val blockReader = WireReader(blockAnswerBody)
+                val _ = blockReader.uuid() // AgentID
+                val _ = blockReader.uuid() // SessionID
+                assertEquals(blockTaskId, blockReader.uuid())
+                assertEquals(blockItemId, blockReader.uuid())
+                assertEquals(0, blockReader.s32())
                 assertFalse(s.experiencePermissions.value.any { it.experienceId == expBlock })
 
-                // 3. IGNORE dismisses locally without posting to UpdateAgentExperiences
-                val postsBeforeIgnore = updatePosts.size
-                eq.enqueue(
-                    mapOf(
-                        "message" to "ExperiencePermissionRequest",
-                        "body" to mapOf(
-                            "experience_id" to expIgnore,
-                            "object_name" to "Temporary Greeter",
+                // 3. IGNORE dismisses locally without sending ExperiencePreferences PUT or UDP ScriptAnswerYes.
+                val putsBeforeIgnore = prefPuts.size
+                val answersBeforeIgnore = sim.packets.count { it.first == Msg.ScriptAnswerYes }
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptQuestion,
+                        scriptQuestionBody(
+                            taskId = UUID.randomUUID(),
+                            itemId = UUID.randomUUID(),
+                            objectName = "Temporary Greeter",
+                            objectOwner = "",
+                            questions = 0x1010,
+                            experienceId = expIgnore,
                         ),
+                        true,
                     ),
                 )
                 val ignorePrompt = s.experiencePermissions.awaitStateValue(what = "ignore experience prompt") { queue ->
@@ -548,7 +716,8 @@ class ExperiencePermissionTest {
                 }
                 val okIgnore = s.answerExperiencePermission(ignorePrompt, ExperiencePermissionDecision.IGNORE)
                 assertTrue(okIgnore.isSuccess)
-                assertEquals(postsBeforeIgnore, updatePosts.size)
+                assertEquals(putsBeforeIgnore, prefPuts.size)
+                assertEquals(answersBeforeIgnore, sim.packets.count { it.first == Msg.ScriptAnswerYes })
                 assertFalse(s.experiencePermissions.value.any { it.experienceId == expIgnore })
                 val dismissedIgnore = s.notifications.value.first {
                     it.referenceId == s.experiencePermissionRefId(ignorePrompt)
@@ -556,7 +725,7 @@ class ExperiencePermissionTest {
                 assertEquals(NotificationStatus.DISMISSED, dismissedIgnore.status)
                 assertEquals("Ignored", dismissedIgnore.resolutionSummary)
 
-                // 4. ExperienceMessage surfaces in nearby chat and simulator alerts
+                // 4. ExperienceMessage surfaces in nearby chat and simulator alerts.
                 eq.enqueue(
                     mapOf(
                         "message" to "ExperienceMessage",
@@ -582,7 +751,7 @@ class ExperiencePermissionTest {
     }
 
     @Test
-    fun parseAgentExperiencesAndEncodeForgetAllowBlockPayloads() {
+    fun parseAgentExperiencesAndEncodeExperiencePreferencesActions() {
         val expA = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
         val expB = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444444")
         val expC = UUID.fromString("cccccccc-1111-2222-3333-444444444444")
@@ -609,22 +778,21 @@ class ExperiencePermissionTest {
 
         assertNull(ExperienceProtocol.parseAgentExperiences("invalid"))
 
-        val forgetMap = Llsd.parseXml(
-            ExperienceProtocol.encodeUpdateAgentExperiencesPayload(expA, AgentExperienceAction.FORGET),
-        ).asLlsdMap()
-        assertEquals(listOf(expA), forgetMap?.get("forget").asLlsdList())
-        assertNull(forgetMap?.get("allowed"))
-        assertNull(forgetMap?.get("blocked"))
+        assertNull(ExperienceProtocol.encodeExperiencePreferencesPutPayload(expA, AgentExperienceAction.FORGET))
+        assertEquals(
+            "https://sim.example/cap/exp-prefs?experience=$expA",
+            ExperienceProtocol.buildExperiencePreferencesDeleteUrl("https://sim.example/cap/exp-prefs", expA),
+        )
 
         val allowMap = Llsd.parseXml(
-            ExperienceProtocol.encodeUpdateAgentExperiencesPayload(expB, AgentExperienceAction.ALLOW),
+            ExperienceProtocol.encodeExperiencePreferencesPutPayload(expB, AgentExperienceAction.ALLOW)!!,
         ).asLlsdMap()
-        assertEquals(listOf(expB), allowMap?.get("allowed").asLlsdList())
+        assertEquals("Allow", allowMap?.get(expB.toString()).asLlsdMap()?.get("permission"))
 
         val blockMap = Llsd.parseXml(
-            ExperienceProtocol.encodeUpdateAgentExperiencesPayload(expC, AgentExperienceAction.BLOCK),
+            ExperienceProtocol.encodeExperiencePreferencesPutPayload(expC, AgentExperienceAction.BLOCK)!!,
         ).asLlsdMap()
-        assertEquals(listOf(expC), blockMap?.get("blocked").asLlsdList())
+        assertEquals("Block", blockMap?.get(expC.toString()).asLlsdMap()?.get("permission"))
     }
 
     @Test
@@ -638,8 +806,17 @@ class ExperiencePermissionTest {
             experienceIds = listOf(expA, expA, UUID(0L, 0L), expB),
         )
         assertEquals(
-            "https://sim.example/cap/exp-info?experience_id=$expA&experience_id=$expB",
+            "https://sim.example/cap/exp-info/id/?page_size=2&public_id=$expA&public_id=$expB",
             batchUrl,
+        )
+
+        val batchUrlTrailingSlash = ExperienceProtocol.buildGetExperienceInfoBatchUrl(
+            capUrl = "https://sim.example/cap/exp-info/",
+            experienceIds = listOf(expA),
+        )
+        assertEquals(
+            "https://sim.example/cap/exp-info/id/?page_size=1&public_id=$expA",
+            batchUrlTrailingSlash,
         )
 
         val batchUrlWithExistingQuery = ExperienceProtocol.buildGetExperienceInfoBatchUrl(
@@ -647,8 +824,17 @@ class ExperiencePermissionTest {
             experienceIds = listOf(expA),
         )
         assertEquals(
-            "https://sim.example/cap/exp-info?foo=1&experience_id=$expA",
+            "https://sim.example/cap/exp-info/id/?foo=1&page_size=1&public_id=$expA",
             batchUrlWithExistingQuery,
+        )
+
+        val httpCapUrl = ExperienceProtocol.buildGetExperienceInfoBatchUrl(
+            capUrl = "http://127.0.0.1:9000/cap/exp-info",
+            experienceIds = listOf(expA),
+        )
+        assertEquals(
+            "http://127.0.0.1:9000/cap/exp-info/id/?page_size=1&public_id=$expA",
+            httpCapUrl,
         )
 
         val summaries = ExperienceProtocol.parseExperienceSummaries(
@@ -694,29 +880,30 @@ class ExperiencePermissionTest {
             val expLiveNew = UUID.fromString("30000000-0000-0000-0000-000000000003")
             val ownerId = UUID.fromString("40000000-0000-0000-0000-000000000001")
 
-            val agentExpHits = AtomicInteger(0)
+            val getExpHits = AtomicInteger(0)
             val expInfoHits = AtomicInteger(0)
-            val updatePosts = CopyOnWriteArrayList<Map<String, Any?>>()
+            val prefPuts = CopyOnWriteArrayList<Map<String, Any?>>()
+            val prefDeletes = CopyOnWriteArrayList<String>()
             val nextUpdateStatus = AtomicInteger(200)
 
-            val http = FakeHttp { url, body ->
+            val http = ExperienceTestHttp { method, url, body ->
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
                                 "EventQueueGet" to "https://caps.test/eq",
-                                "AgentExperiences" to "https://caps.test/agent-exp",
+                                "GetExperiences" to "https://caps.test/get-exp",
                                 "GetExperienceInfo" to "https://caps.test/exp-info",
-                                "UpdateAgentExperiences" to "https://caps.test/exp-update",
+                                "ExperiencePreferences" to "https://caps.test/exp-prefs",
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
 
                     url.endsWith("/eq") -> eq.pollResponse()
 
-                    url == "https://caps.test/agent-exp" -> {
-                        val _ = agentExpHits.incrementAndGet()
+                    method == "GET" && url == "https://caps.test/get-exp" -> {
+                        val _ = getExpHits.incrementAndGet()
                         HttpResponse(
                             200,
                             Llsd.toXml(
@@ -728,10 +915,10 @@ class ExperiencePermissionTest {
                         )
                     }
 
-                    url.startsWith("https://caps.test/exp-info") -> {
+                    method == "GET" && url.startsWith("https://caps.test/exp-info/id/") -> {
                         val _ = expInfoHits.incrementAndGet()
                         val keys = buildList<Map<String, Any?>> {
-                            if (url.contains(expAllowed.toString())) {
+                            if (url.contains("public_id=$expAllowed")) {
                                 add(
                                     mapOf(
                                         "public_id" to expAllowed,
@@ -743,7 +930,7 @@ class ExperiencePermissionTest {
                                     ),
                                 )
                             }
-                            if (url.contains(expBlocked.toString())) {
+                            if (url.contains("public_id=$expBlocked")) {
                                 add(
                                     mapOf(
                                         "public_id" to expBlocked,
@@ -754,7 +941,7 @@ class ExperiencePermissionTest {
                                     ),
                                 )
                             }
-                            if (url.contains(expLiveNew.toString())) {
+                            if (url.contains("public_id=$expLiveNew")) {
                                 add(
                                     mapOf(
                                         "public_id" to expLiveNew,
@@ -772,10 +959,18 @@ class ExperiencePermissionTest {
                         )
                     }
 
-                    url == "https://caps.test/exp-update" -> {
+                    method == "PUT" && url == "https://caps.test/exp-prefs" -> {
                         val status = nextUpdateStatus.get()
                         if (status in 200..299 && body.isNotEmpty()) {
-                            Llsd.parseXml(body).asLlsdMap()?.let { updatePosts.add(it) }
+                            Llsd.parseXml(body).asLlsdMap()?.let { prefPuts.add(it) }
+                        }
+                        HttpResponse(status, Llsd.toXml(mapOf("ok" to (status in 200..299))).toByteArray(Charsets.UTF_8))
+                    }
+
+                    method == "DELETE" && url.startsWith("https://caps.test/exp-prefs?experience=") -> {
+                        val status = nextUpdateStatus.get()
+                        if (status in 200..299) {
+                            prefDeletes.add(url)
                         }
                         HttpResponse(status, Llsd.toXml(mapOf("ok" to (status in 200..299))).toByteArray(Charsets.UTF_8))
                     }
@@ -788,18 +983,18 @@ class ExperiencePermissionTest {
             try {
                 s.connect(testLogin(sim.socket.localPort, sim.agent, "https://caps.test/seed"))
 
-                // 1. Lazy sync: AgentExperiences must NOT be fetched at login.
+                // 1. Lazy sync: GetExperiences must NOT be fetched at login.
                 val initial = s.agentExperiences.awaitStateValue(what = "experience caps available") {
                     it.takeIf { st -> st.capabilitiesAvailable && st.canManage }
                 }
                 assertFalse(initial.loaded)
-                assertEquals(0, agentExpHits.get())
+                assertEquals(0, getExpHits.get())
                 assertEquals(0, expInfoHits.get())
 
-                // 2. First refresh fetches AgentExperiences once and batch-fetches uncached summaries once.
+                // 2. First refresh fetches GetExperiences once and batch-fetches uncached summaries once.
                 val refresh1 = s.refreshAgentExperiences(force = false)
                 assertTrue(refresh1.isSuccess)
-                assertEquals(1, agentExpHits.get())
+                assertEquals(1, getExpHits.get())
                 assertEquals(1, expInfoHits.get())
                 assertEquals(listOf(expAllowed), s.agentExperiences.value.allowedIds)
                 assertEquals(listOf(expBlocked), s.agentExperiences.value.blockedIds)
@@ -815,17 +1010,22 @@ class ExperiencePermissionTest {
                 // 3. Non-forced refresh reuses loaded lists and cached summaries with zero extra HTTP calls.
                 val refresh2 = s.refreshAgentExperiences(force = false)
                 assertTrue(refresh2.isSuccess)
-                assertEquals(1, agentExpHits.get())
+                assertEquals(1, getExpHits.get())
                 assertEquals(1, expInfoHits.get())
 
                 // 4. Repeat permission prompt for an already-cached Experience hits cache (zero GetExperienceInfo calls).
-                eq.enqueue(
-                    mapOf(
-                        "message" to "ExperiencePermissionRequest",
-                        "body" to mapOf(
-                            "experience_id" to expAllowed,
-                            "object_name" to "Skyrail Gate",
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptQuestion,
+                        scriptQuestionBody(
+                            taskId = UUID.randomUUID(),
+                            itemId = UUID.randomUUID(),
+                            objectName = "Skyrail Gate",
+                            objectOwner = "",
+                            questions = 0x1010,
+                            experienceId = expAllowed,
                         ),
+                        true,
                     ),
                 )
                 val cachedPrompt = s.experiencePermissions.awaitStateValue(what = "cached experience prompt") { queue ->
@@ -842,37 +1042,42 @@ class ExperiencePermissionTest {
                 assertTrue(failedForget.isFailure)
                 assertTrue(expAllowed in s.agentExperiences.value.allowedIds)
 
-                // 6. Successful FORGET posts {"forget": [uuid]}, removes entry, and logs audit line.
+                // 6. Successful FORGET sends DELETE ?experience=<uuid>, removes entry, and logs audit line.
                 nextUpdateStatus.set(200)
                 val okForget = s.updateAgentExperience(expAllowed, AgentExperienceAction.FORGET)
                 assertTrue(okForget.isSuccess)
-                assertEquals(listOf(expAllowed), updatePosts.last()["forget"].asLlsdList())
+                assertEquals("https://caps.test/exp-prefs?experience=$expAllowed", prefDeletes.last())
                 assertFalse(expAllowed in s.agentExperiences.value.allowedIds)
                 assertTrue(
                     s.chat.value.any { it.text.contains("[Experience Permissions] Forgot Skyrail Network") },
                 )
 
-                // 7. ALLOW on blocked entry moves it from blockedIds to allowedIds; BLOCK moves it back.
+                // 7. ALLOW on blocked entry sends PUT {"<uuid>": {"permission": "Allow"}}; BLOCK sends "Block".
                 val okAllow = s.updateAgentExperience(expBlocked, AgentExperienceAction.ALLOW)
                 assertTrue(okAllow.isSuccess)
-                assertEquals(listOf(expBlocked), updatePosts.last()["allowed"].asLlsdList())
+                assertEquals("Allow", prefPuts.last()[expBlocked.toString()].asLlsdMap()?.get("permission"))
                 assertTrue(expBlocked in s.agentExperiences.value.allowedIds)
                 assertFalse(expBlocked in s.agentExperiences.value.blockedIds)
 
                 val okBlock = s.updateAgentExperience(expBlocked, AgentExperienceAction.BLOCK)
                 assertTrue(okBlock.isSuccess)
-                assertEquals(listOf(expBlocked), updatePosts.last()["blocked"].asLlsdList())
+                assertEquals("Block", prefPuts.last()[expBlocked.toString()].asLlsdMap()?.get("permission"))
                 assertFalse(expBlocked in s.agentExperiences.value.allowedIds)
                 assertTrue(expBlocked in s.agentExperiences.value.blockedIds)
 
                 // 8. Answering a live prompt updates cached Experience lists without manual reload.
-                eq.enqueue(
-                    mapOf(
-                        "message" to "ExperiencePermissionRequest",
-                        "body" to mapOf(
-                            "experience_id" to expLiveNew,
-                            "object_name" to "Quest Pedestal",
+                sim.inject(
+                    Outgoing(
+                        Msg.ScriptQuestion,
+                        scriptQuestionBody(
+                            taskId = UUID.randomUUID(),
+                            itemId = UUID.randomUUID(),
+                            objectName = "Quest Pedestal",
+                            objectOwner = "",
+                            questions = 0x1010,
+                            experienceId = expLiveNew,
                         ),
+                        true,
                     ),
                 )
                 val livePrompt = s.experiencePermissions.awaitStateValue(what = "live new experience prompt") { queue ->
@@ -883,7 +1088,7 @@ class ExperiencePermissionTest {
                 assertTrue(liveAllow.isSuccess)
                 assertTrue(expLiveNew in s.agentExperiences.value.allowedIds)
                 assertEquals("Live Quest", s.agentExperiences.value.summaries[expLiveNew]?.name)
-                assertEquals(1, agentExpHits.get())
+                assertEquals(1, getExpHits.get())
 
                 // 9. Logout clears Experience lists and metadata cache.
                 s.logout()
@@ -907,7 +1112,7 @@ class ExperiencePermissionTest {
             val eq = ScriptedEventQueue()
             val unexpectedExpCalls = AtomicInteger(0)
 
-            val http = FakeHttp { url, _ ->
+            val http = ExperienceTestHttp { _, url, _ ->
                 when {
                     url.endsWith("/seed") -> HttpResponse(
                         200,
@@ -951,7 +1156,7 @@ class ExperiencePermissionTest {
             FakeSim("Destination", 2000, 2001).use { dest ->
                 val sc = testScope()
                 val eq = ScriptedEventQueue()
-                val http = FakeHttp { url, _ ->
+                val http = ExperienceTestHttp { _, url, _ ->
                     when {
                         url.endsWith("/seed") -> HttpResponse(
                             200,
@@ -971,8 +1176,9 @@ class ExperiencePermissionTest {
 
                     val wornAttachId = UUID.fromString("60000000-0000-4000-8000-000000000001")
                     val worldObjId = UUID.fromString("60000000-0000-4000-8000-000000000002")
+                    val unknownObjId = UUID.fromString("60000000-0000-4000-8000-000000000003")
                     val expWorld = UUID.fromString("60000000-0000-4000-8000-000000000011")
-                    val expNullObj = UUID.fromString("60000000-0000-4000-8000-000000000012")
+                    val expUnknownObj = UUID.fromString("60000000-0000-4000-8000-000000000012")
                     val expAttached = UUID.fromString("60000000-0000-4000-8000-000000000013")
 
                     s.scene.putForTest(
@@ -1003,36 +1209,46 @@ class ExperiencePermissionTest {
                         ),
                     )
 
-                    eq.enqueue(
-                        mapOf(
-                            "message" to "ExperiencePermissionRequest",
-                            "body" to mapOf(
-                                "experience_id" to expWorld,
-                                "object_id" to worldObjId,
-                                "object_name" to "Region Portal",
-                                "experience_name" to "World Portal Experience",
+                    origin.inject(
+                        Outgoing(
+                            Msg.ScriptQuestion,
+                            scriptQuestionBody(
+                                taskId = worldObjId,
+                                itemId = UUID.randomUUID(),
+                                objectName = "Region Portal",
+                                objectOwner = "Portal Owner",
+                                questions = 0x1010,
+                                experienceId = expWorld,
                             ),
+                            true,
                         ),
                     )
-                    eq.enqueue(
-                        mapOf(
-                            "message" to "ExperiencePermissionRequest",
-                            "body" to mapOf(
-                                "experience_id" to expNullObj,
-                                "object_name" to "Unknown Source",
-                                "experience_name" to "Null Object Experience",
+                    origin.inject(
+                        Outgoing(
+                            Msg.ScriptQuestion,
+                            scriptQuestionBody(
+                                taskId = unknownObjId,
+                                itemId = UUID.randomUUID(),
+                                objectName = "Unknown Source",
+                                objectOwner = "Unknown Owner",
+                                questions = 0x1010,
+                                experienceId = expUnknownObj,
                             ),
+                            true,
                         ),
                     )
-                    eq.enqueue(
-                        mapOf(
-                            "message" to "ExperiencePermissionRequest",
-                            "body" to mapOf(
-                                "experience_id" to expAttached,
-                                "object_id" to wornAttachId,
-                                "object_name" to "Worn Quest HUD",
-                                "experience_name" to "HUD Experience",
+                    origin.inject(
+                        Outgoing(
+                            Msg.ScriptQuestion,
+                            scriptQuestionBody(
+                                taskId = wornAttachId,
+                                itemId = UUID.randomUUID(),
+                                objectName = "Worn Quest HUD",
+                                objectOwner = "HUD Owner",
+                                questions = 0x1010,
+                                experienceId = expAttached,
                             ),
+                            true,
                         ),
                     )
 
@@ -1040,7 +1256,7 @@ class ExperiencePermissionTest {
                     val _ = s.notifications.awaitState(what = "3 experience notifications recorded") { it.size == 3 }
                     val _ = s.unreadNotificationCount.awaitState(what = "3 unread experience notifications recorded") { it == 3 }
                     val worldRef = s.experiencePermissionRefId(queued.first { it.experienceId == expWorld })
-                    val nullObjRef = s.experiencePermissionRefId(queued.first { it.experienceId == expNullObj })
+                    val unknownObjRef = s.experiencePermissionRefId(queued.first { it.experienceId == expUnknownObj })
                     val attachedRef = s.experiencePermissionRefId(queued.first { it.experienceId == expAttached })
 
                     s.enterSimulator(
@@ -1059,10 +1275,10 @@ class ExperiencePermissionTest {
                     assertEquals(NotificationStatus.EXPIRED, worldNotif.status)
                     assertEquals("Expired (left region)", worldNotif.resolutionSummary)
 
-                    val nullObjNotif = s.notifications.value.first { it.referenceId == nullObjRef }
-                    assertEquals(NotificationKind.EXPERIENCE_PERMISSION, nullObjNotif.kind)
-                    assertEquals(NotificationStatus.EXPIRED, nullObjNotif.status)
-                    assertEquals("Expired (left region)", nullObjNotif.resolutionSummary)
+                    val unknownObjNotif = s.notifications.value.first { it.referenceId == unknownObjRef }
+                    assertEquals(NotificationKind.EXPERIENCE_PERMISSION, unknownObjNotif.kind)
+                    assertEquals(NotificationStatus.EXPIRED, unknownObjNotif.status)
+                    assertEquals("Expired (left region)", unknownObjNotif.resolutionSummary)
 
                     val attachedNotif = s.notifications.value.first { it.referenceId == attachedRef }
                     assertEquals(NotificationStatus.UNREAD, attachedNotif.status)

@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.*
 import org.junit.Assert.*
@@ -106,6 +108,54 @@ class MeshFetcherTest {
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         return MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }) to scope
+    }
+
+    @Test fun nullUuidMeshFailsClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val gets = intArrayOf(0)
+        val (f, scope) = fetcher(gets = gets)
+        try {
+            val nullId = UUID(0L, 0L)
+            assertNull(f.request(nullId))
+            assertNull(f.request(nullId, forceRetry = true))
+            assertNull(f.peek(nullId))
+            assertNull(f.peekCached(nullId))
+            assertNull(f.peekNonBlocking(nullId))
+            assertNull(f.peekTriangleCount(nullId))
+            assertNull(f.peekFaceCount(nullId))
+            assertFalse(f.peekIsHeadRigged(nullId))
+            assertNull(f.failure(nullId))
+            assertEquals("no HTTP fetch for the null UUID", 0, gets[0])
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun sentinelTextureIdsFailClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val gets = intArrayOf(0)
+        val (f, scope) = fetcher(gets = gets)
+        try {
+            val sentinels = listOf(
+                FaceAppearance.BLANK_ID,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (sentinel in sentinels) {
+                assertNull("sentinel $sentinel must not start a download", f.request(sentinel))
+                assertNull(f.request(sentinel, forceRetry = true))
+                assertNull(f.peek(sentinel))
+                assertNull(f.peekCached(sentinel))
+                assertNull(f.peekNonBlocking(sentinel))
+                assertNull(f.peekTriangleCount(sentinel))
+                assertNull(f.peekFaceCount(sentinel))
+                assertFalse(f.peekIsHeadRigged(sentinel))
+                assertNull(f.failure(sentinel))
+            }
+            assertEquals("no HTTP fetch for a sentinel texture id", 0, gets[0])
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun requestDecodesHighestByDefault() = runBlocking {
@@ -890,6 +940,506 @@ class MeshFetcherTest {
                 after.coalescedJoins - baseline.coalescedJoins,
             )
         } finally {
+            scope.cancel()
+        }
+    }
+
+    /** Records every HTTP GET (url + headers) and serves byte ranges per RFC 9110. */
+    private class RangeAwareMeshHttp(
+        private val handler: suspend (url: String, headers: Map<String, String>, maxResponseBytes: Int) -> HttpResponse,
+    ) : app.linkpoint.core.net.Http {
+        data class RecordedGet(val url: String, val headers: Map<String, String>)
+        val gets = java.util.concurrent.CopyOnWriteArrayList<RecordedGet>()
+
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse {
+            gets += RecordedGet(url, headers)
+            return handler(url, headers, maxResponseBytes)
+        }
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+    }
+
+    private fun serveRange206(
+        asset: ByteArray,
+        headers: Map<String, String>,
+        includeContentRange: Boolean = true,
+    ): HttpResponse {
+        val rangeHeader = headers.entries.firstOrNull { it.key.equals("Range", ignoreCase = true) }?.value
+            ?: return HttpResponse(200, asset)
+        val spec = rangeHeader.removePrefix("bytes=")
+        val parts = spec.split("-")
+        val start = parts[0].toInt()
+        val requestedEnd = parts[1].toInt()
+        if (start >= asset.size) {
+            return HttpResponse(416, ByteArray(0), mapOf("Content-Range" to "bytes */${asset.size}"))
+        }
+        val end = minOf(requestedEnd, asset.size - 1)
+        val slice = asset.copyOfRange(start, end + 1)
+        val respHeaders = if (includeContentRange) {
+            mapOf("Content-Range" to "bytes $start-$end/${asset.size}")
+        } else {
+            emptyMap()
+        }
+        return HttpResponse(206, slice, respHeaders)
+    }
+
+    private data class MultiLodFixture(
+        val asset: ByteArray,
+        val headerEnd: Int,
+        val highStart: Int,
+        val highEnd: Int,
+        val mediumStart: Int,
+        val mediumEnd: Int,
+        val lowestStart: Int,
+        val lowestEnd: Int,
+        val skinStart: Int?,
+        val skinEnd: Int?,
+        val physicsStart: Int,
+        val physicsEnd: Int,
+    )
+
+    /**
+     * Builds a multi-LOD mesh asset where `high_lod` is padded past 4096 bytes so `medium_lod`,
+     * `lowest_lod`, optional `skin`, and unrendered `physics_convex`/`physics_mesh` all lie beyond
+     * the initial `Range: bytes=0-4095` header probe.
+     */
+    private fun largeMultiLodFixture(
+        includeSkin: Boolean = false,
+        extraHeaderPaddingEntries: Int = 0,
+    ): MultiLodFixture {
+        // Create a large high_lod block (> 5 KiB compressed) using incompressible random-ish extra bytes in a dummy submesh key.
+        val rnd = java.util.Random(12345L)
+        val highPadding = ByteArray(6000).also { rnd.nextBytes(it) }
+        val highSubmesh = MeshB().arr(1).map(6)
+            .key("Position").bin(u16s(0, 0, 0, 65535, 0, 0, 0, 65535, 0, 65535, 65535, 0))
+            .key("Normal").bin(u16s(32768, 32768, 65535, 32768, 32768, 65535, 32768, 32768, 65535, 32768, 32768, 65535))
+            .key("TexCoord0").bin(u16s(0, 0, 65535, 0, 0, 65535, 65535, 65535))
+            .key("TriangleList").bin(u16s(0, 1, 2, 1, 3, 2))
+            .key("PositionDomain").map(2)
+            .key("Min").arr(3).real(-0.5).real(-0.5).real(-0.5).endArr()
+            .key("Max").arr(3).real(0.5).real(0.5).real(0.5).endArr()
+            .endMap()
+            .key("ExtraPad").bin(highPadding)
+            .endMap().endArr().bytes()
+        val high = deflate(highSubmesh)
+        val medium = deflate(submesh(intArrayOf(0, 1, 2, 0, 2, 3)))
+        val lowest = deflate(submesh(intArrayOf(0, 1, 2)))
+        val skin = if (includeSkin) {
+            val identity = doubleArrayOf(
+                1.0, 0.0, 0.0, 0.0,
+                0.0, 1.0, 0.0, 0.0,
+                0.0, 0.0, 1.0, 0.0,
+                0.0, 0.0, 0.0, 1.0,
+            )
+            val sb = MeshB().map(2)
+                .key("joint_names").arr(1).str("mPelvis").endArr()
+                .key("inverse_bind_matrix").arr(1).arr(16)
+            for (v in identity) sb.real(v)
+            deflate(sb.endArr().endArr().endMap().bytes())
+        } else {
+            null
+        }
+        val physicsConvex = ByteArray(1024) { 0x5A }
+        val physicsMesh = ByteArray(1024) { 0x6B }
+
+        val highOff = 0
+        val mediumOff = highOff + high.size
+        val lowestOff = mediumOff + medium.size
+        val skinOff = lowestOff + lowest.size
+        val physConvexOff = skinOff + (skin?.size ?: 0)
+        val physMeshOff = physConvexOff + physicsConvex.size
+
+        val mapEntries = 5 + (if (skin != null) 1 else 0) + extraHeaderPaddingEntries
+        val hb = MeshB().map(mapEntries)
+            .key("high_lod").map(2).key("offset").int(highOff).key("size").int(high.size).endMap()
+            .key("medium_lod").map(2).key("offset").int(mediumOff).key("size").int(medium.size).endMap()
+            .key("lowest_lod").map(2).key("offset").int(lowestOff).key("size").int(lowest.size).endMap()
+            .key("physics_convex").map(2).key("offset").int(physConvexOff).key("size").int(physicsConvex.size).endMap()
+            .key("physics_mesh").map(2).key("offset").int(physMeshOff).key("size").int(physicsMesh.size).endMap()
+        if (skin != null) {
+            hb.key("skin").map(2).key("offset").int(skinOff).key("size").int(skin.size).endMap()
+        }
+        for (i in 0 until extraHeaderPaddingEntries) {
+            hb.key("pad_meta_$i").str("x".repeat(200))
+        }
+        val headerBytes = hb.endMap().bytes()
+        val body = ByteArrayOutputStream().apply {
+            write(headerBytes)
+            write(high)
+            write(medium)
+            write(lowest)
+            if (skin != null) write(skin)
+            write(physicsConvex)
+            write(physicsMesh)
+        }.toByteArray()
+
+        val hEnd = headerBytes.size
+        return MultiLodFixture(
+            asset = body,
+            headerEnd = hEnd,
+            highStart = hEnd + highOff,
+            highEnd = hEnd + highOff + high.size - 1,
+            mediumStart = hEnd + mediumOff,
+            mediumEnd = hEnd + mediumOff + medium.size - 1,
+            lowestStart = hEnd + lowestOff,
+            lowestEnd = hEnd + lowestOff + lowest.size - 1,
+            skinStart = skin?.let { hEnd + skinOff },
+            skinEnd = skin?.let { hEnd + skinOff + it.size - 1 },
+            physicsStart = hEnd + physConvexOff,
+            physicsEnd = hEnd + physMeshOff + physicsMesh.size - 1,
+        )
+    }
+
+    @Test
+    fun rangeStreamingFetchesOnlyHeaderAndLowestLodNeverHighLodOrPhysicsAndReusesCachedHeaderForUpgrade() = runBlocking {
+        val tempDir = Files.createTempDirectory("mesh-range-stream-test").toFile()
+        val fixture = largeMultiLodFixture(includeSkin = false)
+        assertTrue("Fixture lowest_lod must lie past initial 4096-byte probe", fixture.lowestStart > 4095)
+        val http = RangeAwareMeshHttp { _, headers, _ -> serveRange206(fixture.asset, headers) }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val diskCache = DiskByteCache(tempDir, initialMaxBytes = 4L * 1024 * 1024)
+            val f1 = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }, diskCache = diskCache)
+
+            // 1. Request lowest_lod: must issue bytes=0-4095 header GET + targeted lowest_lod Range GET only.
+            val low = f1.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", low.lod)
+            assertEquals(1, low.faces.single().indices.size / 3)
+
+            assertEquals("Expected exactly 2 HTTP GETs (header + lowest_lod slice)", 2, http.gets.size)
+            assertEquals("application/vnd.ll.mesh", http.gets[0].headers["Accept"])
+            assertEquals("bytes=0-4095", http.gets[0].headers["Range"])
+            assertEquals("application/vnd.ll.mesh", http.gets[1].headers["Accept"])
+            assertEquals("bytes=${fixture.lowestStart}-${fixture.lowestEnd}", http.gets[1].headers["Range"])
+
+            // Verify high_lod and physics byte ranges were never requested.
+            for (g in http.gets) {
+                val range = g.headers["Range"] ?: continue
+                assertNotEquals("high_lod must not be fetched", "bytes=${fixture.highStart}-${fixture.highEnd}", range)
+                assertFalse("physics blocks must never be fetched", range.contains("${fixture.physicsStart}"))
+            }
+
+            // Verify per-slice DiskByteCache keys.
+            assertTrue("mesh_hdr_<uuid> must be cached on disk", diskCache.contains("mesh_hdr_$id"))
+            assertTrue("mesh_slice_<uuid>_lowest_lod must be cached on disk", diskCache.contains("mesh_slice_${id}_lowest_lod"))
+            assertFalse("mesh_slice_<uuid>_high_lod must NOT be cached yet", diskCache.contains("mesh_slice_${id}_high_lod"))
+
+            // 2. Request high_lod later on the same fetcher: reuses cached header and issues only 1 Range GET.
+            val high = f1.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
+            assertEquals("high_lod", high.lod)
+            assertEquals(2, high.faces.single().indices.size / 3)
+            assertEquals("Upgrade to high_lod must issue exactly 1 additional Range GET", 3, http.gets.size)
+            assertEquals("bytes=${fixture.highStart}-${fixture.highEnd}", http.gets[2].headers["Range"])
+            assertTrue("mesh_slice_<uuid>_high_lod must now be cached on disk", diskCache.contains("mesh_slice_${id}_high_lod"))
+
+            // 3. New session sharing the same DiskByteCache: requesting medium_lod reuses disk mesh_hdr_<uuid>.
+            val f2 = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }, diskCache = diskCache)
+            val medium = f2.request(id, preferredLod = "medium_lod")!!.await().getOrThrow()
+            assertEquals("medium_lod", medium.lod)
+            assertEquals("Cross-session medium_lod must reuse disk header and issue only 1 Range GET", 4, http.gets.size)
+            assertEquals("bytes=${fixture.mediumStart}-${fixture.mediumEnd}", http.gets[3].headers["Range"])
+
+            // 4. Cross-session lowest_lod hit requires 0 HTTP GETs.
+            val lowFromDisk = f2.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", lowFromDisk.lod)
+            assertEquals("Disk slice hit must issue 0 extra HTTP GETs", 4, http.gets.size)
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pocketPauseAfterHeaderStopsNewRangeRequestsAndResumesWithoutFailureTombstone(): Unit = runBlocking {
+        val fixture = largeMultiLodFixture(includeSkin = false)
+        assertTrue(fixture.lowestStart > 4095)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            lateinit var fetcher: MeshFetcher
+            val http = RangeAwareMeshHttp { _, headers, _ ->
+                if (headers["Range"] == "bytes=0-4095") {
+                    fetcher.setSceneFetchPaused(true)
+                }
+                serveRange206(fixture.asset, headers)
+            }
+            fetcher = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" })
+            val request = fetcher.request(id, preferredLod = "lowest_lod")!!
+            assertTrue(runCatching { request.await() }.exceptionOrNull() is CancellationException)
+            assertEquals("Only the already-started header request may complete", 1, http.gets.size)
+            assertNull("Intentional pause must not record a failure tombstone", fetcher.failure(id))
+            assertNull(fetcher.request(id, preferredLod = "lowest_lod"))
+
+            fetcher.setSceneFetchPaused(false)
+            val mesh = fetcher.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", mesh.lod)
+            assertEquals(2, http.gets.size)
+            assertEquals("bytes=${fixture.lowestStart}-${fixture.lowestEnd}", http.gets.last().headers["Range"])
+            assertEquals("http://sim.test/GetMesh2?mesh_id=$id", http.gets.last().url)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun rangeStreamingCombinesContiguousLodAndSkinAndHandlesLargeHeader() = runBlocking {
+        val tempDir = Files.createTempDirectory("mesh-range-skin-large-hdr-test").toFile()
+        val fixture = largeMultiLodFixture(includeSkin = true, extraHeaderPaddingEntries = 24)
+        assertTrue("Header must exceed 4096 bytes for continuation test", fixture.headerEnd > 4096)
+        val http = RangeAwareMeshHttp { _, headers, _ -> serveRange206(fixture.asset, headers) }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val diskCache = DiskByteCache(tempDir, initialMaxBytes = 4L * 1024 * 1024)
+            val f = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }, diskCache = diskCache)
+
+            val decoded = f.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", decoded.lod)
+            assertTrue(decoded.hasSkin)
+            assertNotNull("Skin slice must be decoded", decoded.skin)
+            assertEquals(listOf("mPelvis"), decoded.skin!!.jointNames)
+
+            // Header exceeded 4096 bytes -> bytes=0-4095, then header continuation, then 1 combined lowest_lod+skin GET.
+            assertEquals("bytes=0-4095", http.gets[0].headers["Range"])
+            assertTrue("Expected header continuation GET", http.gets[1].headers["Range"]!!.startsWith("bytes=4096-"))
+            val lastRange = http.gets.last().headers["Range"]
+            assertEquals(
+                "Contiguous lowest_lod + skin must be combined into one Range GET",
+                "bytes=${fixture.lowestStart}-${fixture.skinEnd}",
+                lastRange,
+            )
+            assertTrue(diskCache.contains("mesh_hdr_$id"))
+            assertTrue(diskCache.contains("mesh_slice_${id}_lowest_lod"))
+            assertTrue(diskCache.contains("mesh_slice_${id}_skin"))
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rangeStreamingHandles200FullBodyMissingContentRangeAnd416Fallback() = runBlocking {
+        val fixture = largeMultiLodFixture(includeSkin = false)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            // 1. HTTP 200 full-body response (server ignores Range).
+            val http200 = RangeAwareMeshHttp { _, _, _ -> HttpResponse(200, fixture.asset) }
+            val f200 = MeshFetcher(http200, scope, { "https://sim.test/GetMesh2" })
+            val low200 = f200.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", low200.lod)
+            assertEquals("HTTP 200 full-body response must complete in 1 GET", 1, http200.gets.size)
+            val high200 = f200.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
+            assertEquals("high_lod", high200.lod)
+            assertEquals("Piggybacked slices from 200 body must avoid a second GET", 1, http200.gets.size)
+
+            // 2. HTTP 206 with missing Content-Range header.
+            val httpNoCr = RangeAwareMeshHttp { _, headers, _ ->
+                serveRange206(fixture.asset, headers, includeContentRange = false)
+            }
+            val fNoCr = MeshFetcher(httpNoCr, scope, { "https://sim.test/GetMesh2" })
+            val lowNoCr = fNoCr.request(UUID(7L, 1L), preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", lowNoCr.lod)
+            assertEquals(2, httpNoCr.gets.size)
+
+            // 3. HTTP 416 on slice Range GET falls back to full GET without Range header.
+            val http416 = RangeAwareMeshHttp { _, headers, _ ->
+                val range = headers["Range"]
+                when {
+                    range == "bytes=0-4095" -> serveRange206(fixture.asset, headers)
+                    range != null -> HttpResponse(416, ByteArray(0))
+                    else -> HttpResponse(200, fixture.asset)
+                }
+            }
+            val f416 = MeshFetcher(http416, scope, { "https://sim.test/GetMesh2" })
+            val low416 = f416.request(UUID(7L, 2L), preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", low416.lod)
+            assertEquals("Header GET + 416 slice GET + full GET fallback", 3, http416.gets.size)
+            assertNull("416 fallback GET must omit Range header", http416.gets[2].headers["Range"])
+            assertEquals("application/vnd.ll.mesh", http416.gets[2].headers["Accept"])
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun http404CooldownAndHttp503RetryAfterRespectTemporaryTombstonesAndForceRetry() = runBlocking {
+        val tempDir = Files.createTempDirectory("mesh-cooldown-test").toFile()
+        val nowMs = java.util.concurrent.atomic.AtomicLong(1_000_000L)
+        val asset = twoLodAsset()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val diskCache = DiskByteCache(tempDir, initialMaxBytes = 4L * 1024 * 1024)
+
+            // 1. HTTP 404 cools down for 30s (never persisted to disk), doubles on repeat failure, forceRetry bypasses.
+            val fail404 = java.util.concurrent.atomic.AtomicBoolean(true)
+            val http404 = RangeAwareMeshHttp { _, _, _ ->
+                if (fail404.get()) HttpResponse(404, ByteArray(0)) else HttpResponse(200, asset)
+            }
+            val f404 = MeshFetcher(
+                http = http404,
+                scope = scope,
+                capability = { "https://sim.test/GetMesh2" },
+                diskCache = diskCache,
+                retryAfterMs = 30_000L,
+                clock = { nowMs.get() },
+            )
+            assertTrue(f404.request(id, "lowest_lod")!!.await().isFailure)
+            assertEquals(1, http404.gets.size)
+            assertFalse("HTTP 404 must never write a negative cache entry to disk", diskCache.contains("mesh_hdr_$id"))
+
+            // Suppressed before 30s elapse.
+            nowMs.addAndGet(29_999L)
+            assertTrue(f404.request(id, "lowest_lod")!!.await().isFailure)
+            assertEquals("Suppressed during 30s cooldown", 1, http404.gets.size)
+
+            // Retries at 30s, fails again -> doubles cooldown to 60s.
+            nowMs.addAndGet(1L)
+            assertTrue(f404.request(id, "lowest_lod")!!.await().isFailure)
+            assertEquals(2, http404.gets.size)
+
+            // Suppressed at +59_999ms, but forceRetry bypasses immediately.
+            fail404.set(false)
+            nowMs.addAndGet(59_999L)
+            assertTrue(f404.request(id, "lowest_lod")!!.await().isFailure)
+            assertEquals(2, http404.gets.size)
+
+            val recovered404 = f404.request(id, "lowest_lod", forceRetry = true)!!.await().getOrThrow()
+            assertEquals("lowest_lod", recovered404.lod)
+            assertEquals(3, http404.gets.size)
+
+            // 2. HTTP 503 with Retry-After honors server delay and recovers when elapsed.
+            val id503 = UUID(8L, 503L)
+            val fail503 = java.util.concurrent.atomic.AtomicBoolean(true)
+            val http503 = RangeAwareMeshHttp { _, _, _ ->
+                if (fail503.get()) {
+                    HttpResponse(503, ByteArray(0), mapOf("Retry-After" to "45"))
+                } else {
+                    HttpResponse(200, asset)
+                }
+            }
+            val f503 = MeshFetcher(
+                http = http503,
+                scope = scope,
+                capability = { "https://sim.test/GetMesh2" },
+                diskCache = diskCache,
+                retryAfterMs = 30_000L,
+                clock = { nowMs.get() },
+            )
+            assertTrue(f503.request(id503, "lowest_lod")!!.await().isFailure)
+            assertEquals(1, http503.gets.size)
+
+            fail503.set(false)
+            nowMs.addAndGet(44_999L)
+            assertTrue("Must remain suppressed until Retry-After 45s elapses", f503.request(id503, "lowest_lod")!!.await().isFailure)
+            assertEquals(1, http503.gets.size)
+
+            nowMs.addAndGet(1L)
+            val recovered503 = f503.request(id503, "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", recovered503.lod)
+            assertEquals(2, http503.gets.size)
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun corruptedDiskSliceIsEvictedOnDecodeFailureAndRecoveredBySingleNetworkRefetch() = runBlocking {
+        val tempDir = Files.createTempDirectory("mesh-corrupt-disk-slice-test").toFile()
+        val fixture = largeMultiLodFixture(includeSkin = false)
+        val http = RangeAwareMeshHttp { _, headers, _ -> serveRange206(fixture.asset, headers) }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val diskCache = DiskByteCache(tempDir, initialMaxBytes = 4L * 1024 * 1024)
+            // Seed valid header on disk, but corrupt the lowest_lod disk slice.
+            diskCache.putImmediate("mesh_hdr_$id", fixture.asset.copyOfRange(0, fixture.headerEnd))
+            diskCache.putImmediate("mesh_slice_${id}_lowest_lod", byteArrayOf(0x00, 0x01, 0x02, 0x03, 0x7F))
+
+            val f = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }, diskCache = diskCache)
+            val recovered = f.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", recovered.lod)
+            assertEquals(1, recovered.faces.single().indices.size / 3)
+            assertTrue("Expected network refetch after evicting corrupted disk slice", http.gets.isNotEmpty())
+
+            // Verify disk slice was replaced with valid bytes (a second fetcher succeeds with 0 network GETs).
+            val getsAfterRecovery = http.gets.size
+            val f2 = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }, diskCache = diskCache)
+            val fromRepairedDisk = f2.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", fromRepairedDisk.lod)
+            assertEquals("Repaired disk slice must serve next session with 0 GETs", getsAfterRecovery, http.gets.size)
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun cleartextOpenSimAndViewerAssetCapabilityUrlsPassThroughUnchanged() = runBlocking {
+        val asset = twoLodAsset()
+        val http = RangeAwareMeshHttp { _, headers, _ -> serveRange206(asset, headers) }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val openSimCap = "http://opensim.example:9000/CAPS/GetMesh2/1234-5678"
+            val viewerAssetCap = "http://asset-cdn.glb.agni.lindenlab.com"
+
+            val openSimFetcher = MeshFetcher(http, scope, { openSimCap })
+            val id1 = UUID(9L, 1L)
+            assertEquals("lowest_lod", openSimFetcher.request(id1, "lowest_lod")!!.await().getOrThrow().lod)
+            assertEquals("$openSimCap?mesh_id=$id1", http.gets[0].url)
+            assertEquals("bytes=0-4095", http.gets[0].headers["Range"])
+            assertEquals("application/vnd.ll.mesh", http.gets[0].headers["Accept"])
+
+            val viewerAssetFetcher = MeshFetcher(http, scope, { viewerAssetCap })
+            val id2 = UUID(9L, 2L)
+            assertEquals("lowest_lod", viewerAssetFetcher.request(id2, "lowest_lod")!!.await().getOrThrow().lod)
+            assertEquals("$viewerAssetCap?mesh_id=$id2", http.gets[1].url)
+            assertEquals("bytes=0-4095", http.gets[1].headers["Range"])
+            assertEquals("application/vnd.ll.mesh", http.gets[1].headers["Accept"])
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun concurrentRequestsForDifferentLodsCoalesceSingleHeaderGet() = runBlocking {
+        val fixture = largeMultiLodFixture(includeSkin = false)
+        val headerStarted = CompletableDeferred<Unit>()
+        val releaseHeader = CompletableDeferred<Unit>()
+        val headerGets = AtomicInteger(0)
+        val http = RangeAwareMeshHttp { _, headers, _ ->
+            if (headers["Range"] == "bytes=0-4095") {
+                val _ = headerGets.incrementAndGet()
+                val _ = headerStarted.complete(Unit)
+                releaseHeader.await()
+            }
+            serveRange206(fixture.asset, headers)
+        }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val f = MeshFetcher(http, scope, { "https://sim.test/GetMesh2" })
+            val lowJob = f.request(id, preferredLod = "lowest_lod")!!
+            withTimeout(5_000) { headerStarted.await() }
+            val highJob = f.request(id, preferredLod = "high_lod")!!
+            val _ = releaseHeader.complete(Unit)
+
+            val low = withTimeout(5_000) { lowJob.await().getOrThrow() }
+            val high = withTimeout(5_000) { highJob.await().getOrThrow() }
+            assertEquals("lowest_lod", low.lod)
+            assertEquals("high_lod", high.lod)
+            assertEquals("Concurrent LOD requests for the same UUID must share 1 header Range GET", 1, headerGets.get())
+            assertEquals("Expected 1 header GET + 1 lowest_lod GET + 1 high_lod GET", 3, http.gets.size)
+        } finally {
+            val _ = releaseHeader.complete(Unit)
             scope.cancel()
         }
     }

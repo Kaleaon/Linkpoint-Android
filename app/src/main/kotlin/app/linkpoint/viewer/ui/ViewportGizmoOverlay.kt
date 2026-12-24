@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +37,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -214,7 +214,7 @@ internal fun ViewportGizmoOverlay(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                 )
             }
         }
@@ -227,7 +227,7 @@ internal fun ViewportGizmoOverlay(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(safeDrawingInsets)
-                    .padding(top = topHudClearance, start = 12.dp, end = 12.dp)
+                    .padding(top = topHudClearance, start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding)
                     .testTag("viewport_gizmo_mode_bar"),
             ) {
                 ThemedFlowActionRow(
@@ -239,7 +239,7 @@ internal fun ViewportGizmoOverlay(
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.inventory_bulk_move),
-                        icon = Icons.Filled.OpenWith,
+                        icon = LinkpointIcons.Action.MoveObject,
                         selected = state.mode == GizmoMode.TRANSLATE,
                         role = Role.RadioButton,
                         onClick = { onModeChange(GizmoMode.TRANSLATE) },
@@ -281,7 +281,7 @@ internal fun ViewportGizmoOverlay(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.world_build_studio_grid_snap_off),
-                    icon = Icons.Filled.GridOn,
+                    icon = LinkpointIcons.World.GridNetwork,
                     checked = state.snapEnabled,
                     role = Role.Switch,
                     onClick = onSnapToggle,

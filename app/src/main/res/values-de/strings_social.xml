@@ -1,5 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alt_monitor_accept">Annehmen</string>
+    <string name="alt_monitor_close_cd">Alt-Monitor schließen</string>
+    <string name="alt_monitor_decline">Ablehnen</string>
+    <string name="alt_monitor_disconnect">Trennen</string>
+    <string name="alt_monitor_empty_alts">Keine Begleit-Alts verbunden. Tippe auf Alts verwalten, um bis zu 2 Alts im Hintergrund zu überwachen.</string>
+    <string name="alt_monitor_empty_inbox">Noch keine aktuellen IMs, Zahlungen, Hinweise oder Angebote für %1$s.</string>
+    <string name="alt_monitor_group_notice">Gruppenhinweis</string>
+    <string name="alt_monitor_inventory_offer">Inventarangebot</string>
+    <string name="alt_monitor_inventory_offer_body">%1$s hat „%2$s“ angeboten</string>
+    <string name="alt_monitor_just_now">Gerade eben</string>
+    <string name="alt_monitor_manage_alts">Alts verwalten</string>
+    <string name="alt_monitor_payment_received">Zahlung erhalten</string>
+    <string name="alt_monitor_payment_sent">Zahlung gesendet</string>
+    <string name="alt_monitor_promote_to_3d">In 3D wechseln</string>
+    <string name="alt_monitor_reply_no_thread">Tippe auf eine IM, um als %1$s zu antworten</string>
+    <string name="alt_monitor_reply_placeholder">Als %1$s antworten…</string>
+    <string name="alt_monitor_reply_to_hint">Antwort an %1$s</string>
+    <string name="alt_monitor_send_cd">Nachricht senden</string>
+    <string name="alt_monitor_status_connecting">Verbinde…</string>
+    <string name="alt_monitor_status_offline">Offline</string>
+    <string name="alt_monitor_status_online">Online</string>
+    <string name="alt_monitor_status_reconnecting">Verbinde neu…</string>
+    <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
+    <string name="alt_monitor_title">Alt-Monitor</string>
+    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
+    <string name="alt_monitor_topbar_badge_cd">Alt-Monitor öffnen</string>
+    <string name="alt_monitor_topbar_badge_unread">Alts · %1$d (%2$d)</string>
+    <plurals name="alt_monitor_unread_count">
+        <item quantity="one">%1$d ungelesen</item>
+        <item quantity="other">%1$d ungelesen</item>
+    </plurals>
+    <string name="alt_monitor_you_label">Du</string>
     <string name="camera_permission_recovery_color_eyedropper_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff zum Aufnehmen von Live-Farben mit der Kamerapipette zuzulassen.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Kamerazugriff für Farbpipette</string>
     <string name="camera_permission_recovery_eep_lighting_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um Kamerazugriff zum Abtasten realer Beleuchtung für deinen EEP-Himmel zu erlauben.</string>
@@ -276,6 +308,8 @@
         <item quantity="other">%1$d getragene Gegenstände oder Ordner mit getragenen Gegenständen werden übersprungen.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Demos in den Papierkorb verschieben?</string>
+    <string name="inventory_filter_always_sort_folders_by_name">Ordner immer nach Name sortieren</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">Ordner auch bei Sortierung nach neuesten Einträgen alphabetisch halten</string>
     <string name="inventory_filter_date_days">Tage</string>
     <string name="inventory_filter_date_hours">Stunden</string>
     <string name="inventory_filter_date_newer_than">Neuer als</string>
@@ -283,12 +317,15 @@
     <string name="inventory_filter_more_types_helper">Die Auswahl eines weiteren Typs setzt den Kategoriefilter zurück.</string>
     <string name="inventory_filter_section_category">Kategorie (Einzelauswahl)</string>
     <string name="inventory_filter_section_date">Datum</string>
+    <string name="inventory_filter_section_folder_sorting">Ordnersortierung</string>
     <string name="inventory_filter_section_more_types">Weitere Typen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_permissions">Berechtigungen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_scope">Bereich</string>
     <string name="inventory_filter_since_logoff">Seit Abmeldung</string>
     <string name="inventory_filter_since_logoff_fallback_summary">Noch keine vorherige Abmeldung; aktuelle Anmeldezeit wird verwendet.</string>
     <string name="inventory_filter_since_logoff_summary">Seit Ende der vorherigen Sitzung</string>
+    <string name="inventory_filter_system_folders_to_top">Systemordner oben anzeigen</string>
+    <string name="inventory_filter_system_folders_to_top_summary">Standardordner von Second Life über eigenen Ordnern anzeigen</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filter, %1$d aktiv</item>
         <item quantity="other">Filter, %1$d aktiv</item>
@@ -455,6 +492,13 @@
     <string name="outfits_worn_attachment_touched">%1$s berührt.</string>
     <string name="outfits_worn_layer">%1$s · Ebene %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Erforderliches Körperteil</string>
+    <string name="parcel_action_eject_and_ban">Ausweisen und bannen</string>
+    <string name="parcel_action_eject_only">Nur ausweisen</string>
+    <string name="parcel_action_unfreeze">Auftauen</string>
+    <string name="parcel_eject_confirm_message">Entferne diesen Bewohner von deiner Parzelle oder weise ihn aus und setze ihn auf die Parzellen-Bannliste.</string>
+    <string name="parcel_eject_confirm_title">%1$s ausweisen?</string>
+    <string name="parcel_freeze_confirm_message">Friere diesen Bewohner auf deiner Parzelle ein oder taue ihn wieder auf, damit er sich bewegen kann.</string>
+    <string name="parcel_freeze_confirm_title">%1$s einfrieren?</string>
     <string name="radar_action_derender">Ausblenden</string>
     <string name="radar_action_estate_ban">Estate-Sperre</string>
     <string name="radar_action_freeze">Einfrieren</string>
@@ -545,6 +589,9 @@
     <string name="social_accounts_grid_active">%1$s · Aktiv</string>
     <string name="social_accounts_remove_resident_cd">%1$s entfernen</string>
     <string name="social_accounts_saved_password_cd">Gespeichertes Passwort</string>
+    <string name="social_alt_monitor_limit_reached">Es können höchstens 2 Begleit-Alts gleichzeitig überwacht werden.</string>
+    <string name="social_alt_monitor_password_required">Speichere das Passwort dieses Kontos, um es im Hintergrund zu überwachen.</string>
+    <string name="social_alt_monitor_tos_required">Akzeptiere zuerst die Nutzungsbedingungen dieses Grids.</string>
     <string name="social_alt_switch_biometric_cancelled">Biometrische Entsperrung abgebrochen. Kontowechsel abgebrochen.</string>
     <string name="social_alt_switch_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Bestätige deine Identität, um dich als %1$s anzumelden</string>
@@ -662,6 +709,10 @@
     <string name="social_chat_history_recalling">Gesendete Nachricht wird abgerufen</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s tippt…</string>
+    <plurals name="social_chat_landmark_avatars">
+        <item quantity="one">%1$d Avatar</item>
+        <item quantity="other">%1$d Avatare</item>
+    </plurals>
     <string name="social_chat_landmark_save">Speichern</string>
     <string name="social_chat_landmark_saved">Gerettet</string>
     <string name="social_chat_landmark_view_map">Ansicht auf der Karte</string>
@@ -1139,6 +1190,8 @@
     <string name="social_presence_and_logs_clear_chat_logs">Chat Logs löschen?</string>
     <string name="social_presence_and_logs_delete_all_stored_local_chat">Löschen Sie alle gespeicherten lokalen Chat-, IM- und Gruppentranskripte für %1$s?</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Filtern nach Resident, Channel oder Keyword…</string>
+    <string name="social_presence_and_logs_monitor">Überwachen</string>
+    <string name="social_presence_and_logs_monitoring">Aktiv</string>
     <string name="social_presence_and_logs_open_conversation">Unterhaltung öffnen</string>
     <string name="social_presence_and_logs_presence_auto_response">Präsenz &amp; Auto-Response</string>
     <string name="social_presence_and_logs_presence_switch_alt">Präsenz und Switch Alt</string>

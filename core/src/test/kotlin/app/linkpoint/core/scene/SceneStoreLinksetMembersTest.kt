@@ -238,4 +238,57 @@ class SceneStoreLinksetMembersTest {
         )
         assertTrue("No newly attached prims should remain in spatial queries", visible.isEmpty())
     }
+
+    @Test
+    fun isAttachedAndCanSitOnHandleRezzedLinksetsAvatarsAndAttachments() {
+        val store = SceneStore()
+        val avatar = prim(localId = 1L, isAvatar = true)
+        val rezzedRoot = prim(localId = 10L)
+        val rezzedChild = prim(localId = 11L, parentId = 10L)
+        val rezzedGrandChild = prim(localId = 12L, parentId = 11L)
+
+        // Single-hop and multi-hop attachments parented under an avatar (even with attachmentPoint = 0).
+        val attachRoot = prim(localId = 20L, parentId = 1L, attachmentPoint = 0)
+        val attachChild = prim(localId = 21L, parentId = 20L, attachmentPoint = 0)
+        val attachGrandChild = prim(localId = 22L, parentId = 21L, attachmentPoint = 0)
+
+        // Attachment whose attachmentPoint != 0 arrives before its wearing avatar is in SceneStore.
+        val orphanAttachRoot = prim(localId = 30L, parentId = 999L, attachmentPoint = 6)
+        val orphanAttachChild = prim(localId = 31L, parentId = 30L, attachmentPoint = 0)
+
+        // Attachment worn by a seated avatar (attachment -> avatar -> chair).
+        val seatedAvatar = prim(localId = 40L, parentId = 10L, isAvatar = true)
+        val seatedAvatarHat = prim(localId = 41L, parentId = 40L, attachmentPoint = 2)
+
+        for (o in listOf(
+            avatar,
+            rezzedRoot,
+            rezzedChild,
+            rezzedGrandChild,
+            attachRoot,
+            attachChild,
+            attachGrandChild,
+            orphanAttachRoot,
+            orphanAttachChild,
+            seatedAvatar,
+            seatedAvatarHat,
+        )) {
+            store.putForTest(o)
+        }
+
+        assertFalse(store.isAttached(avatar))
+        assertFalse(store.canSitOn(avatar))
+        assertFalse(store.isAttached(seatedAvatar))
+        assertFalse(store.canSitOn(seatedAvatar))
+
+        for (rezzed in listOf(rezzedRoot, rezzedChild, rezzedGrandChild)) {
+            assertFalse("Rezzed prim ${rezzed.localId} must not be attached", store.isAttached(rezzed))
+            assertTrue("Rezzed prim ${rezzed.localId} must be eligible to sit on", store.canSitOn(rezzed))
+        }
+
+        for (attached in listOf(attachRoot, attachChild, attachGrandChild, orphanAttachRoot, orphanAttachChild, seatedAvatarHat)) {
+            assertTrue("Worn attachment ${attached.localId} must be detected as attached", store.isAttached(attached))
+            assertFalse("Worn attachment ${attached.localId} must not be eligible to sit on", store.canSitOn(attached))
+        }
+    }
 }

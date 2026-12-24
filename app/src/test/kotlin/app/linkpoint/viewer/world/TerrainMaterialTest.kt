@@ -32,18 +32,37 @@ class TerrainMaterialTest {
         )
         val f = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        return f.readText()
+        val files = when (f.name) {
+            "WorldRenderer.kt" -> listOf(
+                f,
+                File(f.parentFile, "WorldRendererPolicies.kt"),
+                File(f.parentFile, "WorldRendererHelpers.kt"),
+                File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(f)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
-    private fun terrainMat(): String {
+    private fun mat(fileName: String): String {
         val dir = materialsDir()
-        val f = File(dir, "terrain.mat")
-        assertTrue("terrain.mat missing under $dir", f.isFile)
+        val f = File(dir, fileName)
+        assertTrue("$fileName missing under $dir", f.isFile)
         return MatFileParser.expandIncludes(f.readText()) { includePath ->
             File(File(dir, "include"), includePath).takeIf { it.isFile }?.readText()
                 ?: File(dir, includePath).takeIf { it.isFile }?.readText()
         }
     }
+
+    private fun terrainMat(): String = mat("terrain.mat")
 
     @Test
     fun terrainMaterialUsesLitShadingAndBlendedPbrParameters() {
@@ -314,8 +333,8 @@ class TerrainMaterialTest {
             src.contains("void postLighting("),
         )
         assertTrue(
-            "terrain.mat must write exposed postAdd with alpha 0.0 above water",
-            src.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"),
+            "terrain.mat must blend exposed postAdd and aerial fog above water",
+            src.contains("material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);"),
         )
         assertTrue(
             "terrain.mat must blend exposed underwater fog inline via postLightingColor",
@@ -431,5 +450,25 @@ class TerrainMaterialTest {
         assertEquals(0f, resolveTerrainSrgbUseFlag(applied = false, supportsSrgb8A8 = false), 0f)
         assertEquals(1f, resolveTerrainSrgbUseFlag(applied = true, supportsSrgb8A8 = true), 0f)
         assertEquals(2f, resolveTerrainSrgbUseFlag(applied = true, supportsSrgb8A8 = false), 0f)
+    }
+
+    @Test
+    fun terrainAndTerrainLowEvaluateZUpAerialFogWithFogVariantFilterAndSevenSamplers() {
+        for (fileName in listOf("terrain.mat", "terrain_low.mat")) {
+            val parsed = MatFileParser.parse(mat(fileName))
+            assertTrue("$fileName must include 'fog' in variantFilter", parsed.variantFilter.any { it.equals("fog", ignoreCase = true) })
+            assertFalse("$fileName must not include 'ssr' in variantFilter", parsed.variantFilter.any { it.equals("ssr", ignoreCase = true) })
+            assertFalse("$fileName must not include 'vsm' in variantFilter", parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) })
+            val paramNames = parsed.parameters.map { it.name }.toSet()
+            val expectedAerialParams = setOf(
+                "uAerialFogParams",
+                "uAerialFogColor",
+                "uAerialFogInscatterColor",
+                "uAerialFogLightDirPower",
+            )
+            assertTrue("$fileName must declare aerial fog uniforms $expectedAerialParams", paramNames.containsAll(expectedAerialParams))
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertEquals("$fileName must keep exactly 7 user samplers", 7, samplerCount)
+        }
     }
 }

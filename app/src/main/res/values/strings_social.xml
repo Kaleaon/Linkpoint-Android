@@ -1,4 +1,36 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alt_monitor_accept">Accept</string>
+    <string name="alt_monitor_close_cd">Close Alt Monitor</string>
+    <string name="alt_monitor_decline">Decline</string>
+    <string name="alt_monitor_disconnect">Disconnect</string>
+    <string name="alt_monitor_empty_alts">No companion alts are connected. Tap Manage Alts to monitor up to 2 alts in the background.</string>
+    <string name="alt_monitor_empty_inbox">No recent IMs, payments, notices, or offers for %1$s yet.</string>
+    <string name="alt_monitor_group_notice">Group Notice</string>
+    <string name="alt_monitor_inventory_offer">Inventory Offer</string>
+    <string name="alt_monitor_inventory_offer_body">%1$s offered “%2$s”</string>
+    <string name="alt_monitor_just_now">Just now</string>
+    <string name="alt_monitor_manage_alts">Manage Alts</string>
+    <string name="alt_monitor_payment_received">Payment Received</string>
+    <string name="alt_monitor_payment_sent">Payment Sent</string>
+    <string name="alt_monitor_promote_to_3d">Promote to 3D</string>
+    <string name="alt_monitor_reply_no_thread">Tap an IM to reply as %1$s</string>
+    <string name="alt_monitor_reply_placeholder">Reply as %1$s…</string>
+    <string name="alt_monitor_reply_to_hint">Replying to %1$s</string>
+    <string name="alt_monitor_send_cd">Send message</string>
+    <string name="alt_monitor_status_connecting">Connecting…</string>
+    <string name="alt_monitor_status_offline">Offline</string>
+    <string name="alt_monitor_status_online">Online</string>
+    <string name="alt_monitor_status_reconnecting">Reconnecting…</string>
+    <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
+    <string name="alt_monitor_title">Alt Monitor</string>
+    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
+    <string name="alt_monitor_topbar_badge_cd">Open Alt Monitor</string>
+    <string name="alt_monitor_topbar_badge_unread">Alts · %1$d (%2$d)</string>
+    <plurals name="alt_monitor_unread_count">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
+    <string name="alt_monitor_you_label">You</string>
     <string name="camera_permission_recovery_color_eyedropper_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample live colors with the camera eyedropper.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Camera access for color eyedropper</string>
     <string name="camera_permission_recovery_eep_lighting_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample real-world lighting for your EEP sky.</string>
@@ -277,6 +309,8 @@
         <item quantity="other">%1$d worn items or folders containing worn items will be skipped.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Move demos to Trash?</string>
+    <string name="inventory_filter_always_sort_folders_by_name">Always sort folders by name</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">Keep folders alphabetical even when sorting by newest</string>
     <string name="inventory_filter_date_days">Days</string>
     <string name="inventory_filter_date_hours">Hours</string>
     <string name="inventory_filter_date_newer_than">Newer than</string>
@@ -284,12 +318,15 @@
     <string name="inventory_filter_more_types_helper">Selecting an extra type clears the category filter.</string>
     <string name="inventory_filter_section_category">Category (single select)</string>
     <string name="inventory_filter_section_date">Date</string>
+    <string name="inventory_filter_section_folder_sorting">Folder sorting</string>
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>
     <string name="inventory_filter_section_permissions">Permissions (multi-select)</string>
     <string name="inventory_filter_section_scope">Scope</string>
     <string name="inventory_filter_since_logoff">Since logoff</string>
     <string name="inventory_filter_since_logoff_fallback_summary">No prior logoff yet; using current login time.</string>
     <string name="inventory_filter_since_logoff_summary">Since previous session ended</string>
+    <string name="inventory_filter_system_folders_to_top">System folders to top</string>
+    <string name="inventory_filter_system_folders_to_top_summary">Keep default Second Life folders above custom folders</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filters, %1$d active</item>
         <item quantity="other">Filters, %1$d active</item>
@@ -456,6 +493,13 @@
     <string name="outfits_worn_attachment_touched">Touched %1$s.</string>
     <string name="outfits_worn_layer">%1$s · Layer %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Required body part</string>
+    <string name="parcel_action_eject_and_ban">Eject and Ban</string>
+    <string name="parcel_action_eject_only">Eject Only</string>
+    <string name="parcel_action_unfreeze">Unfreeze</string>
+    <string name="parcel_eject_confirm_message">Remove this resident from your parcel, or eject and add them to the parcel ban list.</string>
+    <string name="parcel_eject_confirm_title">Eject %1$s?</string>
+    <string name="parcel_freeze_confirm_message">Freeze this resident in place on your parcel, or unfreeze them to restore movement.</string>
+    <string name="parcel_freeze_confirm_title">Freeze %1$s?</string>
     <string name="radar_action_derender">Derender</string>
     <string name="radar_action_estate_ban">Estate Ban</string>
     <string name="radar_action_freeze">Freeze</string>
@@ -547,6 +591,9 @@
     <string name="social_accounts_grid_active">%1$s · Active</string>
     <string name="social_accounts_remove_resident_cd">Remove %1$s</string>
     <string name="social_accounts_saved_password_cd">Saved password</string>
+    <string name="social_alt_monitor_limit_reached">Up to 2 companion alts can be monitored at once.</string>
+    <string name="social_alt_monitor_password_required">Save this account’s password to monitor in the background.</string>
+    <string name="social_alt_monitor_tos_required">Accept this grid’s Terms of Service before monitoring.</string>
     <string name="social_alt_switch_biometric_cancelled">Biometric unlock cancelled. Account switch aborted.</string>
     <string name="social_alt_switch_biometric_failed">Biometric unlock failed: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Verify your identity to sign in as %1$s</string>
@@ -664,6 +711,10 @@
     <string name="social_chat_history_recalling">Recalling sent message</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s is typing…</string>
+    <plurals name="social_chat_landmark_avatars">
+        <item quantity="one">%1$d avatar</item>
+        <item quantity="other">%1$d avatars</item>
+    </plurals>
     <string name="social_chat_landmark_save">Save</string>
     <string name="social_chat_landmark_saved">Saved</string>
     <string name="social_chat_landmark_view_map">View on Map</string>
@@ -1142,6 +1193,8 @@
     <string name="social_presence_and_logs_clear_chat_logs">Clear Chat Logs?</string>
     <string name="social_presence_and_logs_delete_all_stored_local_chat">Delete all stored local chat, IM, and group transcripts for %1$s? This cannot be undone.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Filter by resident, channel, or keyword…</string>
+    <string name="social_presence_and_logs_monitor">Monitor</string>
+    <string name="social_presence_and_logs_monitoring">Monitoring</string>
     <string name="social_presence_and_logs_open_conversation">Open conversation</string>
     <string name="social_presence_and_logs_presence_auto_response">Presence &amp; Auto-Response</string>
     <string name="social_presence_and_logs_presence_switch_alt">Presence &amp; Switch Alt</string>

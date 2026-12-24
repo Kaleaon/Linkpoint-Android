@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.AvatarComplexitySummary
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.model.SimTelemetry
@@ -26,6 +27,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -57,6 +59,7 @@ internal fun WorldStatsAndPerformanceOverlay(
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
+    avatarComplexityProvider: () -> AvatarComplexitySummary? = { null },
     perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxOverlayHeight: Dp = Dp.Unspecified,
 ) {
@@ -94,6 +97,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             assetTelemetryProvider = assetTelemetryProvider,
             streamerStatsProvider = streamerStatsProvider,
             networkTelemetryProvider = networkTelemetryProvider,
+            avatarComplexityProvider = avatarComplexityProvider,
             simTelemetryFlow = simTelemetryFlow,
             perfOverlayScale = perfOverlayScale,
             maxOverlayHeight = perOverlayMaxHeight,
@@ -104,6 +108,7 @@ internal fun WorldStatsAndPerformanceOverlay(
         val look = LocalLinkpointLook.current
         val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
         val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
+        val isCyberpunk = layout.navChrome == NavChrome.CYBERPUNK
         val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
         val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
         val scaledStatsStyle = MaterialTheme.typography.labelSmall
@@ -161,7 +166,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             }
         }
         // Compact telemetry strip (toggled via World Tools -> Stats)
-        if (isPipBoy || isStargate) {
+        if (isPipBoy || isStargate || isCyberpunk) {
             ThemedHudSurface(
                 modifier = modifier
                     .widthIn(max = maxOverlayWidth)
@@ -171,13 +176,17 @@ internal fun WorldStatsAndPerformanceOverlay(
                 content = statsContent,
             )
         } else {
+            val statsSurface = cs.hudOverlaySurface(look)
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
-                containerColor = cs.hudOverlaySurface(),
+                containerColor = statsSurface,
                 contentColor = cs.onSurface,
                 border = if (layout.borderWidth > 0.dp) {
-                    look.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
+                    look.borderStroke(
+                        cs.hudOverlayBorderColor(look, surfaceBackground = statsSurface),
+                        width = layout.borderWidth,
+                    )
                 } else {
                     look.viewportOverlayBorder
                 },
@@ -203,6 +212,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
+    avatarComplexityProvider: () -> AvatarComplexitySummary? = { null },
     simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
     perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxOverlayHeight: Dp = Dp.Unspecified,
@@ -212,6 +222,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
     val assetTelemetry = remember(stats) { assetTelemetryProvider() }
     val streamerStats = remember(stats) { streamerStatsProvider() }
     val networkTelemetry = remember(stats) { networkTelemetryProvider() }
+    val avatarComplexity = remember(stats) { avatarComplexityProvider() }
     WorldPerformanceMonitorOverlay(
         stats = stats,
         vramBudgetMb = vramBudgetMb,
@@ -223,6 +234,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
         assetTelemetry = assetTelemetry,
         streamerStats = streamerStats,
         networkTelemetry = networkTelemetry,
+        avatarComplexity = avatarComplexity,
         simTelemetry = simTelemetry,
         scale = perfOverlayScale,
         maxHeight = maxOverlayHeight,

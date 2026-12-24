@@ -26,8 +26,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +78,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -315,6 +314,7 @@ internal fun OfflineDressingRoomSheet(
         onDismissRequest = onDismiss,
         paneTitle = displayTitle,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        hingeSafe = false,
     ) { dismiss ->
         HingeSafeModalFrame(
             paneContentAlignment = Alignment.Center,
@@ -338,7 +338,7 @@ internal fun OfflineDressingRoomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .safeAreaChromePadding()
-                    .padding(horizontal = if (bounds.isBoundedTabletModal) 24.dp else 12.dp, vertical = 16.dp),
+                    .padding(horizontal = if (bounds.isBoundedTabletModal) LocalLinkpointDensity.current.controlHorizontalPadding else LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.sectionSpacing),
                 contentAlignment = Alignment.Center,
             ) {
                 ThemedCard(
@@ -715,7 +715,7 @@ private fun DressingRoomViewport(
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp),
+                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 if (renderer != null) {
@@ -726,7 +726,7 @@ private fun DressingRoomViewport(
                             .testTag("offline_dressing_room_reset_camera"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = stringResource(R.string.offline_dressing_room_reset_camera_cd),
                         )
                     }
@@ -846,7 +846,7 @@ private fun DressingRoomActionBar(
             onClick = onSavePortrait,
             enabled = canSavePortrait,
             variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -867,7 +867,7 @@ private fun DressingRoomActionBar(
         ThemedButton(
             onClick = onQueueForNextLogin,
             variant = if (isQueuedForNextLogin) ThemedButtonVariant.TONAL else ThemedButtonVariant.PRIMARY,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -875,7 +875,7 @@ private fun DressingRoomActionBar(
                 .testTag("offline_dressing_room_queue_action"),
         ) {
             Icon(
-                imageVector = if (isQueuedForNextLogin) Icons.Filled.Check else Icons.Filled.ViewInAr,
+                imageVector = if (isQueuedForNextLogin) LinkpointIcons.Status.Confirm else Icons.Filled.ViewInAr,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )

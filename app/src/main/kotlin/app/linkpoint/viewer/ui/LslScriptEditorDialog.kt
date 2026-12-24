@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,8 +43,6 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FindReplace
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -92,6 +91,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.lsl.LslPreprocessorConfig
+import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
+import app.linkpoint.core.lsl.LslPreprocessorDiagnosticCode
+import app.linkpoint.core.lsl.LslPreprocessorDiagnosticSeverity
 import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.lsl.LslUnprocessedBlockCodec
 import app.linkpoint.core.model.ConnectionState
@@ -99,6 +101,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ScriptLanguage
 import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.script.ScriptAssistantEngine
 import app.linkpoint.core.script.ScriptDictationFormatter
 import app.linkpoint.core.script.ScriptLintDiagnostic
@@ -112,6 +116,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -135,6 +140,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -479,7 +485,13 @@ internal object LslScriptEditorLogic {
 
     fun shouldFetchSource(hasLoadedSource: Boolean, loadAttempt: Int): Boolean = !hasLoadedSource || loadAttempt > 0
 
-    fun isMaskedOrMissingAssetId(assetId: UUID?): Boolean = assetId == null || (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L)
+    // Null/blank/invisible/BoM sentinel asset IDs name no readable script asset:
+    // task scripts must load via task transfer, never a ViewerAsset fetch.
+    fun isMaskedOrMissingAssetId(assetId: UUID?): Boolean = assetId == null ||
+        (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) ||
+        assetId == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        AvatarTextureSlots.isBomSentinel(assetId)
 
     fun resolveLoadMode(
         isTaskScript: Boolean,
@@ -795,6 +807,7 @@ private fun LslScriptEditorDialogContent(
     var loadError by remember(itemId) { mutableStateOf<String?>(null) }
     var loadAttempt by remember(itemId) { mutableIntStateOf(0) }
     var compileErrors by remember(itemId) { mutableStateOf<List<String>>(emptyList()) }
+    var compilePreprocessorDiagnostics by remember(itemId) { mutableStateOf<List<LslPreprocessorDiagnostic>>(emptyList()) }
     var lintDiagnostics by remember(itemId) { mutableStateOf<List<ScriptLintDiagnostic>>(emptyList()) }
     var showLocalLintBanner by remember(itemId) { mutableStateOf(false) }
     var pendingUploadConfirm by remember(itemId) { mutableStateOf(false) }
@@ -1343,6 +1356,7 @@ private fun LslScriptEditorDialogContent(
                             }
                             applyEditorEdit(TextFieldValue(text = decoded.text, selection = TextRange(0)))
                             compileErrors = emptyList()
+                            compilePreprocessorDiagnostics = emptyList()
                             val label = displayName?.takeIf { it.isNotBlank() }
                                 ?: ScriptFileTransferLogic.suggestedExportFileName(
                                     scriptName = scriptName,
@@ -1548,7 +1562,7 @@ private fun LslScriptEditorDialogContent(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = if (running) Icons.Filled.PlayArrow else Icons.Filled.Stop,
+                            imageVector = if (running) LinkpointIcons.Media.Play else Icons.Filled.Stop,
                             contentDescription = if (running) {
                                 stringResource(R.string.world_lsl_script_editor_running)
                             } else {
@@ -1581,7 +1595,7 @@ private fun LslScriptEditorDialogContent(
         Column(Modifier.fillMaxSize().imePadding()) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     testTag = "lsl_reconnecting_banner",
                 )
             }
@@ -1758,7 +1772,7 @@ private fun LslScriptEditorDialogContent(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .widthIn(max = 340.dp)
-                                .padding(horizontal = 24.dp, vertical = 16.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
                                 .testTag("lsl_read_only_state"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -1775,7 +1789,7 @@ private fun LslScriptEditorDialogContent(
                                     tint = cs.onSurfaceVariant,
                                 )
                             }
-                            Spacer(Modifier.height(16.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
                             Text(
                                 text = stringResource(R.string.world_lsl_script_editor_read_only_title),
                                 style = MaterialTheme.typography.titleMedium,
@@ -1783,7 +1797,7 @@ private fun LslScriptEditorDialogContent(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.linkpointHeading(),
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
                             Text(
                                 text = stringResource(R.string.world_lsl_script_editor_read_only_body),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -1806,7 +1820,7 @@ private fun LslScriptEditorDialogContent(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .widthIn(max = 320.dp)
-                                .padding(horizontal = 24.dp, vertical = 16.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
                                 .testTag("lsl_load_error_state"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -1823,7 +1837,7 @@ private fun LslScriptEditorDialogContent(
                                     tint = cs.error,
                                 )
                             }
-                            Spacer(Modifier.height(16.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
                             Text(
                                 text = stringResource(R.string.world_lsl_script_editor_load_error_title),
                                 style = MaterialTheme.typography.titleMedium,
@@ -1831,7 +1845,7 @@ private fun LslScriptEditorDialogContent(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.linkpointHeading(),
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
                             Text(
                                 text = stringResource(
                                     R.string.world_lsl_script_editor_load_error_body,
@@ -1841,7 +1855,7 @@ private fun LslScriptEditorDialogContent(
                                 color = cs.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
-                            Spacer(Modifier.height(20.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
                             ThemedButton(
                                 onClick = {
                                     loadError = null
@@ -1883,7 +1897,7 @@ private fun LslScriptEditorDialogContent(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .verticalScroll(vScroll)
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             ) {
                                 Text(
                                     text = lineNumbersText,
@@ -1893,7 +1907,7 @@ private fun LslScriptEditorDialogContent(
                                     ),
                                     modifier = Modifier
                                         .width(44.dp)
-                                        .padding(horizontal = 8.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                                 )
                                 Box(
                                     modifier = Modifier
@@ -1915,6 +1929,7 @@ private fun LslScriptEditorDialogContent(
                                         editorBringIntoViewRequester.bringIntoView()
                                     }
                                 }
+                                val editorInteractionSource = remember { MutableInteractionSource() }
                                 BasicTextField(
                                     value = editorValue,
                                     onValueChange = { next ->
@@ -1925,6 +1940,7 @@ private fun LslScriptEditorDialogContent(
                                         }
                                     },
                                     readOnly = readOnly,
+                                    interactionSource = editorInteractionSource,
                                     onTextLayout = { textLayoutResult = it },
                                     textStyle = editorCodeStyle.copy(
                                         color = cs.onSurface,
@@ -1933,6 +1949,7 @@ private fun LslScriptEditorDialogContent(
                                     visualTransformation = lslTransformation,
                                     modifier = Modifier
                                         .weight(1f)
+                                        .linkpointFocusRing(interactionSource = editorInteractionSource)
                                         .horizontalScroll(hScroll)
                                         .bringIntoViewRequester(editorBringIntoViewRequester)
                                         .onFocusChanged { focusState ->
@@ -1952,7 +1969,7 @@ private fun LslScriptEditorDialogContent(
                                                 }
                                             }
                                         }
-                                        .padding(horizontal = 10.dp)
+                                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing)
                                         .worldTextInputFocus(host.worldInput)
                                         .semantics {
                                             contentDescription = lslSourceCd
@@ -2001,6 +2018,7 @@ private fun LslScriptEditorDialogContent(
                 showLocalLintBanner = false
                 saving = true
                 compileErrors = emptyList()
+                compilePreprocessorDiagnostics = emptyList()
                 statusText = context.getString(R.string.world_lsl_script_editor_status_compiling)
                 statusIsError = false
                 scope.launch {
@@ -2027,6 +2045,7 @@ private fun LslScriptEditorDialogContent(
                             )
                         }
                         compileErrors = res.errors
+                        compilePreprocessorDiagnostics = res.preprocessorDiagnostics
                         if (res.compiled) {
                             initialSource = source
                             statusIsError = false
@@ -2042,10 +2061,15 @@ private fun LslScriptEditorDialogContent(
                             }
                         } else {
                             statusIsError = true
+                            val errorCount = if (res.preprocessorDiagnostics.isNotEmpty()) {
+                                res.preprocessorDiagnostics.size
+                            } else {
+                                res.errors.size
+                            }
                             statusText = context.resources.getQuantityString(
                                 R.plurals.world_lsl_script_editor_status_compile_failed,
-                                res.errors.size,
-                                res.errors.size,
+                                errorCount,
+                                errorCount,
                             )
                         }
                     } catch (ce: CancellationException) {
@@ -2064,12 +2088,17 @@ private fun LslScriptEditorDialogContent(
                 }
             }
 
+            val formattedCompileErrors = if (compilePreprocessorDiagnostics.isNotEmpty()) {
+                compilePreprocessorDiagnostics.map { formatLslPreprocessorDiagnostic(context, it) }
+            } else {
+                compileErrors
+            }
             val previewDiagnostics = if (isLslTarget && preprocConfig.enabled && activeTab == LslEditorTab.PREPROCESSED) {
-                preprocResult?.diagnostics.orEmpty().map { it.formatForCompilerBanner() }
+                preprocResult?.diagnostics.orEmpty().map { formatLslPreprocessorDiagnostic(context, it) }
             } else {
                 emptyList()
             }
-            val displayedErrors = if (compileErrors.isNotEmpty()) compileErrors else previewDiagnostics
+            val displayedErrors = if (formattedCompileErrors.isNotEmpty()) formattedCompileErrors else previewDiagnostics
             val showingLocalLint = showLocalLintBanner && lintDiagnostics.isNotEmpty() && displayedErrors.isEmpty()
             if (displayedErrors.isNotEmpty() || !statusText.isNullOrBlank() || showingLocalLint) {
                 val hasErrorStatus = statusIsError || displayedErrors.isNotEmpty() || showingLocalLint
@@ -2082,7 +2111,7 @@ private fun LslScriptEditorDialogContent(
                         .background(
                             if (hasErrorStatus) cs.errorContainer.copy(alpha = 0.4f) else cs.surfaceContainerLow, // guardrail-allow-container-alpha: legacy LSL error banner verified by LslScriptEditorLogicTest
                         )
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
                         .then(
                             if (hasErrorStatus) {
                                 Modifier.linkpointAssertiveAlert()
@@ -2256,7 +2285,7 @@ private fun LslScriptEditorDialogContent(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedFlowActionRow(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
             ) {
                 if (objectId != null) {
@@ -2288,7 +2317,7 @@ private fun LslScriptEditorDialogContent(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_reset_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                         Text(stringResource(R.string.world_lsl_script_editor_reset))
                     }
                 }
@@ -2313,6 +2342,7 @@ private fun LslScriptEditorDialogContent(
                             lintDiagnostics = currentDiagnostics
                             if (currentDiagnostics.any { it.severity == ScriptLintSeverity.ERROR }) {
                                 compileErrors = emptyList()
+                                compilePreprocessorDiagnostics = emptyList()
                                 statusText = null
                                 statusIsError = false
                                 showLocalLintBanner = true
@@ -2478,7 +2508,7 @@ private fun LslSearchAndReplaceToolbar(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
             .testTag("lsl_search_toolbar"),
     ) {
         val fontScale = currentEffectiveFontScale()
@@ -2550,7 +2580,7 @@ private fun LslSearchAndReplaceToolbar(
                     enabled = goToLineInput.isNotBlank(),
                     onClick = onGoToLine,
                     variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = LocalLinkpointDensity.current.menuItemContentPadding,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("lsl_goto_line_button"),
@@ -2751,7 +2781,7 @@ private fun LslReplaceSection(
             enabled = hasMatches,
             onClick = onReplaceCurrent,
             variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("lsl_replace_button"),
@@ -2762,7 +2792,7 @@ private fun LslReplaceSection(
             enabled = hasMatches,
             onClick = onReplaceAll,
             variant = ThemedButtonVariant.TONAL,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("lsl_replace_all_button"),
@@ -2839,7 +2869,7 @@ internal fun ScriptEditorToolbar(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(start = 12.dp, end = 4.dp),
+            .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
@@ -3070,7 +3100,7 @@ private fun ScriptSymbolAccessoryBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
             .testTag("lsl_symbol_bar"),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
@@ -3114,7 +3144,7 @@ private fun SymbolAccessoryKey(
     ThemedSurface(
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         useDefaultBorder = false,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -3129,7 +3159,7 @@ private fun SymbolAccessoryKey(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
         ) {
             Text(
                 text = label,
@@ -3764,8 +3794,9 @@ internal fun formatScriptLintDiagnostic(
             )
 
         is ScriptLintReason.WrongArgCount ->
-            context.getString(
-                R.string.world_lsl_script_editor_lint_wrong_arg_count,
+            context.resources.getQuantityString(
+                R.plurals.world_lsl_script_editor_lint_wrong_arg_count,
+                reason.expectedArgs,
                 reason.functionName,
                 reason.expectedArgs,
                 reason.actualArgs,
@@ -3795,4 +3826,182 @@ internal fun formatScriptLintDiagnostic(
             )
     }
     return "(${diagnostic.line}, ${diagnostic.column}) : $severityTag : $message"
+}
+
+internal fun formatLslPreprocessorDiagnostic(
+    context: Context,
+    diagnostic: LslPreprocessorDiagnostic,
+): String {
+    val prefix = when (diagnostic.severity) {
+        LslPreprocessorDiagnosticSeverity.ERROR ->
+            context.getString(R.string.world_lsl_preproc_severity_error)
+
+        LslPreprocessorDiagnosticSeverity.WARNING ->
+            context.getString(R.string.world_lsl_preproc_severity_warning)
+    }
+    val arg0 = diagnostic.args.getOrNull(0).orEmpty()
+    val arg1 = diagnostic.args.getOrNull(1).orEmpty()
+    val arg2 = diagnostic.args.getOrNull(2).orEmpty()
+    val message = when (diagnostic.code) {
+        LslPreprocessorDiagnosticCode.UNTERMINATED_CONDITIONAL ->
+            context.getString(R.string.world_lsl_preproc_diag_unterminated_conditional)
+
+        LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_IFDEF ->
+            context.getString(R.string.world_lsl_preproc_diag_expected_macro_name_after_ifdef)
+
+        LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_IFNDEF ->
+            context.getString(R.string.world_lsl_preproc_diag_expected_macro_name_after_ifndef)
+
+        LslPreprocessorDiagnosticCode.UNEXPECTED_ELIF ->
+            context.getString(R.string.world_lsl_preproc_diag_unexpected_elif)
+
+        LslPreprocessorDiagnosticCode.ELIF_AFTER_ELSE ->
+            context.getString(R.string.world_lsl_preproc_diag_elif_after_else)
+
+        LslPreprocessorDiagnosticCode.UNEXPECTED_ELSE ->
+            context.getString(R.string.world_lsl_preproc_diag_unexpected_else)
+
+        LslPreprocessorDiagnosticCode.DUPLICATE_ELSE ->
+            context.getString(R.string.world_lsl_preproc_diag_duplicate_else)
+
+        LslPreprocessorDiagnosticCode.UNEXPECTED_ENDIF ->
+            context.getString(R.string.world_lsl_preproc_diag_unexpected_endif)
+
+        LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_UNDEF ->
+            context.getString(R.string.world_lsl_preproc_diag_expected_macro_name_after_undef)
+
+        LslPreprocessorDiagnosticCode.WARNING_DIRECTIVE ->
+            arg0.ifEmpty { context.getString(R.string.world_lsl_preproc_diag_warning_directive_empty) }
+
+        LslPreprocessorDiagnosticCode.ERROR_DIRECTIVE ->
+            arg0.ifEmpty { context.getString(R.string.world_lsl_preproc_diag_error_directive_empty) }
+
+        LslPreprocessorDiagnosticCode.UNKNOWN_DIRECTIVE ->
+            context.getString(R.string.world_lsl_preproc_diag_unknown_directive, arg0)
+
+        LslPreprocessorDiagnosticCode.INVALID_DEFINE_DIRECTIVE ->
+            context.getString(R.string.world_lsl_preproc_diag_invalid_define_directive)
+
+        LslPreprocessorDiagnosticCode.UNTERMINATED_MACRO_PARAM_LIST ->
+            context.getString(R.string.world_lsl_preproc_diag_unterminated_macro_param_list, arg0)
+
+        LslPreprocessorDiagnosticCode.INVALID_MACRO_PARAM ->
+            context.getString(R.string.world_lsl_preproc_diag_invalid_macro_param, arg0)
+
+        LslPreprocessorDiagnosticCode.INVALID_INCLUDE_SYNTAX ->
+            context.getString(R.string.world_lsl_preproc_diag_invalid_include_syntax)
+
+        LslPreprocessorDiagnosticCode.CIRCULAR_INCLUDE ->
+            context.getString(R.string.world_lsl_preproc_diag_circular_include, arg0)
+
+        LslPreprocessorDiagnosticCode.MAX_INCLUDE_DEPTH_EXCEEDED ->
+            context.getString(
+                R.string.world_lsl_preproc_diag_max_include_depth_exceeded,
+                arg0.toIntOrNull() ?: 0,
+                arg1,
+            )
+
+        LslPreprocessorDiagnosticCode.INCLUDE_NOT_FOUND ->
+            context.getString(R.string.world_lsl_preproc_diag_include_not_found, arg0)
+
+        LslPreprocessorDiagnosticCode.INCLUDE_NOT_FOUND_WITH_LOCATIONS ->
+            context.getString(
+                R.string.world_lsl_preproc_diag_include_not_found_with_locations,
+                arg0,
+                arg1,
+            )
+
+        LslPreprocessorDiagnosticCode.INCLUDE_LOAD_FAILED ->
+            context.getString(
+                R.string.world_lsl_preproc_diag_include_load_failed,
+                arg0,
+                arg1,
+            )
+
+        LslPreprocessorDiagnosticCode.MACRO_ARG_COUNT_MISMATCH -> {
+            val expectedCount = arg1.toIntOrNull() ?: 0
+            val actualCount = arg2.toIntOrNull() ?: 0
+            context.resources.getQuantityString(
+                R.plurals.world_lsl_preproc_diag_macro_arg_count_mismatch,
+                expectedCount,
+                arg0,
+                expectedCount,
+                actualCount,
+            )
+        }
+
+        LslPreprocessorDiagnosticCode.EMPTY_IF_EXPRESSION ->
+            context.getString(R.string.world_lsl_preproc_diag_empty_if_expression)
+
+        LslPreprocessorDiagnosticCode.IF_EXPR_UNEXPECTED_TOKEN ->
+            context.getString(R.string.world_lsl_preproc_diag_if_expr_unexpected_token, arg0)
+
+        LslPreprocessorDiagnosticCode.IF_EXPR_EXPECTED_TERNARY_COLON ->
+            context.getString(R.string.world_lsl_preproc_diag_if_expr_expected_ternary_colon)
+
+        LslPreprocessorDiagnosticCode.IF_EXPR_DIVISION_BY_ZERO ->
+            context.getString(R.string.world_lsl_preproc_diag_if_expr_division_by_zero)
+
+        LslPreprocessorDiagnosticCode.IF_EXPR_MODULO_BY_ZERO ->
+            context.getString(R.string.world_lsl_preproc_diag_if_expr_modulo_by_zero)
+
+        LslPreprocessorDiagnosticCode.IF_EXPR_MISSING_CLOSING_PAREN ->
+            context.getString(R.string.world_lsl_preproc_diag_if_expr_missing_closing_paren)
+
+        LslPreprocessorDiagnosticCode.IF_EXPR_INVALID_HEX_LITERAL ->
+            context.getString(R.string.world_lsl_preproc_diag_if_expr_invalid_hex_literal, arg0)
+
+        LslPreprocessorDiagnosticCode.IF_EXPR_INVALID_INT_LITERAL ->
+            context.getString(R.string.world_lsl_preproc_diag_if_expr_invalid_int_literal, arg0)
+
+        LslPreprocessorDiagnosticCode.IF_EXPR_EXPECTED_EXPRESSION ->
+            context.getString(R.string.world_lsl_preproc_diag_if_expr_expected_expression)
+
+        LslPreprocessorDiagnosticCode.EXPANSION_CHAR_BUDGET_EXCEEDED ->
+            context.getString(
+                R.string.world_lsl_preproc_diag_expansion_char_budget_exceeded,
+                arg0.toLongOrNull() ?: 0L,
+            )
+
+        LslPreprocessorDiagnosticCode.MAX_MACRO_EXPANSIONS_EXCEEDED ->
+            context.getString(
+                R.string.world_lsl_preproc_diag_max_macro_expansions_exceeded,
+                arg0.toIntOrNull() ?: 0,
+                arg1,
+            )
+
+        LslPreprocessorDiagnosticCode.MAX_INCLUDE_EXPANSIONS_EXCEEDED ->
+            context.getString(
+                R.string.world_lsl_preproc_diag_max_include_expansions_exceeded,
+                arg0.toIntOrNull() ?: 0,
+                arg1,
+            )
+
+        LslPreprocessorDiagnosticCode.SWITCH_UNTERMINATED_EXPRESSION ->
+            context.getString(R.string.world_lsl_preproc_diag_switch_unterminated_expression)
+
+        LslPreprocessorDiagnosticCode.SWITCH_EXPECTED_OPEN_BRACE ->
+            context.getString(R.string.world_lsl_preproc_diag_switch_expected_open_brace, arg0)
+
+        LslPreprocessorDiagnosticCode.SWITCH_UNTERMINATED_BLOCK ->
+            context.getString(R.string.world_lsl_preproc_diag_switch_unterminated_block)
+
+        LslPreprocessorDiagnosticCode.SWITCH_DUPLICATE_DEFAULT ->
+            context.getString(R.string.world_lsl_preproc_diag_switch_duplicate_default, arg0)
+
+        LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED ->
+            context.getString(
+                R.string.world_lsl_preproc_diag_output_size_limit_exceeded,
+                arg0.toIntOrNull() ?: 0,
+                arg1.toIntOrNull() ?: 0,
+            )
+    }
+    val fileSuffix = diagnostic.file?.takeIf(String::isNotBlank)?.let { " [$it]" }.orEmpty()
+    val line = diagnostic.line
+    return if (line != null && line > 0) {
+        val safeCol = (diagnostic.col ?: 1).coerceAtLeast(1)
+        "($line, $safeCol) : $prefix$fileSuffix: $message"
+    } else {
+        "$prefix$fileSuffix: $message"
+    }
 }

@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -17,10 +14,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -43,6 +42,9 @@ internal fun BuildStudioCreateTab(
     onRequestDelete: () -> Unit,
     onOpenRezStudioPlan: () -> Unit = {},
     onOpenImportOxp: () -> Unit = {},
+    canQueueOfflineBuild: Boolean = false,
+    gridSettings: BuildGridSettings? = null,
+    onUpdateGridSettings: (((BuildGridSettings) -> BuildGridSettings) -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -79,7 +81,7 @@ internal fun BuildStudioCreateTab(
             )
         }
     }
-    if (backend.isLiveSession && isConnected) {
+    if (backend.isLiveSession) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -87,20 +89,37 @@ internal fun BuildStudioCreateTab(
             ThemedHudChip(
                 label = stringResource(R.string.world_build_rez_studio_plan_here),
                 icon = Icons.Filled.AddBox,
-                enabled = rlvaAllowsRez,
+                enabled = !isConnected || rlvaAllowsRez,
                 onClick = onOpenRezStudioPlan,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_rez_studio_plan_here"),
             )
+            if (isConnected) {
+                ThemedHudChip(
+                    label = stringResource(R.string.world_build_import_oxp_linkset),
+                    icon = LinkpointIcons.Inventory.Archive,
+                    enabled = rlvaAllowsRez,
+                    onClick = onOpenImportOxp,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("build_import_oxp_linkset"),
+                )
+            }
+        }
+    } else {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
             ThemedHudChip(
-                label = stringResource(R.string.world_build_import_oxp_linkset),
-                icon = LinkpointIcons.Inventory.Archive,
-                enabled = rlvaAllowsRez,
-                onClick = onOpenImportOxp,
+                label = stringResource(R.string.world_build_rez_studio_plan_queue_offline_button),
+                icon = LinkpointIcons.Action.UploadFile,
+                enabled = canQueueOfflineBuild,
+                onClick = onOpenRezStudioPlan,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_import_oxp_linkset"),
+                    .testTag("build_queue_offline_outbox"),
             )
         }
     }
@@ -130,10 +149,53 @@ internal fun BuildStudioCreateTab(
             },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_multi_select_toggle"),
         )
+        if (gridSettings != null && onUpdateGridSettings != null) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_studio_filter_my_objects_chip),
+                icon = LinkpointIcons.Avatar.Profile,
+                checked = gridSettings.selectOwnedOnly,
+                onClick = {
+                    onUpdateGridSettings { it.copy(selectOwnedOnly = !it.selectOwnedOnly) }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_filter_owned_only_chip"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_studio_filter_movable_chip),
+                icon = LinkpointIcons.Action.MoveObject,
+                checked = gridSettings.selectMovableOnly,
+                onClick = {
+                    onUpdateGridSettings { it.copy(selectMovableOnly = !it.selectMovableOnly) }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_filter_movable_only_chip"),
+            )
+            val maxDistFormatted = LocaleFormatters.formatTrimmedDecimal(
+                value = BuildGridSettings.sanitizeMaxSelectDistance(gridSettings.maxSelectDistanceMeters).toDouble(),
+                maxDecimals = 0,
+            )
+            ThemedHudChip(
+                label = if (gridSettings.limitSelectDistance) {
+                    stringResource(R.string.world_build_studio_filter_limit_distance_on_chip, maxDistFormatted)
+                } else {
+                    stringResource(R.string.world_build_studio_filter_limit_distance_off_chip)
+                },
+                icon = LinkpointIcons.Nav.Radar,
+                checked = gridSettings.limitSelectDistance,
+                onClick = {
+                    onUpdateGridSettings { it.copy(limitSelectDistance = !it.limitSelectDistance) }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_filter_limit_distance_chip"),
+            )
+        }
         if (canLink) {
             ThemedHudChip(
                 label = stringResource(R.string.world_build_studio_link),
-                icon = Icons.Filled.Link,
+                icon = LinkpointIcons.Action.LinkSlurl,
                 active = true,
                 enabled = isConnected,
                 onClick = {
@@ -156,7 +218,7 @@ internal fun BuildStudioCreateTab(
         if (effectiveSelectedIds.size > 1) {
             ThemedHudChip(
                 label = stringResource(R.string.world_build_studio_clear_selection),
-                icon = Icons.Filled.Refresh,
+                icon = LinkpointIcons.Action.Refresh,
                 onClick = {
                     onClearMultiSelect()
                     onStatus(resources.getString(R.string.world_build_studio_status_cleared_multi_select), false)
@@ -189,7 +251,7 @@ internal fun BuildStudioCreateTab(
             )
             ThemedHudChip(
                 label = stringResource(R.string.world_build_studio_delink),
-                icon = Icons.Filled.LinkOff,
+                icon = LinkpointIcons.Action.Unlink,
                 enabled = isConnected,
                 onClick = {
                     if (backend.delinkObjects(listOf(selectedObject.localId), onError = { onStatus(it, true) })) {

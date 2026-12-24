@@ -432,7 +432,7 @@ class LibraryAutoCopyBeforeWearTest {
 
         val ok = coordinator.syncAddItems(
             itemsToLink = listOf(personalShirt, libraryJacket, personalLinkToLibrary),
-            baseOutfitFolder = libFolder,
+            baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(libFolder),
         )
         assertTrue(ok)
         assertEquals(1, ais.createdLinks.size)
@@ -1756,7 +1756,7 @@ class LibraryAutoCopyBeforeWearTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsReleasesOutfitMutationMutexDuringLibraryCopy(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultReleasesOutfitMutationMutexDuringLibraryCopy(): Unit = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val clothingId = UUID.randomUUID()
@@ -1834,18 +1834,20 @@ class LibraryAutoCopyBeforeWearTest {
                     ),
                 )
 
-                val dispatched = session.wearFolderOutfitItems(shoppingFolderId)
-                assertEquals(1, dispatched)
+                val wearJob = scope.async { session.wearFolderOutfitItemsResult(shoppingFolderId) }
                 withTimeout(5_000L) { copyEntered.await() }
 
                 assertFalse(
-                    "outfitMutationMutex should not be held while wearFolderOutfitItems copies library items",
+                    "outfitMutationMutex should not be held while wearFolderOutfitItemsResult copies library items",
                     session.isOutfitMutationBusy.value,
                 )
                 val personalResult = session.wearItemResult(personalJacket, replace = false)
                 assertTrue("Expected personal wear to succeed while folder library copy is in flight, got $personalResult", personalResult is OutfitActionResult.Success)
 
                 val _ = releaseCopy.complete(Unit)
+                val wearResult = withTimeout(5_000L) { wearJob.await() }
+                assertTrue("Expected Success from wearFolderOutfitItemsResult, got $wearResult", wearResult is OutfitActionResult.Success)
+                assertEquals(1, (wearResult as OutfitActionResult.Success).itemCount)
                 withTimeout(5_000L) {
                     session.wornWearables.first { worn ->
                         worn[WearableType.SHIRT]?.any { it.itemId == copiedShirtId } == true

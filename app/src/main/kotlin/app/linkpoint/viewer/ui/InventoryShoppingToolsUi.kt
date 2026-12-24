@@ -15,9 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -61,6 +58,8 @@ import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
@@ -68,6 +67,7 @@ import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -544,7 +544,11 @@ fun InventoryTexturePreviewDialog(
     val loadFailedError = stringResource(R.string.commerce_inv_texture_load_failed)
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val resolved = inv.resolveItem(item)
-    val assetId = resolved.assetId.takeUnless { resolved.assetType == InventoryActionLogic.ASSET_LINK }
+    val assetId =
+        resolved.assetId.takeUnless {
+            resolved.assetType == InventoryActionLogic.ASSET_LINK || it == Messages.NULL_UUID ||
+                AvatarTextureSlots.isBomSentinel(it)
+        }
     val canSaveAs = InventoryTextureExportLogic.canSaveAs(inv, item)
 
     fun performTextureExport(
@@ -760,7 +764,7 @@ fun InventoryTexturePreviewDialog(
             ThemedSurface(
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f), width = layout.borderWidth),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = layout.borderWidth),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
@@ -857,7 +861,7 @@ fun InventoryTexturePreviewDialog(
 
                         error != null -> {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
@@ -919,7 +923,7 @@ fun InventoryTexturePreviewDialog(
                     }
                     ThemedHudChip(
                         label = stringResource(R.string.commerce_inv_alpha_chip),
-                        icon = Icons.Filled.GridOn,
+                        icon = LinkpointIcons.World.GridNetwork,
                         checked = showCheckerboard,
                         onClick = { showCheckerboard = !showCheckerboard },
                         modifier = Modifier.testTag("texture_preview_checkerboard_toggle"),
@@ -1481,7 +1485,7 @@ fun NotecardEditorDialog(
                     ) {
                         attachments.forEachIndexed { index, embedded ->
                             ThemedCard(
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("notecard_editor_attachment_row_$index"),
@@ -1696,14 +1700,14 @@ fun InventoryUnpackStatusBanner(
         border = LocalLinkpointLook.current.borderStroke(color = border.copy(alpha = 0.65f), width = layout.borderWidth),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .linkpointPoliteStatus()
             .testTag("inventory_unpack_banner"),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -1727,7 +1731,7 @@ fun InventoryUnpackStatusBanner(
                 )
 
                 is UnpackProgressState.Error -> Icon(
-                    imageVector = Icons.Filled.Inventory2,
+                    imageVector = LinkpointIcons.Inventory.Object,
                     contentDescription = null,
                     tint = content,
                 )

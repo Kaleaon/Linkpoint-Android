@@ -19,7 +19,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesBrdfLutGenerator
 import app.linkpoint.viewer.world.gles.GlesCubemapPacker
 import app.linkpoint.viewer.world.gles.GlesProgram
-import app.linkpoint.viewer.world.gles.GlesShEvaluator
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblGlOps
@@ -1600,5 +1599,45 @@ class GlesSkyIblTest {
         manager.handleContextLost()
         assertTrue(manualExecutor.isShutdown)
         assertTrue(gl.deletedTextures.isEmpty())
+    }
+}
+
+/**
+ * Pure-JVM mirror of the GLSL ES 3.0 `evalShIrradiance(vec3 n)` L2 spherical harmonics polynomial,
+ * used by unit tests to validate diffuse irradiance directionality and ambiance scaling.
+ */
+private object GlesShEvaluator {
+    fun evalIrradiance(
+        sh: FloatArray,
+        nx: Float,
+        ny: Float,
+        nz: Float,
+        intensity: Float = 1f,
+        ambiance: Float = 1f,
+        outRgb: FloatArray = FloatArray(3),
+    ): FloatArray {
+        require(sh.size >= DynamicSH.SH_COEFFS) { "Expected ${DynamicSH.SH_COEFFS} SH coeffs, got ${sh.size}" }
+        val scale = maxOf(intensity, 0f) * maxOf(ambiance, 0f)
+        val p1 = ny
+        val p2 = nz
+        val p3 = nx
+        val p4 = nx * ny
+        val p5 = ny * nz
+        val p6 = 3f * nz * nz - 1f
+        val p7 = nx * nz
+        val p8 = nx * nx - ny * ny
+        for (c in 0..2) {
+            val v = sh[c] +
+                sh[3 + c] * p1 +
+                sh[6 + c] * p2 +
+                sh[9 + c] * p3 +
+                sh[12 + c] * p4 +
+                sh[15 + c] * p5 +
+                sh[18 + c] * p6 +
+                sh[21 + c] * p7 +
+                sh[24 + c] * p8
+            outRgb[c] = maxOf(v, 0f) * scale
+        }
+        return outRgb
     }
 }

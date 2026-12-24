@@ -2598,13 +2598,31 @@ class WorldRenderOptimizationTest {
             java.io.File("src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
             java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
         )
-        return candidates.first { it.isFile }.readText()
+        val f = candidates.first { it.isFile }
+        val files = when (f.name) {
+            "WorldRenderer.kt" -> listOf(
+                f,
+                java.io.File(f.parentFile, "WorldRendererPolicies.kt"),
+                java.io.File(f.parentFile, "WorldRendererHelpers.kt"),
+                java.io.File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(f)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
     fun `WorldRenderer configures Filament AA, SSAO, and SSR options via syncQualityPostOptions`() {
         val src = readWorldSource("WorldRenderer.kt")
-        assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("private fun syncQualityPostOptions()"))
+        assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("fun syncQualityPostOptions()"))
         assertTrue("WorldRenderer must map FSR 1.0 to View.QualityLevel.ULTRA", src.contains("FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA"))
         assertTrue("WorldRenderer must configure opts.sharpness", src.contains("opts.sharpness = profile.upscalingSharpness"))
         assertTrue("WorldRenderer must configure view.antiAliasing", src.contains("view.antiAliasing ="))
@@ -2721,21 +2739,35 @@ class WorldRenderOptimizationTest {
             refractionSrc.contains("view.isPostProcessingEnabled = false"),
         )
 
+        val offscreenPlanarReflectionSrc = readWorldSource("OffscreenPlanarReflectionPass.kt")
+        assertTrue(
+            "OffscreenPlanarReflectionPass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants without setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
+            "camera.setExposure(" in offscreenPlanarReflectionSrc &&
+                "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in offscreenPlanarReflectionSrc &&
+                "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in offscreenPlanarReflectionSrc &&
+                "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in offscreenPlanarReflectionSrc &&
+                "fun setExposure(" !in offscreenPlanarReflectionSrc &&
+                "PlanarMirrorMath.buildPerspectiveProjectionMatrix(" in offscreenPlanarReflectionSrc &&
+                "PlanarMirrorMath.buildObliqueProjectionMatrix(" in offscreenPlanarReflectionSrc &&
+                "camera.setCustomProjection(" in offscreenPlanarReflectionSrc &&
+                "camera.setProjection(" in offscreenPlanarReflectionSrc &&
+                "view.isPostProcessingEnabled = false" in offscreenPlanarReflectionSrc &&
+                "view.isShadowingEnabled = false" in offscreenPlanarReflectionSrc &&
+                "view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)" in offscreenPlanarReflectionSrc,
+        )
+
         val planarMirrorSrc = readWorldSource("PlanarMirrorPass.kt")
         assertTrue(
-            "PlanarMirrorPass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants without setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
-            "camera.setExposure(" in planarMirrorSrc &&
-                "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in planarMirrorSrc &&
-                "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in planarMirrorSrc &&
-                "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in planarMirrorSrc &&
-                "fun setExposure(" !in planarMirrorSrc &&
-                "PlanarMirrorMath.buildPerspectiveProjectionMatrix(" in planarMirrorSrc &&
-                "PlanarMirrorMath.buildObliqueProjectionMatrix(" in planarMirrorSrc &&
-                "camera.setCustomProjection(" in planarMirrorSrc &&
-                "camera.setProjection(" in planarMirrorSrc &&
-                "view.isPostProcessingEnabled = false" in planarMirrorSrc &&
-                "view.isShadowingEnabled = false" in planarMirrorSrc &&
-                "view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)" in planarMirrorSrc,
+            "PlanarMirrorPass must delegate to OffscreenPlanarReflectionPass without exposing setExposure",
+            "OffscreenPlanarReflectionPass(" in planarMirrorSrc &&
+                "fun setExposure(" !in planarMirrorSrc,
+        )
+
+        val waterPlanarReflectionSrc = readWorldSource("WaterPlanarReflectionPass.kt")
+        assertTrue(
+            "WaterPlanarReflectionPass must delegate to OffscreenPlanarReflectionPass without exposing setExposure",
+            "OffscreenPlanarReflectionPass(" in waterPlanarReflectionSrc &&
+                "fun setExposure(" !in waterPlanarReflectionSrc,
         )
 
         val localProbeSrc = readWorldSource("LocalProbeCapturePass.kt")
@@ -3035,11 +3067,31 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `WorldRenderer, DevicePowerDisplayMonitor, and MainActivity wire LUT precision and Display P3 wide gamut`() {
-        fun readSrc(relPath: String): String = listOf(
-            java.io.File(relPath),
-            java.io.File("app/$relPath"),
-            java.io.File("../app/$relPath"),
-        ).first { it.isFile }.readText()
+        fun readSrc(relPath: String): String {
+            val f = listOf(
+                java.io.File(relPath),
+                java.io.File("app/$relPath"),
+                java.io.File("../app/$relPath"),
+            ).first { it.isFile }
+            val files = when (f.name) {
+                "WorldRenderer.kt" -> listOf(
+                    f,
+                    java.io.File(f.parentFile, "WorldRendererPolicies.kt"),
+                    java.io.File(f.parentFile, "WorldRendererHelpers.kt"),
+                    java.io.File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+                )
+
+                else -> listOf(f)
+            }
+            return files.joinToString("\n") { it.readText() }
+        }
 
         val worldRenderer = readSrc("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         assertTrue(

@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -36,6 +37,7 @@ import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -171,7 +173,7 @@ internal fun PreTeleportReadinessSheetContent(
                         text = stringResource(readinessRatingLabelRes(rating)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
                     )
                 }
             }
@@ -194,19 +196,20 @@ internal fun PreTeleportReadinessSheetContent(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = badgeContentColor,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
                 )
             }
         }
 
         // Device tier warning copy
         Text(
-            text = stringResource(
+            text = pluralStringResource(
                 if (isCrowded) {
-                    R.string.teleport_readiness_warning_crowded
+                    R.plurals.teleport_readiness_warning_crowded
                 } else {
-                    R.string.teleport_readiness_warning_busy
+                    R.plurals.teleport_readiness_warning_busy
                 },
+                prompt.agentCount,
                 prompt.agentCount,
             ),
             style = MaterialTheme.typography.bodyMedium,

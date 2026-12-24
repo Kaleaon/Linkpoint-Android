@@ -3,7 +3,10 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +63,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -85,10 +89,13 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
@@ -185,6 +192,7 @@ class TouchCockpitDriveInteractions(
 )
 
 internal const val TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS = 4.5f
+internal const val TRACKPAD_TWO_FINGER_PAN_DEADZONE_PX = 12f
 internal const val TRACKPAD_ZOOM_STEP_METERS = 1.0f
 internal const val TRACKPAD_KEY_ORBIT_STEP_PX = 24f
 
@@ -371,7 +379,7 @@ fun WorldTouchCockpit(
                     TouchCockpitTab.PHOTOTOOLS -> Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp)
                             .testTag("world_touch_cockpit_phototools_pane"),
                     ) {
                         phototoolsContent()
@@ -440,7 +448,7 @@ private fun TouchCockpitSeatedStandBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -457,7 +465,11 @@ private fun TouchCockpitSeatedStandBanner(
                     containerColor = cs.tertiaryContainer,
                     contentColor = cs.onTertiaryContainer,
                 ),
-                border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary.copy(alpha = 0.7f)),
+                border = if (look.look.card == CardStyle.TONAL) {
+                    null
+                } else {
+                    look.borderStroke(color = cs.hudOverlayBorderColor(look, cs.tertiary))
+                },
                 shape = look.chipShape,
                 variant = ThemedButtonVariant.TONAL,
                 modifier = Modifier
@@ -475,7 +487,7 @@ private fun TouchCockpitSeatedStandBanner(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = stringResource(R.string.world_world_action_stand),
                     style = MaterialTheme.typography.titleSmall,
@@ -521,7 +533,7 @@ private fun TouchCockpitContextualActionsBanner(
         modifier = Modifier
             .fillMaxWidth()
             .background(look.panelSurface)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
             .testTag("world_touch_cockpit_contextual_banner"),
         horizontalSpacing = 8.dp,
         verticalSpacing = 6.dp,
@@ -785,7 +797,7 @@ private fun TouchCockpitHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -825,7 +837,7 @@ private fun TouchCockpitTabStrip(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedFlowActionRow(
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
@@ -837,10 +849,14 @@ private fun TouchCockpitTabStrip(
                 shape = look.chipShape,
                 containerColor = if (selected) cs.primaryContainer else cs.surfaceContainer,
                 contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface,
-                border = look.borderStroke(
-                    color = if (selected) cs.primary else look.controlBorder,
-                    width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                ),
+                border = if (look.look.card == CardStyle.TONAL) {
+                    null
+                } else {
+                    look.borderStroke(
+                        color = if (selected) cs.primary else look.controlBorder,
+                        width = look.controlBorderWidth.coerceAtLeast(1.dp),
+                    )
+                },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(look.chipShape)
@@ -853,7 +869,7 @@ private fun TouchCockpitTabStrip(
                     .testTag("world_touch_cockpit_tab_${tab.name.lowercase()}"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
@@ -934,7 +950,7 @@ private fun CameraTrackpadPane(
     }
 
     Column(
-        modifier = modifier.padding(10.dp),
+        modifier = modifier.padding(LocalLinkpointDensity.current.listSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Row(
@@ -1007,17 +1023,94 @@ private fun CameraTrackpadPane(
                     )
                     .pointerInput(cameraRig, driveState.inputEnabled) {
                         if (!driveState.inputEnabled) return@pointerInput
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            if (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f) {
-                                cameraRig.handleTouchDrag(
-                                    deltaXPx = pan.x,
-                                    deltaYPx = pan.y,
-                                )
-                            }
-                            if (abs(zoom - 1f) > 0.001f) {
-                                val deltaMeters = (1f - zoom) * TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS
-                                cameraRig.zoom(deltaMeters)
-                            }
+                        awaitEachGesture {
+                            val _ = awaitFirstDown(requireUnconsumed = false)
+                            var multiTouchSeen = currentEvent.changes.count { it.pressed } >= 2
+                            var twoFingerPanAccumX = 0f
+                            var twoFingerPanAccumY = 0f
+                            var twoFingerPanEngaged = false
+                            var pinchSeen = false
+                            do {
+                                val event = awaitPointerEvent()
+                                val canceled = event.changes.any { it.isConsumed }
+                                if (canceled) break
+                                val pressedCount = event.changes.count { it.pressed }
+                                val pointerTopologyStable = event.changes.none { it.pressed != it.previousPressed }
+                                if (pressedCount >= 2) {
+                                    multiTouchSeen = true
+                                    if (pointerTopologyStable) {
+                                        val zoom = event.calculateZoom()
+                                        val pan = event.calculatePan()
+                                        val startedInMouselook = cameraRig.mode == CameraMode.MOUSELOOK
+                                        if (zoom.isFinite() && abs(zoom - 1f) > 0.001f) {
+                                            // A pinch wins over centroid drift until every finger lifts.
+                                            pinchSeen = true
+                                            val deltaMeters = (1f - zoom) * TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS
+                                            if (deltaMeters.isFinite()) {
+                                                cameraRig.zoom(deltaMeters)
+                                            }
+                                        }
+                                        if (!pinchSeen && !startedInMouselook && cameraRig.mode != CameraMode.MOUSELOOK) {
+                                            if (
+                                                pan.x.isFinite() &&
+                                                pan.y.isFinite() &&
+                                                (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f)
+                                            ) {
+                                                if (!twoFingerPanEngaged) {
+                                                    twoFingerPanAccumX += pan.x
+                                                    twoFingerPanAccumY += pan.y
+                                                    val distSq =
+                                                        twoFingerPanAccumX * twoFingerPanAccumX +
+                                                            twoFingerPanAccumY * twoFingerPanAccumY
+                                                    val deadzoneSq =
+                                                        TRACKPAD_TWO_FINGER_PAN_DEADZONE_PX *
+                                                            TRACKPAD_TWO_FINGER_PAN_DEADZONE_PX
+                                                    if (distSq > deadzoneSq) {
+                                                        twoFingerPanEngaged = true
+                                                        cameraRig.handleTwoFingerPan(pan.x, pan.y)
+                                                    }
+                                                } else {
+                                                    cameraRig.handleTwoFingerPan(pan.x, pan.y)
+                                                }
+                                            }
+                                        } else {
+                                            twoFingerPanAccumX = 0f
+                                            twoFingerPanAccumY = 0f
+                                            twoFingerPanEngaged = false
+                                        }
+                                    }
+                                    event.changes.forEach { change ->
+                                        if (change.positionChanged()) {
+                                            change.consume()
+                                        }
+                                    }
+                                } else if (pressedCount == 1 && !multiTouchSeen) {
+                                    if (pointerTopologyStable) {
+                                        val pan = event.calculatePan()
+                                        if (
+                                            pan.x.isFinite() &&
+                                            pan.y.isFinite() &&
+                                            (abs(pan.x) > 0.01f || abs(pan.y) > 0.01f)
+                                        ) {
+                                            cameraRig.handleTouchDrag(
+                                                deltaXPx = pan.x,
+                                                deltaYPx = pan.y,
+                                            )
+                                            event.changes.forEach { change ->
+                                                if (change.positionChanged()) {
+                                                    change.consume()
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if (pressedCount == 1) {
+                                    event.changes.forEach { change ->
+                                        if (change.positionChanged()) {
+                                            change.consume()
+                                        }
+                                    }
+                                }
+                            } while (pressedCount > 0)
                         }
                     }
                     .semantics {
@@ -1062,7 +1155,7 @@ private fun CameraTrackpadPane(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(12.dp),
+                        .padding(LocalLinkpointDensity.current.cardPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -1446,7 +1539,7 @@ private fun TouchCockpitDrivePadColumn(
                             enabled = driveState.inputEnabled,
                             containerColor = cs.surfaceContainerHigh,
                         )
-                        Spacer(Modifier.size(48.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.minTouchTarget))
                         DirectionalPadButton(
                             icon = if (isDpadStrafeMode) {
                                 Icons.Filled.KeyboardDoubleArrowRight
@@ -1609,6 +1702,7 @@ private fun TouchCockpitPostureRow(
                         },
                         width = borderWidth,
                         shape = look.buttonShape,
+                        enforceContrast = runEnabled,
                     )
                     .semantics { stateDescription = runStateText }
                     .testTag("world_touch_cockpit_always_run_toggle"),

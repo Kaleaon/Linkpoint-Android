@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -27,13 +26,17 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.chat.TranslationExclusionPolicy
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
@@ -74,6 +77,11 @@ internal fun TranscriptList(
     onTeleportLandmark: ((SlurlDestination) -> Unit)? = null,
     onViewLandmarkOnMap: ((SlurlDestination) -> Unit)? = null,
     onSaveLandmark: ((SlurlDestination) -> Unit)? = null,
+    isConnected: Boolean = true,
+    savedLandmarks: List<TeleportHistoryEntry> = emptyList(),
+    mapBlocks: Map<Pair<Int, Int>, MapBlockInfo> = emptyMap(),
+    mapServerUrl: String? = null,
+    mapTileLoader: MapTileLoader? = null,
     onLinkClick: ((uri: String, sender: String) -> Unit)? = null,
     resolveAgentName: ((UUID) -> String?)? = null,
     resolveGroupName: ((UUID) -> String?)? = null,
@@ -111,6 +119,7 @@ internal fun TranscriptList(
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     var actionTarget by remember { mutableStateOf<ChatMessageActionTarget?>(null) }
     val dividerIndex = remember(messages) { findHistoryDividerIndex(messages.map { it.isHistorical }) }
+    val mapBlocksByName = remember(mapBlocks) { indexMapBlocksByRegionName(mapBlocks) }
 
     val scrollItems = remember(messages, queuedMessages, pendingLures) {
         buildList(messages.size + queuedMessages.size + pendingLures.size) {
@@ -166,8 +175,7 @@ internal fun TranscriptList(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("chat_transcript_list"),
             state = listState,
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         ) {
             itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
                 val locale = Locale.getDefault()
@@ -342,6 +350,11 @@ internal fun TranscriptList(
                                 onTeleport = { onTeleportLandmark?.invoke(dest) },
                                 onViewOnMap = { onViewLandmarkOnMap?.invoke(dest) },
                                 onSave = { onSaveLandmark?.invoke(dest) },
+                                isConnected = isConnected,
+                                isSaved = isLandmarkDestinationSaved(dest, savedLandmarks),
+                                regionBlock = findLandmarkMapBlock(dest, mapBlocksByName),
+                                mapServerUrl = mapServerUrl,
+                                mapTileLoader = mapTileLoader,
                             )
                         }
                     }
@@ -475,7 +488,7 @@ internal fun TranscriptList(
                                 .testTag("$rowTestTagPrefix${msg.id}"),
                         ) {
                             Column(
-                                modifier = Modifier.padding(start = rowSurfaceStyle.startAccentBarWidth).padding(12.dp),
+                                modifier = Modifier.padding(start = rowSurfaceStyle.startAccentBarWidth).padding(LocalLinkpointDensity.current.cardPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 renderMessageBody()

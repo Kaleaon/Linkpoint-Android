@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,9 +22,16 @@ import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedTab
+import app.linkpoint.viewer.ui.components.ThemedTabRow
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -164,5 +174,293 @@ class FrutigerAeroSecondarySurfacesRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_map_sim_info_card").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("sim_info_region_name").assertIsDisplayed()
+    }
+
+    @Test
+    fun sharedControlsAttachAeroGlossOnlyForFrutigerAeroAndSurviveGlassDisabledFallback() {
+        var layout by mutableStateOf(LayoutPacks.FRUTIGER_AERO)
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.key == "aero" },
+                layout = layout,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Column {
+                        ThemedTabRow(
+                            selectedTabIndex = 0,
+                            modifier = Modifier.testTag("aero_tab_row"),
+                        ) {
+                            ThemedTab(
+                                selected = true,
+                                onClick = {},
+                                modifier = Modifier.testTag("aero_tab_selected"),
+                                text = { Text("Objects") },
+                            )
+                            ThemedTab(
+                                selected = false,
+                                onClick = {},
+                                modifier = Modifier.testTag("aero_tab_unselected"),
+                                text = { Text("Scripts") },
+                            )
+                        }
+                        ThemedTabRow(
+                            selectedTabIndex = 0,
+                            containerColor = Color.Transparent,
+                            modifier = Modifier.testTag("aero_tab_row_transparent"),
+                        ) {
+                            ThemedTab(
+                                selected = true,
+                                onClick = {},
+                                text = { Text("Transparent") },
+                            )
+                        }
+                        ThemedChip(
+                            onClick = {},
+                            selected = true,
+                            label = { Text("All") },
+                            modifier = Modifier.testTag("aero_chip_selected"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            selected = false,
+                            label = { Text("Scripted") },
+                            modifier = Modifier.testTag("aero_chip_unselected"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Assist") },
+                            modifier = Modifier.testTag("aero_chip_assist"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            selected = false,
+                            enabled = false,
+                            label = { Text("Disabled") },
+                            modifier = Modifier.testTag("aero_chip_disabled"),
+                        )
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            modifier = Modifier.testTag("aero_tonal_icon_enabled"),
+                        ) {
+                            Text("O")
+                        }
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.testTag("aero_tonal_icon_disabled"),
+                        ) {
+                            Text("X")
+                        }
+                    }
+                }
+            }
+        }
+
+        fun modifierNames(tag: String): List<String> = composeRule
+            .onNodeWithTag(tag, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier.javaClass.simpleName }
+
+        // Under FRUTIGER_AERO: enabled glossy controls attach ThemedFrutigerAeroGlossElement
+        for (tag in listOf(
+            "aero_tab_row",
+            "aero_tab_selected",
+            "aero_chip_selected",
+            "aero_chip_unselected",
+            "aero_chip_assist",
+            "aero_tonal_icon_enabled",
+        )) {
+            assertTrue(
+                "$tag must attach ThemedFrutigerAeroGlossElement under FRUTIGER_AERO (got ${modifierNames(tag)})",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
+
+        // Transparent tab row, unselected tab, and disabled controls must NOT attach gloss
+        for (tag in listOf(
+            "aero_tab_row_transparent",
+            "aero_tab_unselected",
+            "aero_chip_disabled",
+            "aero_tonal_icon_disabled",
+        )) {
+            assertFalse(
+                "$tag must not attach ThemedFrutigerAeroGlossElement (got ${modifierNames(tag)})",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
+
+        // Touch targets remain >= 48.dp
+        val _ = composeRule.onNodeWithTag("aero_tab_selected").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("aero_chip_selected").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("aero_tonal_icon_enabled")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // LocalGlassEffectsEnabled = false fallback renders cleanly with opaque fallback via ThemedFrutigerAeroGlossElement
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        for (tag in listOf(
+            "aero_tab_row",
+            "aero_tab_selected",
+            "aero_chip_selected",
+            "aero_chip_unselected",
+            "aero_chip_assist",
+            "aero_tonal_icon_enabled",
+        )) {
+            val _ = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
+            assertTrue(
+                "$tag must keep ThemedFrutigerAeroGlossElement for opaque resolveFrutigerAeroGlossBase fallback when glass is disabled",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
+
+        // Switching to LayoutPacks.DEFAULT removes ThemedFrutigerAeroGlossElement from all four controls
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            layout = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        for (tag in listOf(
+            "aero_tab_row",
+            "aero_tab_selected",
+            "aero_chip_selected",
+            "aero_chip_unselected",
+            "aero_chip_assist",
+            "aero_tonal_icon_enabled",
+        )) {
+            assertFalse(
+                "$tag must not attach ThemedFrutigerAeroGlossElement under LayoutPacks.DEFAULT",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
+    }
+
+    @Test
+    fun themedHudChipUnderFrutigerAeroSuppressesGlossRimClipsAfterShapeAndHonorsCustomButtonShape() {
+        var active by mutableStateOf(false)
+        var enabled by mutableStateOf(true)
+        var glassEnabled by mutableStateOf(true)
+        var useDesktopButtonShape by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.key == "aero" },
+                layout = LayoutPacks.FRUTIGER_AERO,
+            ) {
+                val look = LocalLinkpointLook.current
+                val customShape = if (useDesktopButtonShape) {
+                    resolveDesktopCameraHudButtonShape(LayoutPacks.FRUTIGER_AERO, look.desktopAdaptation.cameraHud)
+                } else {
+                    RoundedCornerShape(topStart = 12.dp, topEnd = 4.dp, bottomEnd = 8.dp, bottomStart = 2.dp)
+                }
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    ThemedHudChip(
+                        label = "Camera",
+                        onClick = {},
+                        selected = active,
+                        enabled = enabled,
+                        shape = customShape,
+                        modifier = Modifier.testTag("aero_hud_chip_probe"),
+                    )
+                }
+            }
+        }
+
+        fun assertAeroChipModifiers(expectedCornerSnippet: String, stateLabel: String) {
+            val node = composeRule.onNodeWithTag("aero_hud_chip_probe")
+            val _ = node.assertIsDisplayed()
+            val modInfos = node.fetchSemanticsNode().layoutInfo.getModifierInfo()
+            val modDescriptions = modInfos.map { "${it.modifier.javaClass.simpleName}:${it.modifier}" }
+            val glossIndex = modInfos.indexOfFirst { it.modifier.javaClass.simpleName == "ThemedFrutigerAeroGlossElement" }
+            assertTrue(
+                "$stateLabel must attach ThemedFrutigerAeroGlossElement (mods=$modDescriptions)",
+                glossIndex >= 0,
+            )
+            val glossStr = modInfos[glossIndex].modifier.toString()
+            assertTrue(
+                "$stateLabel must pass drawRim=false when Modifier.themedBorder owns border (got $glossStr)",
+                "drawRim=false" in glossStr,
+            )
+            assertTrue(
+                "$stateLabel must derive cornerRadii from resolvedShape ($expectedCornerSnippet, got $glossStr)",
+                expectedCornerSnippet in glossStr,
+            )
+            val clipIndex = modInfos.indexOfFirst {
+                val s = it.modifier.toString()
+                "clip=true" in s && "shadowElevation=0.0" in s
+            }
+            assertTrue(
+                "$stateLabel must apply .clip(resolvedShape) before ThemedFrutigerAeroGlossElement (clip=$clipIndex, gloss=$glossIndex, mods=$modDescriptions)",
+                clipIndex in 0 until glossIndex,
+            )
+        }
+
+        // Inactive enabled
+        assertAeroChipModifiers("topStart=12.0.dp, topEnd=4.0.dp, bottomEnd=8.0.dp, bottomStart=2.0.dp", "inactive-enabled")
+
+        // Active enabled
+        composeRule.runOnUiThread { active = true }
+        composeRule.waitForIdle()
+        assertAeroChipModifiers("topStart=12.0.dp, topEnd=4.0.dp, bottomEnd=8.0.dp, bottomStart=2.0.dp", "active-enabled")
+
+        // Disabled + glassEnabled=false
+        composeRule.runOnUiThread {
+            enabled = false
+            glassEnabled = false
+        }
+        composeRule.waitForIdle()
+        assertAeroChipModifiers("topStart=12.0.dp, topEnd=4.0.dp, bottomEnd=8.0.dp, bottomStart=2.0.dp", "active-disabled-no-glass")
+
+        // Custom DesktopCameraHud buttonShape
+        composeRule.runOnUiThread {
+            enabled = true
+            glassEnabled = true
+            useDesktopButtonShape = true
+        }
+        composeRule.waitForIdle()
+        val expectedRadius = LayoutPacks.FRUTIGER_AERO.cornerSmall
+        assertAeroChipModifiers(
+            "topStart=$expectedRadius, topEnd=$expectedRadius, bottomEnd=$expectedRadius, bottomStart=$expectedRadius",
+            "desktop-camera-hud-buttonShape",
+        )
+    }
+
+    @Test
+    fun themedHudChipUnderSkeuomorphKeepsDropShadowOutsideClip() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                ThemedHudChip(
+                    label = "Camera",
+                    onClick = {},
+                    selected = false,
+                    enabled = true,
+                    modifier = Modifier.testTag("skeuo_hud_chip_probe"),
+                )
+            }
+        }
+
+        val node = composeRule.onNodeWithTag("skeuo_hud_chip_probe")
+        val _ = node.assertIsDisplayed()
+        val modInfos = node.fetchSemanticsNode().layoutInfo.getModifierInfo()
+        val modDescriptions = modInfos.map { "${it.modifier.javaClass.simpleName}:${it.modifier}" }
+        val shadowIndex = modInfos.indexOfFirst {
+            it.modifier.javaClass.simpleName == "ShadowGraphicsLayerElement" &&
+                "clip=false" in it.modifier.toString()
+        }
+        val clipIndex = modInfos.indexOfFirst {
+            val s = it.modifier.toString()
+            "clip=true" in s && "shadowElevation=0.0" in s
+        }
+        assertTrue(
+            "SKEUOMORPH chip must attach non-clipped shadow before .clip(resolvedShape) (shadow=$shadowIndex, clip=$clipIndex, mods=$modDescriptions)",
+            shadowIndex >= 0 && clipIndex > shadowIndex,
+        )
     }
 }

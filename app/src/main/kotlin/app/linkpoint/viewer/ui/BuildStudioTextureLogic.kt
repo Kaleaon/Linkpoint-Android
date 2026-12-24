@@ -12,8 +12,12 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialEditorState
 import app.linkpoint.core.scene.MaterialFaceState
@@ -21,6 +25,7 @@ import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.applyEdit
 import app.linkpoint.core.scene.buildOverrideDocument
 import app.linkpoint.viewer.R
@@ -42,6 +47,35 @@ enum class TextureEditMode {
     LEGACY,
     PBR,
     MEDIA,
+}
+
+/** Sub-channel selector inside Build Studio's Legacy Blinn-Phong editor. */
+internal enum class LegacyMaterialChannel(
+    @param:StringRes val labelRes: Int,
+    val testTagSuffix: String,
+) {
+    DIFFUSE(R.string.world_build_studio_legacy_channel_diffuse, "diffuse"),
+    BUMPINESS(R.string.world_build_studio_legacy_channel_bumpiness, "bumpiness"),
+    SHININESS(R.string.world_build_studio_legacy_channel_shininess, "shininess"),
+}
+
+/** Official Second Life Blinn-Phong `DiffuseAlphaMode` options (`LLMaterial::eDiffuseAlphaMode`). */
+internal enum class LegacyAlphaModeOption(
+    val mode: LegacyAlphaMode,
+    @param:StringRes val labelRes: Int,
+    val testTagSuffix: String,
+) {
+    NONE(LegacyAlphaMode.NONE, R.string.world_build_studio_alpha_mode_none, "none"),
+    BLEND(LegacyAlphaMode.BLEND, R.string.world_build_studio_alpha_mode_blend, "blend"),
+    MASK(LegacyAlphaMode.MASK, R.string.world_build_studio_alpha_mode_mask, "mask"),
+    EMISSIVE(LegacyAlphaMode.EMISSIVE, R.string.world_build_studio_alpha_mode_emissive, "emissive"),
+    ;
+
+    val wireValue: Int get() = mode.wireValue
+
+    companion object {
+        fun fromMode(mode: LegacyAlphaMode): LegacyAlphaModeOption = entries.firstOrNull { it.mode == mode } ?: BLEND
+    }
 }
 
 /** Result of validating Shared Media width/height pixel inputs against `0..2048`. */
@@ -211,6 +245,7 @@ enum class PbrBlockReason {
 internal object BuildStudioTextureLogic {
     const val MODIFY_MATERIAL_PARAMS_CAP: String = "ModifyMaterialParams"
     const val OBJECT_MEDIA_CAP: String = "ObjectMedia"
+    const val RENDER_MATERIALS_CAP: String = "RenderMaterials"
     const val DEFAULT_PRIM_FACE_COUNT: Int = SimObject.DEFAULT_MAX_FACES
     val ALL_PRIM_FACES: List<Int> = (0 until DEFAULT_PRIM_FACE_COUNT).toList()
     val MEDIA_RESOLUTION_PRESETS: List<Pair<Int, Int>> = listOf(
@@ -293,6 +328,52 @@ internal object BuildStudioTextureLogic {
 
     /** True when the current region advertises the `ObjectMedia` capability. */
     fun hasObjectMediaCapability(capabilities: Map<String, String>): Boolean = !capabilities[OBJECT_MEDIA_CAP].isNullOrBlank()
+
+    /** True when the current region advertises the `RenderMaterials` capability. */
+    fun hasRenderMaterialsCapability(capabilities: Map<String, String>): Boolean = !capabilities[RENDER_MATERIALS_CAP].isNullOrBlank()
+
+    /**
+     * Resolves the current face's [LegacyMaterial] for inspection in Build Studio:
+     * checks local offline/optimistic materials in [SceneStore] first, then snapshot overrides,
+     * then [LegacyMaterialFetcher] cache by the face's `materialId`.
+     */
+    fun resolveInspectionLegacyMaterial(
+        localMaterials: Map<Int, LegacyMaterial>?,
+        snapshotFaces: Map<Int, LegacyMaterial>,
+        te: TextureEntry,
+        faceIdx: Int,
+        fetcher: LegacyMaterialFetcher?,
+    ): LegacyMaterial? {
+        val inspectFace = if (faceIdx < 0) 0 else faceIdx
+        localMaterials?.get(inspectFace)?.let { return it }
+        snapshotFaces[inspectFace]?.let { return it }
+        val face = if (faceIdx < 0) te.default else te.face(faceIdx)
+        val matId = face.materialId.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
+        return fetcher?.peek(matId)
+    }
+
+    /** Returns true if [material] matches the implicit default (no Blinn-Phong material assigned). */
+    fun isDefaultLegacyMaterial(material: LegacyMaterial): Boolean = material.normMap == null &&
+        material.specMap == null &&
+        material.diffuseAlphaMode == LegacyAlphaMode.BLEND &&
+        material.alphaMaskCutoff == 0 &&
+        material.specExp == LegacyMaterial.DEFAULT_SPEC_EXP &&
+        material.envIntensity == LegacyMaterial.DEFAULT_ENV_INTENSITY &&
+        material.normTransform == TextureTransform() &&
+        material.specTransform == TextureTransform() &&
+        abs(material.specColorR - 1f) < 1e-4f &&
+        abs(material.specColorG - 1f) < 1e-4f &&
+        abs(material.specColorB - 1f) < 1e-4f
+
+    /** Returns true when [draft] differs from [baseline] and should be committed via `RenderMaterials`. */
+    fun shouldCommitLegacyMaterial(
+        baseline: LegacyMaterial?,
+        draft: LegacyMaterial,
+    ): Boolean = if (baseline != null) {
+        draft != baseline
+    } else {
+        !isDefaultLegacyMaterial(draft)
+    }
 
     /** True when Shared Media authoring controls should accept mutations. */
     fun canAuthorMedia(
@@ -502,7 +583,7 @@ internal object BuildStudioTextureLogic {
     fun resolvePickerAssetId(state: InventoryState, item: InventoryItem): UUID? {
         val resolved = state.resolveItem(item)
         if (resolved.assetType == InventoryActionLogic.ASSET_LINK) return null
-        return resolved.assetId?.takeIf { it != Llsd.NIL_UUID }
+        return resolved.assetId?.takeIf { it != Llsd.NIL_UUID && !AvatarTextureSlots.isBomSentinel(it) }
     }
 
     /**
@@ -548,7 +629,7 @@ internal object BuildStudioTextureLogic {
                 if (resolved.assetType == InventoryActionLogic.ASSET_LINK) continue
                 if (state.effectiveAssetTypeForResolved(resolved) != assetType) continue
                 val assetId = resolved.assetId
-                if (assetId == null || assetId == Llsd.NIL_UUID) continue
+                if (assetId == null || assetId == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(assetId)) continue
 
                 val displayName = if (resolved === item) item.name else resolved.name.ifBlank { item.name }
                 if (needle != null) {
@@ -662,7 +743,7 @@ internal object BuildStudioTextureLogic {
                 if (state.isItemInTrash(resolved)) continue
                 if (resolved.assetType == InventoryActionLogic.ASSET_LINK) continue
                 val resolvedId = resolved.assetId
-                if (resolvedId == null || resolvedId == Llsd.NIL_UUID) continue
+                if (resolvedId == null || resolvedId == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(resolvedId)) continue
                 if (resolvedId in nameByAssetId) continue
                 val displayName = if (resolved === item) item.name else resolved.name.ifBlank { item.name }
                 if (displayName.isNotBlank()) {
@@ -686,14 +767,14 @@ internal object BuildStudioTextureLogic {
      * `"Blank Texture"` for [FaceAppearance.BLANK_ID] and `null` for `null` / [Llsd.NIL_UUID].
      */
     fun resolveAssetDisplayName(assetDisplayNames: Map<UUID, String>, assetId: UUID?): String? {
-        if (assetId == null || assetId == Llsd.NIL_UUID) return null
+        if (assetId == null || assetId == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(assetId)) return null
         if (assetId == FaceAppearance.BLANK_ID) return "Blank Texture"
         return assetDisplayNames[assetId]
     }
 
     /** Looks up a loaded non-Trash inventory item's name by its resolved [assetId], or returns null. */
     fun resolveAssetDisplayName(state: InventoryState, assetId: UUID?): String? {
-        if (assetId == null || assetId == Llsd.NIL_UUID) return null
+        if (assetId == null || assetId == Llsd.NIL_UUID || AvatarTextureSlots.isBomSentinel(assetId)) return null
         if (assetId == FaceAppearance.BLANK_ID) return "Blank Texture"
         val trashId = state.trashFolderId()
         for ((folderId, list) in state.items.entries) {

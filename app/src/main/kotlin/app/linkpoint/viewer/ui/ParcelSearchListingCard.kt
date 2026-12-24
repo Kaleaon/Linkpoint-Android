@@ -28,6 +28,7 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -60,7 +61,7 @@ internal fun ParcelSearchListingCard(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_search_listing_title))
@@ -98,7 +99,7 @@ internal fun ParcelSearchListingCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -109,7 +110,7 @@ internal fun ParcelSearchListingCard(
                                 color = cs.onSurfaceVariant,
                             )
                             Text(
-                                text = draft.searchCategory.label,
+                                text = stringResource(draft.searchCategory.labelRes()),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (canManage) cs.onSurface else cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -130,7 +131,7 @@ internal fun ParcelSearchListingCard(
                 ) {
                     for (category in ParcelCategory.entries) {
                         ThemedDropdownMenuItem(
-                            text = { Text(category.label) },
+                            text = { Text(stringResource(category.labelRes())) },
                             onClick = {
                                 categoryMenuExpanded = false
                                 if (canManage) {

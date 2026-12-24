@@ -21,7 +21,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -50,11 +53,15 @@ internal fun HudMacroStripOverlay(
     val recordCd = stringResource(R.string.world_hud_macro_record_cd)
     val collapseCd = stringResource(R.string.world_hud_macro_strip_collapse_cd)
 
+    val stripContainerColor = cs.hudOverlaySurface(look)
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha),
+        containerColor = stripContainerColor,
         shape = look.chipShape,
-        borderColor = cs.outlineVariant.copy(alpha = look.hudOverlayBorderAlpha),
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            surfaceBackground = stripContainerColor,
+        ),
         modifier = modifier
             .widthIn(max = 380.dp)
             .testTag("world_hud_macro_strip"),
@@ -62,7 +69,7 @@ internal fun HudMacroStripOverlay(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
         ) {
             if (macros.isEmpty()) {
                 Text(
@@ -73,7 +80,7 @@ internal fun HudMacroStripOverlay(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                         .testTag("world_hud_macro_strip_hint"),
                 )
             } else {

@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +74,7 @@ import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -201,7 +201,7 @@ fun CrashDetectedDialog(
                         fontFamily = LocalLinkpointLook.current.monoFontFamily,
                     ),
                     color = cs.onSurface,
-                    modifier = Modifier.padding(8.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                 )
             }
         }
@@ -247,7 +247,7 @@ fun CrashDetectedDialog(
                 .testTag("crash_dialog_send_github"),
         ) {
             Icon(Icons.Filled.BugReport, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.shell_bug_report_send_bug_report), fontWeight = FontWeight.SemiBold)
         }
         if (AutoBugReporter.isValidEndpoint(endpoint)) {
@@ -275,7 +275,7 @@ fun CrashDetectedDialog(
                     .testTag("crash_dialog_upload"),
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     stringResource(
                         if (uploadingReports) R.string.shell_bug_report_sending_to_endpoint else R.string.shell_bug_report_send_to_endpoint,
@@ -311,7 +311,7 @@ fun CrashDetectedDialog(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.Download, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.shell_bug_report_save_to_downloads))
         }
         saveNotice?.let { msg ->
@@ -500,7 +500,7 @@ fun PostCrashLoginBanner(
                     .testTag("login_banner_send_endpoint_button"),
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     stringResource(
                         if (uploadingReports) R.string.shell_bug_report_sending_to_endpoint else R.string.shell_bug_report_send_to_endpoint,
@@ -617,6 +617,7 @@ fun DiagnosticsAndBugReportsContent(
 
     val activeSnapshot = pickedSnapshot ?: if (includeSnapshotAttachment) cachedViewportSnap else null
     val networkTelemetry = remember(session, telemetryNowMs) { session.networkTelemetrySnapshot() }
+    val assetTelemetry = remember(host, telemetryNowMs) { host.assetPipelineTelemetrySnapshot() }
 
     val profileReports = remember(reports, gridProfileFilter) {
         reports.filter { matchesDiagnosticsGridProfile(it.gridName, gridProfileFilter) }
@@ -664,6 +665,7 @@ fun DiagnosticsAndBugReportsContent(
                     region = region,
                     circuitRemote = session.currentCircuit?.remote?.toString(),
                     nowMs = telemetryNowMs,
+                    assetTelemetry = assetTelemetry,
                 )
             }
 
@@ -754,7 +756,7 @@ fun DiagnosticsAndBugReportsContent(
                             imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = null,
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.diagnostics_copy_system_info))
                     }
                 }
@@ -912,7 +914,7 @@ fun DiagnosticsAndBugReportsContent(
                                 .testTag("bug_upload_pending_now"),
                         ) {
                             Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             Text(
                                 if (uploadingReports) {
                                     stringResource(R.string.shell_bug_report_sending_reports)
@@ -1152,7 +1154,7 @@ fun DiagnosticsAndBugReportsContent(
                                 .testTag("manual_bug_send_endpoint"),
                         ) {
                             Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             Text(
                                 stringResource(
                                     if (submittingManualReport) R.string.shell_bug_report_capturing_and_sending else R.string.shell_bug_report_send_to_endpoint,
@@ -1211,7 +1213,7 @@ fun DiagnosticsAndBugReportsContent(
                             .testTag("manual_bug_send_github"),
                     ) {
                         Icon(Icons.Filled.BugReport, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.shell_bug_report_send_bug_report))
                     }
                     Row(
@@ -1570,7 +1572,7 @@ private fun MobileFilamatStatusPanel(
                 .testTag("filamat_clear_cache_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.Refresh, contentDescription = null)
+            Icon(LinkpointIcons.Action.Refresh, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.shell_bug_report_clear_mobile_filamat_shader_cache))
         }
@@ -1767,7 +1769,7 @@ private fun BugReportCard(
                         ),
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
                 val stackTraceDetailTitle = stringResource(R.string.shell_bug_report_detail_stack_trace)
@@ -1803,7 +1805,7 @@ private fun BugReportCard(
                         ),
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
                 val sceneReportDetailTitle = stringResource(R.string.shell_bug_report_detail_3d_scene_report)
@@ -1839,7 +1841,7 @@ private fun BugReportCard(
                 .testTag("bug_card_send_github_${report.fingerprint}"),
         ) {
             Icon(Icons.Filled.BugReport, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.shell_bug_report_send_bug_report))
         }
         if (canUpload) {
@@ -1859,7 +1861,7 @@ private fun BugReportCard(
                     .testTag("bug_card_send_endpoint_${report.fingerprint}"),
             ) {
                 Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     stringResource(
                         if (uploadingReports) R.string.shell_bug_report_sending_to_endpoint else R.string.shell_bug_report_send_to_endpoint,
@@ -2163,7 +2165,7 @@ internal fun LiveSimulatorTelemetryPanel(
                 imageVector = LinkpointIcons.Action.Copy,
                 contentDescription = null,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.diagnostics_copy_telemetry))
         }
     }

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TrackedFriendLocation
 import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.core.tools.LocalCoordinates
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
@@ -27,6 +28,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -57,6 +59,8 @@ internal fun MapInspectorTeleportHeader(
     destination: String,
     onDestinationChange: (String) -> Unit,
     parsedDestination: SlurlDestination?,
+    parsedLocalCoordinates: LocalCoordinates? = null,
+    onJumpToCoordinates: (LocalCoordinates) -> Unit = {},
     triggerTeleport: () -> Unit,
     triggerRegionSearch: (String, Boolean, SlurlDestination?) -> Unit,
     sel: MapTapResult.OnlineRegion?,
@@ -94,7 +98,7 @@ internal fun MapInspectorTeleportHeader(
                         resolvedZ = resolvedZ,
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 ThemedButton(
                     onClick = host::openPlacesDrawer,
                     variant = ThemedButtonVariant.TONAL,
@@ -150,7 +154,7 @@ internal fun MapInspectorTeleportHeader(
                     ),
             ) {
                 Column(
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
@@ -302,7 +306,11 @@ internal fun MapInspectorTeleportHeader(
             },
         )
         if (!isCompactPortrait) {
-            val destinationError = if (destination.isNotBlank() && parsedDestination == null) {
+            val destinationError = if (
+                destination.isNotBlank() &&
+                parsedDestination == null &&
+                parsedLocalCoordinates == null
+            ) {
                 stringResource(R.string.world_map_destination_invalid)
             } else {
                 null
@@ -311,6 +319,7 @@ internal fun MapInspectorTeleportHeader(
                 destination = destination,
                 onDestinationChange = onDestinationChange,
                 parsedDestination = parsedDestination,
+                parsedLocalCoordinates = parsedLocalCoordinates,
                 destinationError = destinationError,
                 isConnected = isConnected,
                 isSearching = isSearching,
@@ -329,7 +338,13 @@ internal fun MapInspectorTeleportHeader(
                         snack.showSnackbar(context.getString(R.string.world_map_copied_slurl, slurlToCopy))
                     }
                 },
-                onFind = { triggerRegionSearch(destination, false, null) },
+                onFind = {
+                    if (parsedLocalCoordinates != null) {
+                        onJumpToCoordinates(parsedLocalCoordinates)
+                    } else {
+                        triggerRegionSearch(destination, false, null)
+                    }
+                },
                 onTeleport = triggerTeleport,
                 inputModifier = Modifier.worldTextInputFocus(host.worldInput),
             )

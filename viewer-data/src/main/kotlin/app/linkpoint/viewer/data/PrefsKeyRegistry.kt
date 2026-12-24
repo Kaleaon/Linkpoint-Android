@@ -201,6 +201,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_LAYOUT_MODE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_PLACES_LAYOUT_MODE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("layout_pack_overrides_v1", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("crt_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("glass_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -235,6 +237,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("hud_padding_top", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_padding_bottom", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("hud_scale_top_essentials", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_scale_movement_pad", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_scale_action_cluster", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
@@ -249,6 +252,10 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hud_macro_strip_visible", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("lsl_bridge_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("lsl_bridge_flight_assist_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("lsl_bridge_movelock_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("lsl_bridge_movelock_auto_release", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_GRID_FRAME, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_GRID_SNAP_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_GRID_UNIT_METERS, SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
@@ -257,6 +264,10 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_GRID_DECIMAL_PRECISION, SettingsCategory.APPEARANCE_UI, PrefValueType.INT))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_STRETCH_BOTH_SIDES, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BUILD_STRETCH_TEXTURES, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_BUILD_SELECT_OWNED_ONLY, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROCESSOR_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_OPTIMIZER, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_SWITCH, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -382,6 +393,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_VOICE_HARDWARE_PTT_BINDING, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("voice_live_captions_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("voice_live_captions_layout_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("voice_live_captions_vertical_offset", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("spoken_readout_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("spoken_readout_volume", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("spoken_readout_rate", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
@@ -590,6 +602,20 @@ var Prefs.voiceLiveCaptionsLayoutMode: VoiceCaptionLayoutMode
     }
     set(v) = sp.edit { putString("voice_live_captions_layout_mode", v.name) }
 
+var Prefs.voiceLiveCaptionsVerticalOffset: Float
+    get() {
+        val raw = try {
+            sp.getFloat("voice_live_captions_vertical_offset", 0f)
+        } catch (_: ClassCastException) {
+            0f
+        }
+        return if (raw.isFinite() && raw in -1f..1f) raw else 0f
+    }
+    set(v) = sp.edit {
+        val sanitized = if (v.isFinite() && v in -1f..1f) v else 0f
+        putFloat("voice_live_captions_vertical_offset", sanitized)
+    }
+
 fun Prefs.loadBuildGridSettings(): BuildGridSettings = BuildGridSettings(
     frame = BuildCoordinateFrame.fromKey(sp.getString(Prefs.KEY_BUILD_GRID_FRAME, BuildCoordinateFrame.WORLD.name)),
     snapEnabled = sp.getBoolean(Prefs.KEY_BUILD_GRID_SNAP_ENABLED, false),
@@ -599,6 +625,13 @@ fun Prefs.loadBuildGridSettings(): BuildGridSettings = BuildGridSettings(
     decimalPrecision = sp.getInt(Prefs.KEY_BUILD_GRID_DECIMAL_PRECISION, BuildGridSettings.DEFAULT_DECIMAL_PRECISION),
     stretchBothSides = sp.getBoolean(Prefs.KEY_BUILD_STRETCH_BOTH_SIDES, true),
     stretchTextures = sp.getBoolean(Prefs.KEY_BUILD_STRETCH_TEXTURES, false),
+    selectOwnedOnly = sp.getBoolean(Prefs.KEY_BUILD_SELECT_OWNED_ONLY, false),
+    selectMovableOnly = sp.getBoolean(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, false),
+    limitSelectDistance = sp.getBoolean(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, true),
+    maxSelectDistanceMeters = sp.getFloat(
+        Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS,
+        BuildGridSettings.DEFAULT_MAX_SELECT_DISTANCE_METERS,
+    ),
 ).sanitized()
 
 fun Prefs.saveBuildGridSettings(settings: BuildGridSettings) {
@@ -612,6 +645,10 @@ fun Prefs.saveBuildGridSettings(settings: BuildGridSettings) {
         putInt(Prefs.KEY_BUILD_GRID_DECIMAL_PRECISION, clean.decimalPrecision)
         putBoolean(Prefs.KEY_BUILD_STRETCH_BOTH_SIDES, clean.stretchBothSides)
         putBoolean(Prefs.KEY_BUILD_STRETCH_TEXTURES, clean.stretchTextures)
+        putBoolean(Prefs.KEY_BUILD_SELECT_OWNED_ONLY, clean.selectOwnedOnly)
+        putBoolean(Prefs.KEY_BUILD_SELECT_MOVABLE_ONLY, clean.selectMovableOnly)
+        putBoolean(Prefs.KEY_BUILD_LIMIT_SELECT_DISTANCE, clean.limitSelectDistance)
+        putFloat(Prefs.KEY_BUILD_MAX_SELECT_DISTANCE_METERS, clean.maxSelectDistanceMeters)
     }
 }
 

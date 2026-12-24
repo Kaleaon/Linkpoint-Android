@@ -46,6 +46,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -176,7 +177,7 @@ internal fun ChatTranslationSettingsPanel(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.settings_chat_translation_target_action, targetSummaryLabel))
         }
 
@@ -241,7 +242,7 @@ internal fun ChatTranslationSettingsPanel(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.settings_chat_translation_manage_packs_action))
         }
     }
@@ -307,6 +308,7 @@ internal fun TranslationTargetLanguageSheet(
         title = title ?: stringResource(R.string.settings_chat_translation_picker_title),
         subtitle = stringResource(R.string.settings_chat_translation_picker_subtitle),
         onClose = onDismiss,
+        scrollableBody = false,
         modifier = Modifier.testTag("translation_language_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -352,7 +354,7 @@ internal fun TranslationTargetLanguageSheet(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .weight(1f, fill = false)
-                                    .padding(end = 8.dp),
+                                    .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                             )
                             Text(
                                 text = resolvedAppTargetCode.uppercase(activeLocale),
@@ -388,7 +390,7 @@ internal fun TranslationTargetLanguageSheet(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .padding(end = 8.dp),
+                                .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                         )
                         Text(
                             text = lang.code.uppercase(activeLocale),
@@ -429,6 +431,7 @@ internal fun OfflineLanguagePacksSheet(
         title = stringResource(R.string.settings_chat_translation_packs_title),
         subtitle = stringResource(R.string.settings_chat_translation_packs_subtitle),
         onClose = onDismiss,
+        scrollableBody = false,
         modifier = Modifier.testTag("offline_language_packs_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

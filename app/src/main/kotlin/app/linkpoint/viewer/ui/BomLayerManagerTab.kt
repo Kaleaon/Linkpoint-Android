@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -51,6 +50,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -109,10 +109,12 @@ fun BomLayerManagerTab(
     modifier: Modifier = Modifier,
     onBackToOutfits: (() -> Unit)? = null,
 ) {
+    LocalOutfitsRecompositionObserver.current?.onBomLayerManagerTabComposed()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val liveMap by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-    val objectProps by host.session.objectProperties.collectAsStateWithLifecycle()
+    val initialLocalProps = remember(host) { host.filterLocalAttachmentObjectProperties() }
+    val localAttachmentProps by host.localAttachmentObjectProperties.collectAsStateWithLifecycle(initialValue = initialLocalProps)
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
@@ -122,7 +124,7 @@ fun BomLayerManagerTab(
     val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
     val isSyncActive = syncState.isActive
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val materialRevision by host.materials.completionRevision.collectAsStateWithLifecycle()
     val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsStateWithLifecycle()
     val activeBomBindings by host.session.localTextures.activeBomBindings.collectAsStateWithLifecycle()
@@ -169,13 +171,13 @@ fun BomLayerManagerTab(
     }
     val cofItems = cofId?.let { inv.items[it] }.orEmpty()
     val selfId = host.session.selfId
-    val meObj = remember(selfId, structuralRevision, appearanceRevision) {
+    val meObj = remember(selfId, selfAttachmentRevision, appearanceRevision) {
         selfId?.let { host.session.scene.findByFullId(it) }
     }
-    val selfAttachments = remember(meObj, structuralRevision, appearanceRevision) {
+    val selfAttachments = remember(meObj, selfAttachmentRevision, appearanceRevision) {
         meObj?.let { host.session.scene.bodyAttachmentsOf(it.localId) }.orEmpty()
     }
-    val wornHuds = remember(meObj, structuralRevision, appearanceRevision) {
+    val wornHuds = remember(meObj, selfAttachmentRevision, appearanceRevision) {
         meObj?.let { host.session.scene.wornHudCandidates(it.localId) }.orEmpty()
     }
     val allSelfAttachments = remember(selfAttachments, wornHuds) {
@@ -184,7 +186,7 @@ fun BomLayerManagerTab(
     val appearanceState = remember(selfId, appearanceRevision) {
         selfId?.let { host.session.scene.avatarAppearance(it) }
     }
-    val hiddenClassicSlots = remember(selfAttachments, structuralRevision, materialRevision, meshDecodeRevision) {
+    val hiddenClassicSlots = remember(selfAttachments, selfAttachmentRevision, materialRevision, meshDecodeRevision) {
         resolveBomHiddenClassicSlots(
             attachments = selfAttachments,
             scene = host.session.scene,
@@ -239,15 +241,24 @@ fun BomLayerManagerTab(
         cofItems,
         inv,
         allSelfAttachments,
-        objectProps,
+        localAttachmentProps,
         meObj,
         wornLayerIds,
         wornAttachmentIds,
-        structuralRevision,
+        selfAttachmentRevision,
         materialRevision,
         meshDecodeRevision,
     ) {
-        buildBomAttachmentSummaries(host, cofItems, inv, allSelfAttachments, objectProps, meObj?.localId, wornLayerIds, wornAttachmentIds)
+        buildBomAttachmentSummaries(
+            host,
+            cofItems,
+            inv,
+            allSelfAttachments,
+            localAttachmentProps,
+            meObj?.localId,
+            wornLayerIds,
+            wornAttachmentIds,
+        )
     }
     val attachedTargetIds = remember(attachmentSummaries, wornAttachmentIds) {
         buildSet {
@@ -272,7 +283,7 @@ fun BomLayerManagerTab(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp).withShellOverlayBottom(),
+        contentPadding = LocalLinkpointDensity.current.cardContentPadding.withShellOverlayBottom(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         item(key = "bom_manager_header") {
@@ -346,7 +357,7 @@ fun BomLayerManagerTab(
                     ) {
                         Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.bom_layer_add_layer), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.bom_layer_add_layer), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     ThemedButton(
                         variant = ThemedButtonVariant.OUTLINED,
@@ -367,13 +378,13 @@ fun BomLayerManagerTab(
                             Spacer(Modifier.size(6.dp))
                             Text(
                                 stringResource(R.string.settings_outfit_bom_dialogs_rebaking),
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         } else {
                             Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text(stringResource(R.string.bom_layer_rebake_bom), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.bom_layer_rebake_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -389,7 +400,7 @@ fun BomLayerManagerTab(
                 ) {
                     Icon(Icons.Filled.Brush, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.bom_layer_sketch_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (refreshing) {
                     val syncingWearablesText = stringResource(R.string.bom_layer_syncing_wearables)
@@ -450,10 +461,10 @@ fun BomLayerManagerTab(
             ThemedSurface(
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainerLow,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(

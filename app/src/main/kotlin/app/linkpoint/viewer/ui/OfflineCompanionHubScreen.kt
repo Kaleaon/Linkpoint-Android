@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.SwitchAccount
@@ -80,6 +79,7 @@ import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -333,6 +333,7 @@ internal fun OfflineCompanionHubScreen(
                         textureStore = host.studioLocalAssetStore,
                         host = host,
                         gridKey = buildStudioGridKey,
+                        accountScope = selectedAccount?.canonicalScope,
                     )
                 } else if (accountOptions.isEmpty() || selectedAccount == null) {
                     Box(
@@ -790,7 +791,7 @@ private fun OfflineChatLogsTab(
                     .weight(1f)
                     .testTag("offline_hub_chat_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = 12.dp),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
             ) {
                 items(
                     items = window.records,
@@ -821,7 +822,7 @@ private fun OfflineChatLogsTab(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(
                                     text = tsLabel,
                                     style = MaterialTheme.typography.labelSmall,
@@ -1058,7 +1059,7 @@ private fun OfflineLandmarksTab(
                     .weight(1f)
                     .testTag("offline_hub_landmarks_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = 12.dp),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
             ) {
                 if (favorites.isNotEmpty()) {
                     item(key = "favorites_header") {
@@ -1100,7 +1101,7 @@ private fun OfflineLandmarksTab(
                             fontWeight = FontWeight.SemiBold,
                             color = cs.secondary,
                             modifier = Modifier
-                                .padding(top = 8.dp)
+                                .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .linkpointHeading()
                                 .testTag("offline_hub_recents_header"),
                         )
@@ -1181,7 +1182,7 @@ private fun OfflineLandmarkCard(
                 ThemedButton(
                     onClick = onCopySlurl,
                     variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -1202,7 +1203,7 @@ private fun OfflineLandmarkCard(
                 ThemedButton(
                     onClick = onConnectAndTeleport,
                     variant = ThemedButtonVariant.PRIMARY,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -1274,6 +1275,7 @@ private fun OfflineOutfitsTab(
 
     val allOutfits = outfits.orEmpty()
     var selectedTag by remember(account.canonicalScope) { mutableStateOf<OutfitTag?>(null) }
+    var selectedColorArgb by remember(account.canonicalScope) { mutableStateOf<Int?>(null) }
     val availableTags = remember(allOutfits) {
         collectDistinctOutfitTags(allOutfits.map { it.tags })
     }
@@ -1281,13 +1283,14 @@ private fun OfflineOutfitsTab(
         selectedTag?.takeIf { sel -> availableTags.any { it.matchesTag(sel) } }
     }
     val pinnedCount = remember(allOutfits) { allOutfits.count { it.isPinned } }
-    val filteredOutfits = remember(allOutfits, searchQuery, pinnedOnly, fallbackTitle, effectiveSelectedTag) {
+    val filteredOutfits = remember(allOutfits, searchQuery, pinnedOnly, fallbackTitle, effectiveSelectedTag, selectedColorArgb) {
         OfflineCompanionHubLogic.filterOutfits(
             entries = allOutfits,
             query = searchQuery,
             pinnedOnly = pinnedOnly,
             fallbackTitle = fallbackTitle,
             selectedTag = effectiveSelectedTag,
+            targetColorArgb = selectedColorArgb,
         )
     }
 
@@ -1352,6 +1355,13 @@ private fun OfflineOutfitsTab(
             )
         }
 
+        OutfitColorSwatchFilterBar(
+            selectedColorArgb = selectedColorArgb,
+            onSelectColorArgb = { selectedColorArgb = it },
+            testTagPrefix = "offline_hub_outfits",
+            onMatchColorClick = null,
+        )
+
         OutfitTagFilterChipsRow(
             availableTags = availableTags,
             selectedTag = effectiveSelectedTag,
@@ -1395,6 +1405,7 @@ private fun OfflineOutfitsTab(
             filteredOutfits.isEmpty() -> {
                 val emptyTextRes = when {
                     allOutfits.isEmpty() -> R.string.offline_hub_outfits_empty
+                    selectedColorArgb != null -> R.string.outfits_color_filter_empty
                     searchQuery.isNotBlank() -> R.string.offline_hub_outfits_empty_search
                     pinnedOnly -> R.string.offline_hub_outfits_empty_pinned
                     else -> R.string.offline_hub_outfits_empty
@@ -1423,7 +1434,7 @@ private fun OfflineOutfitsTab(
                         .testTag("offline_hub_outfits_grid"),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    contentPadding = PaddingValues(bottom = 12.dp),
+                    contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                 ) {
                     items(filteredOutfits, key = { it.folderId }) { entry ->
                         val outfitTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
@@ -1433,6 +1444,7 @@ private fun OfflineOutfitsTab(
                             entry = entry,
                             fallbackTitle = fallbackTitle,
                             thumbnailRevision = lookbookRefreshRevision,
+                            targetColorArgb = selectedColorArgb,
                             isQueuedForNextLogin = entry.folderId in queuedOutfitFolderIds,
                             onOpenDressingRoom = { selectedDressingRoomOutfit = entry },
                             onWearOnNextLogin = {
@@ -1515,6 +1527,7 @@ private fun OfflineOutfitCard(
     entry: OfflineOutfitEntry,
     fallbackTitle: String,
     thumbnailRevision: Int,
+    targetColorArgb: Int?,
     isQueuedForNextLogin: Boolean,
     onOpenDressingRoom: () -> Unit,
     onWearOnNextLogin: () -> Unit,
@@ -1592,11 +1605,11 @@ private fun OfflineOutfitCard(
                         containerColor = cs.primaryContainer,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
+                            .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("offline_hub_outfit_pinned_${entry.folderId}"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
@@ -1618,7 +1631,7 @@ private fun OfflineOutfitCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
@@ -1641,6 +1654,11 @@ private fun OfflineOutfitCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                OutfitDominantPaletteRow(
+                    dominantColors = entry.dominantColors,
+                    targetColorArgb = targetColorArgb,
+                    modifier = Modifier.testTag("offline_hub_outfit_palette_${entry.folderId}"),
+                )
                 OutfitTagBadgesRow(
                     tags = entry.tags,
                     modifier = Modifier.testTag("offline_hub_outfit_tags_${entry.folderId}"),
@@ -1664,7 +1682,7 @@ private fun OfflineOutfitCard(
                 ) {
                     if (isQueuedForNextLogin) {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

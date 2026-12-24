@@ -17,12 +17,10 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -31,6 +29,7 @@ import org.junit.Test
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.UUID
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
@@ -282,7 +281,6 @@ class ViewerEffectLookAtTest {
         }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun viewerSessionDeduplicatesStationaryPitchedCameraUnderLookAtPrivacy(): Unit = runBlocking {
         val policies =
@@ -292,8 +290,8 @@ class ViewerEffectLookAtTest {
             )
         for (policy in policies) {
             FakeSim("LookAtPrivacySim").use { sim ->
-                val scheduler = TestCoroutineScheduler()
-                val dispatcher = UnconfinedTestDispatcher(scheduler)
+                val executor = Executors.newFixedThreadPool(2)
+                val dispatcher = executor.asCoroutineDispatcher()
                 val scope = CoroutineScope(SupervisorJob() + dispatcher)
                 val nowMs = AtomicLong(10_000L)
                 val session = createTestViewerSession(
@@ -303,12 +301,9 @@ class ViewerEffectLookAtTest {
                         Circuit(
                             scope = s,
                             remote = InetSocketAddress(InetAddress.getByName(h), p),
-                            resendIntervalMs = 60_000L,
                             ackIntervalMs = 200L,
-                            monotonicClock = nowMs::get,
                             pingIntervalMs = 60_000L,
                             endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-                            maintenanceDispatcher = dispatcher,
                         )
                     },
                     clock = nowMs::get,
@@ -338,6 +333,11 @@ class ViewerEffectLookAtTest {
                         ),
                     )
                     assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                    // connect() starts the AgentUpdate loop asynchronously. Drain its initial
+                    // cycle before measuring camera-driven sends, otherwise the startup heartbeat
+                    // can race the stationary-frame window despite the 60-second idle interval.
+                    session.onBackgroundHeartbeatAndFlush()
 
                     val eye = Vec3(100f, 100f, 30f)
                     val pitchedTarget = Vec3(101f, 100f, 31f)
@@ -401,6 +401,7 @@ class ViewerEffectLookAtTest {
                     session.logout()
                 } finally {
                     scope.cancel()
+                    val _ = executor.shutdownNow()
                 }
             }
         }

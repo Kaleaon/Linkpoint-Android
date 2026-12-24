@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
@@ -50,7 +48,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatDigestUiState
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.chat.ChatIntelligenceFormatter
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -110,7 +110,7 @@ internal fun ChatCatchUpDigestCard(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
+                    imageVector = LinkpointIcons.System.EffectsSparkle,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(16.dp),
@@ -164,7 +164,7 @@ internal fun ChatCatchUpDigestCard(
                             .testTag("${testTagPrefix}_dismiss"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.chat_ai_digest_dismiss_cd),
                             modifier = Modifier.size(18.dp),
                         )
@@ -281,7 +281,7 @@ private fun DigestInteractiveBadgesSection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 ) {
                     Text(
@@ -316,7 +316,7 @@ private fun DigestInteractiveBadgesSection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 ) {
                     Text(
@@ -474,7 +474,7 @@ internal fun SmartReplyChipStrip(
     ThemedFlowActionRow(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
             .testTag("chat_smart_reply_strip"),
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
@@ -689,7 +689,7 @@ private fun PausedAiThreadsSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -936,7 +936,7 @@ internal fun ChatAiOptOutMenuItem(
         },
         leadingIcon = {
             Icon(
-                imageVector = Icons.Filled.AutoAwesome,
+                imageVector = LinkpointIcons.System.EffectsSparkle,
                 contentDescription = null,
             )
         },

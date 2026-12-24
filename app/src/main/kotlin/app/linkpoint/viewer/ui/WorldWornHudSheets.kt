@@ -45,6 +45,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -52,7 +53,9 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.WorldRenderEngine
 import kotlinx.coroutines.launch
@@ -82,6 +85,7 @@ internal fun WorldWornHudSheet(
     onToggleLoupeMode: () -> Unit = {},
     onToggleMacroRecordMode: () -> Unit = {},
 ) {
+    LocalOutfitsRecompositionObserver.current?.onWorldWornHudSheetComposed()
     val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val viewportHeightPx = surfaceViewHeightPx ?: LocalView.current.height
     val inventoryState by host.session.inventory.collectAsStateWithLifecycle()
@@ -116,8 +120,8 @@ internal fun WorldWornHudSheet(
     } else {
         null
     }
-    val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-    val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSceneStructuralRevision) {
+    val hudSelfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSelfAttachmentRevision) {
         wornHuds.associate { option ->
             option.localId to SharedMediaLogic.findFirstLinksetMediaFace(
                 scene = host.session.scene,
@@ -231,7 +235,7 @@ internal fun WorldWornHudSheet(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
         ) {
             WornHudPanel(
                 wornHuds = wornHuds,
@@ -285,6 +289,7 @@ internal fun WorldWornHudSheet(
                         performHaptic(HapticEffect.CONFIRM)
                     }
                 },
+                macroNameFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
                 onMoveMacro = { macroId, newIndex ->
                     if (host.reorderHudTapMacro(macroId, newIndex)) {
                         performHaptic(HapticEffect.CHIP_TAP)
@@ -455,10 +460,10 @@ internal fun WorldToolsTeleportHistoryPanel(
         embeddedInSheet = true,
         modifier = modifier.testTag("world_tools_teleport_history_panel"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
                 onClick = onBack,
@@ -514,12 +519,13 @@ internal fun WorldToolsTeleportHistoryPanel(
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .testTag("world_tools_teleport_history_empty"),
             )
         } else {
+            val densityTokens = LocalLinkpointLook.current.densityTokens
             Column(
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 for ((index, entry) in entries.withIndex()) {
@@ -553,7 +559,7 @@ internal fun WorldToolsTeleportHistoryPanel(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             ThemedButton(
                                 onClick = { onTeleport(entry) },
                                 enabled = canTeleport,
@@ -569,6 +575,6 @@ internal fun WorldToolsTeleportHistoryPanel(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
     }
 }

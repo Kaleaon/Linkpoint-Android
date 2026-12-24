@@ -23,10 +23,16 @@ internal fun LoginModalDialogs(
     showAddGridDialog: Boolean,
     scannedCustomGridUri: String,
     scannedCustomGridLabel: String,
+    scannedCustomGridTlsFingerprint: String? = null,
     onApplyScannedInviteCode: (String) -> Unit,
     onDismissAddGrid: () -> Unit,
     onAddGrid: suspend (String, String) -> Unit,
     onAddGridWithTransport: (suspend (String, String, Boolean, Boolean) -> Unit)? = null,
+    onAddGridWithTlsPin: (suspend (String, String, Boolean, Boolean, String?) -> Unit)? = null,
+    editingCustomGrid: Grid? = null,
+    onDismissEditGrid: () -> Unit = {},
+    onUpdateCustomGrid: (suspend (String, String, String, Boolean, Boolean) -> Unit)? = null,
+    onRefreshCustomGrid: (suspend (String, String, String, Boolean, Boolean) -> Grid)? = null,
     pendingRemoveAccount: Pair<SavedAccountProfile, String>?,
     onConfirmRemoveAccount: (SavedAccountProfile) -> Unit,
     onDismissRemoveAccount: () -> Unit,
@@ -54,14 +60,24 @@ internal fun LoginModalDialogs(
         LanguagePickerSheet(host = host, onDismiss = onDismissLanguagePicker)
     }
 
-    if (showAddGridDialog) {
+    if (editingCustomGrid != null) {
+        AddCustomGridDialog(
+            editingGrid = editingCustomGrid,
+            onDismiss = onDismissEditGrid,
+            onAddGrid = onAddGrid,
+            onSaveEditedGrid = onUpdateCustomGrid,
+            onRefreshGridInfo = onRefreshCustomGrid,
+        )
+    } else if (showAddGridDialog) {
         AddCustomGridDialog(
             initialUri = scannedCustomGridUri,
             initialLabel = scannedCustomGridLabel,
+            initialTlsFingerprintSha256 = scannedCustomGridTlsFingerprint,
             onApplyScannedInviteCode = onApplyScannedInviteCode,
             onDismiss = onDismissAddGrid,
             onAddGrid = onAddGrid,
             onAddGridWithTransport = onAddGridWithTransport,
+            onAddGridWithTlsPin = onAddGridWithTlsPin,
         )
     }
 

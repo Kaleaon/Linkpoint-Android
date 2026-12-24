@@ -46,6 +46,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -185,7 +186,8 @@ fun EstateTopObjectsSheet(
             }
         },
         modifier = Modifier.testTag("estate_top_objects_sheet"),
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         EstateTopObjectsContent(
             reportType = selectedType,
@@ -396,7 +398,7 @@ internal fun EstateTopObjectsContent(
                     .weight(1f)
                     .testTag("estate_top_objects_caption"),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             ThemedButton(
                 onClick = onToggleSortOrder,
                 variant = ThemedButtonVariant.TEXT,
@@ -429,7 +431,7 @@ internal fun EstateTopObjectsContent(
                     label = stringResource(R.string.settings_estate_top_objects_loading),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 24.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                         .testTag("estate_top_objects_loading"),
                 )
             }
@@ -447,7 +449,7 @@ internal fun EstateTopObjectsContent(
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 24.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                         .testTag("estate_top_objects_empty"),
                 )
             }
@@ -502,7 +504,7 @@ private fun EstateTopObjectCard(
     ThemedSurface(
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(itemTagPrefix),
@@ -539,7 +541,7 @@ private fun EstateTopObjectCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
                 Text(
                     text = scoreText,
                     style = MaterialTheme.typography.titleMedium.copy(

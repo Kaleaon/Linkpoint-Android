@@ -33,7 +33,9 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
@@ -96,9 +98,13 @@ internal fun ContextualFireButton(
         contentDescription = fireCd,
         stateDescription = fireStateDesc,
         shape = look.buttonShape,
-        containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(),
+        containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(look),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
-        border = look.borderStroke(cs.primary, width = 2.dp),
+        border = if (look.look.card == CardStyle.TONAL) {
+            null
+        } else {
+            look.borderStroke(cs.primary, width = look.emphasisBorderWidth())
+        },
         tonalElevation = look.cardTonalElevation,
         shadowElevation = look.cardShadowElevation,
         modifier = modifier
@@ -106,7 +112,7 @@ internal fun ContextualFireButton(
             .testTag("world_fire_button"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -158,9 +164,17 @@ internal fun isSitChipRlvaLocked(
     rlvaCanUnsit: Boolean,
 ): Boolean = !rlvaCanSitGround || (isSeated && !rlvaCanUnsit)
 
-internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
-    if (hit == null || hit.isAvatar) return null
-    return hit.fullId ?: hit.obj.fullId
+internal fun resolveSitTargetId(hit: PickHit?, scene: SceneStore? = null): java.util.UUID? {
+    if (hit == null || hit.isAvatar || hit.obj.isAvatar) return null
+    val targetId = hit.fullId ?: hit.obj.fullId
+    if (scene != null) {
+        if (!scene.canSitOn(hit.obj)) return null
+        val liveObj = targetId?.let { scene.findByFullId(it) } ?: scene.get(hit.obj.localId)
+        if (liveObj != null && !scene.canSitOn(liveObj)) return null
+    } else if (hit.obj.attachmentPoint != 0) {
+        return null
+    }
+    return targetId
 }
 
 internal data class QuickTouchOutcome(
@@ -169,8 +183,14 @@ internal data class QuickTouchOutcome(
 )
 
 internal fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int {
-    if (obj.clickAction == ClickAction.TOUCH && obj.parentId != 0L) {
-        return scene.get(obj.parentId)?.clickAction ?: obj.clickAction
+    if (obj.clickAction != ClickAction.TOUCH) return obj.clickAction
+    var cur = obj
+    var hops = 0
+    while (cur.parentId != 0L && hops++ < 8) {
+        val parent = scene.get(cur.parentId) ?: break
+        if (parent.isAvatar) break
+        if (parent.clickAction != ClickAction.TOUCH) return parent.clickAction
+        cur = parent
     }
     return obj.clickAction
 }
@@ -235,7 +255,7 @@ internal fun dispatchQuickTouch(
         )
 
         ClickAction.SIT -> {
-            val sitTargetId = resolveSitTargetId(hit)
+            val sitTargetId = if (scene.canSitOn(liveObj)) resolveSitTargetId(hit, scene) else null
             if (sitTargetId != null) {
                 val sitOffset = WorldPicker.localSitOffset(hit, scene)
                 val sat = onSit(sitTargetId, sitOffset)

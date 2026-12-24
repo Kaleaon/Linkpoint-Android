@@ -24,8 +24,6 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HealthAndSafety
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -71,6 +68,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -170,6 +168,12 @@ internal interface OutfitsRecompositionObserver {
     fun onHeroHeaderComposed() {}
     fun onWornSubViewComposed() {}
     fun onSavedSubViewComposed() {}
+    fun onAvatarHealthSheetComposed() {}
+    fun onBomLayerManagerTabComposed() {}
+    fun onBomWearablesStatusCardComposed() {}
+    fun onTryOnSandboxBannerHostComposed() {}
+    fun onTryOnDiffRefreshed() {}
+    fun onWorldWornHudSheetComposed() {}
 }
 
 internal val LocalOutfitsRecompositionObserver =
@@ -576,6 +580,7 @@ private fun OutfitsHeroHeaderSection(
     val wornAttachments =
         remember(
             outfitsSnapshot.cofItems,
+            outfitsSnapshot.linkTargetRevision,
             wornWearableItemIds,
             wornAttachmentIds,
             selfSceneObjects,
@@ -667,11 +672,14 @@ private fun OutfitsSavedSubView(
     val pinnedIds by host.pinnedOutfitIds.collectAsStateWithLifecycle()
     val thumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
+    val outfitColorsByFolder by host.outfitColorsByFolder.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val splitSelection = LocalNonWorldSplitSelection.current
     var selectedTag by remember { mutableStateOf<OutfitTag?>(null) }
+    var selectedColorArgb by rememberSaveable { mutableStateOf<Int?>(null) }
+    var showColorMatcher by remember { mutableStateOf(false) }
     var changeThumbnailTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
     val loadContentsFailedMsg = stringResource(R.string.outfits_load_contents_failed)
@@ -694,19 +702,25 @@ private fun OutfitsSavedSubView(
             pinnedIds,
             outfitTagsByFolder,
             effectiveSelectedTag,
+            outfitColorsByFolder,
+            selectedColorArgb,
         ) {
-            OutfitLookbookStore.sortOutfitsWithPinnedFirst(
-                InventoryActionLogic.filterSavedOutfits(
-                    folders = outfitFolders,
-                    state = host.session.inventory.value,
-                    query = searchQuery,
-                    tagsByFolderId = outfitTagsByFolder,
-                    selectedTag = effectiveSelectedTag,
-                ),
-                pinnedIds,
+            val matched = InventoryActionLogic.filterSavedOutfits(
+                folders = outfitFolders,
+                state = host.session.inventory.value,
+                query = searchQuery,
+                tagsByFolderId = outfitTagsByFolder,
+                selectedTag = effectiveSelectedTag,
+                dominantColorsByFolderId = outfitColorsByFolder,
+                targetColorArgb = selectedColorArgb,
             )
+            if (selectedColorArgb != null) {
+                matched
+            } else {
+                OutfitLookbookStore.sortOutfitsWithPinnedFirst(matched, pinnedIds)
+            }
         }
-    val isSearchActive = searchQuery.isNotBlank() || effectiveSelectedTag != null
+    val isSearchActive = searchQuery.isNotBlank() || effectiveSelectedTag != null || selectedColorArgb != null
 
     val onWearSavedOutfitItem: (InventoryItem, Boolean) -> Unit = { contentItem, replace ->
         if (!isOutfitMutationBusy && isConnected) {
@@ -837,7 +851,11 @@ private fun OutfitsSavedSubView(
                     actionScope.launch {
                         onStatus(
                             ctx.executeOutfitWearAction(folder.name, replace = true) {
-                                host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                val res = host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                if (res.isSuccess) {
+                                    host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                }
+                                res
                             },
                         )
                     }
@@ -847,7 +865,11 @@ private fun OutfitsSavedSubView(
                     actionScope.launch {
                         onStatus(
                             ctx.executeOutfitWearAction(folder.name, replace = false) {
-                                host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                val res = host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                if (res.isSuccess) {
+                                    host.recordOutfitWear(folder.id, fallbackName = folder.name)
+                                }
+                                res
                             },
                         )
                     }
@@ -869,6 +891,8 @@ private fun OutfitsSavedSubView(
                 onRename = { onRename(folder) },
                 onEditTags = { onEditTags(folder) },
                 tags = outfitTagsByFolder[folder.id].orEmpty(),
+                dominantColors = outfitColorsByFolder[folder.id].orEmpty(),
+                targetColorArgb = selectedColorArgb,
                 onDelete = { onDelete(folder) },
                 onFindOriginalItem = { contentItem ->
                     val resolvedName = host.session.inventory.value.resolveItem(contentItem).name.ifBlank { contentItem.name }
@@ -940,6 +964,14 @@ private fun OutfitsSavedSubView(
                     )
                 }
             }
+            item(key = "saved_outfit_color_filters", span = { GridItemSpan(maxLineSpan) }) {
+                OutfitColorSwatchFilterBar(
+                    selectedColorArgb = selectedColorArgb,
+                    onSelectColorArgb = { selectedColorArgb = it },
+                    testTagPrefix = "outfits",
+                    onMatchColorClick = { showColorMatcher = true },
+                )
+            }
             if (availableOutfitTags.isNotEmpty()) {
                 item(key = "saved_outfit_tag_filters", span = { GridItemSpan(maxLineSpan) }) {
                     OutfitTagFilterChipsRow(
@@ -978,6 +1010,17 @@ private fun OutfitsSavedSubView(
             }
         }
     }
+
+    OutfitCameraColorMatcherHost(
+        host = host,
+        visible = showColorMatcher,
+        selectedColorArgb = selectedColorArgb,
+        onColorSelected = { argb ->
+            selectedColorArgb = argb
+            showColorMatcher = false
+        },
+        onDismiss = { showColorMatcher = false },
+    )
 
     val pendingThumbnail = changeThumbnailTarget
     if (pendingThumbnail != null) {
@@ -1023,6 +1066,8 @@ private fun OutfitsSavedLookbookCardItem(
     onRename: () -> Unit,
     onEditTags: () -> Unit,
     tags: List<OutfitTag>,
+    dominantColors: List<Int> = emptyList(),
+    targetColorArgb: Int? = null,
     onDelete: () -> Unit,
     onFindOriginalItem: (InventoryItem) -> Unit,
     onEditWearableItem: (WornWearable) -> Unit,
@@ -1068,6 +1113,8 @@ private fun OutfitsSavedLookbookCardItem(
         onRename = onRename,
         onEditTags = onEditTags,
         tags = tags,
+        dominantColors = dominantColors,
+        targetColorArgb = targetColorArgb,
         onDelete = onDelete,
         onFindOriginalItem = onFindOriginalItem,
         onEditWearableItem = onEditWearableItem,
@@ -1141,6 +1188,7 @@ private fun OutfitsWornSubView(
     val wornAttachments =
         remember(
             wornItems,
+            outfitsSnapshot.linkTargetRevision,
             wornWearableItemIds,
             wornAttachmentIds,
             selfSceneObjects,
@@ -1488,7 +1536,7 @@ private fun OutfitsWornSubView(
                     role = ThemedSurfaceRole.TILE,
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -1504,7 +1552,7 @@ private fun OutfitsWornSubView(
                                 expandedStateLabel = stringResource(R.string.a11y_state_expanded),
                                 collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
                             )
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
                             .testTag("outfits_diagnostics_toggle"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1986,10 +2034,10 @@ private fun CurrentlyWornWearableRow(
         role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
     ) {
         AdaptiveContentActionRow(
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             content = {
@@ -2022,7 +2070,7 @@ private fun CurrentlyWornWearableRow(
                         .testTag("worn_edit_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                 )
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.MyLocation,
+                    icon = LinkpointIcons.World.TargetCrosshair,
                     actionLabel = findOriginalActionLabel,
                     entityName = label,
                     iconSize = 18.dp,

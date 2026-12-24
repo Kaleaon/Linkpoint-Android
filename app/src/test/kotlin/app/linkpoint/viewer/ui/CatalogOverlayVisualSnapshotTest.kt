@@ -1,0 +1,397 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.TestLinkpointApp
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+import java.util.TimeZone
+
+/**
+ * Shared specification for the canonical catalog overlay Roborazzi snapshot matrix and its
+ * completeness guardrail in [CatalogVisualSnapshotCompletenessTest].
+ */
+object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
+    override val suiteClassName: String = "CatalogOverlayVisualSnapshotTest"
+
+    const val SNAPSHOT_PREFIX = "overlay_catalog_"
+
+    const val BUCKET_PHONE_360DP = "phone_360dp"
+    const val BUCKET_TABLET_768DP = "tablet_768dp"
+    const val BUCKET_DESKTOP_1024DP = "desktop_1024dp"
+
+    const val BUCKET_RTL_360DP = "rtl_360dp"
+    const val BUCKET_FONT_SCALE_1_5X = "font_scale_1.5x"
+    const val BUCKET_FONT_SCALE_2_0X = "font_scale_2.0x"
+    const val BUCKET_LANDSCAPE_640X360DP = "landscape_640x360dp"
+    const val BUCKET_FOLDABLE_BOOK_600DP = "foldable_book_600dp"
+    const val BUCKET_FOLDABLE_TABLETOP_600DP = "foldable_tabletop_600dp"
+
+    /**
+     * Required form-factor buckets captured for all 22 canonical overlays plus the shared
+     * [app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog] shell.
+     */
+    val REQUIRED_FORM_FACTOR_BUCKETS: List<String> = listOf(
+        BUCKET_PHONE_360DP,
+        BUCKET_TABLET_768DP,
+        BUCKET_DESKTOP_1024DP,
+    )
+
+    /**
+     * Representative overlays spanning all four canonical archetypes (`world-hud-drawer`,
+     * `creative-studio-sheet`, `commerce-confirmation-modal`, `content-reader-sheet`) plus the
+     * shared commerce confirmation shell verified under RTL, large font scales (`1.5x`/`2.0x`),
+     * compact-height landscape, and foldable `BOOK` / `TABLETOP` postures.
+     */
+    val REPRESENTATIVE_STRESS_SURFACE_IDS: List<String> = listOf(
+        "places_drawer",
+        "build_studio_sheet",
+        "buy_land_modal",
+        "notecard_viewer_sheet",
+        "themed_commerce_confirmation_dialog",
+    )
+
+    val STRESS_BUCKETS: List<String> = listOf(
+        BUCKET_RTL_360DP,
+        BUCKET_FONT_SCALE_1_5X,
+        BUCKET_FONT_SCALE_2_0X,
+        BUCKET_LANDSCAPE_640X360DP,
+        BUCKET_FOLDABLE_BOOK_600DP,
+        BUCKET_FOLDABLE_TABLETOP_600DP,
+    )
+
+    fun snapshotFileName(surfaceId: String, bucket: String): String = "${SNAPSHOT_PREFIX}${surfaceId}_$bucket.png"
+
+    fun invariantConfigName(bucket: String): String = "overlay_catalog_$bucket"
+
+    val ALL_EXPECTED_SNAPSHOTS: List<String> = buildList {
+        val representativeSet = REPRESENTATIVE_STRESS_SURFACE_IDS.toSet()
+        for (entry in OverlayRegistry.SNAPSHOT_ENTRIES) {
+            for (bucket in REQUIRED_FORM_FACTOR_BUCKETS) {
+                add(snapshotFileName(surfaceId = entry.surfaceId, bucket = bucket))
+            }
+            if (entry.surfaceId in representativeSet) {
+                for (bucket in STRESS_BUCKETS) {
+                    add(snapshotFileName(surfaceId = entry.surfaceId, bucket = bucket))
+                }
+            }
+        }
+    }
+
+    val INVARIANT_CONFIG_NAMES: Set<String> = (REQUIRED_FORM_FACTOR_BUCKETS + STRESS_BUCKETS)
+        .mapTo(linkedSetOf()) { invariantConfigName(it) }
+
+    override val expectedSnapshotFileNames: List<String>
+        get() = ALL_EXPECTED_SNAPSHOTS
+
+    override val invariantConfigNames: Set<String>
+        get() = INVARIANT_CONFIG_NAMES
+
+    override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith(SNAPSHOT_PREFIX)
+}
+
+/**
+ * Roborazzi visual snapshot + layout-invariant suite covering all 22 canonical overlays from
+ * `canonical-overlay-catalog.json` plus the shared
+ * [app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog] shell across:
+ * - Phone (`w360dp-h800dp`), Tablet (`w768dp-h1024dp-port`), and Desktop (`w1024dp-h768dp-land`)
+ * - Representative archetype buckets for RTL (`ldrtl-w360dp-h800dp`), `1.5x`/`2.0x` font scales,
+ *   compact-height landscape (`w640dp-h360dp-land`), and foldable `BOOK` / `TABLETOP` postures.
+ *
+ * Local commands:
+ * - Record / update golden PNGs under `app/src/test/snapshots/`:
+ *   `./gradlew :app:recordRoborazziDebug --tests "*CatalogOverlayVisualSnapshotTest" --dependency-verification=strict`
+ * - Verify against committed golden PNGs:
+ *   `./gradlew :app:verifyRoborazziDebug --tests "*CatalogOverlayVisualSnapshotTest" --dependency-verification=strict`
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CatalogOverlayVisualSnapshotTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var previousTimeZone: TimeZone
+
+    @Before
+    fun pinUtcTimeZone() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreTimeZone() {
+        RuntimeEnvironment.setFontScale(1.0f)
+        TimeZone.setDefault(previousTimeZone)
+    }
+
+    private fun advanceDeterministicFrames(
+        initialFrames: Int = 2,
+        settleTimeMs: Long = 1_000L,
+        finalFrames: Int = 4,
+    ) {
+        repeat(initialFrames) {
+            ShadowLooper.idleMainLooper()
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        if (settleTimeMs > 0L) {
+            val half = settleTimeMs / 2L
+            if (half > 0L) {
+                composeRule.mainClock.advanceTimeBy(half)
+                ShadowLooper.idleMainLooper()
+                Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+            composeRule.mainClock.advanceTimeBy(settleTimeMs - half)
+        }
+        repeat(finalFrames) {
+            ShadowLooper.idleMainLooper()
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun snapshotOutputPath(surfaceId: String, bucket: String): String = File(
+        roborazziSystemPropertyOutputDirectory(),
+        CatalogOverlayVisualSnapshotSpec.snapshotFileName(surfaceId = surfaceId, bucket = bucket),
+    ).path
+
+    private fun runBucketSnapshots(
+        entries: List<CatalogOverlayEntry>,
+        bucket: String,
+        config: OverlayMatrixConfig,
+    ) {
+        RuntimeEnvironment.setFontScale(config.fontScale)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeEntry by mutableStateOf(entries.first())
+        activeEntry.setup(app)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val current = activeEntry
+            key(current.surfaceId) {
+                OverlayMatrixHost(
+                    surfaceId = current.surfaceId,
+                    config = config,
+                ) {
+                    current.content(app.host)
+                }
+            }
+        }
+
+        val invariantConfigName = CatalogOverlayVisualSnapshotSpec.invariantConfigName(bucket)
+        val allObservedViolations = mutableListOf<LayoutInvariantViolation>()
+
+        for (entry in entries) {
+            entry.setup(app)
+            composeRule.runOnUiThread {
+                activeEntry = entry
+            }
+            advanceDeterministicFrames()
+
+            val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
+            val filePath = snapshotOutputPath(surfaceId = entry.surfaceId, bucket = bucket)
+            if (dialogs.isNotEmpty()) {
+                composeRule.onAllNodes(isDialog())[dialogs.lastIndex].captureRoboImage(
+                    filePath = filePath,
+                    roborazziOptions = SNAPSHOT_OPTIONS,
+                )
+            } else {
+                composeRule.onRoot().captureRoboImage(
+                    filePath = filePath,
+                    roborazziOptions = SNAPSHOT_OPTIONS,
+                )
+            }
+
+            allObservedViolations += LayoutInvariantChecker.collectSurfaceViolations(
+                composeRule = composeRule,
+                surfaceId = entry.surfaceId,
+                surfaceDisplayName = entry.displayName,
+                configName = invariantConfigName,
+                viewportWidthDp = config.viewportWidthDp,
+                viewportHeightDp = config.viewportHeightDp,
+                useDialogRootIfPresent = true,
+            )
+        }
+
+        val evaluation = LayoutInvariantBaseline.evaluate(
+            configName = invariantConfigName,
+            observedViolations = allObservedViolations,
+        )
+        assertTrue(
+            evaluation.formatFailureReport(),
+            evaluation.isClean,
+        )
+    }
+
+    private fun representativeEntries(): List<CatalogOverlayEntry> {
+        val bySurfaceId = OverlayRegistry.SNAPSHOT_ENTRIES.associateBy { it.surfaceId }
+        return CatalogOverlayVisualSnapshotSpec.REPRESENTATIVE_STRESS_SURFACE_IDS.map { id ->
+            requireNotNull(bySurfaceId[id]) { "Unknown representative overlay surfaceId '$id'" }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun captureAllCatalogOverlaysOnPhone360dp() {
+        runBucketSnapshots(
+            entries = OverlayRegistry.SNAPSHOT_ENTRIES,
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_PHONE_360DP,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun captureAllCatalogOverlaysOnTablet768dp() {
+        runBucketSnapshots(
+            entries = OverlayRegistry.SNAPSHOT_ENTRIES,
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_TABLET_768DP,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_TABLET_768DP,
+                viewportWidthDp = 768f,
+                viewportHeightDp = 1024f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun captureAllCatalogOverlaysOnDesktop1024dp() {
+        runBucketSnapshots(
+            entries = OverlayRegistry.SNAPSHOT_ENTRIES,
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_DESKTOP_1024DP,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_DESKTOP_1024DP,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun captureRepresentativeOverlaysOnRtl360dp() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w360dp-h800dp")
+        runBucketSnapshots(
+            entries = representativeEntries(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_RTL_360DP,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_RTL_360DP,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun captureRepresentativeOverlaysAtFontScale1_5x() {
+        runBucketSnapshots(
+            entries = representativeEntries(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_1_5X,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_1_5X,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                fontScale = 1.5f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun captureRepresentativeOverlaysAtFontScale2_0x() {
+        runBucketSnapshots(
+            entries = representativeEntries(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                fontScale = 2.0f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun captureRepresentativeOverlaysOnCompactLandscape640x360dp() {
+        runBucketSnapshots(
+            entries = representativeEntries(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_LANDSCAPE_640X360DP,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_LANDSCAPE_640X360DP,
+                viewportWidthDp = 640f,
+                viewportHeightDp = 360f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun captureRepresentativeOverlaysOnFoldableBook600dp() {
+        runBucketSnapshots(
+            entries = representativeEntries(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_FOLDABLE_BOOK_600DP,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_FOLDABLE_BOOK_600DP,
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun captureRepresentativeOverlaysOnFoldableTabletop600dp() {
+        runBucketSnapshots(
+            entries = representativeEntries(),
+            bucket = CatalogOverlayVisualSnapshotSpec.BUCKET_FOLDABLE_TABLETOP_600DP,
+            config = OverlayMatrixConfig(
+                name = CatalogOverlayVisualSnapshotSpec.BUCKET_FOLDABLE_TABLETOP_600DP,
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+            ),
+        )
+    }
+
+    private companion object {
+        val SNAPSHOT_OPTIONS = RoborazziOptions(
+            compareOptions = RoborazziOptions.CompareOptions(
+                changeThreshold = 0.01f,
+            ),
+        )
+    }
+}

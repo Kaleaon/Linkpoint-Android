@@ -2,24 +2,36 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -33,19 +45,31 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
 import androidx.core.graphics.createBitmap
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.VideoRecordingPolicy
+import app.linkpoint.core.voice.VoiceController
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -58,6 +82,23 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.world.CustomSnapshotSize
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.GyroCameraController
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.VideoAudioMode
+import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.WorldRenderEngine
+import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
+import app.linkpoint.viewer.xr.OpenXrSessionManager
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -947,6 +988,7 @@ class DesktopFloatersHostTest {
             DesktopMenuAction.OpenCache to "cache",
             DesktopMenuAction.OpenMyProfile to "profile",
             DesktopMenuAction.OpenPlaces to "teleport",
+            DesktopMenuAction.OpenAreaSearch to "objects",
         )
         for ((action, expectedFloaterId) in menuActionToFloater) {
             composeRule.runOnIdle {
@@ -1106,6 +1148,1115 @@ class DesktopFloatersHostTest {
         composeRule.onNodeWithTag("desktop_floater_pill_radar_active").assertIsDisplayed()
     }
 
+    @Test
+    fun desktopFloatersMode_keepsVoiceSheetOpenAndAvoidsDockedSplitRoutingForVoiceAreaSearchAndQuickMenu() {
+        val splitMode = resolveSplitCockpitMode(
+            availWidthDp = 1600f,
+            posture = WindowPostureState.FLAT,
+            availHeightDp = 900f,
+            desktopFloatersEnabled = true,
+        )
+        assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
+        val isSplitCockpitDocked = splitMode.isDockedSplitCockpit
+        assertFalse(
+            "DESKTOP_FLOATERS mode must not mark docked split cockpit active",
+            isSplitCockpitDocked,
+        )
+
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
+        val dockedPaneRequests = mutableListOf<SplitCockpitPane>()
+        val moreDestinations = mutableListOf<String>()
+        lateinit var worldState: WorldScreenState
+
+        val voiceStateField = VoiceController::class.java.getDeclaredField("_state").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val voiceStateFlow = voiceStateField.get(host.session.voice) as MutableStateFlow<VoiceSessionState>
+        voiceStateFlow.value = VoiceSessionState.FAILED
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    worldState = rememberDesktopTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                        isSplitCockpitDocked = isSplitCockpitDocked,
+                        onOpenDockedPane = { pane -> dockedPaneRequests += pane },
+                        onOpenMoreDestination = { dest -> moreDestinations += dest },
+                    )
+                    val metrics = remember { createDesktopTestWorldHudMetrics() }
+                    Box(Modifier.fillMaxSize()) {
+                        with(worldState) {
+                            WorldToolAndSessionEffects()
+                            WorldInputHandlerEffects()
+                            WorldHudTopEssentialsChips(metrics = metrics)
+                            WorldModalToolSheetHost(boxScope = this@Box, metrics = metrics)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // 1. VoiceCockpitPill mixer button opens VOICE_MIXER and VoiceControlsSheet stays open without docked routing.
+            val _ = composeRule.onNodeWithTag("voice_mixer_open").performClick()
+            composeRule.waitForIdle()
+            assertEquals(ActiveWorldTool.VOICE_MIXER, worldState.activeTool)
+            assertTrue("VoiceCockpitPill must not route to docked split pane", dockedPaneRequests.isEmpty())
+            val _ = composeRule.onNodeWithTag("voice_join_button").assertIsDisplayed()
+
+            // 2. Dismiss Voice sheet and trigger WorldAction.OPEN_QUICK_MENU via gamepad Start button.
+            composeRule.runOnIdle {
+                worldState.activeTool = ActiveWorldTool.NONE
+                host.worldInput.worldActive = true
+                host.worldInput.viewportFocused = true
+                host.worldInput.overlayOpen = false
+                host.worldInput.textInputFocused = false
+                val handled = host.worldInput.onKeyEvent(
+                    KeyEvent(
+                        0L,
+                        0L,
+                        KeyEvent.ACTION_DOWN,
+                        KeyEvent.KEYCODE_BUTTON_START,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        InputDevice.SOURCE_GAMEPAD,
+                    ),
+                )
+                assertTrue("Gamepad Start key must dispatch OPEN_QUICK_MENU", handled)
+            }
+            composeRule.waitForIdle()
+            assertEquals(ActiveWorldTool.TOOLS_MENU, worldState.activeTool)
+            assertTrue("OPEN_QUICK_MENU must not route to docked split pane", dockedPaneRequests.isEmpty())
+
+            // 3. Clicking HUD Area Search routes to MORE AREA_SEARCH instead of docked SplitCockpitPane.OBJECTS.
+            val _ = composeRule.onNodeWithTag("world_area_search_chip")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
+            assertEquals(listOf("AREA_SEARCH"), moreDestinations)
+            assertTrue("HUD Area Search must not route to docked split pane", dockedPaneRequests.isEmpty())
+        } finally {
+            voiceStateFlow.value = VoiceSessionState.IDLE
+        }
+    }
+
+    @Test
+    fun mainInDesktopFloatersMode_mountsDesktopFloatersHostWithoutDockedSplitCockpit() {
+        host.setDesktopFloatersEnabled(true)
+        val _ = host.requestAppNavigation(tab = "WORLD")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    Main(
+                        host = host,
+                        state = ConnectionState.CONNECTED,
+                        worldViewportOverride = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stub_world_viewport").assertIsDisplayed()
+        composeRule.onNodeWithTag("split_cockpit_pane").assertDoesNotExist()
+    }
+
+    @Test
+    fun desktopFloaters_moreMenuActionsAndStartButtonUseModalOverlayAndRecoverWorld() {
+        var currentDestination by mutableStateOf(NavDestination.WORLD)
+        var moreModalOpen by mutableStateOf(false)
+        val dismissedPendingIds = mutableListOf<Long>()
+        val recordedAudio = mutableListOf<UiInteractionSound>()
+        val recordedHaptics = mutableListOf<HapticEffect>()
+
+        val dismissMoreModal: () -> Unit = {
+            moreModalOpen = false
+            host.pendingMoreNavigation.value?.let {
+                dismissedPendingIds += it.first
+                host.consumeMoreNavigation(it.first)
+            }
+            host.reportMoreSubscreen(null)
+        }
+        val openMoreModal: (String?) -> Unit = { moreScreen ->
+            currentDestination = NavDestination.WORLD
+            moreModalOpen = true
+            if (moreScreen.isNullOrBlank()) {
+                val _ = host.requestAppNavigation(clearMoreScreen = true)
+            } else {
+                val _ = host.requestAppNavigation(moreScreen = moreScreen)
+            }
+        }
+        val openFloater: (String) -> Unit = { floaterId ->
+            if (moreModalOpen) {
+                dismissMoreModal()
+            }
+            openDesktopFloaterInWorkspace(
+                floaterId = floaterId,
+                host = host,
+                onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+            )
+        }
+        val selectDestination: (NavDestination) -> Unit = { tapped ->
+            handleDesktopFloatersDestinationSelection(
+                tapped = tapped,
+                currentDestination = currentDestination,
+                isMoreModalOpen = moreModalOpen,
+                performUiAudio = { recordedAudio += it },
+                performHaptic = { recordedHaptics += it },
+                onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+                onOpenFloater = openFloater,
+                onOpenMoreHubModal = { openMoreModal(null) },
+                onDismissMoreModal = dismissMoreModal,
+            )
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { recordedAudio += it }) {
+                    if (currentDestination == NavDestination.WORLD) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                            },
+                            activeModalTitle = if (moreModalOpen) "More" else null,
+                            onDismissModal = if (moreModalOpen) dismissMoreModal else null,
+                            modalContent = if (moreModalOpen) {
+                                {
+                                    MoreScreen(
+                                        host = host,
+                                        returnDestination = NavDestination.WORLD,
+                                        onReturnToDestination = { dismissMoreModal() },
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            panelContentOverride = { panelId ->
+                                Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+
+        // 0. Tapping WORLD while already on WORLD with no modal open is a silent no-op.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.WORLD) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertFalse(moreModalOpen)
+        assertEquals(emptyList<UiInteractionSound>(), recordedAudio)
+        assertEquals(emptyList<HapticEffect>(), recordedHaptics)
+
+        // 1. Start button (NavDestination.MORE) opens the More hub modal while keeping WORLD active,
+        //    emitting SELECTION_TICK from Root and DRAWER_OPEN once from ThemedDialog (no TAB_SWITCH).
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertTrue(moreModalOpen)
+        assertNull(host.pendingTabNavigation.value)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+        composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
+        assertNull(host.activeMoreSubscreen.value)
+
+        // 2. Opening UploadAsset while the Start hub modal is open replaces the modal route cleanly.
+        composeRule.runOnIdle {
+            executeDesktopMenuAction(
+                action = DesktopMenuAction.UploadAsset,
+                host = host,
+                session = host.session,
+                onOpenAppearance = {},
+                onSelectDestination = selectDestination,
+                onToggleFloater = {},
+                isDesktopFloatersMode = true,
+                onOpenFloater = openFloater,
+                onOpenMoreModal = openMoreModal,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertTrue(moreModalOpen)
+        assertNull(host.pendingTabNavigation.value)
+        assertEquals("ASSET_UPLOAD", host.activeMoreSubscreen.value)
+        composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("more_return_tab_chip").assertIsDisplayed()
+
+        // Clicking Return to World dismisses the modal without unmounting DesktopFloatersHost.
+        composeRule.onNodeWithTag("more_return_tab_chip").performClick()
+        composeRule.waitForIdle()
+        assertFalse(moreModalOpen)
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertNull(host.pendingMoreNavigation.value)
+        assertNull(host.activeMoreSubscreen.value)
+        composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+
+        // 3. All four More-backed menu actions open the modal overlay without leaving WORLD.
+        val modalMenuActions = listOf(
+            DesktopMenuAction.UploadAsset to "ASSET_UPLOAD",
+            DesktopMenuAction.OpenAbout to "HELP_GRID_STATUS",
+            DesktopMenuAction.OpenGestures to "GESTURES",
+            DesktopMenuAction.ShowKeyboardShortcuts to "CONTROLS",
+        )
+        for ((action, expectedMoreScreen) in modalMenuActions) {
+            composeRule.runOnIdle {
+                executeDesktopMenuAction(
+                    action = action,
+                    host = host,
+                    session = host.session,
+                    onOpenAppearance = {},
+                    onSelectDestination = selectDestination,
+                    onToggleFloater = {},
+                    isDesktopFloatersMode = true,
+                    onOpenFloater = openFloater,
+                    onOpenMoreModal = openMoreModal,
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals("Menu action $action must keep WORLD active", NavDestination.WORLD, currentDestination)
+            assertTrue("Menu action $action must open desktop More modal", moreModalOpen)
+            assertNull("Menu action $action must not request tab navigation", host.pendingTabNavigation.value)
+            assertEquals("Menu action $action must route More modal to $expectedMoreScreen", expectedMoreScreen, host.activeMoreSubscreen.value)
+            composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        }
+
+        // Dismissing while a pending More request is queued clears pendingMoreNavigation cleanly.
+        composeRule.runOnIdle {
+            val _ = host.requestAppNavigation(moreScreen = "GESTURES")
+            dismissMoreModal()
+        }
+        composeRule.waitForIdle()
+        assertFalse(moreModalOpen)
+        assertNull(host.pendingMoreNavigation.value)
+        assertTrue(dismissedPendingIds.isNotEmpty())
+
+        // 4. Start button toggles the modal closed when clicked a second time with DRAWER_CLOSE.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
+        composeRule.waitForIdle()
+        assertTrue(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
+        composeRule.waitForIdle()
+        assertFalse(moreModalOpen)
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        // 4b. Tapping WORLD while More modal is open closes the modal with DRAWER_CLOSE + SELECTION_TICK.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
+        composeRule.waitForIdle()
+        assertTrue(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.WORLD) }
+        composeRule.waitForIdle()
+        assertFalse(moreModalOpen)
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        // 4c. Tapping WORLD from a non-WORLD destination with no modal open recovers WORLD with TAB_SWITCH.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle {
+            currentDestination = NavDestination.MAP
+            selectDestination(NavDestination.WORLD)
+        }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertFalse(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        // 4d. Tapping a floater destination with no modal open emits TAB_SWITCH + SELECTION_TICK once.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.CHAT) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertFalse(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
+
+        // 5. handleDesktopFloatersDestinationSelection recovers to WORLD from non-WORLD destinations
+        //    and dismisses any open More modal when opening a floater, emitting TAB_SWITCH + SELECTION_TICK.
+        val recoveryCases = listOf(
+            Triple(NavDestination.MORE, NavDestination.OUTFITS, "outfits"),
+            Triple(NavDestination.MAP, NavDestination.MAP, "map"),
+            Triple(NavDestination.PARCEL, NavDestination.PARCEL, "parcel"),
+        )
+        for ((strandedFrom, tapped, expectedFloaterId) in recoveryCases) {
+            recordedAudio.clear()
+            recordedHaptics.clear()
+            composeRule.runOnIdle {
+                currentDestination = strandedFrom
+                moreModalOpen = true
+                selectDestination(tapped)
+            }
+            composeRule.waitForIdle()
+            assertEquals("Selecting $tapped from $strandedFrom must recover WORLD", NavDestination.WORLD, currentDestination)
+            assertFalse("Selecting $tapped must close desktop More modal", moreModalOpen)
+            assertEquals("Selecting $tapped must emit TAB_SWITCH once", listOf(UiInteractionSound.TAB_SWITCH), recordedAudio)
+            assertEquals("Selecting $tapped must emit SELECTION_TICK once", listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+            composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_floater_$expectedFloaterId").assertIsDisplayed()
+        }
+
+        // 6. Verify More-screen to floater panel ID mapping used by WorldScreen.onOpenMoreDestination.
+        assertEquals("settings", resolveDesktopFloaterPanelIdForMoreScreen("SETTINGS"))
+        assertEquals("cache", resolveDesktopFloaterPanelIdForMoreScreen("CACHE"))
+        assertEquals("diagnostics", resolveDesktopFloaterPanelIdForMoreScreen("DIAGNOSTICS"))
+        assertEquals("objects", resolveDesktopFloaterPanelIdForMoreScreen("AREA_SEARCH"))
+        assertEquals("parcel", resolveDesktopFloaterPanelIdForMoreScreen("PARCEL"))
+        assertEquals("inventory", resolveDesktopFloaterPanelIdForMoreScreen("INVENTORY"))
+        assertEquals("groups", resolveDesktopFloaterPanelIdForMoreScreen("GROUPS"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("ASSET_UPLOAD"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("HELP_GRID_STATUS"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("GESTURES"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("CONTROLS"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("MCP_AGENT"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("ASSET_BLACKLIST"))
+    }
+
+    @Test
+    fun desktopFloatersModeKeepsVoiceControlsOpenAndAvoidsDockedSplitRoutingForHudActions() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val desktopWindowClass = classifyLinkpointWindowClass(widthDp = 1440f, heightDp = 900f)
+        val splitMode = resolveSplitCockpitMode(
+            windowClass = desktopWindowClass,
+            desktopFloatersEnabled = true,
+            containerWidthDp = 1440f,
+        )
+        assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
+        assertFalse(splitMode.isDockedSplitCockpit)
+
+        val renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
+        val dockedPaneCalls = mutableListOf<SplitCockpitPane>()
+        val moreDestinationCalls = mutableListOf<String>()
+        lateinit var worldState: WorldScreenState
+        setVoiceState(host.session.voice, VoiceSessionState.CONNECTED)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                worldState = rememberDesktopTestWorldScreenState(
+                    app = app,
+                    host = host,
+                    renderer = renderer,
+                    isSplitCockpitDocked = splitMode.isDockedSplitCockpit,
+                    onOpenDockedPane = { pane -> dockedPaneCalls += pane },
+                    onOpenMoreDestination = { dest -> moreDestinationCalls += dest },
+                )
+                val metrics = remember { createDesktopTestWorldHudLayoutMetrics() }
+                Box(Modifier.fillMaxSize()) {
+                    with(worldState) {
+                        WorldToolAndSessionEffects()
+                        WorldInputHandlerEffects()
+                        WorldHudTopEssentialsChips(metrics = metrics)
+                        WorldModalToolSheetHost(boxScope = this@Box, metrics = metrics)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Clicking VoiceCockpitPill's mixer control opens VOICE_MIXER and renders VoiceControlsSheet without docked pane routing.
+        composeRule.onNodeWithTag("voice_mixer_open").performClick()
+        composeRule.waitForIdle()
+        assertEquals(ActiveWorldTool.VOICE_MIXER, worldState.activeTool)
+        composeRule.onNodeWithTag("voice_controls_sheet").assertIsDisplayed()
+        assertTrue(dockedPaneCalls.isEmpty())
+
+        // 2. Dismissing and reopening VOICE_MIXER directly (as World -> Voice does) keeps VoiceControlsSheet open.
+        composeRule.runOnIdle {
+            worldState.activeTool = ActiveWorldTool.NONE
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("voice_controls_sheet").assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            worldState.activeTool = ActiveWorldTool.VOICE_MIXER
+        }
+        composeRule.waitForIdle()
+        assertEquals(ActiveWorldTool.VOICE_MIXER, worldState.activeTool)
+        composeRule.onNodeWithTag("voice_controls_sheet").assertIsDisplayed()
+        assertTrue(dockedPaneCalls.isEmpty())
+
+        // 3. HUD Menu Area Search routes to More AREA_SEARCH instead of docked SplitCockpitPane.OBJECTS.
+        composeRule.runOnIdle {
+            worldState.activeTool = ActiveWorldTool.TOOLS_MENU
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_area_search_chip").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(listOf("AREA_SEARCH"), moreDestinationCalls)
+        assertTrue(dockedPaneCalls.isEmpty())
+        assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
+
+        // 4. OPEN_QUICK_MENU toggles ActiveWorldTool.TOOLS_MENU instead of docked SplitCockpitPane.SEARCH.
+        composeRule.runOnIdle {
+            host.worldInput.worldActive = true
+            host.worldInput.viewportFocused = true
+            host.worldInput.overlayOpen = false
+            host.worldInput.textInputFocused = false
+            assertTrue(
+                host.worldInput.dispatchKeyDirect(
+                    keyCode = KeyEvent.KEYCODE_BUTTON_START,
+                    down = true,
+                    isGamepad = true,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(ActiveWorldTool.TOOLS_MENU, worldState.activeTool)
+        assertTrue(dockedPaneCalls.isEmpty())
+    }
+
+    @Test
+    fun safeAreaCutoutAndCaptionInsetsClampFloatersAndMinimisedTrayWhileWorldStaysFullBleed() {
+        host.floatLayoutPanel("friends", LpRect(0, 0, 340, 260))
+        host.floatLayoutPanel("radar", LpRect(1200, 0, 340, 260))
+        host.floatLayoutPanel("chat", LpRect(0, 700, 440, 260))
+        host.floatLayoutPanel("inventory", LpRect(200, 200, 340, 260))
+        host.minimiseLayoutPanel("inventory")
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val captionTopDp = 36f
+        val navBottomDp = 48f
+        val cutoutLeftDp = 24f
+        val cutoutRightDp = 32f
+
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).roundToInt(),
+                navBottom = (navBottomDp * density).roundToInt(),
+                captionTop = (captionTopDp * density).roundToInt(),
+                cutoutLeft = (cutoutLeftDp * density).roundToInt(),
+                cutoutRight = (cutoutRightDp * density).roundToInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val hostBounds = composeRule.onNodeWithTag("desktop_floaters_host").getUnclippedBoundsInRoot()
+        val worldBounds = composeRule.onNodeWithTag("desktop_world_base_layer").getUnclippedBoundsInRoot()
+        assertEquals(hostBounds.left.value, worldBounds.left.value, 1f)
+        assertEquals(hostBounds.top.value, worldBounds.top.value, 1f)
+        assertEquals(hostBounds.right.value, worldBounds.right.value, 1f)
+        assertEquals(hostBounds.bottom.value, worldBounds.bottom.value, 1f)
+
+        val safeLeft = hostBounds.left.value + cutoutLeftDp
+        val safeTop = hostBounds.top.value + captionTopDp
+        val safeRight = hostBounds.right.value - cutoutRightDp
+        val safeBottom = hostBounds.bottom.value - navBottomDp
+
+        for (panelId in listOf("friends", "radar", "chat")) {
+            val bounds = composeRule.onNodeWithTag("desktop_floater_$panelId").getUnclippedBoundsInRoot()
+            assertTrue("$panelId left ${bounds.left} must clear cutout $safeLeft", bounds.left.value >= safeLeft - 1f)
+            assertTrue("$panelId top ${bounds.top} must clear caption $safeTop", bounds.top.value >= safeTop - 1f)
+            assertTrue("$panelId right ${bounds.right} must clear cutout $safeRight", bounds.right.value <= safeRight + 1f)
+            assertTrue("$panelId bottom ${bounds.bottom} must clear nav bar $safeBottom", bounds.bottom.value <= safeBottom + 1f)
+        }
+
+        val trayBounds = composeRule.onNodeWithTag("desktop_minimised_tray").getUnclippedBoundsInRoot()
+        assertTrue("Minimised tray left ${trayBounds.left} must clear cutout", trayBounds.left.value >= safeLeft - 1f)
+        assertTrue("Minimised tray right ${trayBounds.right} must clear cutout", trayBounds.right.value <= safeRight + 1f)
+        assertTrue("Minimised tray bottom ${trayBounds.bottom} must clear nav bar $safeBottom", trayBounds.bottom.value <= safeBottom + 1f)
+
+        // Dragging titlebar past top-left safe boundary stays clamped inside safe area.
+        composeRule.onNodeWithTag("floater_titlebar_friends").performTouchInput {
+            swipe(
+                start = Offset(centerX, centerY),
+                end = Offset(centerX - 200f, centerY - 200f),
+                durationMillis = 120L,
+            )
+        }
+        composeRule.waitForIdle()
+        val draggedFriends = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
+        assertTrue("Dragged floater left must stay >= $safeLeft", draggedFriends.left.value >= safeLeft - 1f)
+        assertTrue("Dragged floater top must stay >= $safeTop", draggedFriends.top.value >= safeTop - 1f)
+
+        // Resizing corner handle past bottom-right safe boundary stays clamped inside safe area.
+        composeRule.onNodeWithTag("floater_resize_radar").performTouchInput {
+            swipe(
+                start = Offset(centerX, centerY),
+                end = Offset(centerX + 300f, centerY + 700f),
+                durationMillis = 120L,
+            )
+        }
+        composeRule.waitForIdle()
+        val resizedRadar = composeRule.onNodeWithTag("desktop_floater_radar").getUnclippedBoundsInRoot()
+        assertTrue("Resized floater right must stay <= $safeRight", resizedRadar.right.value <= safeRight + 1f)
+        assertTrue("Resized floater bottom must stay <= $safeBottom", resizedRadar.bottom.value <= safeBottom + 1f)
+
+        // Geometry popover step actions cannot move or expand a floater behind system chrome.
+        composeRule.onNodeWithTag("floater_geometry_friends").performClick()
+        composeRule.waitForIdle()
+        repeat(4) {
+            composeRule.onNodeWithTag("floater_move_left_friends").performClick()
+            composeRule.onNodeWithTag("floater_move_up_friends").performClick()
+        }
+        composeRule.waitForIdle()
+        val popoverFriends = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
+        assertTrue("Popover move left must stay >= $safeLeft", popoverFriends.left.value >= safeLeft - 1f)
+        assertTrue("Popover move up must stay >= $safeTop", popoverFriends.top.value >= safeTop - 1f)
+    }
+
+    @Test
+    fun shellOverlayInsetsMergeWithoutDoubleCountingInLtr() {
+        assertShellOverlayInsetsMerging(LayoutDirection.Ltr)
+    }
+
+    @Test
+    fun shellOverlayInsetsMergeWithoutDoubleCountingInRtl() {
+        assertShellOverlayInsetsMerging(LayoutDirection.Rtl)
+    }
+
+    private fun assertShellOverlayInsetsMerging(direction: LayoutDirection) {
+        host.floatLayoutPanel("friends", LpRect(0, 0, 320, 240))
+        host.floatLayoutPanel("radar", LpRect(1200, 0, 320, 240))
+        host.floatLayoutPanel("chat", LpRect(0, 700, 400, 240))
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(
+                LocalLayoutDirection provides direction,
+                LocalShellOverlayInsets provides PaddingValues(
+                    start = 72.dp,
+                    top = 64.dp,
+                    bottom = 56.dp,
+                ),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                        },
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val navBottomDp = 48f
+        val cutoutLeftDp = 24f
+        val cutoutRightDp = 20f
+
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).roundToInt(),
+                navBottom = (navBottomDp * density).roundToInt(),
+                cutoutLeft = (cutoutLeftDp * density).roundToInt(),
+                cutoutRight = (cutoutRightDp * density).roundToInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val hostBounds = composeRule.onNodeWithTag("desktop_floaters_host").getUnclippedBoundsInRoot()
+        val overlayBounds = composeRule.onNodeWithTag("desktop_floaters_safe_overlay").getUnclippedBoundsInRoot()
+        val expectedLeft = if (direction == LayoutDirection.Ltr) 72f else cutoutLeftDp
+        val expectedRight = if (direction == LayoutDirection.Ltr) cutoutRightDp else 72f
+
+        // Covered edges use LocalShellOverlayInsets without double-counting system bars; uncovered edges use cutouts.
+        assertEquals(hostBounds.left.value + expectedLeft, overlayBounds.left.value, 1.5f)
+        assertEquals(hostBounds.top.value + 64f, overlayBounds.top.value, 1.5f)
+        assertEquals(hostBounds.right.value - expectedRight, overlayBounds.right.value, 1.5f)
+        assertEquals(hostBounds.bottom.value - 56f, overlayBounds.bottom.value, 1.5f)
+
+        // Opening IME overrides the smaller 56dp bottom shell overlay without stacking 56 + 280.
+        val imeBottomDp = 280f
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).roundToInt(),
+                navBottom = (navBottomDp * density).roundToInt(),
+                cutoutLeft = (cutoutLeftDp * density).roundToInt(),
+                cutoutRight = (cutoutRightDp * density).roundToInt(),
+                imeBottom = (imeBottomDp * density).roundToInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val overlayWithIme = composeRule.onNodeWithTag("desktop_floaters_safe_overlay").getUnclippedBoundsInRoot()
+        assertEquals(hostBounds.bottom.value - imeBottomDp, overlayWithIme.bottom.value, 1.5f)
+    }
+
+    @Test
+    fun imeInsetsLiftFloatersAndTrayTransientlyWithoutOverwritingSavedFloatRect() {
+        host.floatLayoutPanel("chat", LpRect(16, 420, 440, 300))
+        host.floatLayoutPanel("radar", LpRect(200, 120, 320, 240))
+        host.minimiseLayoutPanel("radar")
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val navBottomDp = 48f
+        val imeBottomDp = 300f
+
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).roundToInt(),
+                navBottom = (navBottomDp * density).roundToInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val hostBounds = composeRule.onNodeWithTag("desktop_floaters_host").getUnclippedBoundsInRoot()
+        val savedRectBeforeIme = host.layoutState.value.panels["chat"]!!.floatRectDp!!
+        val chatBoundsBeforeIme = composeRule.onNodeWithTag("desktop_floater_chat").getUnclippedBoundsInRoot()
+        assertTrue(chatBoundsBeforeIme.bottom.value <= hostBounds.bottom.value - navBottomDp + 1f)
+
+        // Open soft keyboard: floater and minimized tray lift above IME without stacking navBottom + imeBottom.
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).roundToInt(),
+                navBottom = (navBottomDp * density).roundToInt(),
+                imeBottom = (imeBottomDp * density).roundToInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val expectedImeTop = hostBounds.bottom.value - imeBottomDp
+        val chatBoundsWithIme = composeRule.onNodeWithTag("desktop_floater_chat").getUnclippedBoundsInRoot()
+        val trayBoundsWithIme = composeRule.onNodeWithTag("desktop_minimised_tray").getUnclippedBoundsInRoot()
+        assertTrue("Chat floater bottom ${chatBoundsWithIme.bottom} must clear IME $expectedImeTop", chatBoundsWithIme.bottom.value <= expectedImeTop + 1f)
+        assertTrue(
+            "Chat floater must not double-pad nav bar + IME",
+            chatBoundsWithIme.bottom.value > expectedImeTop - navBottomDp + 4f,
+        )
+        assertTrue("Minimised tray bottom ${trayBoundsWithIme.bottom} must clear IME $expectedImeTop", trayBoundsWithIme.bottom.value <= expectedImeTop + 1f)
+        assertEquals(
+            "Opening IME must not overwrite persisted floatRectDp",
+            savedRectBeforeIme,
+            host.layoutState.value.panels["chat"]!!.floatRectDp,
+        )
+
+        // Close soft keyboard: chat floater returns to its exact pre-IME position and size.
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).roundToInt(),
+                navBottom = (navBottomDp * density).roundToInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val chatBoundsAfterImeClose = composeRule.onNodeWithTag("desktop_floater_chat").getUnclippedBoundsInRoot()
+        assertEquals(chatBoundsBeforeIme.top.value, chatBoundsAfterImeClose.top.value, 1.5f)
+        assertEquals(chatBoundsBeforeIme.bottom.value, chatBoundsAfterImeClose.bottom.value, 1.5f)
+        assertEquals(savedRectBeforeIme, host.layoutState.value.panels["chat"]!!.floatRectDp)
+    }
+
+    @Test
+    fun desktopOverlayModalContainerClearsSafeAreaCutoutCaptionAndImeWithoutStackingNavBar() {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopOverlayModalContainer {
+                    Box(Modifier.fillMaxSize().testTag("fake_modal_inner_content"))
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val captionTopDp = 36f
+        val navBottomDp = 48f
+        val cutoutLeftDp = 24f
+        val cutoutRightDp = 32f
+        val imeBottomDp = 300f
+
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).roundToInt(),
+                navBottom = (navBottomDp * density).roundToInt(),
+                captionTop = (captionTopDp * density).roundToInt(),
+                cutoutLeft = (cutoutLeftDp * density).roundToInt(),
+                cutoutRight = (cutoutRightDp * density).roundToInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val backdropBounds = composeRule.onNodeWithTag("desktop_login_modal_backdrop").getUnclippedBoundsInRoot()
+        val modalBounds = composeRule.onNodeWithTag("desktop_login_modal_container").getUnclippedBoundsInRoot()
+        assertTrue(modalBounds.left.value >= backdropBounds.left.value + cutoutLeftDp + 24f - 1.5f)
+        assertTrue(modalBounds.top.value >= backdropBounds.top.value + captionTopDp + 24f - 1.5f)
+        assertTrue(modalBounds.right.value <= backdropBounds.right.value - cutoutRightDp - 24f + 1.5f)
+        assertTrue(modalBounds.bottom.value <= backdropBounds.bottom.value - navBottomDp - 24f + 1.5f)
+
+        // Open IME: modal clears IME + 24dp margin without stacking navBottom + imeBottom.
+        composeRule.runOnUiThread {
+            dispatchWindowInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).roundToInt(),
+                navBottom = (navBottomDp * density).roundToInt(),
+                captionTop = (captionTopDp * density).roundToInt(),
+                cutoutLeft = (cutoutLeftDp * density).roundToInt(),
+                cutoutRight = (cutoutRightDp * density).roundToInt(),
+                imeBottom = (imeBottomDp * density).roundToInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val modalBoundsWithIme = composeRule.onNodeWithTag("desktop_login_modal_container").getUnclippedBoundsInRoot()
+        val expectedMaxBottom = backdropBounds.bottom.value - imeBottomDp - 24f
+        val expectedAvailableHeight = backdropBounds.height.value - captionTopDp - imeBottomDp - 48f
+        assertTrue("Modal bottom ${modalBoundsWithIme.bottom} must clear IME + 24dp ($expectedMaxBottom)", modalBoundsWithIme.bottom.value <= expectedMaxBottom + 1.5f)
+        assertEquals(
+            "Modal height must reflect union(safeArea, IME) without stacking nav bar",
+            expectedAvailableHeight,
+            modalBoundsWithIme.height.value,
+            2f,
+        )
+    }
+
+    private fun dispatchWindowInsets(
+        view: View,
+        statusTop: Int = 0,
+        navBottom: Int = 0,
+        captionTop: Int = 0,
+        cutoutLeft: Int = 0,
+        cutoutTop: Int = 0,
+        cutoutRight: Int = 0,
+        cutoutBottom: Int = 0,
+        imeBottom: Int = 0,
+    ) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTop, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottom))
+            .setInsets(WindowInsetsCompat.Type.captionBar(), Insets.of(0, captionTop, 0, 0))
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                Insets.of(cutoutLeft, cutoutTop, cutoutRight, cutoutBottom),
+            )
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottom))
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setVoiceState(
+        voice: VoiceController,
+        state: VoiceSessionState,
+    ) {
+        val field = VoiceController::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(voice) as MutableStateFlow<VoiceSessionState>).value = state
+    }
+
+    @Composable
+    private fun rememberDesktopTestWorldScreenState(
+        app: LinkpointApp,
+        host: ViewerHost,
+        renderer: WorldRenderEngine,
+        isSplitCockpitDocked: Boolean,
+        onOpenDockedPane: (SplitCockpitPane) -> Unit,
+        onOpenMoreDestination: (String) -> Unit,
+    ): WorldScreenState {
+        val owner = LocalLifecycleOwner.current
+        val density = LocalDensity.current
+        val focusManager = LocalFocusManager.current
+        val inputModeManager = LocalInputModeManager.current
+        val windowInfo = LocalWindowInfo.current
+        val scope = rememberCoroutineScope()
+        val hostWindowView = remember { View(app) }
+        val backPreviewState = rememberPredictiveBackPreviewState()
+        val status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+        )
+        val state = remember(renderer, host) {
+            WorldScreenState(
+                host = host,
+                renderer = renderer,
+                selection = renderer to status,
+                engineHolder = arrayOf(renderer),
+                composedRendererHolder = arrayOf(renderer),
+                ctx = app,
+                focusManager = focusManager,
+                hostWindowView = hostWindowView,
+                scope = scope,
+                isActiveFlow = MutableStateFlow(true),
+                xrManager = OpenXrSessionManager(context = app, displayRotationProvider = { 0 }),
+                gyroViewfinder = HandheldGyroViewfinderController(context = app, displayRotationProvider = { 0 }),
+                gyroController = GyroCameraController(context = app, displayRotationProvider = { 0 }),
+                decoupledYawState = DecoupledYawAccumulator(0f),
+                dragAndStylusState = WorldDragAndStylusState(),
+                worldBackPreviewState = backPreviewState,
+                selectedSnapshotFormatState = mutableStateOf(SnapshotFormat.JPEG),
+                selectedSnapshotResolutionState = mutableStateOf(SnapshotResolution.NATIVE),
+                compositionGuideModeState = mutableStateOf(CompositionGuideMode.OFF),
+                showAspectFrameMaskState = mutableStateOf(false),
+                customSnapshotSizeState = mutableStateOf(CustomSnapshotSize()),
+                phototoolsCaptureModeState = mutableStateOf(PhototoolsCaptureMode.PHOTO),
+                selectedVideoResolutionState = mutableStateOf(VideoResolution.HD_720P),
+                selectedVideoAudioModeState = mutableStateOf(VideoAudioMode.WORLD_AUDIO),
+                selectedReplayWindowSecondsState = mutableIntStateOf(VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS),
+                dockedDetentState = mutableStateOf(DockedViewportDetent.EXPANDED),
+                lastNonPeekDetentState = mutableStateOf(DockedViewportDetent.EXPANDED),
+                initialIsActive = true,
+                initialLifecycleResumed = true,
+            )
+        }
+        state.owner = owner
+        state.density = density
+        state.inputModeManager = inputModeManager
+        state.windowInfo = windowInfo
+        state.isSplitCockpitDocked = isSplitCockpitDocked
+        state.onOpenDockedPane = onOpenDockedPane
+        state.onOpenMoreDestination = onOpenMoreDestination
+        return state
+    }
+
+    private fun createDesktopTestWorldHudMetrics(): WorldHudLayoutMetrics {
+        val viewportWidth = 1280.dp
+        val viewportHeight = 800.dp
+        val bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT)
+        val dockedHostLayout = computeDockedToolHostLayout(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearance = 56.dp,
+        )
+        val minimapClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = viewportWidth,
+            viewportMaxHeightDp = viewportHeight,
+            hudTopClearance = 56.dp,
+            hudBottomClearance = 96.dp,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = false,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 96.dp,
+            measuredMovementPadHeight = 112.dp,
+            isNarrowActionStack = false,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = 112.dp,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = false,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+        )
+        return WorldHudLayoutMetrics(
+            maxWidth = viewportWidth,
+            maxHeight = viewportHeight,
+            isCompactPhone = false,
+            isCompactHeight = false,
+            isTabletViewport = true,
+            isNarrowActionStack = false,
+            isCompactMinimap = false,
+            isCompactChatBar = false,
+            viewportMaxHeight = viewportHeight,
+            joystickDiameter = 112.dp,
+            dpadButtonSize = 48.dp,
+            movementButtonSize = 48.dp,
+            movementSpacing = 6.dp,
+            topEssentialsChipMinHeight = 48.dp,
+            topEssentialsSpacing = 6.dp,
+            actionChipMinHeight = 48.dp,
+            actionSpacing = 6.dp,
+            chatBarMaxWidth = 420.dp,
+            chatBarMinHeight = 48.dp,
+            minimapScale = 1f,
+            bottomSlots = bottomSlots,
+            pick = null,
+            banner = null,
+            extraHudPadH = 0.dp,
+            extraHudPadTop = 0.dp,
+            extraHudPadBottom = 0.dp,
+            dockedViewportHostActive = false,
+            dockedHostLayout = dockedHostLayout,
+            dockedTrailingDrawerActive = false,
+            trailingDrawerClearance = 0.dp,
+            topStartAvailableWidth = 480.dp,
+            chatBarVisible = true,
+            hudBottomClearance = 96.dp,
+            bottomCenterClearance = 96.dp,
+            anyBottomSheetExpanded = false,
+            protectedTopEndBounds = HudRect(0f, 0f, 0f, 0f),
+            imeBottomInsetDp = 0.dp,
+            minimapClearance = minimapClearance,
+            resolved2dClusterPlacements = emptyMap(),
+        )
+    }
+
+    private fun createDesktopTestWorldHudLayoutMetrics(): WorldHudLayoutMetrics = WorldHudLayoutMetrics(
+        maxWidth = 1440.dp,
+        maxHeight = 900.dp,
+        isCompactPhone = false,
+        isCompactHeight = false,
+        isTabletViewport = true,
+        isNarrowActionStack = false,
+        isCompactMinimap = false,
+        isCompactChatBar = false,
+        viewportMaxHeight = 900.dp,
+        joystickDiameter = 120.dp,
+        dpadButtonSize = 48.dp,
+        movementButtonSize = 48.dp,
+        movementSpacing = 8.dp,
+        topEssentialsChipMinHeight = 48.dp,
+        topEssentialsSpacing = 8.dp,
+        actionChipMinHeight = 48.dp,
+        actionSpacing = 8.dp,
+        chatBarMaxWidth = 560.dp,
+        chatBarMinHeight = 48.dp,
+        minimapScale = 1f,
+        bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT),
+        pick = null,
+        banner = null,
+        extraHudPadH = 0.dp,
+        extraHudPadTop = 0.dp,
+        extraHudPadBottom = 0.dp,
+        dockedViewportHostActive = false,
+        dockedHostLayout = computeDockedToolHostLayout(
+            viewportWidthDp = 1440.dp,
+            viewportHeightDp = 900.dp,
+            hudTopClearance = 56.dp,
+        ),
+        dockedTrailingDrawerActive = false,
+        trailingDrawerClearance = 0.dp,
+        topStartAvailableWidth = 1440.dp,
+        chatBarVisible = false,
+        hudBottomClearance = 0.dp,
+        bottomCenterClearance = 0.dp,
+        anyBottomSheetExpanded = false,
+        protectedTopEndBounds = HudRect(0f, 0f, 0f, 0f),
+        imeBottomInsetDp = 0.dp,
+        minimapClearance = WorldMinimapAndBannerClearance(
+            minimapTopClearance = 56.dp,
+            bottomReservedForMinimap = 0.dp,
+            minimapBudget = WorldMinimapBudget(
+                widthDp = 160.dp,
+                canvasSizeDp = 144.dp,
+                totalHeightDp = 180.dp,
+                collapsedToPill = false,
+            ),
+            topBannerLayout = TopBannerSlotLayout(
+                maxWidthDp = 420.dp,
+                endPaddingDp = 12.dp,
+            ),
+        ),
+        resolved2dClusterPlacements = emptyMap(),
+    )
+
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
@@ -1137,5 +2288,66 @@ class DesktopFloatersHostTest {
             "$message: expected=$expected actual=$actual (dr=$dr dg=$dg db=$db)",
             dr <= tolerance && dg <= tolerance && db <= tolerance,
         )
+    }
+
+    @Test
+    fun lcarsCompactFloaterAt216dpUsesOverflowMenuEndToEnd() {
+        host.floatLayoutPanel("friends", LpRect(40, 40, 216, 260))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleBounds = composeRule.onNodeWithTag("floater_title_friends")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected LCARS title width >= 52dp at 216dp, got ${titleBounds.width}",
+            titleBounds.width >= 52.dp,
+        )
+        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_overflow_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_close_friends").assertIsDisplayed()
+
+        // Open overflow menu -> Geometry popover -> Done restores focus
+        composeRule.onNodeWithTag("floater_overflow_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_geometry_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_geometry_done_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_overflow_friends").assertIsFocused()
+
+        // Open overflow menu -> Shade collapses body
+        composeRule.onNodeWithTag("floater_overflow_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_shade_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
+
+        // Open overflow menu -> Minimise hides floater and exposes restore chip
+        composeRule.onNodeWithTag("floater_overflow_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_minimise_friends").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.layoutState.value.panels["friends"]?.minimised == true)
+        composeRule.onNodeWithTag("desktop_floater_friends").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_restore_friends").assertIsDisplayed()
     }
 }

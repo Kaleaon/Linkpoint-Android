@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ButtonDefaults
@@ -183,7 +182,6 @@ fun McpControlCenterScreen(
         modifier = modifier.fillMaxSize(),
         listModifier = Modifier.testTag("mcp_control_center_list"),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         applyShellOverlayBottomPadding = true,
     ) {
         item { Spacer(Modifier.height(4.dp)) }
@@ -305,7 +303,7 @@ fun McpControlCenterScreen(
                         for (scopeMode in McpAccessScope.entries) {
                             val icon =
                                 when (scopeMode) {
-                                    McpAccessScope.LOOPBACK -> Icons.Filled.Shield
+                                    McpAccessScope.LOOPBACK -> LinkpointIcons.System.PermissionsShield
                                     McpAccessScope.LAN -> Icons.Filled.Wifi
                                     McpAccessScope.REMOTE_PUBLIC -> Icons.Filled.Public
                                     McpAccessScope.INTERNET_RELAY -> Icons.Filled.Cloud
@@ -1456,11 +1454,12 @@ private fun McpKillSwitchCard(
     onTriggerKillSwitch: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
     ThemedCard(
         containerColor = if (killEngaged) errorColors.container else null,
         contentColor = if (killEngaged) errorColors.content else null,
-        border = if (killEngaged) LocalLinkpointLook.current.borderStroke(color = cs.error, width = 2.dp) else null,
+        border = if (killEngaged) look.borderStroke(color = cs.error, width = look.emphasisBorderWidth()) else null,
         accentBarColor = if (killEngaged) cs.error else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1473,7 +1472,7 @@ private fun McpKillSwitchCard(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = if (killEngaged) Icons.Filled.Dangerous else Icons.Filled.Shield,
+                    imageVector = if (killEngaged) Icons.Filled.Dangerous else LinkpointIcons.System.PermissionsShield,
                     contentDescription = stringResource(
                         if (killEngaged) R.string.shell_mcp_kill_switch_engaged_cd else R.string.shell_mcp_safety_active_cd,
                     ),

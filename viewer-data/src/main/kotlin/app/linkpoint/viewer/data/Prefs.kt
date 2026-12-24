@@ -140,6 +140,14 @@ class Prefs(
         get() = sp.getBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, false)
         set(v) = sp.edit { putBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, v) }
 
+    var inventorySortSystemFoldersToTop: Boolean
+        get() = sp.getBoolean(KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, true)
+        set(v) = sp.edit { putBoolean(KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, v) }
+
+    var inventoryAlwaysSortFoldersByName: Boolean
+        get() = sp.getBoolean(KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, true)
+        set(v) = sp.edit { putBoolean(KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, v) }
+
     /** Persisted version 1 custom theme JSON, or empty string when using a built-in palette directly. */
     var customThemeJson: String
         get() = sp.getString(KEY_CUSTOM_THEME_JSON, "") ?: ""
@@ -629,6 +637,11 @@ class Prefs(
         get() = sp.getBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
         set(v) = sp.edit { putBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, v) }
 
+    /** Persisted toggle for Pocket 3D-Off mode (unmounts 3D viewport and pauses scene downloads). */
+    var pocketModeEnabled: Boolean
+        get() = sp.getBoolean(KEY_POCKET_MODE_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_POCKET_MODE_ENABLED, v) }
+
     /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
     var hideLookAtFromOthers: Boolean
         get() = sp.getBoolean(KEY_LOOKAT_HIDE_FROM_OTHERS, false)
@@ -864,6 +877,8 @@ class Prefs(
         const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
         const val KEY_PLACES_LAYOUT_MODE = "places_layout_mode"
         const val KEY_INVENTORY_RECENTS_STRIP_COLLAPSED = "inventory_recents_strip_collapsed"
+        const val KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP = "inventory_sort_system_folders_to_top"
+        const val KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME = "inventory_always_sort_folders_by_name"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
@@ -872,6 +887,7 @@ class Prefs(
         private const val MIN_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 0
         private const val MAX_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 100_000
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
+        const val KEY_POCKET_MODE_ENABLED = "pocket_mode_enabled"
         const val KEY_LOOKAT_HIDE_FROM_OTHERS = "lookat_hide_from_others"
         const val KEY_LOOKAT_DONT_SEND_ANY = "lookat_dont_send_any"
         const val KEY_LOOKAT_SHOW_CROSSHAIRS = "lookat_show_crosshairs"
@@ -972,6 +988,10 @@ class Prefs(
         const val KEY_BUILD_GRID_DECIMAL_PRECISION = "build_grid_decimal_precision"
         const val KEY_BUILD_STRETCH_BOTH_SIDES = "build_stretch_both_sides"
         const val KEY_BUILD_STRETCH_TEXTURES = "build_stretch_textures"
+        const val KEY_BUILD_SELECT_OWNED_ONLY = "build_select_owned_only"
+        const val KEY_BUILD_SELECT_MOVABLE_ONLY = "build_select_movable_only"
+        const val KEY_BUILD_LIMIT_SELECT_DISTANCE = "build_limit_select_distance"
+        const val KEY_BUILD_MAX_SELECT_DISTANCE_METERS = "build_max_select_distance_meters"
         const val KEY_LSL_PREPROCESSOR_ENABLED = "lsl_preprocessor_enabled"
         const val KEY_LSL_PREPROC_OPTIMIZER = "lsl_preproc_optimizer"
         const val KEY_LSL_PREPROC_SWITCH = "lsl_preproc_switch"
@@ -984,6 +1004,7 @@ class Prefs(
         const val KEY_HUD_SHOW_DESKTOP_CAMERA_HUD = "hud_show_desktop_camera_hud"
         const val KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY = "hud_show_inline_cam_gfx_overlay"
         const val KEY_HUD_2D_CLUSTER_POSITIONS = "hud_2d_cluster_positions"
+        const val KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE = "hud_2d_cluster_positions_landscape"
         const val KEY_HUD_ONE_HANDED_MODE = "hud_one_handed_mode"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
@@ -1101,11 +1122,62 @@ class Prefs(
         val normalizedGrid = if (normalizedUrl != grid.loginUrl) grid.copy(loginUrl = normalizedUrl) else grid
         val incomingKey = normalizedGrid.key.trim().lowercase(Locale.US)
         val incomingScope = GridCacheKey.fromGrid(normalizedGrid)
-        val updated = loadCustomGrids().filterNot {
+        val existing = loadCustomGrids()
+        val matching = existing.filter {
+            it.key.trim().lowercase(Locale.US) == incomingKey ||
+                (normalizedUrl.isNotEmpty() && it.loginUrl.equals(normalizedUrl, ignoreCase = true)) ||
+                GridCacheKey.fromGrid(it) == incomingScope
+        }
+        require(
+            matching.all {
+                it.tlsFingerprintSha256 == null || (
+                    it.tlsFingerprintSha256 == normalizedGrid.tlsFingerprintSha256 &&
+                        it.loginUrl.equals(normalizedUrl, ignoreCase = true) &&
+                        !normalizedGrid.allowCleartextCaps && !normalizedGrid.allowInsecureTls
+                    )
+            },
+        ) { "Remove the pinned grid and pair again to change its fingerprint or transport." }
+        val updated = existing.filterNot {
             it.key.trim().lowercase(Locale.US) == incomingKey ||
                 (normalizedUrl.isNotEmpty() && it.loginUrl == normalizedUrl) ||
                 GridCacheKey.fromGrid(it) == incomingScope
         } + normalizedGrid
+        saveCustomGrids(updated)
+        return loadCustomGrids()
+    }
+
+    fun updateCustomGrid(existingKey: String, updatedGrid: Grid): List<Grid> {
+        val cleanExistingKey = existingKey.trim().lowercase(Locale.US)
+        require(cleanExistingKey.isNotEmpty()) { "Custom grid key cannot be blank." }
+        require(cleanExistingKey !in Grid.PRESET_KEYS) { "Preset grids cannot be edited." }
+        val existing = loadCustomGrids()
+        val existingIndex = existing.indexOfFirst { it.key.trim().lowercase(Locale.US) == cleanExistingKey }
+        require(existingIndex >= 0) { "Custom grid not found: $existingKey" }
+        val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(updatedGrid.loginUrl) }.getOrDefault(updatedGrid.loginUrl)
+        val preservedKey = existing[existingIndex].key
+        val replacement = updatedGrid.copy(
+            key = preservedKey,
+            loginUrl = normalizedUrl,
+        )
+        val existingGrid = existing[existingIndex]
+        require(
+            existingGrid.tlsFingerprintSha256 == null || (
+                existingGrid.tlsFingerprintSha256 == replacement.tlsFingerprintSha256 &&
+                    existingGrid.loginUrl.equals(normalizedUrl, ignoreCase = true) &&
+                    !replacement.allowCleartextCaps && !replacement.allowInsecureTls
+                ),
+        ) { "Remove the pinned grid and pair again to change its fingerprint or transport." }
+        val incomingScope = GridCacheKey.fromGrid(replacement)
+        val duplicateOther = existing.withIndex().any { (index, other) ->
+            index != existingIndex && (
+                (normalizedUrl.isNotEmpty() && other.loginUrl.equals(normalizedUrl, ignoreCase = true)) ||
+                    GridCacheKey.fromGrid(other) == incomingScope
+                )
+        }
+        require(!duplicateOther) { "Another custom grid already uses this login URI." }
+        val updated = existing.toMutableList().apply {
+            this[existingIndex] = replacement
+        }
         saveCustomGrids(updated)
         return loadCustomGrids()
     }
@@ -1349,6 +1421,33 @@ class Prefs(
     ) = writeLovenseTrustedOwners(owners, gridScope)
 
     fun loadLovenseConfig(gridScope: String = activeGridCacheKey): app.linkpoint.core.tools.LovenseConfig = readLovenseConfig(gridScope)
+
+    /** Enable Firestorm/Linkpoint LSL Client Bridge auto-connect (default true). */
+    var lslBridgeEnabled: Boolean
+        get() = sp.getBoolean("lsl_bridge_enabled", true)
+        set(v) = sp.edit { putBoolean("lsl_bridge_enabled", v) }
+
+    /** Enable high-altitude Flight Assist boost above 200m up to 4096m (default false). */
+    var lslBridgeFlightAssistEnabled: Boolean
+        get() = sp.getBoolean("lsl_bridge_flight_assist_enabled", false)
+        set(v) = sp.edit { putBoolean("lsl_bridge_flight_assist_enabled", v) }
+
+    /** Enable anti-push MoveLock anchoring over the LSL bridge (default false). */
+    var lslBridgeMoveLockEnabled: Boolean
+        get() = sp.getBoolean("lsl_bridge_movelock_enabled", false)
+        set(v) = sp.edit { putBoolean("lsl_bridge_movelock_enabled", v) }
+
+    /** Temporarily release MoveLock while intentional directional movement occurs (default true). */
+    var lslBridgeMoveLockAutoRelease: Boolean
+        get() = sp.getBoolean("lsl_bridge_movelock_auto_release", true)
+        set(v) = sp.edit { putBoolean("lsl_bridge_movelock_auto_release", v) }
+
+    fun loadLslBridgeConfig(): app.linkpoint.core.tools.LslBridgeConfig = app.linkpoint.core.tools.LslBridgeConfig(
+        enabled = lslBridgeEnabled,
+        flightAssistEnabled = lslBridgeFlightAssistEnabled,
+        moveLockEnabled = lslBridgeMoveLockEnabled,
+        moveLockAutoRelease = lslBridgeMoveLockAutoRelease,
+    ).normalized()
 
     /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
     var vramBudgetMb: Int
@@ -2746,6 +2845,9 @@ class Prefs(
             clusterPositions = HudOverlayLayoutSettings.decodeClusterPositions(
                 sp.getString(KEY_HUD_2D_CLUSTER_POSITIONS, null),
             ),
+            landscapeClusterPositions = HudOverlayLayoutSettings.decodeClusterPositions(
+                sp.getString(KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE, null),
+            ),
             topEssentialsScale = sp.getFloat("hud_scale_top_essentials", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             movementPadScale = sp.getFloat("hud_scale_movement_pad", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             actionClusterScale = sp.getFloat("hud_scale_action_cluster", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
@@ -2757,6 +2859,7 @@ class Prefs(
         set(v) {
             val normalized = v.normalized()
             val encodedPositions = HudOverlayLayoutSettings.encodeClusterPositions(normalized.clusterPositions)
+            val encodedLandscapePositions = HudOverlayLayoutSettings.encodeClusterPositions(normalized.landscapeClusterPositions)
             sp.edit {
                 putFloat("hud_global_scale", normalized.globalScale)
                 putFloat("hud_padding_horizontal", normalized.horizontalPadding)
@@ -2766,6 +2869,11 @@ class Prefs(
                     remove(KEY_HUD_2D_CLUSTER_POSITIONS)
                 } else {
                     putString(KEY_HUD_2D_CLUSTER_POSITIONS, encodedPositions)
+                }
+                if (encodedLandscapePositions.isEmpty()) {
+                    remove(KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE)
+                } else {
+                    putString(KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE, encodedLandscapePositions)
                 }
                 putFloat("hud_scale_top_essentials", normalized.topEssentialsScale)
                 putFloat("hud_scale_movement_pad", normalized.movementPadScale)

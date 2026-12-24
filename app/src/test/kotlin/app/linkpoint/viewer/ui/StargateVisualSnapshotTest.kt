@@ -8,10 +8,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
@@ -20,15 +22,34 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
+
+object StargateVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "StargateVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactPhone360dpStargateAtlantisDock",
+        "compactPhone360dpStargateDestinyDock",
+        "compactPhone360dpStargateLightDock",
+        "compactPhone360dpStargateSg1Dock",
+        "tablet1024dpStargateAtlantisRail",
+        "tablet1024dpStargateAtlantisRailRtl",
+        "tablet1024dpStargateDestinyRail",
+        "tablet1024dpStargateSg1Rail",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for the Stargate Command layout pack across
@@ -54,10 +75,27 @@ class StargateVisualSnapshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @get:Rule
+    val testName = TestName()
+
+    private lateinit var previousTimeZone: TimeZone
+
     private val stargatePack by lazy { LayoutPacks.byKey("stargate") }
     private val atlantisPalette by lazy { Palettes.byKey("stargate_atlantis") }
     private val sg1Palette by lazy { Palettes.byKey("stargate_sg1") }
     private val destinyPalette by lazy { Palettes.byKey("stargate_destiny") }
+    private val lightCatalogPalette by lazy { CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE }
+
+    @Before
+    fun pinUtcTimeZone() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreTimeZone() {
+        TimeZone.setDefault(previousTimeZone)
+    }
 
     private fun advanceDeterministicFrames(
         frameCount: Int = 4,
@@ -74,7 +112,12 @@ class StargateVisualSnapshotTest {
 
     private fun captureRootSnapshot(settleTimeMs: Long = 0L) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = StargateVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+        )
     }
 
     @Composable
@@ -82,50 +125,58 @@ class StargateVisualSnapshotTest {
         paletteKey: String,
         isWide: Boolean,
         selected: NavDestination = NavDestination.CHAT,
+        paletteOverride: PaletteDef? = null,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        reduceMotion: Boolean = false,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val palette = when (paletteKey) {
+        val palette = paletteOverride ?: when (paletteKey) {
             "stargate_atlantis" -> atlantisPalette
             "stargate_destiny" -> destinyPalette
             else -> sg1Palette
         }
-        LinkpointTheme(palette = palette, layout = stargatePack) {
-            val state = ShellChromeState(
-                title = "Local Chat",
-                subtitle = "Pegasus Gate · 128,128",
-                balance = "L$1,250",
-                isWide = isWide,
-                snack = SnackbarHostState(),
-                host = app.host,
-                onOpenBalance = {},
-                onOpenMyProfile = {},
-                onOpenAppearance = {},
-                onLogout = {},
-                selectedDestination = selected,
-                onSelectDestination = {},
-                layout = LocalLinkpointLayout.current,
-                look = LocalLinkpointLook.current,
-            )
-            LinkpointNavChromeShell(
-                navChrome = NavChrome.STARGATE_COMMAND,
-                state = state,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+        CompositionLocalProvider(
+            LocalLayoutDirection provides layoutDirection,
+            LocalReduceMotionPreference provides reduceMotion,
+        ) {
+            LinkpointTheme(palette = palette, layout = stargatePack) {
+                val state = ShellChromeState(
+                    title = "Local Chat",
+                    subtitle = "Pegasus Gate · 128,128",
+                    balance = "L$1,250",
+                    isWide = isWide,
+                    snack = SnackbarHostState(),
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selected,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                )
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.STARGATE_COMMAND,
+                    state = state,
                 ) {
-                    Text(
-                        text = "SGC TELEMETRY // ACTIVE CHANNEL",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = "Chevron lock telemetry synchronized across local region.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "SGC TELEMETRY // ACTIVE CHANNEL",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Chevron lock telemetry synchronized across local region.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
                 }
             }
         }
@@ -209,11 +260,34 @@ class StargateVisualSnapshotTest {
         captureRootSnapshot()
     }
 
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpStargateLightDock() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = lightCatalogPalette.key,
+                isWide = false,
+                paletteOverride = lightCatalogPalette,
+                reduceMotion = true,
+            )
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpStargateAtlantisRailRtl() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w1024dp-h768dp-land")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_atlantis",
+                isWide = true,
+                layoutDirection = LayoutDirection.Rtl,
+                reduceMotion = true,
+            )
+        }
+        captureRootSnapshot()
     }
 }

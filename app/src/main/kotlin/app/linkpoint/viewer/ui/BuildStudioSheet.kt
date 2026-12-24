@@ -50,6 +50,7 @@ import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
@@ -80,6 +81,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
 
@@ -410,6 +412,11 @@ private fun initialBuildStudioShapeParams(
     baselineObject: SimObject?,
 ): PrimParams = restoredSnapshot?.params ?: baselineObject?.params ?: PrimParams()
 
+private fun initialBuildStudioSculpt(
+    restoredSnapshot: BuildObjectSnapshot?,
+    baselineObject: SimObject?,
+): SculptInfo? = if (restoredSnapshot != null) restoredSnapshot.sculpt else baselineObject?.sculpt
+
 internal fun createBuildStudioExtendedFields(
     restoredSnapshot: BuildObjectSnapshot?,
     baselineObject: SimObject?,
@@ -439,8 +446,10 @@ internal fun createBuildStudioExtendedFields(
                     salePrice = initialSalePrice,
                 ),
                 kind = BuildEditKind.TRANSFORM,
+                sculpt = obj.sculpt,
             )
         }
+    val initialLegacyMaterial = restoredSnapshot?.legacyMaterial ?: BuildLegacyMaterialSnapshot()
     return BuildStudioExtendedFields(
         initialFlags = initialFlags,
         initialSaleType = initialSaleType,
@@ -448,6 +457,7 @@ internal fun createBuildStudioExtendedFields(
         initialTexture = initialTexture,
         initialFeatures = initialFeatures,
         initialSnapshot = initialSnapshot,
+        initialLegacyMaterial = initialLegacyMaterial,
     )
 }
 
@@ -526,8 +536,12 @@ fun BuildStudioSheet(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val backend = remember(session, disconnectedMsg) {
-        LiveSessionBuildBackend(session = session, disconnectedMessage = disconnectedMsg)
+    val backend = remember(session, disconnectedMsg, host.legacyMaterials) {
+        LiveSessionBuildBackend(
+            session = session,
+            disconnectedMessage = disconnectedMsg,
+            legacyMaterialFetcher = host.legacyMaterials,
+        )
     }
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
@@ -794,6 +808,14 @@ fun BuildStudioSheet(
             ),
         )
     }
+    var shapeSculpt by remember(selectedObjectId) {
+        mutableStateOf(
+            initialBuildStudioSculpt(
+                restoredSnapshot = restoredSnapshot,
+                baselineObject = baselineObject,
+            ),
+        )
+    }
     val extendedFields = remember(selectedObjectId) {
         createBuildStudioExtendedFields(
             restoredSnapshot = restoredSnapshot,
@@ -861,6 +883,7 @@ fun BuildStudioSheet(
             initialEuler = initialEuler,
             shapeParams = shapeParams,
             kind = kind,
+            sculpt = shapeSculpt,
             beforeTransform = beforeTransform,
             afterTransform = afterTransform,
             onRecorded = { pre, post ->
@@ -887,6 +910,7 @@ fun BuildStudioSheet(
             rotDecimals = rotDecimals,
         )
         shapeParams = snapshot.params
+        shapeSculpt = snapshot.sculpt
         extendedFields.applyExtended(snapshot)
     }
 
@@ -916,6 +940,28 @@ fun BuildStudioSheet(
         }
         val leaving = history.current ?: return
         val target = history.undo() ?: return
+        if (leaving.kind == BuildEditKind.LEGACY_MATERIAL) {
+            scope.launch {
+                val ok = replayBuildLegacyMaterialSnapshot(
+                    backend = backend,
+                    localId = obj.localId,
+                    from = leaving,
+                    target = target,
+                    onDisconnected = {
+                        performHaptic(HapticEffect.REJECT)
+                        setStatus(it, isError = true)
+                    },
+                )
+                if (ok) {
+                    applySnapshotToFields(target)
+                    extendedFields.historyRevision += 1
+                    setStatus(undoAppliedByKind.getValue(leaving.kind))
+                } else {
+                    val _ = history.redo()
+                }
+            }
+            return
+        }
         if (replayBuildSnapshotToSimulator(
                 backend = backend,
                 localId = obj.localId,
@@ -962,6 +1008,28 @@ fun BuildStudioSheet(
         }
         val from = history.current ?: return
         val target = history.redo() ?: return
+        if (target.kind == BuildEditKind.LEGACY_MATERIAL) {
+            scope.launch {
+                val ok = replayBuildLegacyMaterialSnapshot(
+                    backend = backend,
+                    localId = obj.localId,
+                    from = from,
+                    target = target,
+                    onDisconnected = {
+                        performHaptic(HapticEffect.REJECT)
+                        setStatus(it, isError = true)
+                    },
+                )
+                if (ok) {
+                    applySnapshotToFields(target)
+                    extendedFields.historyRevision += 1
+                    setStatus(redoAppliedByKind.getValue(target.kind))
+                } else {
+                    val _ = history.undo()
+                }
+            }
+            return
+        }
         if (replayBuildSnapshotToSimulator(
                 backend = backend,
                 localId = obj.localId,
@@ -1298,6 +1366,8 @@ fun BuildStudioSheet(
                         onRequestDelete = { showDeleteConfirm = true },
                         onOpenRezStudioPlan = { showRezStudioPlanWizard = true },
                         onOpenImportOxp = { showOxpImportWizard = true },
+                        gridSettings = gridSettings,
+                        onUpdateGridSettings = host::updateBuildGridSettings,
                         onStatus = ::setStatus,
                     )
                 }
@@ -1345,12 +1415,21 @@ fun BuildStudioSheet(
                     if (selectedObject != null) {
                         BuildStudioShapeTab(
                             backend = backend,
-                            selectedObject = selectedObject,
+                            selectedObject = liveSelectedObject ?: selectedObject,
                             shapeParams = shapeParams,
                             onShapeParamsChange = { shapeParams = it },
-                            onRecordShapeEdit = { nextParams ->
+                            sculptInfo = shapeSculpt,
+                            onSculptInfoChange = { shapeSculpt = it },
+                            canModifyObject = canModifyObject,
+                            readOnlyMsg = readOnlyObjectMsg,
+                            assetDisplayNames = assetDisplayNames,
+                            historyRevision = historyRevision,
+                            onOpenAssetPicker = { assetType, title, onPicked ->
+                                activeAssetPicker = AssetPickerRequest(assetType, title, onPicked)
+                            },
+                            onRecordShapeEdit = { nextParams, nextSculpt ->
                                 recordEditTransition(BuildEditKind.SHAPE) { base ->
-                                    base.copy(params = nextParams)
+                                    base.copy(params = nextParams, sculpt = nextSculpt)
                                 }
                             },
                             onStatus = ::setStatus,
@@ -1382,6 +1461,13 @@ fun BuildStudioSheet(
                                 kind = BuildEditKind.TEXTURE,
                                 beforeTransform = { it.copy(texture = prevTex) },
                                 afterTransform = { it.copy(texture = nextTex) },
+                            )
+                        },
+                        onRecordLegacyMaterialEdit = { prevTex, nextTex, prevMat, nextMat ->
+                            recordEditTransition(
+                                kind = BuildEditKind.LEGACY_MATERIAL,
+                                beforeTransform = { it.copy(texture = prevTex, legacyMaterial = prevMat) },
+                                afterTransform = { it.copy(texture = nextTex, legacyMaterial = nextMat) },
                             )
                         },
                         onStatus = { msg, isError -> setStatus(msg, isError) },
@@ -1532,6 +1618,7 @@ fun BuildStudioSheet(
             onStatus = ::setStatus,
             manifestStore = host.studioBuildSyncManifestStore,
             accountScope = host.activeAccountKey(),
+            outboxStore = host.offlineOutboxStore,
             onQueueOfflineBuild = { project, pfsFilePath, uploadAssets, approvedFee ->
                 val region = session.region.value
                 val parcelName = session.parcel.value?.name

@@ -4,25 +4,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Unarchive
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -42,12 +33,14 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -56,6 +49,7 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
@@ -91,11 +85,14 @@ internal fun InventoryActionBottomSheet(
     onUnpackBox: (InventoryItem) -> Unit,
     onUnpackAndTryOnBox: (InventoryItem) -> Unit = {},
     onRezItem: (InventoryItem) -> Unit,
+    onRestoreToLastPosition: (InventoryItem) -> Unit = {},
     onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
     onRename: (InventoryTarget) -> Unit,
     onMove: (InventoryTarget) -> Unit,
     onCopy: (InventoryItem) -> Unit,
+    onCopyToSuitcase: (InventoryItem, UUID) -> Unit = { _, _ -> },
+    onMoveToSuitcase: (InventoryItem, UUID) -> Unit = { _, _ -> },
     onCopyToClipboard: (InventoryItem) -> Unit = {},
     onPasteIntoFolder: (InventoryFolder) -> Unit = {},
     onPasteLinkIntoFolder: (InventoryFolder) -> Unit = {},
@@ -119,9 +116,19 @@ internal fun InventoryActionBottomSheet(
     onChangeThumbnail: ((InventoryTarget) -> Unit)? = null,
     aisThumbnailSupportedOverride: Boolean? = null,
     mutationBusy: Boolean = false,
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    onMoveToOtherPane: ((InventoryTarget, InventoryOtherPaneTarget) -> Unit)? = null,
+    onCopyToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
+    onPasteLinkToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
+    val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+    val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
+        gridCapabilityProfile.platform == GridPlatform.LOCAL
+    val suitcaseFolderId = remember(inv, isOpenSimGrid) {
+        if (isOpenSimGrid) inv.suitcaseFolderId() else null
+    }
     val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
@@ -152,13 +159,15 @@ internal fun InventoryActionBottomSheet(
             wornAttachmentIds = wornAttachmentIds,
         )
     }
-    val caps = remember(inv, target, rlvaAllowsRez, rlvaAllowsShare, activeWornItemIds) {
+    val caps = remember(inv, target, rlvaAllowsRez, rlvaAllowsShare, activeWornItemIds, isOpenSimGrid, host.session.allowNoCopyRezRestoreToWorld) {
         InventoryActionLogic.capabilitiesFor(
             state = inv,
             target = target,
             rlvaAllowsRez = rlvaAllowsRez,
             rlvaAllowsShare = rlvaAllowsShare,
             activeWornItemIds = activeWornItemIds,
+            isSecondLifeGrid = !isOpenSimGrid,
+            allowNoCopyRestoreToWorld = host.session.allowNoCopyRezRestoreToWorld,
         )
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -187,7 +196,7 @@ internal fun InventoryActionBottomSheet(
 
             InventoryActionLogic.ASSET_SCRIPT -> LinkpointIcons.Inventory.LslScript
 
-            InventoryActionLogic.ASSET_SOUND -> Icons.AutoMirrored.Filled.VolumeUp
+            InventoryActionLogic.ASSET_SOUND -> LinkpointIcons.Media.VolumeOn
 
             InventoryActionLogic.ASSET_ANIMATION,
             InventoryActionLogic.ASSET_GESTURE,
@@ -197,9 +206,9 @@ internal fun InventoryActionBottomSheet(
             InventoryActionLogic.ASSET_BODY_PART,
             InventoryActionLogic.ASSET_OBJECT,
             InventoryActionLogic.ASSET_MESH,
-            -> Icons.Filled.Checkroom
+            -> LinkpointIcons.Avatar.Outfit
 
-            InventoryActionLogic.ASSET_SETTINGS -> Icons.Filled.WbSunny
+            InventoryActionLogic.ASSET_SETTINGS -> LinkpointIcons.World.EnvironmentSun
 
             else -> LinkpointIcons.Inventory.Object
         }
@@ -227,7 +236,7 @@ internal fun InventoryActionBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 24.dp),
+                .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
         ) {
             InventoryActionSheetHeader(
                 host = host,
@@ -266,7 +275,7 @@ internal fun InventoryActionBottomSheet(
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
                             supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
-                            leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .alpha(outfitMutationAlpha)
@@ -354,7 +363,7 @@ internal fun InventoryActionBottomSheet(
                             if (caps.canUseItemActions && InventoryActionLogic.canEditInventoryItem(inv, item)) {
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
-                                    leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(role = Role.Button) { onEditNotecard(item) }
@@ -377,7 +386,7 @@ internal fun InventoryActionBottomSheet(
                                         ),
                                     )
                                 },
-                                leadingContent = { Icon(LinkpointIcons.Inventory.LslScript, contentDescription = null) },
+                                leadingContent = { Icon(LinkpointIcons.Action.CodeScript, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .audioClickable(role = Role.Button) { onOpenScript(item) }
@@ -420,12 +429,42 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(enabled = rezEnabled, role = Role.Button) { onRezItem(item) }
                                         .testTag("inventory_sheet_rez_item"),
                                 )
+                                if (!inv.isLibraryItem(resolved)) {
+                                    val restoreEnabled = caps.canRestoreToLastPosition
+                                    SafeListItem(
+                                        headlineContent = {
+                                            Text(
+                                                text = stringResource(R.string.world_inventory_restore_to_last_position),
+                                                modifier = Modifier.testTag("inventory_sheet_restore_to_last_position_label"),
+                                            )
+                                        },
+                                        supportingContent = {
+                                            Text(
+                                                if (!rlvaAllowsRez) {
+                                                    stringResource(R.string.core_notice_rlva_rez_restricted)
+                                                } else {
+                                                    stringResource(R.string.world_inventory_restore_to_last_position_desc)
+                                                },
+                                            )
+                                        },
+                                        leadingContent = {
+                                            Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null)
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .themedEnabledState(restoreEnabled)
+                                            .audioClickable(enabled = restoreEnabled, role = Role.Button) {
+                                                onRestoreToLastPosition(item)
+                                            }
+                                            .testTag("inventory_sheet_restore_to_last_position"),
+                                    )
+                                }
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
                                     supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
                                     leadingContent = {
                                         Icon(
-                                            Icons.Filled.Layers,
+                                            LinkpointIcons.Layout.Layers,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
                                         )
@@ -800,7 +839,7 @@ internal fun InventoryActionBottomSheet(
                                         supportingContent = wt?.let { slot ->
                                             { Text(stringResource(R.string.social_info_wear_on_top_of_layers, stringResource(slot.labelRes()))) }
                                         },
-                                        leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                        leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .alpha(outfitMutationAlpha)
@@ -858,7 +897,7 @@ internal fun InventoryActionBottomSheet(
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.inventory_preview_sound_action)) },
                                     supportingContent = { Text(stringResource(R.string.inventory_preview_sound_action_desc)) },
-                                    leadingContent = { Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Media.VolumeOn, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(role = Role.Button) { onPreviewMedia(item) }
@@ -989,11 +1028,12 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     leadingContent = {
+                                        val stateTokens = rememberThemedControlStateTokens()
                                         Icon(
-                                            Icons.Filled.WbSunny,
+                                            LinkpointIcons.World.EnvironmentSun,
                                             contentDescription = null,
                                             tint = if (envLockedByRlva) {
-                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                                stateTokens.listRowDisabledIconColor
                                             } else {
                                                 MaterialTheme.colorScheme.primary
                                             },
@@ -1010,7 +1050,7 @@ internal fun InventoryActionBottomSheet(
                                     SafeListItem(
                                         headlineContent = { Text(stringResource(R.string.inventory_settings_apply_parcel)) },
                                         supportingContent = { Text(stringResource(R.string.inventory_settings_apply_parcel_desc)) },
-                                        leadingContent = { Icon(Icons.Filled.LocationOn, contentDescription = null) },
+                                        leadingContent = { Icon(LinkpointIcons.World.LandmarkPin, contentDescription = null) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .audioClickable(role = Role.Button) {
@@ -1033,7 +1073,7 @@ internal fun InventoryActionBottomSheet(
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.inventory_settings_use_shared)) },
                                     supportingContent = { Text(stringResource(R.string.inventory_settings_use_shared_desc)) },
-                                    leadingContent = { Icon(Icons.Filled.Restore, contentDescription = null) },
+                                    leadingContent = { Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .audioClickable(enabled = !envLockedByRlva, role = Role.Button) {
@@ -1057,6 +1097,7 @@ internal fun InventoryActionBottomSheet(
                     caps = caps,
                     rlvaAllowsShare = rlvaAllowsShare,
                     onShare = onShare,
+                    activeWornItemIds = activeWornItemIds,
                 )
 
                 InventoryActionSheetLinkItems(
@@ -1095,10 +1136,38 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
+                if (
+                    isOpenSimGrid &&
+                    suitcaseFolderId != null &&
+                    target is InventoryTarget.Item &&
+                    !inv.isLibraryItem(target.item) &&
+                    !inv.isItemInSuitcase(target.item) &&
+                    target.item.hasExportPermission
+                ) {
+                    if (caps.canCopy) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_copy_to_suitcase)) },
+                            leadingContent = { Icon(LinkpointIcons.Inventory.Package, contentDescription = null) },
+                            modifier = Modifier
+                                .audioClickable(role = Role.Button) { onCopyToSuitcase(target.item, suitcaseFolderId) }
+                                .testTag("inventory_sheet_copy_to_suitcase"),
+                        )
+                    }
+                    if (caps.canMove) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_move_to_suitcase)) },
+                            leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
+                            modifier = Modifier
+                                .audioClickable(role = Role.Button) { onMoveToSuitcase(target.item, suitcaseFolderId) }
+                                .testTag("inventory_sheet_move_to_suitcase"),
+                        )
+                    }
+                }
+
                 if (caps.canCreateLink && target is InventoryTarget.Item) {
                     SafeListItem(
                         headlineContent = { Text(stringResource(R.string.social_info_create_link)) },
-                        leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+                        leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
                         modifier = Modifier
                             .audioClickable(role = Role.Button) { onCreateLink(target.item) }
                             .testTag("inventory_sheet_create_link"),
@@ -1181,9 +1250,66 @@ internal fun InventoryActionBottomSheet(
                 if (caps.canMove) {
                     SafeListItem(
                         headlineContent = { Text(stringResource(R.string.social_info_move_to_folder)) },
-                        leadingContent = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
+                        leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
                         modifier = Modifier.audioClickable(role = Role.Button) { onMove(target) },
                     )
+                }
+
+                if (otherPaneTarget != null) {
+                    val destFolder = otherPaneTarget.folder
+                    val destLabel = otherPaneTarget.displayLabel.ifBlank {
+                        destFolder.name.ifBlank { stringResource(R.string.social_info_my_inventory) }
+                    }
+                    val destFolderName = destFolder.name.ifBlank { stringResource(R.string.social_info_my_inventory) }
+                    val canMoveDirectly = when (target) {
+                        is InventoryTarget.Item -> caps.canMove && target.item.parentId != destFolder.id
+
+                        is InventoryTarget.Folder ->
+                            caps.canMove &&
+                                target.folder.id != destFolder.id &&
+                                target.folder.parentId != destFolder.id &&
+                                destFolder.id !in inv.navigationPathTo(target.folder.id) &&
+                                target.folder.id !in inv.navigationPathTo(destFolder.id)
+                    }
+                    if (canMoveDirectly && onMoveToOtherPane != null) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_action_move_to_pane, destLabel)) },
+                            supportingContent = { Text(destFolderName) },
+                            leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .audioClickable(enabled = !mutationBusy && isConnected, role = Role.Button) {
+                                    onMoveToOtherPane(target, otherPaneTarget)
+                                }
+                                .testTag("inventory_sheet_move_to_other_pane"),
+                        )
+                    }
+                    if (caps.canCopy && target is InventoryTarget.Item && onCopyToOtherPane != null) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_action_copy_to_pane, destLabel)) },
+                            supportingContent = { Text(destFolderName) },
+                            leadingContent = { Icon(LinkpointIcons.Action.Copy, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .audioClickable(enabled = !mutationBusy && isConnected, role = Role.Button) {
+                                    onCopyToOtherPane(target.item, otherPaneTarget)
+                                }
+                                .testTag("inventory_sheet_copy_to_other_pane"),
+                        )
+                    }
+                    if (caps.canCreateLink && target is InventoryTarget.Item && onPasteLinkToOtherPane != null) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_action_link_to_pane, destLabel)) },
+                            supportingContent = { Text(destFolderName) },
+                            leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .audioClickable(enabled = !mutationBusy && isConnected, role = Role.Button) {
+                                    onPasteLinkToOtherPane(target.item, otherPaneTarget)
+                                }
+                                .testTag("inventory_sheet_link_to_other_pane"),
+                        )
+                    }
                 }
 
                 InventoryActionSheetDestructiveActions(

@@ -32,6 +32,7 @@ import app.linkpoint.viewer.UriClassifiedInspectorState
 import app.linkpoint.viewer.UriEventInspectorState
 import app.linkpoint.viewer.UriExperienceInspectorState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -139,6 +140,49 @@ internal fun UriAgentActionConfirmSheet(
         accentColor = if (isDestructive) cs.error else cs.primary,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("uri_agent_action_confirm_sheet"),
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                ThemedButton(
+                    onClick = onDismiss,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("uri_agent_confirm_cancel"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shell_login_cancel),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onConfirm,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    colors = if (isDestructive) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = cs.error,
+                            contentColor = cs.onError,
+                        )
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("uri_agent_confirm_action"),
+                ) {
+                    Text(
+                        text = confirmLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -151,7 +195,7 @@ internal fun UriAgentActionConfirmSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing + 4.dp),
                 ) {
@@ -207,48 +251,6 @@ internal fun UriAgentActionConfirmSheet(
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("uri_agent_confirm_body"),
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("uri_agent_confirm_cancel"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.shell_login_cancel),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = onConfirm,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    colors = if (isDestructive) {
-                        ButtonDefaults.buttonColors(
-                            containerColor = cs.error,
-                            contentColor = cs.onError,
-                        )
-                    } else {
-                        null
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("uri_agent_confirm_action"),
-                ) {
-                    Text(
-                        text = confirmLabel,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
     }
 }
@@ -312,6 +314,22 @@ internal fun UriObjectImInfoSheet(
         accentColor = cs.primary,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("uri_object_im_info_sheet"),
+        footer = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("uri_object_im_close"),
+            ) {
+                Text(
+                    text = stringResource(R.string.uri_dialog_close),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -350,7 +368,7 @@ internal fun UriObjectImInfoSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -400,7 +418,7 @@ internal fun UriObjectImInfoSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -439,21 +457,6 @@ internal fun UriObjectImInfoSheet(
                         }
                     }
                 }
-            }
-
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("uri_object_im_close"),
-            ) {
-                Text(
-                    text = stringResource(R.string.uri_dialog_close),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }
@@ -498,15 +501,7 @@ internal fun UriExperienceInspectorSheetHost(host: ViewerHost) {
                 subtitle = summary.ownerName.ifBlank { summary.maturityLabel },
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_experience_inspector_sheet"),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                    if (summary.description.isNotBlank()) {
-                        Text(
-                            text = summary.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
-                        )
-                    }
+                footer = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -531,6 +526,14 @@ internal fun UriExperienceInspectorSheetHost(host: ViewerHost) {
                             }
                         }
                     }
+                },
+            ) {
+                if (summary.description.isNotBlank()) {
+                    Text(
+                        text = summary.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                    )
                 }
             }
         }
@@ -582,15 +585,7 @@ internal fun UriClassifiedInspectorSheetHost(host: ViewerHost) {
                 subtitle = detail.parcelName.ifBlank { detail.simName },
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_classified_inspector_sheet"),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                    if (detail.description.isNotBlank()) {
-                        Text(
-                            text = detail.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
-                        )
-                    }
+                footer = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -615,6 +610,14 @@ internal fun UriClassifiedInspectorSheetHost(host: ViewerHost) {
                             }
                         }
                     }
+                },
+            ) {
+                if (detail.description.isNotBlank()) {
+                    Text(
+                        text = detail.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                    )
                 }
             }
         }
@@ -668,15 +671,7 @@ internal fun UriEventInspectorSheetHost(host: ViewerHost) {
                 subtitle = listOf(info.date, info.simName).filter { it.isNotBlank() }.joinToString(" · "),
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_event_inspector_sheet"),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                    if (info.description.isNotBlank()) {
-                        Text(
-                            text = info.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
-                        )
-                    }
+                footer = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -701,6 +696,14 @@ internal fun UriEventInspectorSheetHost(host: ViewerHost) {
                             }
                         }
                     }
+                },
+            ) {
+                if (info.description.isNotBlank()) {
+                    Text(
+                        text = info.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                    )
                 }
             }
         }

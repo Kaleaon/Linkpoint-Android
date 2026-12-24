@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -65,11 +64,16 @@ import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.PromotionDispatchKind
 import app.linkpoint.core.image.SynthesizedPbrMaps
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
+import app.linkpoint.core.scene.MeshLodSourceMode
+import app.linkpoint.core.scene.MeshLodTier
+import app.linkpoint.core.scene.MeshPhysicsSource
+import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
@@ -79,6 +83,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -101,6 +106,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.world.ArSpatialInspectorSubject
+import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
@@ -521,6 +528,8 @@ fun AssetUploadScreen(
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
     val balanceLinden by host.session.balance.collectAsStateWithLifecycle()
     val pendingInboundUpload by host.pendingInboundUpload.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val filamentApiPreference by host.filamentGraphicsApi.collectAsStateWithLifecycle()
 
     val hasUploadCap = connState == ConnectionState.CONNECTED && !caps["NewFileAgentInventory"].isNullOrBlank()
 
@@ -539,8 +548,12 @@ fun AssetUploadScreen(
     }
     var rawBytes by remember { mutableStateOf<ByteArray?>(null) }
 
-    // Collada (.dae) -> glTF 2.0 conversion options & stage
+    // Collada (.dae) -> glTF 2.0 conversion options, 3-tab mesh studio options & stage
     var colladaOptions by remember { mutableStateOf(ColladaToGltfOptions()) }
+    var meshUploadOptions by remember { mutableStateOf(MeshUploadOptions()) }
+    var meshReencodeJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var pendingCustomLodTier by remember { mutableStateOf<MeshLodTier?>(null) }
+    var pendingCustomPhysicsPick by remember { mutableStateOf(false) }
     var meshStage by remember { mutableStateOf(MeshConversionStage.NO_FILE) }
 
     // BVH -> .anim v1.0 encoding options
@@ -548,6 +561,7 @@ fun AssetUploadScreen(
 
     // Format-specific inspection & bitmap thumbnail (for images)
     var inspection by remember { mutableStateOf<AssetInspection?>(null) }
+    var arPreviewSubject by remember { mutableStateOf<ArSpatialInspectorSubject?>(null) }
     var imagePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var transcodingBusy by remember { mutableStateOf(false) }
     var parseError by remember { mutableStateOf<String?>(null) }
@@ -621,20 +635,33 @@ fun AssetUploadScreen(
         }
     }
 
-    fun runColladaConversion(bytes: ByteArray, pickedName: String, options: ColladaToGltfOptions) {
+    fun runColladaConversion(
+        bytes: ByteArray,
+        pickedName: String,
+        options: ColladaToGltfOptions,
+        uploadOptions: MeshUploadOptions = meshUploadOptions,
+    ) {
+        meshReencodeJob?.cancel()
         meshStage = MeshConversionStage.CONVERTING_COLLADA_TO_GLTF
         parseError = null
         statusNotice = null
         invalidateQuote()
-        scope.launch {
+        meshReencodeJob = scope.launch {
             val result = withContext(Dispatchers.Default) {
-                runCatching {
-                    AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
-                        daeBytes = bytes,
-                        fileName = pickedName,
-                        options = options,
-                        gltfCache = host.caches.gltfAssets,
+                try {
+                    Result.success(
+                        AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+                            daeBytes = bytes,
+                            fileName = pickedName,
+                            options = options,
+                            gltfCache = host.caches.gltfAssets,
+                            meshUploadOptions = uploadOptions,
+                        ),
                     )
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (err: Exception) {
+                    Result.failure(err)
                 }
             }
             result.onSuccess { mesh ->
@@ -660,6 +687,34 @@ fun AssetUploadScreen(
                         R.string.commerce_upload_error_collada_conversion_failed,
                         LocaleFormatters.directionalArrow(),
                     ),
+                    logTag = "MeshUploadDialog",
+                )
+            }
+        }
+    }
+
+    fun applyMeshUploadOptions(nextOptions: MeshUploadOptions) {
+        meshUploadOptions = nextOptions
+        invalidateQuote()
+        parseError = null
+        val currentMesh = inspection as? AssetInspection.Mesh ?: return
+        meshReencodeJob?.cancel()
+        meshReencodeJob = scope.launch {
+            val reencoded = withContext(Dispatchers.Default) {
+                try {
+                    Result.success(AssetUploadLogic.reencodePreparedMesh(currentMesh, nextOptions))
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (err: Exception) {
+                    Result.failure(err)
+                }
+            }
+            reencoded.onSuccess { updatedMesh ->
+                inspection = updatedMesh
+            }.onFailure { err ->
+                parseError = err.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = R.string.commerce_upload_error_parse_gltf,
                     logTag = "MeshUploadDialog",
                 )
             }
@@ -841,12 +896,25 @@ fun AssetUploadScreen(
 
                     when (resolvedKind) {
                         UploadAssetKind.MESH -> {
+                            meshUploadOptions = MeshUploadOptions()
                             if (AssetUploadLogic.isColladaSource(pickedName, bytes)) {
-                                runColladaConversion(bytes, pickedName, colladaOptions)
+                                runColladaConversion(bytes, pickedName, colladaOptions, MeshUploadOptions())
                             } else {
                                 meshStage = MeshConversionStage.CONVERTING_COLLADA_TO_GLTF
                                 val result = withContext(Dispatchers.Default) {
-                                    runCatching { AssetUploadLogic.prepareDirectGltfMesh(bytes, pickedName) }
+                                    try {
+                                        Result.success(
+                                            AssetUploadLogic.prepareDirectGltfMesh(
+                                                bytes = bytes,
+                                                fileName = pickedName,
+                                                meshUploadOptions = MeshUploadOptions(),
+                                            ),
+                                        )
+                                    } catch (ce: CancellationException) {
+                                        throw ce
+                                    } catch (err: Exception) {
+                                        Result.failure(err)
+                                    }
                                 }
                                 result.onSuccess { mesh ->
                                     inspection = mesh
@@ -1281,6 +1349,114 @@ fun AssetUploadScreen(
         }
     }
 
+    // Zero-permission SAF picker for custom per-LOD or custom physics mesh files (.dae/.glb/.gltf)
+    val customMeshSlotPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val targetTier = pendingCustomLodTier
+        val targetPhysics = pendingCustomPhysicsPick
+        pendingCustomLodTier = null
+        pendingCustomPhysicsPick = false
+        if (uri == null || (targetTier == null && !targetPhysics)) return@rememberLauncherForActivityResult
+        parseError = null
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                try {
+                    val metadata = queryPickedUriMetadata(
+                        contentResolver = ctx.contentResolver,
+                        uri = uri,
+                    )
+                    val maxBytes = AssetUploadLogic.maxIngestionBytes(UploadAssetKind.MESH)
+                    val reported = metadata.reportedSizeBytes
+                    if (reported != null && reported > maxBytes) {
+                        return@withContext Result.failure(
+                            IllegalArgumentException(AssetUploadLogic.formatTooLargeError(UploadAssetKind.MESH, maxBytes)),
+                        )
+                    }
+                    val read = ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                        AssetUploadLogic.readStreamBounded(stream, maxBytes = maxBytes)
+                    } ?: BoundedReadResult.Empty
+                    when (read) {
+                        BoundedReadResult.Empty ->
+                            Result.failure(
+                                IllegalArgumentException(ctx.getString(R.string.commerce_upload_error_selected_file_empty)),
+                            )
+
+                        is BoundedReadResult.TooLarge ->
+                            Result.failure(
+                                IllegalArgumentException(AssetUploadLogic.formatTooLargeError(UploadAssetKind.MESH, read.maxBytes)),
+                            )
+
+                        is BoundedReadResult.Success -> Result.success(metadata.displayName to read.bytes)
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (err: Exception) {
+                    Result.failure(err)
+                }
+            }
+            loaded.onFailure { err ->
+                parseError = err.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = R.string.commerce_upload_error_parse_gltf,
+                    logTag = "MeshUploadDialog",
+                )
+            }.onSuccess { (pickedName, bytes) ->
+                val parsed = withContext(Dispatchers.Default) {
+                    try {
+                        Result.success(
+                            AssetUploadLogic.parseAndValidateCustomMeshFile(
+                                bytes = bytes,
+                                fileName = pickedName,
+                                colladaOptions = colladaOptions,
+                            ),
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (err: Exception) {
+                        Result.failure(err)
+                    }
+                }
+                parsed.onFailure { err ->
+                    parseError = err.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.commerce_upload_error_parse_gltf,
+                        logTag = "MeshUploadDialog",
+                    )
+                }.onSuccess { model ->
+                    val nextOpts = if (targetPhysics) {
+                        meshUploadOptions.copy(
+                            physicsSource = MeshPhysicsSource.CUSTOM_FILE,
+                            customPhysicsModel = model,
+                            customPhysicsFileName = pickedName,
+                        )
+                    } else {
+                        val tier = requireNotNull(targetTier)
+                        val existing = meshUploadOptions.lodOption(tier)
+                        meshUploadOptions.withLodOption(
+                            tier,
+                            existing.copy(
+                                mode = MeshLodSourceMode.LOAD_FROM_FILE,
+                                customModel = model,
+                                customFileName = pickedName,
+                            ),
+                        )
+                    }
+                    val slotLabel = if (targetPhysics) {
+                        ctx.getString(R.string.commerce_upload_mesh_tab_physics)
+                    } else {
+                        when (requireNotNull(targetTier)) {
+                            MeshLodTier.HIGH -> ctx.getString(R.string.commerce_upload_mesh_lod_high)
+                            MeshLodTier.MEDIUM -> ctx.getString(R.string.commerce_upload_mesh_lod_medium)
+                            MeshLodTier.LOW -> ctx.getString(R.string.commerce_upload_mesh_lod_low)
+                            MeshLodTier.LOWEST -> ctx.getString(R.string.commerce_upload_mesh_lod_lowest)
+                        }
+                    }
+                    statusNotice = ctx.getString(R.string.commerce_upload_mesh_custom_file_loaded, pickedName, slotLabel)
+                    applyMeshUploadOptions(nextOpts)
+                }
+            }
+        }
+    }
+
     // Zero-permission SAF export for saving converted glTF 2.0 (.glb) locally
     val glbSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("model/gltf-binary")) { uri ->
         val glb = (inspection as? AssetInspection.Mesh)?.glbBytes
@@ -1375,6 +1551,7 @@ fun AssetUploadScreen(
                             targetFolderId = targetFolderId,
                             permMask = permMask,
                             meshIncompleteMsg = ctx.getString(R.string.commerce_upload_error_mesh_packaging_incomplete),
+                            meshUploadOptions = meshUploadOptions,
                         )
                         quoteState = UploadQuoteState.Quoted(quote)
                         statusNotice = ctx.getString(R.string.commerce_upload_notice_quoted, AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice), cleanName)
@@ -1422,15 +1599,39 @@ fun AssetUploadScreen(
                 val resolvedFolderLabel = inventory.folders[result.folderId]?.name ?: targetFolderName
                 val activeLocalId = promotingLocalTextureId
                 if (activeLocalId != null) {
-                    val updatedPrims = host.completeLocalTexturePromotion(activeLocalId, result.assetId)
+                    val dispatch = host.completeLocalTexturePromotion(activeLocalId, result.assetId)
                     promotingLocalTextureId = null
                     promotingLocalTextureName = null
-                    statusNotice = ctx.resources.getQuantityString(
-                        R.plurals.upload_local_texture_promoted_status,
-                        updatedPrims,
-                        quote.name,
-                        updatedPrims,
-                    )
+                    when (dispatch.kind) {
+                        PromotionDispatchKind.FULLY_DISPATCHED -> {
+                            statusNotice = ctx.resources.getQuantityString(
+                                R.plurals.upload_local_texture_promoted_status,
+                                dispatch.dispatchedPrims,
+                                quote.name,
+                                dispatch.dispatchedPrims,
+                            )
+                        }
+
+                        PromotionDispatchKind.NOTHING_BOUND -> {
+                            statusNotice = ctx.getString(
+                                R.string.commerce_upload_notice_uploaded,
+                                quote.name,
+                                resolvedFolderLabel,
+                            )
+                        }
+
+                        PromotionDispatchKind.PARTIALLY_DISPATCHED,
+                        PromotionDispatchKind.NONE_DISPATCHED,
+                        -> {
+                            uploadError = ctx.resources.getQuantityString(
+                                R.plurals.upload_local_texture_promotion_shortfall_status,
+                                dispatch.boundPrims,
+                                quote.name,
+                                dispatch.dispatchedPrims,
+                                dispatch.boundPrims,
+                            )
+                        }
+                    }
                 } else {
                     statusNotice = ctx.getString(R.string.commerce_upload_notice_uploaded, quote.name, resolvedFolderLabel)
                 }
@@ -1554,6 +1755,7 @@ fun AssetUploadScreen(
                         inspection = null
                         imagePreviewBitmap = null
                         pbrPackSession = null
+                        meshUploadOptions = MeshUploadOptions()
                         meshStage = MeshConversionStage.NO_FILE
                     }
                 },
@@ -1596,6 +1798,21 @@ fun AssetUploadScreen(
                 )
             }
 
+            if (arPreviewSubject != null) {
+                val activeSubject = arPreviewSubject!!
+                ArSpatialInspectorSheet(
+                    subject = activeSubject,
+                    onDismiss = { arPreviewSubject = null },
+                    deviceTier = deviceTier,
+                    memoryBudgetProfile = host.memoryBudgetProfile,
+                    assetCacheManager = host.caches,
+                    filamentApiPreference = filamentApiPreference,
+                    trimEventFlow = host.buildStudioTrimEvent,
+                    registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
+                    unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
+                )
+            }
+
             if (kind == UploadAssetKind.MESH) {
                 ColladaToGltfPipelineCard(
                     fileName = fileName,
@@ -1603,6 +1820,7 @@ fun AssetUploadScreen(
                     stage = meshStage,
                     options = colladaOptions,
                     meshInspection = inspection as? AssetInspection.Mesh,
+                    meshUploadOptions = meshUploadOptions,
                     onOptionsChanged = { nextOpts ->
                         colladaOptions = nextOpts
                         invalidateQuote()
@@ -1611,15 +1829,51 @@ fun AssetUploadScreen(
                             statusNotice = ctx.getString(R.string.commerce_upload_notice_conversion_options_updated)
                         }
                     },
+                    onMeshUploadOptionsChanged = { nextMeshOpts ->
+                        applyMeshUploadOptions(nextMeshOpts)
+                    },
+                    onPickCustomLodFile = { tier ->
+                        pendingCustomPhysicsPick = false
+                        pendingCustomLodTier = tier
+                        val _ = customMeshSlotPicker.safeLaunch(mimeFilterForKind(UploadAssetKind.MESH)) {
+                            pendingCustomLodTier = null
+                            parseError = ctx.getString(R.string.picker_file_unavailable)
+                        }
+                    },
+                    onPickCustomPhysicsFile = {
+                        pendingCustomLodTier = null
+                        pendingCustomPhysicsPick = true
+                        val _ = customMeshSlotPicker.safeLaunch(mimeFilterForKind(UploadAssetKind.MESH)) {
+                            pendingCustomPhysicsPick = false
+                            parseError = ctx.getString(R.string.picker_file_unavailable)
+                        }
+                    },
                     onRunConversion = {
                         val bytes = rawBytes
                         if (bytes != null) {
-                            runColladaConversion(bytes, fileName.ifBlank { "mesh.dae" }, colladaOptions)
+                            runColladaConversion(bytes, fileName.ifBlank { "mesh.dae" }, colladaOptions, meshUploadOptions)
                         }
                     },
                     onExportGlb = {
                         val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
                         val _ = glbSaver.safeLaunch(suggested) { uploadError = ctx.getString(R.string.picker_file_unavailable) }
+                    },
+                    onPreviewInAr = {
+                        val mesh = inspection as? AssetInspection.Mesh
+                        if (mesh != null && mesh.llMeshBytes.isNotEmpty()) {
+                            val title = assetName.ifBlank {
+                                fileName.ifBlank { "Mesh Upload" }
+                            }
+                            arPreviewSubject = ArSpatialSubjectAdapter.fromMeshUpload(
+                                title = title,
+                                llMeshBytes = mesh.llMeshBytes,
+                                boundsSizeMeters = mesh.lodPackage.boundsSize,
+                                highTriangles = mesh.lodPackage.highTriangles,
+                                mediumTriangles = mesh.lodPackage.mediumTriangles,
+                                lowTriangles = mesh.lodPackage.lowTriangles,
+                                lowestTriangles = mesh.lodPackage.lowestTriangles,
+                            )
+                        }
                     },
                 )
             } else if (activePbrPack != null) {
@@ -1718,13 +1972,15 @@ fun AssetUploadScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         val windowLayoutClass = LocalWindowLayoutClass.current
+        val splitSelection = LocalNonWorldSplitSelection.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val isWide = !windowLayoutClass.isCompactHeight && maxWidth >= 820.dp
+            val isWide =
+                windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection) && maxWidth >= 820.dp
             val isBulkMode = bulkController.queue.isNotEmpty()
             val currentFolderDisplayName = remember(initialFolderId, inventory) {
                 initialFolderId?.let { inventory.folders[it]?.name }
@@ -1737,6 +1993,7 @@ fun AssetUploadScreen(
                     stringResource(R.string.upload_panel_subtitle)
                 },
                 onClose = onClose,
+                applyReadingMeasure = !isWide,
                 headerActions = {
                     UploadStudioHeaderBalancePill(
                         connected = connState == ConnectionState.CONNECTED,
@@ -1933,11 +2190,12 @@ private fun UploadStudioFolderAndMetadataFields(
     invalidateQuote: () -> Unit,
 ) {
     if (initialFolderId != null) {
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.upload_folder_current),
@@ -2006,7 +2264,10 @@ private fun UploadGridCapabilityPill(
             .testTag("upload_grid_capability_pill"),
     ) { colors ->
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
+                vertical = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2146,7 +2407,7 @@ private fun AssetUploadFilePickerControls(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.itemSpacing))
                 Text(
                     text = if (fileName.isBlank()) {
                         stringResource(R.string.upload_choose_file, kind.shortLabelLocalized())
@@ -2253,7 +2514,10 @@ private fun LocalTexturePromotionBanner(localName: String) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                    vertical = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2296,7 +2560,10 @@ private fun UploadStudioSharedSourceBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                    vertical = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2573,7 +2840,7 @@ private fun iconForKind(kind: UploadAssetKind): ImageVector = when (kind) {
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
     UploadAssetKind.ANIMATION -> Icons.Filled.Animation
     UploadAssetKind.SOUND -> Icons.Filled.AudioFile
-    UploadAssetKind.MATERIAL -> Icons.Filled.AutoAwesome
+    UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
 }
 

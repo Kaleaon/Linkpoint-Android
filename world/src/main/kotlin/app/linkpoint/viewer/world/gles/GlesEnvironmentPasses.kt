@@ -67,11 +67,13 @@ import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.HudSlotLayoutState
 import app.linkpoint.viewer.world.HudSyncGate
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.TerrainPbrArrayUploader
 import app.linkpoint.viewer.world.TerrainPbrLayerState
 import app.linkpoint.viewer.world.TerrainPbrSliceCache
+import app.linkpoint.viewer.world.TerrainSecondaryTrimCooldown
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.createTerrainPbrStagingPool
@@ -150,6 +152,26 @@ internal object GlesSkyColorPolicy {
  * fog density modulation, waterline meniscus intensity, and up-to-four displacer cut slots.
  */
 internal object GlesWaterUniformPolicy {
+    data class SurfaceFlags(
+        val useTerrainHeight: Float,
+        val useRippleMap: Float,
+    )
+
+    private val PRIM_SURFACE_FLAGS = SurfaceFlags(
+        useTerrainHeight = 0f,
+        useRippleMap = 0f,
+    )
+
+    fun resolveRegionSurfaceFlags(
+        hasTerrainHeight: Boolean,
+        rippleActive: Boolean,
+    ): SurfaceFlags = SurfaceFlags(
+        useTerrainHeight = if (hasTerrainHeight) 1f else 0f,
+        useRippleMap = if (rippleActive) 1f else 0f,
+    )
+
+    fun resolvePrimSurfaceFlags(): SurfaceFlags = PRIM_SURFACE_FLAGS
+
     data class UnderwaterUniformState(
         val isUnderwater: Boolean,
         val fogDensity: Float,
@@ -471,12 +493,16 @@ class GlesEnvironmentPasses(
     internal val es2EmissiveFactors: Array<FloatArray> = Array(4) { floatArrayOf(0f, 0f, 0f) }
 
     // ---- Terrain PBR 2D-Array Pipeline (ES 3.0) ----
+    private var currentDeviceTier: DeviceTier = deviceTier
     private val terrainArrayMaxDimensionCap: Int =
         minOf(textures.maxTextureSize, maxTerrainArrayDimension.coerceAtLeast(1))
     internal var terrainPbrArrayDimension: Int =
         resolveTerrainPbrArrayDimension(deviceTier, terrainArrayMaxDimensionCap)
         private set
     internal val terrainPbrState: TerrainPbrLayerState = TerrainPbrLayerState()
+    internal val secondaryTrimCooldown: TerrainSecondaryTrimCooldown = TerrainSecondaryTrimCooldown()
+    private var lastTerrainUpdateNanos: Long = 0L
+    private var hasTerrainUpdateNanos: Boolean = false
     internal val terrainSliceCache: TerrainPbrSliceCache =
         terrainSliceCacheOverride ?: TerrainPbrSliceCache(
             dim = terrainPbrArrayDimension,
@@ -596,7 +622,10 @@ class GlesEnvironmentPasses(
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTex)
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, if (particleTex?.isTopDown == true) 1f else 0f)
                 if (activeParticleUseSceneDepthLoc >= 0) {
-                    GLES20.glUniform1f(activeParticleUseSceneDepthLoc, if (activeParticleUseSceneDepth) 1f else 0f)
+                    GLES20.glUniform1f(
+                        activeParticleUseSceneDepthLoc,
+                        resolveParticleSoftFadeMode(activeParticleUseSceneDepth, blendMode),
+                    )
                 }
                 if (activeParticleFogModeLoc >= 0) {
                     GLES20.glUniform1f(activeParticleFogModeLoc, resolveParticleFogMode(blendMode))
@@ -616,7 +645,7 @@ class GlesEnvironmentPasses(
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, 0f)
                 if (activeParticleUseSceneDepthLoc >= 0) {
-                    GLES20.glUniform1f(activeParticleUseSceneDepthLoc, 0f)
+                    GLES20.glUniform1f(activeParticleUseSceneDepthLoc, PARTICLE_SOFT_FADE_DISABLED)
                 }
                 if (activeParticleFogModeLoc >= 0) {
                     GLES20.glUniform1f(activeParticleFogModeLoc, PARTICLE_FOG_MODE_DISABLED)
@@ -696,6 +725,15 @@ class GlesEnvironmentPasses(
                 weatherBufferBytes = if (weatherVbo != 0 || weatherIbo != 0) weatherVboBytes + weatherIboBytes else 0L,
             )
         }
+
+    /**
+     * Resident GPU texture byte estimate for environment-owned textures: ES 3.0 4-layer terrain
+     * PBR arrays (`terrainPbrUploader`) plus the 64x64 `GL_LUMINANCE` `waterTerrainHeightTex`
+     * (4 KiB when allocated). Zero-allocation.
+     */
+    val estimatedGpuTextureBytes: Long
+        get() = terrainPbrUploader.estimatedGpuBytes +
+            if (waterTerrainHeightTex != 0) WATER_TERRAIN_HEIGHT_BYTES else 0L
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
 
     // ---- Dual-Slot Spot Projector Shadow Atlas (ES 3.0, 2 * slotSize x slotSize) ----
@@ -727,6 +765,11 @@ class GlesEnvironmentPasses(
      * the next active frame reallocates at the new tier's limits.
      */
     fun updateDeviceTier(tier: DeviceTier) {
+        val upgraded = tier.ordinal > currentDeviceTier.ordinal
+        currentDeviceTier = tier
+        if (upgraded) {
+            secondaryTrimCooldown.clear()
+        }
         val next = resolveGlesEffectBufferCapacities(tier)
         effectCapacities = next
         maxParticles = next.maxParticles
@@ -802,15 +845,57 @@ class GlesEnvironmentPasses(
         }
     }
 
+    private fun lastTerrainUpdateNanosOrClock(): Long = if (hasTerrainUpdateNanos) lastTerrainUpdateNanos else System.nanoTime()
+
+    private fun releaseSecondaryTerrainPbrArrayTextures() {
+        releaseUnusedSecondaryTerrainPbrArrays(
+            state = terrainPbrState,
+            uploader = terrainPbrUploader,
+            pbrEnabled = false,
+            rebindNormalDefault = {},
+            rebindMrDefault = {},
+            rebindEmissiveDefault = {},
+            resetNormalUse = {},
+            resetMrUse = {},
+            resetOcclusionUse = {},
+            resetEmissiveUse = {},
+            retireTexture = { texId -> terrainArrayGlOps.deleteTexture(texId) },
+        )
+    }
+
     /**
-     * Trim terrain staging caches and, under [MemoryTrimTier.AGGRESSIVE], release all ES 3.0
-     * `GL_TEXTURE_2D_ARRAY` handles and reset applied flags so active terrain layers re-upload
-     * cleanly on the next frame.
+     * Three-tier terrain memory trim:
+     * - [MemoryTrimTier.MODERATE]: release staging buffers and CPU slice caches; keep all 4 PBR
+     *   arrays and `waterTerrainHeightTex` resident.
+     * - [MemoryTrimTier.NORMAL]: release staging/CPU caches, detach and delete secondary PBR
+     *   arrays (`normalArrayTex`, `mrArrayTex`, `emissiveArrayTex`), and start a bounded
+     *   suppression cooldown so active frames do not immediately re-upload them.
+     * - [MemoryTrimTier.AGGRESSIVE]: clear cooldown, release all 4 ES 3.0 PBR arrays, and
+     *   release `waterTerrainHeightTex`.
      */
-    fun trimTerrainMemory(tier: MemoryTrimTier) {
+    @JvmOverloads
+    fun trimTerrainMemory(
+        tier: MemoryTrimTier,
+        nowNanos: Long = lastTerrainUpdateNanosOrClock(),
+    ) {
         releaseTerrainStagingBuffers()
-        if (useTerrainPbrArrays && tier.isAggressive) {
-            releaseTerrainPbrArrayTextures()
+        when (tier) {
+            MemoryTrimTier.MODERATE -> Unit
+
+            MemoryTrimTier.NORMAL -> {
+                if (useTerrainPbrArrays) {
+                    releaseSecondaryTerrainPbrArrayTextures()
+                    secondaryTrimCooldown.activate(nowNanos)
+                }
+            }
+
+            MemoryTrimTier.AGGRESSIVE -> {
+                secondaryTrimCooldown.clear()
+                if (useTerrainPbrArrays) {
+                    releaseTerrainPbrArrayTextures()
+                }
+                releaseWaterTerrainHeightTexture()
+            }
         }
     }
 
@@ -821,6 +906,7 @@ class GlesEnvironmentPasses(
      * software OpenGL ES where [useTerrainPbrArrays] is false.
      */
     fun resetTerrainPbrCaches() {
+        secondaryTrimCooldown.clear()
         if (!useTerrainPbrArrays) return
         releaseTerrainPbrArrayTextures()
         terrainPbrUploader.trimStagingPool()
@@ -834,6 +920,7 @@ class GlesEnvironmentPasses(
      * slices from the previous region are not retained across teleports.
      */
     fun resetTerrainForRegionChange() {
+        secondaryTrimCooldown.clear()
         releaseTerrainStagingBuffers()
         resetTerrainPbrCaches()
         resetEs2TerrainDetailSlots(touchTextures = true)
@@ -855,6 +942,10 @@ class GlesEnvironmentPasses(
         if (uploadPoolSlabBytes > 0) {
             terrainUploadPool.release(terrainUploadPool.acquire(uploadPoolSlabBytes))
         }
+    }
+
+    internal fun seedWaterTerrainHeightTextureForTest(texId: Int) {
+        waterTerrainHeightTex = texId
     }
 
     private fun ensureDefaultTerrainArrays() {
@@ -938,11 +1029,10 @@ class GlesEnvironmentPasses(
     }
 
     private fun resolveEs3TerrainSlice(id: UUID, expectedSliceBytes: Int): ByteArray? {
-        val pooled = textures.peekUncompressedPoolTexture(id)
-        val pooledLevel0 = pooled?.levels?.firstOrNull()
-        if (pooled != null && pooledLevel0 != null) {
+        val pooled = textures.peekPooledRgba8Level0(id)
+        if (pooled != null) {
             val resampled = resampleRgba8Slice(
-                srcRgba = pooledLevel0,
+                srcRgba = pooled.rgba,
                 srcWidth = pooled.width,
                 srcHeight = pooled.height,
                 dstDim = terrainPbrArrayDimension,
@@ -1052,12 +1142,15 @@ class GlesEnvironmentPasses(
         useTriplanar: Boolean = terrainTriplanarEnabled,
     ) {
         terrainTriplanarEnabled = useTerrainPbrArrays && useTriplanar
+        lastTerrainUpdateNanos = nowNanos
+        hasTerrainUpdateNanos = true
         if (useTerrainPbrArrays) {
             if (textureCapabilityUrl != lastTerrainTextureCapabilityUrl) {
                 lastTerrainTextureCapabilityUrl = textureCapabilityUrl
                 terrainSliceCache.clearRetryBackoffs()
             }
             if (info != null) {
+                val allowSecondaryMaps = !secondaryTrimCooldown.isSuppressed(nowNanos)
                 val expectedSliceBytes = terrainPbrArrayDimension * terrainPbrArrayDimension * 4
                 uploadedTerrainSliceIds.clear()
                 try {
@@ -1065,6 +1158,7 @@ class GlesEnvironmentPasses(
                         info = info,
                         state = terrainPbrState,
                         pbrEnabled = pbrEnabled,
+                        allowSecondaryMaps = allowSecondaryMaps,
                         requestMaterial = { id -> requestMaterial?.invoke(id) },
                         peekMaterial = { id -> peekMaterial?.invoke(id) },
                         resolveDetailSlice = { id -> resolveEs3TerrainSlice(id, expectedSliceBytes) },
@@ -1110,7 +1204,7 @@ class GlesEnvironmentPasses(
                 releaseUnusedSecondaryTerrainPbrArrays(
                     state = terrainPbrState,
                     uploader = terrainPbrUploader,
-                    pbrEnabled = pbrEnabled,
+                    pbrEnabled = pbrEnabled && allowSecondaryMaps,
                     rebindNormalDefault = {},
                     rebindMrDefault = {},
                     rebindEmissiveDefault = {},
@@ -1997,6 +2091,11 @@ class GlesEnvironmentPasses(
         GLES20.glUniform1f(program.uniform("uNormalMapFlipY"), if (hasNorm && waterNormalFlipY) 1f else 0f)
 
         val hasTerrainHeight = waterTerrainHeightTex != 0
+        val rippleActive = waterRippleField.isActive && waterRippleField.activeTextureId != 0
+        val regionSurfaceFlags = GlesWaterUniformPolicy.resolveRegionSurfaceFlags(
+            hasTerrainHeight = hasTerrainHeight,
+            rippleActive = rippleActive,
+        )
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(
             GLES20.GL_TEXTURE_2D,
@@ -2005,7 +2104,7 @@ class GlesEnvironmentPasses(
         val uTerrainHeightMapLoc = program.uniform("uTerrainHeightMap")
         if (uTerrainHeightMapLoc >= 0) GLES20.glUniform1i(uTerrainHeightMapLoc, 1)
         val uUseTerrainHeightLoc = program.uniform("uUseTerrainHeight")
-        if (uUseTerrainHeightLoc >= 0) GLES20.glUniform1f(uUseTerrainHeightLoc, if (hasTerrainHeight) 1f else 0f)
+        if (uUseTerrainHeightLoc >= 0) GLES20.glUniform1f(uUseTerrainHeightLoc, regionSurfaceFlags.useTerrainHeight)
         val uTerrainHeightRangeLoc = program.uniform("uTerrainHeightRange")
         if (uTerrainHeightRangeLoc >= 0) {
             GLES20.glUniform2f(uTerrainHeightRangeLoc, waterTerrainHeightMinZ, waterTerrainHeightSpanZ)
@@ -2107,7 +2206,6 @@ class GlesEnvironmentPasses(
         }
 
         val rippleUnit = if (isEs3) 5 else 2
-        val rippleActive = waterRippleField.isActive && waterRippleField.activeTextureId != 0
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + rippleUnit)
         GLES20.glBindTexture(
             GLES20.GL_TEXTURE_2D,
@@ -2130,7 +2228,12 @@ class GlesEnvironmentPasses(
             }
         }
         val uUseRippleMapLoc = program.uniform("uUseRippleMap")
-        if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, if (rippleActive) 1f else 0f)
+        if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, regionSurfaceFlags.useRippleMap)
+
+        fun uploadSurfaceFlags(flags: GlesWaterUniformPolicy.SurfaceFlags) {
+            if (uUseTerrainHeightLoc >= 0) GLES20.glUniform1f(uUseTerrainHeightLoc, flags.useTerrainHeight)
+            if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, flags.useRippleMap)
+        }
 
         // 1. Region water plane
         if (waterVbo != 0 && waterIbo != 0) {
@@ -2164,7 +2267,10 @@ class GlesEnvironmentPasses(
                 if (frustumCuller != null && !GlesWaterPrimRenderer.isSurfaceVisible(prim, frustumCuller)) {
                     continue
                 }
-                drewAnyPrim = true
+                if (!drewAnyPrim) {
+                    uploadSurfaceFlags(GlesWaterUniformPolicy.resolvePrimSurfaceFlags())
+                    drewAnyPrim = true
+                }
                 Matrix.setIdentityM(waterModelMatrix, 0)
                 waterModelMatrix[14] = prim.waterLevel
                 val primUnderwater = GlesWaterUniformPolicy.resolvePrimUnderwater(
@@ -2216,6 +2322,7 @@ class GlesEnvironmentPasses(
                 GLES20.glUniform4fv(uWaveDirsLoc, 1, waterWaveDirs, 0)
                 uploadUnderwater(regionUnderwater)
                 uploadDisplacers(regionDisplacers)
+                uploadSurfaceFlags(regionSurfaceFlags)
                 if (isEs3) {
                     if (uWaterPassFlagsLoc >= 0) {
                         GLES20.glUniform4f(
@@ -2641,7 +2748,7 @@ class GlesEnvironmentPasses(
 
     private fun releaseWaterTerrainHeightTexture() {
         if (waterTerrainHeightTex != 0) {
-            GLES20.glDeleteTextures(1, intArrayOf(waterTerrainHeightTex), 0)
+            terrainArrayGlOps.deleteTexture(waterTerrainHeightTex)
             waterTerrainHeightTex = 0
         }
         waterTerrainHeightVersion = -1
@@ -3035,6 +3142,7 @@ class GlesEnvironmentPasses(
         terrainCompTexSize = 0
         terrainCompUploadBuffer = null
         terrainUploadPool.clear()
+        secondaryTrimCooldown.clear()
         if (useTerrainPbrArrays) {
             // Context lost: detach handles without issuing glDeleteTextures.
             val _ = terrainPbrUploader.detachArrays()
@@ -3095,6 +3203,7 @@ class GlesEnvironmentPasses(
         terrainCompTexSize = 0
         terrainCompUploadBuffer = null
         terrainUploadPool.clear()
+        secondaryTrimCooldown.clear()
         if (useTerrainPbrArrays) {
             releaseTerrainPbrArrayTextures()
             terrainPbrUploader.destroy()
@@ -3286,6 +3395,8 @@ class GlesEnvironmentPasses(
 
     companion object {
         private const val WATER_TERRAIN_HEIGHT_DIM: Int = 64
+        internal const val WATER_TERRAIN_HEIGHT_BYTES: Long =
+            WATER_TERRAIN_HEIGHT_DIM.toLong() * WATER_TERRAIN_HEIGHT_DIM.toLong()
         private val DEFAULT_PARTICLE_LIGHT_DIR = floatArrayOf(0f, 0f, 1f)
         private val DEFAULT_PARTICLE_LIGHT_COLOR = floatArrayOf(1f, 1f, 1f)
         private val DEFAULT_PARTICLE_AMBIENT_COLOR = floatArrayOf(0.35f, 0.35f, 0.35f)
@@ -3295,6 +3406,9 @@ class GlesEnvironmentPasses(
         internal const val PARTICLE_FOG_MODE_DISABLED: Float = 0f
         internal const val PARTICLE_FOG_MODE_ALPHA: Float = 1f
         internal const val PARTICLE_FOG_MODE_ADDITIVE: Float = 2f
+        internal const val PARTICLE_SOFT_FADE_DISABLED: Float = 0f
+        internal const val PARTICLE_SOFT_FADE_ALPHA: Float = 1f
+        internal const val PARTICLE_SOFT_FADE_RGB_AND_ALPHA: Float = 2f
         internal const val STANDARD_PARTICLE_BLEND_SRC: Int = GLES20.GL_SRC_ALPHA
         const val STANDARD_PARTICLE_BLEND_DST: Int = GLES20.GL_ONE_MINUS_SRC_ALPHA
 
@@ -3334,6 +3448,17 @@ class GlesEnvironmentPasses(
             PARTICLE_FOG_MODE_ADDITIVE
         } else {
             PARTICLE_FOG_MODE_ALPHA
+        }
+
+        /**
+         * Classifies a particle batch's soft depth fade mode from [useSceneDepth] and its packed
+         * LSL [blendMode]: `GL_ONE` source batches ignore source alpha during blending, so both
+         * `outCol.rgb` and `outCol.a` are attenuated; all other source factors fade alpha only.
+         */
+        internal fun resolveParticleSoftFadeMode(useSceneDepth: Boolean, blendMode: Int): Float = when {
+            !useSceneDepth -> PARTICLE_SOFT_FADE_DISABLED
+            resolveParticleBlendSrcFactor(blendMode) == GLES20.GL_ONE -> PARTICLE_SOFT_FADE_RGB_AND_ALPHA
+            else -> PARTICLE_SOFT_FADE_ALPHA
         }
     }
 }
@@ -3727,7 +3852,10 @@ internal class GlesHudPass(
                         slotHasPending = true
                     }
                     val legacyMatId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
-                    val legacyMat = if (legacyMatId != null) {
+                    val localLegacyMat = session.scene.localLegacyMaterialsFor(liveObj.localId)?.get(buf.faceIndex)
+                    val legacyMat = if (localLegacyMat != null) {
+                        localLegacyMat
+                    } else if (legacyMatId != null) {
                         legacyMaterialFetcher?.request(legacyMatId)
                         val peeked = legacyMaterialFetcher?.peek(legacyMatId)
                         if (peeked == null && legacyMaterialFetcher != null &&
@@ -4630,7 +4758,7 @@ internal object GlesHudDrawPlanner {
             val khrEmissiveRot = khrEmissive?.rotation ?: 0f
             val khrEmissiveCos = if (khrEmissiveRot != 0f) cos(khrEmissiveRot) else 1f
             val khrEmissiveSin = if (khrEmissiveRot != 0f) sin(khrEmissiveRot) else 0f
-            val emissiveFactor = pbr?.emissive
+            val emissiveFactor = pbr?.let { LitMaterial.resolveLitEmissive(it) }
             val cmd = GlesHudDrawCommand(
                 orderIndex = candidate.orderIndex,
                 viewZ = candidate.viewZ,

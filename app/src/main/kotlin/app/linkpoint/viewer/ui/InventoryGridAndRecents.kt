@@ -19,12 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +48,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
@@ -109,7 +108,7 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 
     InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
 
-    InventoryActionLogic.ASSET_SOUND -> Icons.AutoMirrored.Filled.VolumeUp
+    InventoryActionLogic.ASSET_SOUND -> LinkpointIcons.Media.VolumeOn
 
     InventoryActionLogic.ASSET_ANIMATION -> Icons.Filled.Animation
 
@@ -123,7 +122,7 @@ internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (
 
     InventoryActionLogic.ASSET_LINK_FOLDER -> LinkpointIcons.Inventory.Folder
 
-    InventoryActionLogic.ASSET_SETTINGS -> Icons.Filled.WbSunny
+    InventoryActionLogic.ASSET_SETTINGS -> LinkpointIcons.World.EnvironmentSun
 
     else -> null
 }
@@ -305,7 +304,7 @@ internal fun FolderGridCard(
     }
     ThemedCard(
         containerColor = cardContainerColor,
-        contentPadding = PaddingValues(8.dp),
+        contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .then(interactionModifier)
@@ -449,7 +448,7 @@ internal fun ItemGridCard(
     }
     ThemedCard(
         containerColor = cardContainerColor,
-        contentPadding = PaddingValues(8.dp),
+        contentPadding = LocalLinkpointDensity.current.cardContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .then(interactionModifier)

@@ -1,6 +1,10 @@
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_FORK_EVERY
+import app.linkpoint.buildlogic.DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.jvm.tasks.Jar
@@ -209,6 +213,12 @@ dependencies {
 val coreTestDefaultMaxForksCap = 2
 val configuredCoreTestMaxParallelForks =
     resolveConfiguredMaxTestForks(providers, "linkpoint.coreTestMaxParallelForks")
+val configuredCoreTestForkEvery =
+    resolveConfiguredTestForkEvery(
+        providers = providers,
+        moduleProp = "linkpoint.coreTestForkEvery",
+        defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
+    )
 val coreTestMaxHeapSize =
     providers
         .gradleProperty("linkpoint.coreTestMaxHeapSize")
@@ -218,10 +228,10 @@ val coreTestMaxHeapSize =
         ?: "1024m"
 
 tasks.withType<Test>().configureEach {
-    jvmArgs(
-        "-XX:MaxMetaspaceSize=512m",
-        "-XX:+UseG1GC",
-        "-XX:SoftRefLRUPolicyMSPerMB=50",
+    configureTestWorkerIsolation(
+        test = this,
+        forkEvery = configuredCoreTestForkEvery,
+        maxMetaspaceSize = DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE,
     )
 }
 

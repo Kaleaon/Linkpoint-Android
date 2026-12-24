@@ -553,12 +553,18 @@ class AppearanceBakeCoordinatorTest {
                     url.startsWith("https://sim.test/ais/category/") && method == "POST" -> {
                         delay(40) // Deliberate latency so any race would fire UpdateAvatarAppearance prematurely
                         val nextVer = cofVersionCounter.incrementAndGet()
-                        val newLinkId = UUID.randomUUID().toString()
+                        val request = Llsd.parseXml(requireNotNull(body)).asLlsdMap()!!
+                        val links = (request["links"] as List<*>).map { link ->
+                            val target = link.asLlsdMap()!!["linked_id"] as UUID
+                            mapOf("item_id" to UUID.randomUUID(), "linked_id" to target)
+                        }
                         events += "AIS_POST:$nextVer"
                         eventSignal.signal()
                         HttpResponse(
                             200,
-                            """{"_embedded":{"links":[{"item_id":"$newLinkId"}]},"_categories_versions":{"$cofId":$nextVer}}""".toByteArray(),
+                            Llsd.toXml(
+                                mapOf("_embedded" to mapOf("links" to links), "_categories_versions" to mapOf(cofId.toString() to nextVer)),
+                            ).toByteArray(),
                         )
                     }
 
@@ -603,8 +609,8 @@ class AppearanceBakeCoordinatorTest {
                 assertEquals(listOf("AIS_DELETE:12", "BAKE:12"), events.toList())
                 events.clear()
 
-                // 3. takeOffWearableItem (COF-only link path for socks)
-                assertTrue(session.takeOffWearableItem(cofSocksLinkId))
+                // 3. takeOffWearableItemResult (COF-only link path for socks)
+                assertTrue(session.takeOffWearableItemResult(cofSocksLinkId).isSuccess)
                 val _ = eventSignal.awaitValue(timeoutMs = 4_000) { events.firstOrNull { it == "BAKE:13" } }
                 assertEquals(listOf("AIS_DELETE:13", "BAKE:13"), events.toList())
                 events.clear()
@@ -618,8 +624,10 @@ class AppearanceBakeCoordinatorTest {
                 assertEquals("BAKE:${cofVersionCounter.get()}", events[outfitBakeIdx])
                 events.clear()
 
-                // 5. wearFolderOutfitItems
-                assertEquals(1, session.wearFolderOutfitItems(receivedFolderId))
+                // 5. wearFolderOutfitItemsResult
+                val folderRes = session.wearFolderOutfitItemsResult(receivedFolderId)
+                assertTrue("Expected Success wearing received folder, got $folderRes", folderRes is app.linkpoint.core.model.OutfitActionResult.Success)
+                assertEquals(1, (folderRes as app.linkpoint.core.model.OutfitActionResult.Success).itemCount)
                 val _ = eventSignal.awaitValue(timeoutMs = 4_000) { events.firstOrNull { it.startsWith("BAKE:") } }
                 val expectedVer = cofVersionCounter.get()
                 assertEquals(listOf("AIS_POST:$expectedVer", "BAKE:$expectedVer"), events.toList())
@@ -1609,10 +1617,14 @@ class AppearanceBakeCoordinatorTest {
                 assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Succeeded)
                 assertEquals(0, ssaPosts.get())
 
-                // 4. syncAvatarAppearance() falls back to legacy UDP AgentSetAppearance
+                // 4. syncAvatarAppearance() persists Shape wearable and falls back to legacy UDP AgentSetAppearance
                 sim.received.clear()
+                sim.packets.clear()
+                val syncShapeUploadResponder = launchUdpUploadResponder(sim, scope, xferId = 0x51500002L)
                 session.syncAvatarAppearance(VisualParams.defaultParams())
+                syncShapeUploadResponder.join()
                 val _ = sim.awaitState(timeoutMs = 4_000) { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 4_000) { it is AppearanceSyncState.Succeeded }
                 assertEquals(0, ssaPosts.get())
 
                 // 5. saveWearableAsCopy() -> syncWearableAppearanceToGrid() falls back to legacy UDP AgentSetAppearance
@@ -2082,8 +2094,16 @@ class AppearanceBakeCoordinatorTest {
         }
 
         val paths = listOf<Pair<String, suspend (FakeSim, ViewerSession, CoroutineScope) -> Unit>>(
-            "syncAvatarAppearance" to { _, session, _ ->
-                session.syncAvatarAppearance(localParams)
+            "syncAvatarAppearance" to { sim, session, scope ->
+                val responder = launchUdpUploadResponder(sim, scope)
+                try {
+                    session.syncAvatarAppearance(localParams)
+                    val _ = session.appearanceSyncState.awaitState(timeoutMs = 4_000) {
+                        it is AppearanceSyncState.Failed || it is AppearanceSyncState.Succeeded
+                    }
+                } finally {
+                    responder.cancel()
+                }
             },
             "applyLocalVisualParams" to { _, session, _ ->
                 applyLocalMethod.invoke(session, localParams)
@@ -2118,7 +2138,7 @@ class AppearanceBakeCoordinatorTest {
                 val session = createTestViewerSession(http, scope)
                 try {
                     session.connect(buildLogin(sim))
-                    if (label == "saveAndSyncShape") {
+                    if (label == "saveAndSyncShape" || label == "syncAvatarAppearance") {
                         syncInitialWearables(sim, session)
                     }
                     // No server AvatarAppearance has arrived yet.

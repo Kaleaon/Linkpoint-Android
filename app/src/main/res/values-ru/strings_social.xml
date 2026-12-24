@@ -1,5 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="alt_monitor_accept">Принять</string>
+    <string name="alt_monitor_close_cd">Закрыть монитор альтов</string>
+    <string name="alt_monitor_decline">Отклонить</string>
+    <string name="alt_monitor_disconnect">Отключить</string>
+    <string name="alt_monitor_empty_alts">Нет подключённых альтов. Нажмите «Управление альтами», чтобы отслеживать до 2 альтов в фоне.</string>
+    <string name="alt_monitor_empty_inbox">Для %1$s пока нет новых ЛС, платежей, уведомлений групп или передач.</string>
+    <string name="alt_monitor_group_notice">Объявление группы</string>
+    <string name="alt_monitor_inventory_offer">Передача инвентаря</string>
+    <string name="alt_monitor_inventory_offer_body">%1$s предлагает «%2$s»</string>
+    <string name="alt_monitor_just_now">Только что</string>
+    <string name="alt_monitor_manage_alts">Управление альтами</string>
+    <string name="alt_monitor_payment_received">Платёж получен</string>
+    <string name="alt_monitor_payment_sent">Платёж отправлен</string>
+    <string name="alt_monitor_promote_to_3d">Открыть в 3D</string>
+    <string name="alt_monitor_reply_no_thread">Нажмите на ЛС, чтобы ответить от %1$s</string>
+    <string name="alt_monitor_reply_placeholder">Ответить как %1$s…</string>
+    <string name="alt_monitor_reply_to_hint">Ответ для %1$s</string>
+    <string name="alt_monitor_send_cd">Отправить сообщение</string>
+    <string name="alt_monitor_status_connecting">Подключение…</string>
+    <string name="alt_monitor_status_offline">Не в сети</string>
+    <string name="alt_monitor_status_online">В сети</string>
+    <string name="alt_monitor_status_reconnecting">Переподключение…</string>
+    <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
+    <string name="alt_monitor_title">Монитор альтов</string>
+    <string name="alt_monitor_topbar_badge">Альты · %1$d</string>
+    <string name="alt_monitor_topbar_badge_cd">Открыть монитор альтов</string>
+    <string name="alt_monitor_topbar_badge_unread">Альты · %1$d (%2$d)</string>
+    <plurals name="alt_monitor_unread_count">
+        <item quantity="one">%1$d непрочитанное</item>
+        <item quantity="few">%1$d непрочитанных</item>
+        <item quantity="many">%1$d непрочитанных</item>
+        <item quantity="other">%1$d непрочитанных</item>
+    </plurals>
+    <string name="alt_monitor_you_label">Вы</string>
     <string name="camera_permission_recovery_color_eyedropper_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы выбирать цвета в реальном времени пипеткой камеры.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Доступ к камере для пипетки цвета</string>
     <string name="camera_permission_recovery_eep_lighting_body">Доступ к камере отключён. Откройте настройки Android и разрешите доступ к камере, чтобы сэмплировать реальное освещение для неба EEP.</string>
@@ -306,6 +340,8 @@
         <item quantity="other">%1$d надетых предметов или папок с надетыми предметами будут пропущены.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Переместить демо в корзину?</string>
+    <string name="inventory_filter_always_sort_folders_by_name">Всегда сортировать папки по имени</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">Сохранять алфавитный порядок папок даже при сортировке по новизне</string>
     <string name="inventory_filter_date_days">Дни</string>
     <string name="inventory_filter_date_hours">Часы</string>
     <string name="inventory_filter_date_newer_than">Новее чем</string>
@@ -313,12 +349,15 @@
     <string name="inventory_filter_more_types_helper">Выбор дополнительного типа сбрасывает фильтр категории.</string>
     <string name="inventory_filter_section_category">Категория (один выбор)</string>
     <string name="inventory_filter_section_date">Дата</string>
+    <string name="inventory_filter_section_folder_sorting">Сортировка папок</string>
     <string name="inventory_filter_section_more_types">Другие типы (множественный выбор)</string>
     <string name="inventory_filter_section_permissions">Права (множественный выбор)</string>
     <string name="inventory_filter_section_scope">Область</string>
     <string name="inventory_filter_since_logoff">С момента выхода</string>
     <string name="inventory_filter_since_logoff_fallback_summary">Предыдущего выхода нет; используется время текущего входа.</string>
     <string name="inventory_filter_since_logoff_summary">С окончания предыдущей сессии</string>
+    <string name="inventory_filter_system_folders_to_top">Системные папки сверху</string>
+    <string name="inventory_filter_system_folders_to_top_summary">Держать стандартные папки Second Life выше пользовательских</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Фильтры, активно: %1$d</item>
         <item quantity="few">Фильтры, активно: %1$d</item>
@@ -501,6 +540,13 @@
     <string name="outfits_worn_attachment_touched">Коснулись %1$s.</string>
     <string name="outfits_worn_layer">%1$s · Слой %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Обязательная часть тела</string>
+    <string name="parcel_action_eject_and_ban">Выгнать и забанить</string>
+    <string name="parcel_action_eject_only">Только выгнать</string>
+    <string name="parcel_action_unfreeze">Разморозить</string>
+    <string name="parcel_eject_confirm_message">Удалите этого резидента с вашего участка или выгоните и добавьте в список заблокированных участка.</string>
+    <string name="parcel_eject_confirm_title">Выгнать %1$s?</string>
+    <string name="parcel_freeze_confirm_message">Заморозьте этого резидента на месте на вашем участке или разморозьте, чтобы вернуть движение.</string>
+    <string name="parcel_freeze_confirm_title">Заморозить %1$s?</string>
     <string name="radar_action_derender">Скрыть</string>
     <string name="radar_action_estate_ban">Заблокировать в имении</string>
     <string name="radar_action_freeze">Заморозить</string>
@@ -599,6 +645,9 @@
     <string name="social_accounts_grid_active">%1$s · Активна</string>
     <string name="social_accounts_remove_resident_cd">Удалить %1$s</string>
     <string name="social_accounts_saved_password_cd">Сохранённый пароль</string>
+    <string name="social_alt_monitor_limit_reached">Одновременно можно отслеживать не более 2 альтов.</string>
+    <string name="social_alt_monitor_password_required">Сохраните пароль этого аккаунта для фонового отслеживания.</string>
+    <string name="social_alt_monitor_tos_required">Примите условия обслуживания этой сети перед отслеживанием.</string>
     <string name="social_alt_switch_biometric_cancelled">Биометрическая разблокировка отменена. Смена аккаунта прервана.</string>
     <string name="social_alt_switch_biometric_failed">Ошибка биометрической разблокировки: %1$s</string>
     <string name="social_alt_switch_biometric_subtitle">Подтвердите личность, чтобы войти как %1$s</string>
@@ -734,6 +783,12 @@
     <string name="social_chat_history_recalling">Вызов отправленного сообщения</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · ТП</string>
     <string name="social_chat_is_typing">%1$s печатает…</string>
+    <plurals name="social_chat_landmark_avatars">
+        <item quantity="one">%1$d аватар</item>
+        <item quantity="few">%1$d аватара</item>
+        <item quantity="many">%1$d аватаров</item>
+        <item quantity="other">%1$d аватара</item>
+    </plurals>
     <string name="social_chat_landmark_save">Сохранить</string>
     <string name="social_chat_landmark_saved">Сохранено</string>
     <string name="social_chat_landmark_view_map">Показать на карте</string>
@@ -1253,6 +1308,8 @@
     <string name="social_presence_and_logs_clear_chat_logs">Очистить журналы чата?</string>
     <string name="social_presence_and_logs_delete_all_stored_local_chat">Удалить все сохранённые журналы локального чата, ЛС и групп для %1$s? Это действие нельзя отменить.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Фильтр по жителю, каналу или слову…</string>
+    <string name="social_presence_and_logs_monitor">Следить</string>
+    <string name="social_presence_and_logs_monitoring">Активен</string>
     <string name="social_presence_and_logs_open_conversation">Открыть беседу</string>
     <string name="social_presence_and_logs_presence_auto_response">Статус и автоответ</string>
     <string name="social_presence_and_logs_presence_switch_alt">Статус и смена аккаунта</string>

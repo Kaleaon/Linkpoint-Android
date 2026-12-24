@@ -8,11 +8,10 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.*
@@ -31,14 +30,16 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.SkeletonTree
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -87,6 +88,12 @@ internal fun ColumnScope.InventoryContentListSection(
     handlePrimaryItemTap: (InventoryItem) -> Unit,
     focusedEntryId: UUID? = null,
     leadingHeaderItems: List<InventoryScrollHeaderItem> = emptyList(),
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    isTargetForOtherPane: Boolean = false,
+    currentFolderName: String? = null,
+    onMoveSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    onCopySelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    onLinkSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
     val bulkVerbWearing = stringResource(R.string.inventory_bulk_verb_wearing)
@@ -95,6 +102,9 @@ internal fun ColumnScope.InventoryContentListSection(
     val bulkPastWorn = stringResource(R.string.inventory_bulk_past_worn)
     val bulkPastDetached = stringResource(R.string.inventory_bulk_past_detached)
     val ctx = LocalContext.current
+    val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+    val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
+        gridCapabilityProfile.platform == GridPlatform.LOCAL
     with(uiState) {
         val errText = error
         if (folders.isEmpty() && items.isEmpty() && !loading && errText != null) {
@@ -133,7 +143,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 32.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.sectionSpacing * 2),
                         )
                     }
                 }
@@ -183,7 +193,47 @@ internal fun ColumnScope.InventoryContentListSection(
                             scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 32.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.sectionSpacing * 2),
+                        )
+                    }
+                }
+            }
+        } else if (folders.isEmpty() && items.isEmpty() && loading) {
+            val loadingDescription = stringResource(R.string.loading_folder_contents)
+            if (leadingHeaderItems.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    SkeletonTree(
+                        contentDescription = loadingDescription,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues().withShellOverlayBottom(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("inventory_content_list"),
+                ) {
+                    leadingHeaderItems.forEach { headerItem ->
+                        item(key = headerItem.key) {
+                            headerItem.content()
+                        }
+                    }
+                    item(key = "inventory_loading_skeleton") {
+                        SkeletonTree(
+                            contentDescription = loadingDescription,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         )
                     }
                 }
@@ -229,8 +279,11 @@ internal fun ColumnScope.InventoryContentListSection(
                                     onLibraryPathChange(libraryPath + f.id)
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
-                                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                                onPathChange(inv.navigationPathTo(f.id))
+                                val targetPath = inv.navigationPathTo(f.id)
+                                host.inventoryNavigation.navigateToLocation(
+                                    InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
+                                )
+                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
@@ -293,6 +346,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         folder = f,
                         inv = inv,
                         showLocation = visible.isGlobalSearch,
+                        isOpenSimGrid = isOpenSimGrid,
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = f.id in selectionState.selectedIds,
                         isHighlighted = f.id == highlightedEntryId,
@@ -308,8 +362,11 @@ internal fun ColumnScope.InventoryContentListSection(
                                     onLibraryPathChange(libraryPath + f.id)
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
-                                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                                onPathChange(inv.navigationPathTo(f.id))
+                                val targetPath = inv.navigationPathTo(f.id)
+                                host.inventoryNavigation.navigateToLocation(
+                                    InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
+                                )
+                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
@@ -398,6 +455,20 @@ internal fun ColumnScope.InventoryContentListSection(
                         )
                     }
                 },
+                onRestoreToWorld = {
+                    val restoreItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
+                    if (restoreItems.isEmpty()) return@InventoryBulkActionBar
+                    if (bulkCaps.requiresNoCopyRestoreGuard) {
+                        pendingNoCopyRestoreItems = restoreItems
+                    } else {
+                        runBulkOperation(bulkVerbRestoring, bulkPastRestored) { onProgress ->
+                            host.session.restoreInventoryItemsToWorldResult(
+                                items = restoreItems,
+                                onProgress = onProgress,
+                            )
+                        }
+                    }
+                },
                 onDeletePermanently = { confirmBulkPermanentDelete = true },
                 onWearOrAdd = {
                     if (isOutfitMutationBusy) return@InventoryBulkActionBar
@@ -415,6 +486,64 @@ internal fun ColumnScope.InventoryContentListSection(
                 },
                 onShare = { showBulkSharePicker = true },
                 onPermissions = { showBulkPermissionsSheet = true },
+                otherPaneTarget = otherPaneTarget,
+                canCopyToOtherPane = selectedTargets.any { target ->
+                    val item = (target as? InventoryTarget.Item)?.item ?: return@any false
+                    item.canOwnerCopy && !item.isLink
+                },
+                canLinkToOtherPane = selectedTargets.any { target ->
+                    val item = (target as? InventoryTarget.Item)?.item ?: return@any false
+                    !item.isLink
+                },
+                onMoveToOtherPane = otherPaneTarget?.let { target ->
+                    onMoveSelectionToOtherPane?.let { cb -> { cb(target) } }
+                },
+                onCopyToOtherPane = otherPaneTarget?.let { target ->
+                    onCopySelectionToOtherPane?.let { cb -> { cb(target) } }
+                },
+                onLinkToOtherPane = otherPaneTarget?.let { target ->
+                    onLinkSelectionToOtherPane?.let { cb -> { cb(target) } }
+                },
+            )
+        } else if (isTargetForOtherPane && !currentFolderName.isNullOrBlank()) {
+            InventoryTargetFolderBanner(folderName = currentFolderName)
+        }
+    }
+}
+
+@Composable
+private fun InventoryTargetFolderBanner(
+    folderName: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val itemSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("inventory_target_folder_banner"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Inventory.FolderImport,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = stringResource(R.string.inventory_target_folder_banner, folderName),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
             )
         }
     }
@@ -432,11 +561,18 @@ internal fun InventoryBulkActionBar(
     onMove: () -> Unit,
     onDeleteToTrash: () -> Unit,
     onRestoreFromTrash: () -> Unit,
+    onRestoreToWorld: () -> Unit = {},
     onDeletePermanently: () -> Unit,
     onWearOrAdd: () -> Unit,
     onDetach: () -> Unit,
     onShare: () -> Unit,
     onPermissions: () -> Unit,
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    canCopyToOtherPane: Boolean = false,
+    canLinkToOtherPane: Boolean = false,
+    onMoveToOtherPane: (() -> Unit)? = null,
+    onCopyToOtherPane: (() -> Unit)? = null,
+    onLinkToOtherPane: (() -> Unit)? = null,
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
@@ -451,7 +587,7 @@ internal fun InventoryBulkActionBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (busy && progress != null && progressVerb != null) {
@@ -475,6 +611,85 @@ internal fun InventoryBulkActionBar(
                     )
                 }
                 ThemedFlowActionRow {
+                    if (otherPaneTarget != null) {
+                        val targetLabel = otherPaneTarget.displayLabel.ifBlank {
+                            otherPaneTarget.folder.name.ifBlank {
+                                stringResource(R.string.social_info_my_inventory)
+                            }
+                        }
+                        if (onMoveToOtherPane != null) {
+                            ThemedButton(
+                                onClick = onMoveToOtherPane,
+                                enabled = !busy && capabilities.canMove,
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_bulk_move_to_other_pane"),
+                            ) {
+                                Icon(
+                                    LinkpointIcons.Inventory.FolderImport,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.inventory_action_move_to_pane, targetLabel))
+                            }
+                        }
+                        if (onCopyToOtherPane != null) {
+                            ThemedButton(
+                                onClick = onCopyToOtherPane,
+                                enabled = !busy && canCopyToOtherPane,
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_bulk_copy_to_other_pane"),
+                            ) {
+                                Icon(
+                                    LinkpointIcons.Action.Copy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.inventory_action_copy_to_pane, targetLabel))
+                            }
+                        }
+                        if (onLinkToOtherPane != null) {
+                            ThemedButton(
+                                onClick = onLinkToOtherPane,
+                                enabled = !busy && canLinkToOtherPane,
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_bulk_link_to_other_pane"),
+                            ) {
+                                Icon(
+                                    LinkpointIcons.Action.LinkSlurl,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.inventory_action_link_to_pane, targetLabel))
+                            }
+                        }
+                    }
+                    if (capabilities.canRestoreToLastPosition) {
+                        ThemedButton(
+                            onClick = onRestoreToWorld,
+                            enabled = !busy,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_restore_to_world"),
+                        ) {
+                            Icon(
+                                LinkpointIcons.Action.ResetUndo,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.world_inventory_restore_to_world))
+                        }
+                    }
                     ThemedButton(
                         onClick = onMove,
                         enabled = !busy && capabilities.canMove,
@@ -484,7 +699,7 @@ internal fun InventoryBulkActionBar(
                             .testTag("inventory_bulk_move"),
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.DriveFileMove,
+                            LinkpointIcons.Inventory.FolderImport,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

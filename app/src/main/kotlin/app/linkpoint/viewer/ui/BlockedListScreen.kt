@@ -20,9 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.WarningAmber
@@ -69,6 +67,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -445,7 +444,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
                         scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp),
+                            .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
                     )
                 }
             } else {
@@ -722,7 +721,7 @@ internal fun MuteEntryCard(
     val typeIcon = when (entry.type) {
         MuteType.AGENT, MuteType.BY_NAME -> LinkpointIcons.Avatar.ResidentRound
         MuteType.OBJECT -> Icons.Filled.ViewInAr
-        MuteType.GROUP -> Icons.Filled.Groups
+        MuteType.GROUP -> LinkpointIcons.Avatar.NearbyGroup
         MuteType.EXTERNAL -> LinkpointIcons.Action.BlockBan
     }
     val typeLabel = stringResource(entry.type.labelRes())
@@ -1193,7 +1192,7 @@ private fun AddBlockDialog(
                                     trailingContent = if (isSelected) {
                                         {
                                             Icon(
-                                                imageVector = Icons.Filled.Check,
+                                                imageVector = LinkpointIcons.Status.Confirm,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                             )
@@ -1261,7 +1260,7 @@ private fun AddBlockDialog(
                                     trailingContent = if (isSelected) {
                                         {
                                             Icon(
-                                                imageVector = Icons.Filled.Check,
+                                                imageVector = LinkpointIcons.Status.Confirm,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                             )

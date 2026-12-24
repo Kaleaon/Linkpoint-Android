@@ -44,6 +44,7 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -52,7 +53,10 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.macAquaGelColorStops
+import app.linkpoint.viewer.ui.components.macAquaGelSpecularPeak
+import app.linkpoint.viewer.ui.components.resolveDesktopChatSayAquaGelStyle
 import app.linkpoint.viewer.ui.components.resolveMacAquaButtonGelStyle
+import app.linkpoint.viewer.ui.components.resolveMacAquaControlGelColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -147,6 +151,7 @@ class MacAquaChromeAndGeometryRobolectricTest {
         val aqua = LayoutPacks.MAC_AQUA
         val expectedRadius = aqua.navIndicatorRadius.topStart
         assertEquals(10.dp, expectedRadius)
+        assertEquals(64, Palettes.ALL.size)
 
         var sawLightContainer = false
         for (palette in Palettes.ALL) {
@@ -157,17 +162,36 @@ class MacAquaChromeAndGeometryRobolectricTest {
                 primaryContainer = cs.primaryContainer,
                 primary = cs.primary,
                 specularHighlight = lp.specularHighlight,
+                onPrimaryContainer = cs.onPrimaryContainer,
+                onPrimary = cs.onPrimary,
+                scrim = cs.scrim,
             )
             val dockStyle = resolveMacAquaTabGelStyle(
                 layout = aqua,
                 primaryContainer = cs.primaryContainer,
                 primary = cs.primary,
                 specularHighlight = lp.specularHighlight,
+                onPrimaryContainer = cs.onPrimaryContainer,
+                onPrimary = cs.onPrimary,
+                scrim = cs.scrim,
                 baseAlpha = 0.92f,
             )
 
             assertEquals("Rail gel radius must match navIndicatorRadius.topStart", expectedRadius, railStyle.cornerRadius)
             assertEquals("Dock gel radius must match navIndicatorRadius.topStart", expectedRadius, dockStyle.cornerRadius)
+            assertEquals("Dock gel base alpha must preserve 0.92f", 0.92f, dockStyle.base.alpha, 1f / 255f)
+
+            val railPeak = macAquaGelSpecularPeak(railStyle.base, railStyle.highlight)
+            assertTrue(
+                "Rail contentColor (${palette.key}) contrast vs specular peak must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                ColorContrast.contrastRatio(railStyle.contentColor, railPeak) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            val dockPeak = macAquaGelSpecularPeak(dockStyle.base, dockStyle.highlight)
+            assertTrue(
+                "Dock contentColor (${palette.key}) contrast vs specular peak must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                ColorContrast.contrastRatio(dockStyle.contentColor, dockPeak) >= ColorContrast.WCAG_AA_TEXT,
+            )
+
             val railDotContrast = ColorContrast.contrastRatio(railStyle.activeDotColor, railStyle.base)
             assertTrue(
                 "Rail activeDotColor (${palette.key}) contrast $railDotContrast must be >= ${ColorContrast.WCAG_AA_CHROME}",
@@ -177,6 +201,20 @@ class MacAquaChromeAndGeometryRobolectricTest {
             assertTrue(
                 "Dock activeDotColor (${palette.key}) contrast $dockDotContrast must be >= ${ColorContrast.WCAG_AA_CHROME}",
                 dockDotContrast >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val sayGel = resolveDesktopChatSayAquaGelStyle(cs, lp.specularHighlight)
+            val sayPeak = macAquaGelSpecularPeak(sayGel.base, sayGel.highlight)
+            assertTrue(
+                "SAY contentColor (${palette.key}) contrast vs specular peak must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                ColorContrast.contrastRatio(requireNotNull(sayGel.contentColor), sayPeak) >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            val controlGel = resolveMacAquaControlGelColors(cs, lp.specularHighlight)
+            val controlPeak = macAquaGelSpecularPeak(controlGel.base, controlGel.highlight)
+            assertTrue(
+                "Taskbar control contentColor (${palette.key}) contrast vs specular peak must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                ColorContrast.contrastRatio(controlGel.contentColor, controlPeak) >= ColorContrast.WCAG_AA_TEXT,
             )
 
             if (ColorContrast.relativeLuminance(cs.primaryContainer) >= 0.45) {
@@ -339,10 +377,11 @@ class MacAquaChromeAndGeometryRobolectricTest {
     }
 
     @Test
-    fun worldChatBarAttachesMacAquaGelChromeAndPreservesTouchTargetHeight() {
+    fun worldChatBarAttachesMacAquaPorcelainSurfaceAndPreservesTouchTargetHeight() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var layout by mutableStateOf(LayoutPacks.MAC_AQUA)
         var glassEnabled by mutableStateOf(true)
+        val expectedInputRadius = "cornerRadius=${LayoutPacks.MAC_AQUA.cornerSmall.coerceAtLeast(10.dp).value}.dp"
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
@@ -375,26 +414,26 @@ class MacAquaChromeAndGeometryRobolectricTest {
                     info.modifier.javaClass.simpleName to info.modifier.toString()
                 }
             }
-            val gelSurfaceLayoutInfo = barLayoutInfos.firstOrNull { layoutInfo ->
+            val porcelainSurfaceLayoutInfo = barLayoutInfos.firstOrNull { layoutInfo ->
                 layoutInfo.getModifierInfo().any { info ->
-                    info.modifier.javaClass.simpleName == "ThemedMacAquaGelElement" &&
-                        info.modifier.toString().contains("cornerRadius=10.0.dp")
+                    info.modifier.javaClass.simpleName == "ThemedMacAquaPorcelainSurfaceElement" &&
+                        info.modifier.toString().contains(expectedInputRadius)
                 }
             }
             assertTrue(
-                "WorldChatBar under MAC_AQUA must attach ThemedMacAquaGelElement (glassEnabled=$effectsEnabled)",
-                gelSurfaceLayoutInfo != null,
+                "WorldChatBar under MAC_AQUA must attach ThemedMacAquaPorcelainSurfaceElement($expectedInputRadius) (glassEnabled=$effectsEnabled), got: $aquaMods",
+                porcelainSurfaceLayoutInfo != null,
             )
-            val panelSurfaceAndInnerBoxMods = barLayoutInfos
-                .filter { it === gelSurfaceLayoutInfo || it.parentInfo === gelSurfaceLayoutInfo }
+            val panelSurfaceAndParentMods = barLayoutInfos
+                .filter { it === porcelainSurfaceLayoutInfo || it === porcelainSurfaceLayoutInfo?.parentInfo }
                 .flatMap { layoutInfo ->
                     layoutInfo.getModifierInfo().map { info ->
                         info.modifier.javaClass.simpleName to info.modifier.toString()
                     }
                 }
             assertFalse(
-                "WorldChatBar panel surface under MAC_AQUA must not attach ThemedMacAquaPorcelainSurfaceElement (glassEnabled=$effectsEnabled)",
-                panelSurfaceAndInnerBoxMods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+                "WorldChatBar panel surface under MAC_AQUA must not attach ThemedMacAquaGelElement (glassEnabled=$effectsEnabled)",
+                panelSurfaceAndParentMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
             )
             assertFalse(
                 "WorldChatBar under MAC_AQUA must not attach 16.dp PANEL ThemedMacAquaPorcelainSurfaceElement (glassEnabled=$effectsEnabled)",
@@ -411,6 +450,10 @@ class MacAquaChromeAndGeometryRobolectricTest {
         composeRule.waitForIdle()
 
         val polishedMods = collectModifierNamesAndStrings(composeRule.onNodeWithTag("world_chat_bar").fetchSemanticsNode())
+        assertFalse(
+            "WorldChatBar under non-Aqua pack must not attach ThemedMacAquaPorcelainSurfaceElement",
+            polishedMods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+        )
         assertFalse(
             "WorldChatBar under non-Aqua pack must not attach ThemedMacAquaGelElement",
             polishedMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
@@ -1161,6 +1204,57 @@ class MacAquaChromeAndGeometryRobolectricTest {
         assertFalse(
             "ThemedFilledTonalIconButton under POLISHED must not attach ThemedMacAquaGelElement",
             polishedMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+        )
+    }
+
+    @Test
+    fun desktopInlineChatInputClipsAquaSayPillWithoutRawBackgroundAndPreservesNonAqua() {
+        val aquaPinstripe = Palettes.ALL.first { it.key == "aqua_pinstripe" }
+        var layout by mutableStateOf(LayoutPacks.MAC_AQUA)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = aquaPinstripe, layout = layout) {
+                DesktopInlineChatInput(
+                    value = "Hello",
+                    onValueChange = {},
+                    onSubmit = {},
+                    onFocusChanged = {},
+                    minWidth = 180.dp,
+                    maxWidth = 280.dp,
+                    height = 36.dp,
+                )
+            }
+        }
+
+        val aquaSayMods = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+            .fetchSemanticsNode().layoutInfo
+            .getModifierInfo()
+            .map { it.modifier.javaClass.simpleName to it.modifier.toString() }
+        assertTrue(
+            "MAC_AQUA SAY pill must attach ThemedMacAquaGelElement with cornerRadius=999.0.dp, got: $aquaSayMods",
+            aquaSayMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=999.0.dp") },
+        )
+        assertFalse(
+            "MAC_AQUA SAY pill must omit unclipped BackgroundElement when Aqua gel renders the fill, got: $aquaSayMods",
+            aquaSayMods.any { (name, _) -> name == "BackgroundElement" },
+        )
+
+        composeRule.runOnUiThread {
+            layout = LayoutPacks.POLISHED
+        }
+        composeRule.waitForIdle()
+
+        val polishedSayMods = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+            .fetchSemanticsNode().layoutInfo
+            .getModifierInfo()
+            .map { it.modifier.javaClass.simpleName to it.modifier.toString() }
+        assertFalse(
+            "Non-Aqua SAY button must not attach ThemedMacAquaGelElement",
+            polishedSayMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+        )
+        assertTrue(
+            "Non-Aqua SAY button must preserve primary BackgroundElement",
+            polishedSayMods.any { (name, _) -> name == "BackgroundElement" },
         )
     }
 }

@@ -62,6 +62,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -72,6 +73,7 @@ import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -759,9 +761,9 @@ private fun GridSearchScreenState.FilterControlsSection(
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                    verticalSpacing = density.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = {
@@ -1182,9 +1184,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_places_state") {
                             LinkpointAsyncStateContainer(
                                 state = placesState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_places)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_places),
                                 emptyAction = emptyClearAction,
@@ -1270,9 +1273,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_land_sales_state") {
                             LinkpointAsyncStateContainer(
                                 state = landSalesState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = {
                                     EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_land_sales))
                                 },
@@ -1345,9 +1349,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_people_state") {
                             LinkpointAsyncStateContainer(
                                 state = peopleState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_people)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_people),
                                 emptyAction = emptyClearAction,
@@ -1415,9 +1420,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_events_state") {
                             LinkpointAsyncStateContainer(
                                 state = eventsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_events)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_events),
                                 emptyAction = emptyClearAction,
@@ -1489,9 +1495,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_groups_state") {
                             LinkpointAsyncStateContainer(
                                 state = groupsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_groups)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_groups),
                                 emptyAction = emptyClearAction,
@@ -1558,9 +1565,10 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                         item(key = "grid_search_classifieds_state") {
                             LinkpointAsyncStateContainer(
                                 state = classifiedsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_classifieds)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_classifieds),
                                 emptyAction = emptyClearAction,
@@ -1663,9 +1671,9 @@ private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("grid_search_region_input"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             ) {
                 ThemedButton(
                     onClick = {
@@ -2560,7 +2568,7 @@ private fun EmptySearchHint(text: String) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
-            .padding(vertical = 12.dp)
+            .padding(vertical = LocalLinkpointDensity.current.cardPadding)
             .linkpointPoliteStatus(),
     )
 }

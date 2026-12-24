@@ -17,9 +17,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.NearbyChatToastBorderPolicy
+import app.linkpoint.viewer.theme.NearbyChatToastSurfacePolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 
@@ -72,7 +76,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
         else -> look.inputShape
     }
     val containerColor = when {
-        isFrostedGlassBarActive || navChrome == NavChrome.MAC_AQUA -> Color.Transparent
+        isFrostedGlassBarActive -> Color.Transparent
 
         navChrome == NavChrome.M3_EXPRESSIVE -> look.panelSurface.copy(alpha = 1f)
 
@@ -88,7 +92,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
     val border = when {
         isFrostedGlassBarActive -> null
 
-        navChrome == NavChrome.STARGATE_COMMAND -> null
+        navChrome == NavChrome.STARGATE_COMMAND || navChrome == NavChrome.LEFT_RAIL -> null
 
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
 
@@ -102,8 +106,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
         else -> defaultBorder
     }
     val applySurfaceTreatment = !isFrostedGlassBarActive &&
-        navChrome != NavChrome.SKEUOMORPH &&
-        navChrome != NavChrome.MAC_AQUA
+        navChrome != NavChrome.SKEUOMORPH
     val contentColor = if (isFrostedGlassBarActive) look.liquidGlassForeground else null
     val liquidGlassBorderColor = if (isFrostedGlassBarActive && inputFocused) {
         look.inputFocusedBorder
@@ -173,23 +176,84 @@ internal fun resolveWorldChatBarTonalElevation(
     0.dp
 }
 
+internal fun resolveNearbyChatToastSpacing(
+    pack: LayoutPack,
+    look: ResolvedLook,
+): Dp = if (pack.navChrome == NavChrome.BRUTALIST) {
+    look.densityTokens.listSpacing
+} else {
+    6.dp
+}
+
+internal fun resolveNearbyChatToastSurfaceAlpha(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    ageFromNewest: Int,
+): Float {
+    val baseAlpha = when (ageFromNewest) {
+        0 -> 0.88f
+        1 -> 0.80f
+        else -> 0.72f
+    }
+    return when (LookResolver.worldChatChromeFor(pack.navChrome).toastSurfacePolicy) {
+        NearbyChatToastSurfacePolicy.HUD_OVERLAY_ALPHA -> look.hudOverlaySurfaceAlpha
+
+        NearbyChatToastSurfacePolicy.CYBERPUNK_HIGH_OPACITY -> when (ageFromNewest) {
+            0 -> 0.98f
+            1 -> 0.96f
+            else -> HUD_OVERLAY_SURFACE_ALPHA
+        }
+
+        NearbyChatToastSurfacePolicy.ELEVATED_TACTILE -> (baseAlpha + 0.08f).coerceAtMost(0.96f)
+
+        NearbyChatToastSurfacePolicy.STANDARD -> baseAlpha
+    }
+}
+
 internal fun resolveNearbyChatToastBorder(
     pack: LayoutPack,
     look: ResolvedLook,
     borderAlpha: Float,
-): BorderStroke? = when (pack.navChrome) {
-    NavChrome.M3_EXPRESSIVE, NavChrome.STARGATE_COMMAND -> null
+    surfaceBackground: Color = look.panelSurface.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
+): BorderStroke? = when (LookResolver.worldChatChromeFor(pack.navChrome).toastBorderPolicy) {
+    NearbyChatToastBorderPolicy.NONE -> null
 
-    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+    NearbyChatToastBorderPolicy.BRUTALIST_HUD ->
+        look.borderStroke(
+            color = look.controlBorder.copy(alpha = look.hudOverlayBorderAlpha),
+            width = look.controlBorderWidth,
+        )
+
+    NearbyChatToastBorderPolicy.CYBERPUNK_CONTRAST_CLAMPED -> {
+        val backgrounds = if (surfaceBackground.alpha >= 1f) {
+            listOf(surfaceBackground.copy(alpha = 1f))
+        } else {
+            listOf(
+                ColorContrast.compositeOver(surfaceBackground, Color.Black),
+                ColorContrast.compositeOver(surfaceBackground, Color.White),
+            )
+        }
+        val clampedColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = look.inputUnfocusedBorder,
+            backgrounds = backgrounds,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        look.borderStroke(
+            color = clampedColor.copy(alpha = look.hudOverlayBorderAlpha),
+            width = look.controlBorderWidth,
+        )
+    }
+
+    NearbyChatToastBorderPolicy.BEVEL_TRANSPARENT ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)
 
-    NavChrome.SKEUOMORPH ->
+    NearbyChatToastBorderPolicy.SKEUOMORPH_CONTROL ->
         look.borderStroke(
             color = look.controlBorder.copy(alpha = (borderAlpha + 0.25f).coerceAtMost(1f)),
             width = look.controlBorderWidth.coerceAtLeast(1.dp),
         )
 
-    else ->
+    NearbyChatToastBorderPolicy.STANDARD_UNFOCUSED ->
         look.borderStroke(
             color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
         )
@@ -276,12 +340,31 @@ private fun resolveWorldChatBarFrostedEnvelope(
     }
 }
 
+private fun resolveWorldChatBarGlossEnvelope(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+    extra: LinkpointColors,
+): List<Color> {
+    val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+    val pillBase = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+    val panelBase = look.panelSurface.copy(alpha = 1f)
+    return listOf(
+        pillBase,
+        panelBase,
+        ColorContrast.aeroGlossCompositedSurface(base = pillBase, highlight = glossHighlight),
+        ColorContrast.aeroGlossCompositedSurface(base = panelBase, highlight = glossHighlight),
+    )
+}
+
 /**
  * Resolves foreground colors for text, placeholder, cursor, and action icons inside [WorldChatBar].
  * When frosted glass is active (`glassEnabled` with [SurfaceTreatment.FROSTED]), routes text and
  * inactive icons through [ResolvedLook.liquidGlassForeground] / [ResolvedLook.liquidGlassSecondaryForeground]
  * and enforces WCAG 2.2 AA contrast for accent/error icons and the text cursor against the frosted
- * composite envelope. Non-frosted packs and `glassEnabled = false` preserve theme defaults unchanged.
+ * composite envelope. Under [SurfaceTreatment.GLOSS], calibrates foregrounds against the raw and
+ * peak-glossed [ColorScheme.surfaceContainerHigh] and [ResolvedLook.panelSurface] backgrounds
+ * regardless of `glassEnabled`. Non-frosted, non-gloss packs and frosted `glassEnabled = false`
+ * preserve theme defaults unchanged.
  */
 internal fun resolveWorldChatBarContentColors(
     colorScheme: ColorScheme,
@@ -289,6 +372,47 @@ internal fun resolveWorldChatBarContentColors(
     extra: LinkpointColors,
     glassEnabled: Boolean,
 ): WorldChatBarContentColors {
+    if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+        val envelope = resolveWorldChatBarGlossEnvelope(
+            colorScheme = colorScheme,
+            look = look,
+            extra = extra,
+        )
+        val resolvedInputText = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurface,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        val resolvedPlaceholder = ColorContrast.ensureMinContrastAgainstAll(
+            fg = extra.mutedOnSurface,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        val resolvedPrimary = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.primary,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        val resolvedInactiveIcon = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurfaceVariant,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        val resolvedError = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.error,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        return WorldChatBarContentColors(
+            inputText = resolvedInputText,
+            placeholder = resolvedPlaceholder,
+            cursor = resolvedPrimary,
+            activeIcon = resolvedPrimary,
+            inactiveIcon = resolvedInactiveIcon,
+            listeningIcon = resolvedError,
+            disabledSendIcon = resolvedInactiveIcon.copy(alpha = WORLD_CHAT_DISABLED_SEND_ALPHA),
+        )
+    }
     val isFrostedActive = glassEnabled && look.surfaceTreatment == SurfaceTreatment.FROSTED
     if (!isFrostedActive) {
         return WorldChatBarContentColors(
@@ -331,8 +455,10 @@ internal fun resolveWorldChatBarContentColors(
  * Resolves body and sender foreground colors for floating [NearbyChatOverlayStrip] toast pills.
  * When frosted glass is active (`glassEnabled` with [SurfaceTreatment.FROSTED]), routes body text
  * through [ResolvedLook.liquidGlassForeground] and enforces WCAG 2.2 AA text contrast (`4.5:1`) for
- * sender labels against the frosted composite envelope. Non-frosted packs and `glassEnabled = false`
- * preserve theme defaults unchanged.
+ * sender labels against the frosted composite envelope. Under [SurfaceTreatment.GLOSS], calibrates
+ * body and sender text against the raw and peak-glossed [ColorScheme.surfaceContainerHigh] and
+ * [ResolvedLook.panelSurface] backgrounds regardless of `glassEnabled`. Non-frosted, non-gloss
+ * packs and frosted `glassEnabled = false` preserve theme defaults unchanged.
  */
 internal fun resolveNearbyChatToastColors(
     colorScheme: ColorScheme,
@@ -340,6 +466,27 @@ internal fun resolveNearbyChatToastColors(
     extra: LinkpointColors,
     glassEnabled: Boolean,
 ): NearbyChatToastColors {
+    if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+        val envelope = resolveWorldChatBarGlossEnvelope(
+            colorScheme = colorScheme,
+            look = look,
+            extra = extra,
+        )
+        val resolvedBody = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSurface,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        val resolvedSender = ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.secondary,
+            backgrounds = envelope,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        return NearbyChatToastColors(
+            body = resolvedBody,
+            sender = resolvedSender,
+        )
+    }
     val isFrostedActive = glassEnabled && look.surfaceTreatment == SurfaceTreatment.FROSTED
     if (!isFrostedActive) {
         return NearbyChatToastColors(

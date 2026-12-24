@@ -46,6 +46,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -236,6 +237,7 @@ internal fun InboundShareDestinationSheetContent(
         onClose = onDismiss,
         closeTestTag = "inbound_share_sheet_close",
         closeContentDescription = stringResource(R.string.inbound_share_sheet_close_cd),
+        scrollableBody = false,
         modifier = Modifier.testTag("inbound_share_destination_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -249,7 +251,7 @@ internal fun InboundShareDestinationSheetContent(
             ThemedSurface(
                 shape = look.cardShape,
                 containerColor = cs.surfaceContainer,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.55f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("inbound_share_preview_card"),
@@ -257,7 +259,7 @@ internal fun InboundShareDestinationSheetContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
@@ -309,7 +311,7 @@ internal fun InboundShareDestinationSheetContent(
                         text = stringResource(R.string.inbound_share_recent_conversations),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 2.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = 2.dp),
                     )
 
                     conversations.forEach { dest ->
@@ -374,7 +376,7 @@ internal fun InboundShareDestinationSheetContent(
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = stringResource(R.string.inbound_share_dest_notecard),
                     maxLines = 1,
@@ -403,7 +405,7 @@ private fun ShareDestinationRow(
             .defaultMinSize(minHeight = 48.dp)
             .clip(look.cardShape)
             .audioClickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {

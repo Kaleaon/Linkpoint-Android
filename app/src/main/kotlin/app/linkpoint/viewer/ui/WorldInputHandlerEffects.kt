@@ -131,7 +131,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                             host.session.standUp()
                         } else {
                             val hit = renderer.pickCenter()
-                            val targetId = resolveSitTargetId(hit)
+                            val targetId = resolveSitTargetId(hit, host.session.scene)
                             if (hit != null && targetId != null) {
                                 val sitOffset = WorldPicker.localSitOffset(hit, host.session.scene)
                                 host.session.sitOn(targetId, sitOffset)
@@ -245,7 +245,9 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
     // Smooth ~60 Hz (or 30 Hz when power/adaptive capped) look/turn/zoom + immediate-edge & 10 Hz simulator AgentUpdate movement dispatch.
     LaunchedEffect(isWorldInputActive, renderer) {
         if (!isWorldInputActive) {
-            haltWorldInputs()
+            haltWorldInputs(
+                cancelActiveTouchGestures = !hudLoupeActive || !isWorldResumed || !windowInfo.isWindowFocused || isInPip,
+            )
             return@LaunchedEffect
         }
         var moveRefreshAccumMs = 0L

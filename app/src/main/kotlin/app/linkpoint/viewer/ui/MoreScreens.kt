@@ -24,10 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Public
@@ -36,11 +34,13 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -80,8 +81,10 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -90,6 +93,8 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
+import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -102,14 +107,15 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -304,7 +310,7 @@ internal enum class MoreScreen(
     GROUPS(
         labelRes = R.string.more_groups_label,
         subtitleRes = R.string.more_groups_subtitle,
-        icon = Icons.Filled.Groups,
+        icon = LinkpointIcons.Avatar.NearbyGroup,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     NOTICES(
@@ -372,7 +378,7 @@ internal enum class MoreScreen(
     OFFLINE_GRID(
         labelRes = R.string.more_offline_grid_label,
         subtitleRes = R.string.more_offline_grid_subtitle,
-        icon = Icons.Filled.Dns,
+        icon = LinkpointIcons.System.Database,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     GRID_CONSOLE(
@@ -769,8 +775,8 @@ fun MoreScreen(
                                             isFrosted -> {
                                                 Modifier.themedLiquidGlass(
                                                     cornerRadius = layout.cornerMedium,
-                                                    alpha = 0.78f,
-                                                    refractionStrength = 0.85f,
+                                                    alpha = MORE_SECTION_FROSTED_ALPHA,
+                                                    refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
                                                 )
                                             }
 
@@ -795,6 +801,7 @@ fun MoreScreen(
                                         role = ThemedSurfaceRole.CARD,
                                         shape = sectionShape,
                                         containerColor = sectionSurfaceColor,
+                                        contentColor = if (isFrosted) look.liquidGlassForeground else null,
                                         border = cardBorder,
                                         useDefaultBorder = false,
                                         tonalElevation = sectionElevation,
@@ -806,20 +813,32 @@ fun MoreScreen(
                                             .then(sectionDecor)
                                             .testTag("more_section_card_${section.name.lowercase()}"),
                                     ) {
-                                        MoreHubTileGrid(
-                                            tiles = sectionTiles,
-                                            columns = tileColumns,
-                                            layout = layout,
-                                            look = look,
-                                            hubChrome = hubChrome,
-                                            tileShape = tileShape,
-                                            tileSurfaceColor = tileSurfaceColor,
-                                            profileAndTileBorder = profileAndTileBorder,
-                                            isFrosted = isFrosted,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("more_section_grid_${section.name.lowercase()}"),
-                                        )
+                                        val sectionGridContent: @Composable () -> Unit = {
+                                            MoreHubTileGrid(
+                                                tiles = sectionTiles,
+                                                columns = tileColumns,
+                                                layout = layout,
+                                                look = look,
+                                                hubChrome = hubChrome,
+                                                tileShape = tileShape,
+                                                tileSurfaceColor = tileSurfaceColor,
+                                                profileAndTileBorder = profileAndTileBorder,
+                                                isFrosted = isFrosted,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("more_section_grid_${section.name.lowercase()}"),
+                                            )
+                                        }
+                                        if (isFrosted) {
+                                            CompositionLocalProvider(
+                                                LocalFrostedBackdropHost provides true,
+                                                LocalContentColor provides look.liquidGlassForeground,
+                                            ) {
+                                                sectionGridContent()
+                                            }
+                                        } else {
+                                            sectionGridContent()
+                                        }
                                     }
                                 }
                             }
@@ -942,7 +961,26 @@ private fun MoreHubTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val navChrome = layout.navChrome
+    val preferredSubtitleColor = resolveFrostedSecondaryInk(isFrosted, look, cs.onSurfaceVariant)
+    val subtitleColor = remember(
+        isFrosted,
+        tileSurfaceColor,
+        cs.surfaceContainerHigh,
+        preferredSubtitleColor,
+        lp.specularHighlight,
+        lp.isLight,
+    ) {
+        resolveMoreHubTileSubtitleColor(
+            isFrosted = isFrosted,
+            tileSurfaceColor = tileSurfaceColor,
+            sectionBaseColor = cs.surfaceContainerHigh,
+            preferredSubtitleColor = preferredSubtitleColor,
+            specularHighlight = lp.specularHighlight,
+            isLight = lp.isLight,
+        )
+    }
     val tileElevation =
         if (navChrome == NavChrome.SKEUOMORPH) {
             look.cardElevation
@@ -952,19 +990,12 @@ private fun MoreHubTile(
     val tileDecor =
         when {
             isFrosted -> {
-                Modifier.themedLiquidGlass(
-                    cornerRadius = layout.cornerMedium,
-                    alpha = 0.76f,
-                    refractionStrength = 0.85f,
-                )
+                Modifier
             }
 
             navChrome == NavChrome.WINAMP_CLASSIC ||
                 navChrome == NavChrome.WIN95_CLASSIC -> {
-                Modifier.bevel3DFrame(
-                    raised = true,
-                    thickness = 1.5.dp,
-                )
+                Modifier.retroBevelChrome(look = look)
             }
 
             navChrome == NavChrome.SKEUOMORPH -> {
@@ -999,6 +1030,15 @@ private fun MoreHubTile(
                 )
             }
 
+            navChrome == NavChrome.CYBERPUNK -> {
+                Modifier.cyberpunkTacticalFrameForSurface(
+                    accentColor = cs.primary,
+                    containerColor = tileSurfaceColor,
+                    colorScheme = cs,
+                    cutSize = 5.dp,
+                )
+            }
+
             profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
@@ -1016,11 +1056,13 @@ private fun MoreHubTile(
         navChrome == NavChrome.WIN95_CLASSIC ||
         navChrome == NavChrome.SKEUOMORPH ||
         (navChrome == NavChrome.FRUTIGER_AERO && hubChrome.useAeroTileGloss) ||
-        navChrome == NavChrome.STARGATE_COMMAND
+        navChrome == NavChrome.STARGATE_COMMAND ||
+        navChrome == NavChrome.CYBERPUNK
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = tileShape,
         containerColor = tileSurfaceColor,
+        contentColor = if (isFrosted) look.liquidGlassForeground else null,
         border = profileAndTileBorder,
         useDefaultBorder = false,
         tonalElevation = tileElevation,
@@ -1084,6 +1126,7 @@ private fun MoreHubTile(
                         text = tile.title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        color = resolveFrostedPrimaryInk(isFrosted, look, Color.Unspecified),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -1096,7 +1139,7 @@ private fun MoreHubTile(
                     Text(
                         text = tile.subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = subtitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1193,6 +1236,7 @@ private fun MoreSubscreenContent(
             onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, true) },
             onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, true) },
             onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, true) },
+            onOpenSoundMixer = { openRoute(MoreScreen.SOUND, true) },
             onOpenAvatarRenderSettings = { openRoute(MoreScreen.AVATAR_RENDER_SETTINGS, true) },
         )
 
@@ -1361,7 +1405,7 @@ private fun MetroMoreLiveTile(
             .defaultMinSize(minWidth = 48.dp, minHeight = 96.dp)
             .background(backgroundColor, RectangleShape)
             .audioClickable(role = Role.Button, onClick = tile.onClick)
-            .padding(12.dp)
+            .padding(LocalLinkpointDensity.current.cardPadding)
             .testTag(tile.testTag),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -1396,7 +1440,7 @@ private fun MetroMoreLiveTile(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.listSpacing))
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -1501,7 +1545,7 @@ private fun MoreSectionToggleHeader(
 }
 
 @Composable
-private fun ReportAbuseMoreRoute(host: ViewerHost) {
+internal fun ReportAbuseMoreRoute(host: ViewerHost) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ResponsiveScreenContainer(
         contentModifier = Modifier.testTag("report_abuse_screen_content"),
@@ -1521,7 +1565,7 @@ private fun ReportAbuseMoreRoute(host: ViewerHost) {
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
             ) {
                 Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.report_abuse_title))
             }
         }
@@ -1618,10 +1662,7 @@ internal fun MoreProfileCard(
             }
 
             PreviewCardChrome.BEVEL_3D -> {
-                Modifier.bevel3DFrame(
-                    raised = true,
-                    thickness = 2.dp,
-                )
+                Modifier.retroBevelChrome(look = look)
             }
 
             PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
@@ -1727,12 +1768,14 @@ internal fun MoreProfileCard(
 
             else -> 0.dp
         }
+    val isFrostedProfile = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val avatarBorder = resolveMoreProfileAvatarBorder(look = look, colorScheme = cs)
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     ThemedSurface(
         shape = profileShape,
         containerColor = hubChrome.profileSurfaceColor,
+        contentColor = if (isFrostedProfile) look.liquidGlassForeground else null,
         border = profileCardBorder,
         useDefaultBorder = false,
         applySurfaceTreatment = false,
@@ -1746,90 +1789,142 @@ internal fun MoreProfileCard(
             .audioClickable(role = Role.Button, onClick = onClick)
             .testTag("more_item_my_profile"),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .moreSurfaceInnerBackdrop(
-                        clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-                    )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Box(
+        val profileContent: @Composable () -> Unit = {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier =
                     Modifier
-                        .size(44.dp)
-                        .clip(look.avatarClipShape)
-                        .then(
-                            if (avatarBorder != null) {
-                                Modifier.themedBorder(border = avatarBorder, shape = look.avatarClipShape)
-                            } else {
-                                Modifier
-                            },
+                        .fillMaxWidth()
+                        .moreSurfaceInnerBackdrop(
+                            clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
                         )
-                        .background(cs.primaryContainer),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Avatar.AccountCircle,
-                        contentDescription = null,
-                        tint = cs.onPrimaryContainer,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    Box(
+                        modifier =
+                        Modifier
+                            .size(44.dp)
+                            .clip(look.avatarClipShape)
+                            .then(
+                                if (avatarBorder != null) {
+                                    Modifier.themedBorder(border = avatarBorder, shape = look.avatarClipShape)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .background(cs.primaryContainer),
+                        contentAlignment = Alignment.Center,
                     ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Avatar.AccountCircle,
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        ) {
+                            Text(
+                                text = residentTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (navChrome == NavChrome.PIP_BOY) {
+                                    cs.primary
+                                } else {
+                                    resolveFrostedPrimaryInk(isFrostedProfile, look, cs.onSurface)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Box(
+                                modifier =
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
+                                    .background(dotColor),
+                            )
+                            Text(
+                                text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant),
+                            )
+                        }
                         Text(
-                            text = residentTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (navChrome == NavChrome.PIP_BOY) cs.primary else cs.onSurface,
+                            text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Box(
-                            modifier =
-                            Modifier
-                                .size(8.dp)
-                                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                .background(dotColor),
-                        )
-                        Text(
-                            text = presenceStatus.localizedLabel().let { if (layout.uppercaseHeaders) it.uppercase() else it },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
                     }
-                    Text(
-                        text = stringResource(R.string.shell_more_my_profile_bio_picks_classifieds),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronRight,
+                        contentDescription = null,
+                        tint =
+                        if (navChrome == NavChrome.PIP_BOY ||
+                            navChrome == NavChrome.STARGATE_COMMAND ||
+                            navChrome == NavChrome.CYBERPUNK
+                        ) {
+                            cs.primary
+                        } else {
+                            resolveFrostedSecondaryInk(isFrostedProfile, look, cs.onSurfaceVariant)
+                        },
                     )
                 }
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronRight,
-                    contentDescription = null,
-                    tint =
-                    if (navChrome == NavChrome.PIP_BOY ||
-                        navChrome == NavChrome.STARGATE_COMMAND ||
-                        navChrome == NavChrome.CYBERPUNK
-                    ) {
-                        cs.primary
-                    } else {
-                        cs.onSurfaceVariant
-                    },
-                )
             }
         }
+        if (isFrostedProfile) {
+            CompositionLocalProvider(
+                LocalFrostedBackdropHost provides true,
+                LocalContentColor provides look.liquidGlassForeground,
+            ) {
+                profileContent()
+            }
+        } else {
+            profileContent()
+        }
     }
+}
+
+internal const val MORE_SECTION_FROSTED_ALPHA: Float = 0.78f
+internal const val MORE_SECTION_FROSTED_REFRACTION: Float = 0.85f
+internal const val FROSTED_MORE_TILE_FILL_ALPHA: Float = 0.52f
+
+internal fun resolveMoreHubTileSubtitleColor(
+    isFrosted: Boolean,
+    tileSurfaceColor: Color,
+    sectionBaseColor: Color,
+    preferredSubtitleColor: Color,
+    specularHighlight: Color,
+    isLight: Boolean,
+): Color {
+    if (!isFrosted) return preferredSubtitleColor
+    val sectionTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = sectionBaseColor,
+        alpha = MORE_SECTION_FROSTED_ALPHA,
+        highlight = specularHighlight,
+        isLight = isLight,
+        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
+    )
+    val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+        tint = sectionTint,
+        highlight = specularHighlight,
+        isLight = isLight,
+        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
+    )
+    val compositedBackgrounds = envelope.map { sectionBg ->
+        tileSurfaceColor.compositeOver(sectionBg)
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = preferredSubtitleColor,
+        backgrounds = compositedBackgrounds,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
 }
 
 internal data class MoreHubChromeConfig(
@@ -1876,7 +1971,8 @@ internal fun resolveMoreHubChromeConfig(
             else -> look.cardSurface
         },
         tileSurfaceColor = when {
-            isFrosted || aeroGlossActive -> Color.Transparent
+            isFrosted -> look.tileSurface.copy(alpha = FROSTED_MORE_TILE_FILL_ALPHA)
+            aeroGlossActive -> Color.Transparent
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.tileSurface.copy(alpha = 1f)
             else -> look.tileSurface
         },
@@ -1928,7 +2024,30 @@ internal fun resolveMoreQuickTileIconBadgeShape(
     navChrome: NavChrome,
     shapes: Shapes,
 ): Shape = when (navChrome) {
-    NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.ORBITAL_HUD -> shapes.medium
-    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
-    else -> shapes.small
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.ORBITAL_HUD,
+    -> shapes.medium
+
+    NavChrome.WINAMP_CLASSIC,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.BRUTALIST,
+    NavChrome.SWISS_GRID,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.CYBERPUNK,
+    NavChrome.TOP_PIVOT,
+    -> RectangleShape
+
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.LEFT_RAIL,
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.PIP_BOY,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.PSP_XMB,
+    NavChrome.MAC_AQUA,
+    NavChrome.SKEUOMORPH,
+    -> shapes.small
 }

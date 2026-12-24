@@ -994,6 +994,12 @@ class WorldHudOverlaysComposeRobolectricTest {
             inputBounds.width >= 180.dp,
         )
 
+        // Preserve the two leading touch targets while reserving the input budget.
+        val _ = composeRule.onNodeWithTag("world_chat_history_toggle")
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_chat_range_toggle")
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
         // Secondary actions collapse into compact overflow menu with >= 48dp target
         val overflowToggle = composeRule.onNodeWithTag("world_chat_overflow_toggle")
         val _ = overflowToggle.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
@@ -1011,6 +1017,8 @@ class WorldHudOverlaysComposeRobolectricTest {
         composeRule.onNodeWithTag("world_chat_input").performTextInput("Hello world")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_chat_send").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val typedInputBounds = composeRule.onNodeWithTag("world_chat_input").getUnclippedBoundsInRoot()
+        assertTrue("Compact input must retain >= 180.dp with send visible", typedInputBounds.width >= 180.dp)
     }
 
     @Test
@@ -2124,5 +2132,99 @@ class WorldHudOverlaysComposeRobolectricTest {
             agentField.set(host.session, prevAgent)
             wornFlow.value = prevWorn
         }
+    }
+
+    @Test
+    fun performanceMonitorOverlayDisplaysArcSummaryAndHttpAssetBandwidthAndFallsBackToEmDash() {
+        var arcSummary by mutableStateOf<app.linkpoint.core.diagnostics.AvatarComplexitySummary?>(
+            app.linkpoint.core.diagnostics.AvatarComplexitySummary(
+                nearbyAvatarCount = 4,
+                totalNearbyArc = 420_000L,
+                selfArc = 62_000,
+                jellyDollCount = 1,
+                overLimitCount = 2,
+                maxComplexityLimit = 120_000,
+                topHeaviestAvatars = listOf(
+                    app.linkpoint.core.diagnostics.AvatarComplexityEntry(
+                        avatarId = UUID.fromString("00000000-0000-0000-0000-000000000099"),
+                        score = 185_000,
+                        attachmentCount = 14,
+                        triangleEstimate = 82_000,
+                        isJellyDoll = true,
+                        isOverLimit = true,
+                    ),
+                ),
+            ),
+        )
+        var assetTelemetry by mutableStateOf<AssetPipelineTelemetry?>(
+            AssetPipelineTelemetry(
+                textures = AssetFetcherTelemetry(
+                    httpFetchCount = 4L,
+                    httpBytesIn = 256_000L,
+                    httpInKbps = 204.8f,
+                ),
+                meshes = AssetFetcherTelemetry(
+                    httpFetchCount = 2L,
+                    httpBytesIn = 64_000L,
+                    httpInKbps = 51.2f,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldPerformanceMonitorOverlay(
+                    stats = WorldStats(fps = 60, targetFps = 60, frameTimeMs = 16.6f),
+                    vramBudgetMb = 256,
+                    preloadTelemetry = PredictivePreloadTelemetry(),
+                    diagnosticHudEnabled = false,
+                    onDisableOverlay = {},
+                    maxWidth = 300.dp,
+                    assetTelemetry = assetTelemetry,
+                    avatarComplexity = arcSummary,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_arc_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("420,000", substring = true)
+            .assertTextContains("62,000", substring = true)
+            .assertTextContains("1", substring = true)
+            .assertTextContains("2", substring = true)
+            .assertTextContains("120,000", substring = true)
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_arc_top_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("185,000", substring = true)
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_toggle")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_http_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("256.0", substring = true)
+
+        // When ARC and asset HTTP data are absent, both rows display em-dash cleanly.
+        composeRule.runOnUiThread {
+            arcSummary = null
+            assetTelemetry = null
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_arc_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
+        composeRule.onNodeWithTag("world_perf_overlay_arc_top_row").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_network_http_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("—", substring = true)
     }
 }

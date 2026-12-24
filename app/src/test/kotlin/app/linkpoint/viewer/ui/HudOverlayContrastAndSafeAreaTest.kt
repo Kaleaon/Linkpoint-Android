@@ -14,6 +14,8 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -277,6 +279,8 @@ class HudOverlayContrastAndSafeAreaTest {
         val modes = listOf(
             "standard" to LayoutPacks.DEFAULT,
             "void" to LayoutPacks.LCARS,
+            "brutalist" to LayoutPacks.BRUTALIST,
+            "m3_expressive" to LayoutPacks.M3_EXPRESSIVE,
         )
         val backdrops = listOf(
             "black" to Color.Black,
@@ -287,11 +291,29 @@ class HudOverlayContrastAndSafeAreaTest {
         for (palette in Palettes.ALL) {
             for ((modeName, layout) in modes) {
                 val cs = buildLinkpointColorScheme(palette, layout)
-                val hudSurface = cs.hudOverlaySurface()
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, extra)
+                val hudSurface = cs.hudOverlaySurface(look)
+                val hudBorder = cs.hudOverlayBorderColor(look)
                 val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
                 val tag = "${palette.key}+$modeName"
 
-                if (hudSurface.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                val expectedBaseSurface = if (layout == LayoutPacks.M3_EXPRESSIVE) {
+                    cs.surfaceContainerHigh
+                } else {
+                    cs.surfaceContainer
+                }
+                if (hudSurface.copy(alpha = 1f) != expectedBaseSurface.copy(alpha = 1f)) {
+                    failures += "$tag: hudOverlaySurface base RGB ${hudSurface.copy(alpha = 1f)} != expected ${expectedBaseSurface.copy(alpha = 1f)}"
+                }
+                if (layout == LayoutPacks.BRUTALIST) {
+                    if (hudSurface.alpha < 1.0f - 0.0001f) {
+                        failures += "$tag: Brutalist hudOverlaySurface alpha ${hudSurface.alpha} != 1.0f"
+                    }
+                    if (hudBorder.alpha < 1.0f - 0.0001f) {
+                        failures += "$tag: Brutalist hudOverlayBorderColor alpha ${hudBorder.alpha} != 1.0f"
+                    }
+                } else if (hudSurface.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
                     failures += "$tag: hudOverlaySurface alpha ${hudSurface.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
                 }
 
@@ -363,7 +385,9 @@ class HudOverlayContrastAndSafeAreaTest {
         for (palette in Palettes.ALL) {
             for ((modeName, layout) in modes) {
                 val cs = buildLinkpointColorScheme(palette, layout)
-                val hudFill = cs.hudOverlaySurface()
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, extra)
+                val hudFill = cs.hudOverlaySurface(look)
                 val lensScrim = cs.scrim.copy(alpha = 0.58f)
                 val tag = "${palette.key}+$modeName"
 
@@ -382,7 +406,35 @@ class HudOverlayContrastAndSafeAreaTest {
                     Triple("RootZenExitChromePreview.topTitle", "onSurface", cs.onSurface),
                     Triple("RootZenExitChromePreview.activeNavLabel", "primary", cs.primary),
                     Triple("RootZenExitChromePreview.inactiveNavLabel", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("HudMacroStripOverlay.hint", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("HopItineraryHudPill.title", "onSurface", cs.onSurface),
+                    Triple("HopItineraryHudPill.itineraryName", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("HopItineraryHudPill.progress", "primary", cs.primary),
+                    Triple("PeopleScreens.radar_ring_legend", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("PeopleScreens.radar_nearest_readout", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("VoiceActionCoordinator.voice_live_caption_overlay.header", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("VoiceActionCoordinator.voice_live_caption_overlay.body", "onSurface", cs.onSurface),
                 )
+
+                val disabledHudSurfaces = listOf(
+                    "WorldRadialPieMenu.disabledSlice" to cs.hudDisabledOverlaySurface(look, cs.surfaceContainerLowest),
+                    "WorldMovementPadOverlay.world_always_run_toggle.disabled" to cs.hudDisabledOverlaySurface(look),
+                    "LookCompareOverlay.pressAndHoldCompare.disabled" to cs.hudDisabledOverlaySurface(look),
+                )
+                for ((controlName, disabledBg) in disabledHudSurfaces) {
+                    if (disabledBg.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                        failures += "$tag ($controlName): disabled backdrop alpha ${disabledBg.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                }
+                val pieSliceColors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                )
+                if (pieSliceColors.disabledFill.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                    failures += "$tag (WorldRadialPieMenu.resolveRadialPieSliceColors): disabledFill alpha ${pieSliceColors.disabledFill.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                }
 
                 for ((backdropName, backdrop) in backdrops) {
                     val compositedHudBg = compositeOver(hudFill, backdrop)
@@ -507,6 +559,8 @@ class HudOverlayContrastAndSafeAreaTest {
             LayoutPacks.LCARS,
             LayoutPacks.WIN95,
             LayoutPacks.SKEUOMORPH,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.BRUTALIST,
         )
         val chatPacks = LayoutPacks.ALL.filter {
             it.navChrome != NavChrome.LIQUID_GLASS &&
@@ -601,11 +655,12 @@ class HudOverlayContrastAndSafeAreaTest {
                 }
 
                 // 3. NotificationCenterUi tonalFloating notification bell button (normal & caution)
-                val normalBell = resolveNotificationBellFloatingColors(cs, hasCaution = false)
+                val bellLook = LookResolver.resolve(modeLayout, cs, extra)
+                val normalBell = resolveNotificationBellFloatingColors(cs, bellLook, hasCaution = false)
                 if (normalBell.container.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
                     failures += "$tag/NotificationBell(normal): alpha ${normalBell.container.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
                 }
-                val cautionBell = resolveNotificationBellFloatingColors(cs, hasCaution = true)
+                val cautionBell = resolveNotificationBellFloatingColors(cs, bellLook, hasCaution = true)
                 if (cautionBell.container.alpha < 1f) {
                     failures += "$tag/NotificationBell(caution): must be opaque (alpha=${cautionBell.container.alpha})"
                 }
@@ -670,6 +725,7 @@ class HudOverlayContrastAndSafeAreaTest {
 
     @Test
     fun joystickRingsAndTicksMaintainChromeContrastOverBlackAndWhiteBackdrops() {
+        assertEquals(64, Palettes.ALL.size)
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette)
             val extra = buildLinkpointExtraColors(palette)
@@ -693,6 +749,31 @@ class HudOverlayContrastAndSafeAreaTest {
                     style.outerHalo,
                 )
                 assertDualLayerSceneContrast(
+                    "${palette.key} joystick frosted outer (pressed=$pressed, run=$runDetent)",
+                    style.frostedOuterBorder,
+                    style.frostedOuterHalo,
+                )
+                assertDualLayerSceneContrast(
+                    "${palette.key} joystick frosted outer over tint (pressed=$pressed, run=$runDetent)",
+                    style.frostedOuterBorder,
+                    style.frostedOuterHalo,
+                    baseFill = style.frostedBaseTint,
+                )
+                val frostedEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = style.frostedBaseTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = JOYSTICK_FROSTED_REFRACTION_STRENGTH,
+                )
+                for ((idx, envBg) in frostedEnvelope.withIndex()) {
+                    val borderRatio = ColorContrast.contrastRatio(style.frostedOuterBorder, envBg)
+                    assertTrue(
+                        "${palette.key} joystick frostedOuterBorder (pressed=$pressed, run=$runDetent, env=$idx): " +
+                            "contrast $borderRatio < ${ColorContrast.WCAG_AA_CHROME}",
+                        borderRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+                assertDualLayerSceneContrast(
                     "${palette.key} joystick runGuide (pressed=$pressed, run=$runDetent)",
                     style.runGuideRing,
                     style.guideHalo,
@@ -704,6 +785,28 @@ class HudOverlayContrastAndSafeAreaTest {
                     style.tickHalo,
                     baseFill = style.baseFill,
                 )
+                val knobBackgrounds = when {
+                    runDetent -> listOf(cs.tertiaryContainer)
+
+                    pressed -> listOf(cs.primaryContainer)
+
+                    else -> {
+                        val idleKnobFill = cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
+                        frostedEnvelope.map { envBg -> compositeOver(idleKnobFill, envBg) } +
+                            listOf(Color.Black, Color.White).map { scene ->
+                                compositeOver(idleKnobFill, compositeOver(style.baseFill, scene))
+                            } +
+                            cs.surfaceContainerHigh.copy(alpha = 1f)
+                    }
+                }
+                for ((idx, knobBg) in knobBackgrounds.withIndex()) {
+                    val dotRatio = ColorContrast.contrastRatio(style.knobCenterDot, knobBg)
+                    assertTrue(
+                        "${palette.key} joystick knobCenterDot (pressed=$pressed, run=$runDetent, bg=$idx): " +
+                            "contrast $dotRatio < ${ColorContrast.WCAG_AA_CHROME}",
+                        dotRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
         }
     }
@@ -1278,5 +1381,19 @@ class HudOverlayContrastAndSafeAreaTest {
             assertEquals(HudOverlayCornerStyle.CHAMFER, resolveProjectedLookAtFrameStyle(pack, look, cs, extra).cornerStyle)
             assertEquals(HudOverlayCornerStyle.CHAMFER, resolveProjectedWorldLabelFrameStyle(pack, look, cs, extra).cornerStyle)
         }
+    }
+
+    @Test
+    fun hudOverlaySurfaceRequiresResolvedLookWithNoParameterlessOverload() {
+        val themeKt = Class.forName("app.linkpoint.viewer.theme.ThemeKt")
+        val methods = themeKt.declaredMethods.filter { it.name.startsWith("hudOverlaySurface") }
+        assertTrue(
+            "Expected ThemeKt to declare look-aware ColorScheme.hudOverlaySurface(ResolvedLook)",
+            methods.any { it.parameterCount == 2 },
+        )
+        assertTrue(
+            "Parameterless ColorScheme.hudOverlaySurface() must not exist; all overlays must pass ResolvedLook",
+            methods.none { it.parameterCount <= 1 },
+        )
     }
 }

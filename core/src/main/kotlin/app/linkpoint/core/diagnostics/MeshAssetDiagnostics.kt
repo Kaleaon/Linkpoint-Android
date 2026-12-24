@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import java.time.Instant
 import java.util.Locale
+import java.util.PriorityQueue
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
@@ -538,13 +539,46 @@ object MeshAssetDiagnostics {
         }
         checkCancelled()
 
-        val reports = ArrayList<MeshAssetDiagnosticReport>()
         val loadedMeshes: Map<UUID, LlMesh.Decoded> = meshFetcher.loadedMeshes()
         val loadedSculpts: Map<UUID, J2kImage> = sculptFetcher.loadedSculpts()
         val objectsToScan: List<SimObject> = sceneObjects ?: scene.snapshot()
         val primScanLimit = maxPrimScans.coerceAtLeast(0)
         val reportLimit = maxReports.coerceAtLeast(0)
         var primScans = 0
+
+        val reportComparator = compareByDescending<MeshAssetDiagnosticReport> { it.defectAnomalies.size }
+            .thenByDescending { it.anomalies.size }
+            .thenBy { it.sourceKind.ordinal }
+            .thenBy { it.name }
+        val topReports: PriorityQueue<MeshAssetDiagnosticReport>? = if (reportLimit > 0) {
+            PriorityQueue(minOf(reportLimit, 64), reportComparator.reversed())
+        } else {
+            null
+        }
+        var totalAssetsScanned = 0
+        var flaggedCount = 0
+        var reversedNormalsCount = 0
+        var invertedUvsCount = 0
+        var negativeScalingCount = 0
+
+        fun recordReport(report: MeshAssetDiagnosticReport) {
+            totalAssetsScanned += 1
+            if (!report.isHealthy) flaggedCount += 1
+            if (report.hasReversedNormals) reversedNormalsCount += 1
+            if (report.hasInvertedUvs) invertedUvsCount += 1
+            if (report.hasNegativeScaling) negativeScalingCount += 1
+            if (topReports != null) {
+                if (topReports.size < reportLimit) {
+                    val _ = topReports.offer(report)
+                } else {
+                    val worst = topReports.peek()
+                    if (worst != null && reportComparator.compare(report, worst) < 0) {
+                        val _ = topReports.poll()
+                        val _ = topReports.offer(report)
+                    }
+                }
+            }
+        }
 
         val seenMeshIds = HashSet<UUID>()
         val seenSculptIds = HashSet<UUID>()
@@ -562,28 +596,32 @@ object MeshAssetDiagnostics {
                     seenMeshIds += sculpt.assetId
                     val decoded = loadedMeshes[sculpt.assetId] ?: meshFetcher.peekCached(sculpt.assetId)
                     if (decoded != null) {
-                        reports += analyzeAsset(
-                            assetId = sculpt.assetId.toString(),
-                            name = "$objName (localId ${obj.localId})",
-                            sourceKind = MeshAssetSourceKind.LLMESH,
-                            lod = decoded.lod,
-                            faces = decoded.faces,
-                            skin = decoded.skin,
-                            localId = obj.localId,
-                            objectScale = obj.scale,
-                            textures = obj.textures,
+                        recordReport(
+                            analyzeAsset(
+                                assetId = sculpt.assetId.toString(),
+                                name = "$objName (localId ${obj.localId})",
+                                sourceKind = MeshAssetSourceKind.LLMESH,
+                                lod = decoded.lod,
+                                faces = decoded.faces,
+                                skin = decoded.skin,
+                                localId = obj.localId,
+                                objectScale = obj.scale,
+                                textures = obj.textures,
+                            ),
                         )
                     } else if (obj.scale.x <= 0f || obj.scale.y <= 0f || obj.scale.z <= 0f) {
                         // Even if mesh bytes haven't arrived yet, report negative object scaling!
-                        reports += analyzeAsset(
-                            assetId = sculpt.assetId.toString(),
-                            name = "$objName (pending mesh · localId ${obj.localId})",
-                            sourceKind = MeshAssetSourceKind.LLMESH,
-                            lod = "pending",
-                            faces = emptyList(),
-                            localId = obj.localId,
-                            objectScale = obj.scale,
-                            textures = obj.textures,
+                        recordReport(
+                            analyzeAsset(
+                                assetId = sculpt.assetId.toString(),
+                                name = "$objName (pending mesh · localId ${obj.localId})",
+                                sourceKind = MeshAssetSourceKind.LLMESH,
+                                lod = "pending",
+                                faces = emptyList(),
+                                localId = obj.localId,
+                                objectScale = obj.scale,
+                                textures = obj.textures,
+                            ),
                         )
                     }
                 }
@@ -593,16 +631,18 @@ object MeshAssetDiagnostics {
                     val img = loadedSculpts[sculpt.assetId] ?: sculptFetcher.peek(sculpt.assetId)
                     if (img != null) {
                         val face = Sculpt.build(img, sculpt.type)
-                        reports += analyzeAsset(
-                            assetId = sculpt.assetId.toString(),
-                            name = "$objName (Sculpt type 0x${sculpt.type.toString(16)})",
-                            sourceKind = MeshAssetSourceKind.SCULPT,
-                            lod = "${img.width}x${img.height}",
-                            faces = listOf(face),
-                            localId = obj.localId,
-                            objectScale = obj.scale,
-                            textures = obj.textures,
-                            sculptType = sculpt.type,
+                        recordReport(
+                            analyzeAsset(
+                                assetId = sculpt.assetId.toString(),
+                                name = "$objName (Sculpt type 0x${sculpt.type.toString(16)})",
+                                sourceKind = MeshAssetSourceKind.SCULPT,
+                                lod = "${img.width}x${img.height}",
+                                faces = listOf(face),
+                                localId = obj.localId,
+                                objectScale = obj.scale,
+                                textures = obj.textures,
+                                sculptType = sculpt.type,
+                            ),
                         )
                     }
                 }
@@ -610,15 +650,17 @@ object MeshAssetDiagnostics {
                 includePrimsAndAvatar && primScans < primScanLimit -> {
                     primScans += 1
                     val primMesh = PrimVolume.build(obj.params, detail = 1)
-                    reports += analyzeAsset(
-                        assetId = "prim-${obj.localId}",
-                        name = "$objName (Prim curve 0x${obj.params.pathCurve.toString(16)}/${obj.params.profileCurve})",
-                        sourceKind = MeshAssetSourceKind.PRIM_VOLUME,
-                        lod = "detail_1",
-                        faces = primMesh.faces,
-                        localId = obj.localId,
-                        objectScale = obj.scale,
-                        textures = obj.textures,
+                    recordReport(
+                        analyzeAsset(
+                            assetId = "prim-${obj.localId}",
+                            name = "$objName (Prim curve 0x${obj.params.pathCurve.toString(16)}/${obj.params.profileCurve})",
+                            sourceKind = MeshAssetSourceKind.PRIM_VOLUME,
+                            lod = "detail_1",
+                            faces = primMesh.faces,
+                            localId = obj.localId,
+                            objectScale = obj.scale,
+                            textures = obj.textures,
+                        ),
                     )
                 }
             }
@@ -628,10 +670,12 @@ object MeshAssetDiagnostics {
         for ((meshId, decoded) in loadedMeshes) {
             checkCancelled()
             if (meshId in seenMeshIds) continue
-            reports += analyzeDecodedMesh(
-                assetId = meshId.toString(),
-                name = "Cached LLMesh ${meshId.toString().take(8)}",
-                decoded = decoded,
+            recordReport(
+                analyzeDecodedMesh(
+                    assetId = meshId.toString(),
+                    name = "Cached LLMesh ${meshId.toString().take(8)}",
+                    decoded = decoded,
+                ),
             )
         }
 
@@ -640,48 +684,48 @@ object MeshAssetDiagnostics {
             checkCancelled()
             if (sculptId in seenSculptIds) continue
             val face = Sculpt.build(img, sculptType = 1)
-            reports += analyzeAsset(
-                assetId = sculptId.toString(),
-                name = "Cached Sculpt ${sculptId.toString().take(8)}",
-                sourceKind = MeshAssetSourceKind.SCULPT,
-                lod = "${img.width}x${img.height}",
-                faces = listOf(face),
-                sculptType = 1,
+            recordReport(
+                analyzeAsset(
+                    assetId = sculptId.toString(),
+                    name = "Cached Sculpt ${sculptId.toString().take(8)}",
+                    sourceKind = MeshAssetSourceKind.SCULPT,
+                    lod = "${img.width}x${img.height}",
+                    faces = listOf(face),
+                    sculptType = 1,
+                ),
             )
         }
 
         // 4. Include the built-in system avatar body rig & reference procedural prims when requested.
         if (includePrimsAndAvatar) {
             checkCancelled()
-            reports += analyzeAsset(
-                assetId = "system-avatar-body",
-                name = "System Avatar Body Rig (HEAD / UPPER / LOWER / EYES)",
-                sourceKind = MeshAssetSourceKind.AVATAR_BODY,
-                lod = "bind_pose",
-                faces = AvatarBodyMesh.FACES,
-                skin = AvatarBodyMesh.SKIN,
+            recordReport(
+                analyzeAsset(
+                    assetId = "system-avatar-body",
+                    name = "System Avatar Body Rig (HEAD / UPPER / LOWER / EYES)",
+                    sourceKind = MeshAssetSourceKind.AVATAR_BODY,
+                    lod = "bind_pose",
+                    faces = AvatarBodyMesh.FACES,
+                    skin = AvatarBodyMesh.SKIN,
+                ),
             )
         }
 
         checkCancelled()
 
-        // Sort flagged assets (actual defects) first, then informational-only assets, so defects appear at the top.
-        val sorted = reports.sortedWith(
-            compareByDescending<MeshAssetDiagnosticReport> { it.defectAnomalies.size }
-                .thenByDescending { it.anomalies.size }
-                .thenBy { it.sourceKind.ordinal }
-                .thenBy { it.name },
-        )
-
-        val flagged = sorted.count { !it.isHealthy }
-        val retainedReports = if (sorted.size > reportLimit) sorted.take(reportLimit) else sorted
+        // Sort only the retained top-K reports so defects appear first while keeping peak memory bounded.
+        val retainedReports = if (topReports == null || topReports.isEmpty()) {
+            emptyList()
+        } else {
+            topReports.toList().sortedWith(reportComparator)
+        }
         return SceneMeshScanSummary(
-            totalAssetsScanned = sorted.size,
-            healthyCount = sorted.size - flagged,
-            flaggedCount = flagged,
-            reversedNormalsCount = sorted.count { it.hasReversedNormals },
-            invertedUvsCount = sorted.count { it.hasInvertedUvs },
-            negativeScalingCount = sorted.count { it.hasNegativeScaling },
+            totalAssetsScanned = totalAssetsScanned,
+            healthyCount = totalAssetsScanned - flaggedCount,
+            flaggedCount = flaggedCount,
+            reversedNormalsCount = reversedNormalsCount,
+            invertedUvsCount = invertedUvsCount,
+            negativeScalingCount = negativeScalingCount,
             reports = retainedReports,
         )
     }

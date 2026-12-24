@@ -46,6 +46,7 @@ import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.core.model.TelehubState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
@@ -389,13 +390,18 @@ sealed class Incoming {
         val ownerId: UUID? = null,
     ) : Incoming()
 
-    /** ScriptQuestion (Low 188): a script asking for runtime permissions (llRequestPermissions). */
+    /**
+     * ScriptQuestion (Low 188): a script asking for runtime permissions (`llRequestPermissions`)
+     * or Experience permissions (`llRequestExperiencePermissions`, identified by a non-nil
+     * trailing `Experience.ExperienceID`).
+     */
     data class ScriptQuestion(
         val taskId: UUID,
         val itemId: UUID,
         val objectName: String,
         val objectOwner: String,
         val questions: Int,
+        val experienceId: UUID? = null,
     ) : Incoming()
 
     /** One Data block entry in a ScriptControlChange (Low 189) packet. */
@@ -847,6 +853,10 @@ data class MapItemInfo(
 
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
+
+    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no display texture (snapshot/insignia/profile/map/dialog/parcel media/terrain): mask like the null UUID. Blank/invisible stay real. */
+    private fun textureIdOrNull(id: UUID): UUID =
+        if (AvatarTextureSlots.isBomSentinel(id)) NULL_UUID else id
 
     /** `ELLPath::LL_PATH_NONE` (`lldir.h`), used by `RequestXfer` for simulator RAW terrain downloads. */
     const val XFER_FILE_PATH_NONE = 0
@@ -1922,6 +1932,92 @@ object Messages {
         )
     }
 
+    /**
+     * Restore an inventory object to its last recorded in-world position and rotation
+     * (RezRestoreToWorld, Low 425, NotTrusted, Unencoded, UDPDeprecated in message_template.msg).
+     *
+     * Encodes `AgentData` (`AgentID`, `SessionID`) and the 21-field `InventoryData` block
+     * without `AgentData.GroupID` or a `RezData` block, with `zeroCoded = false`.
+     */
+    fun rezRestoreToWorld(
+        agentId: UUID,
+        sessionId: UUID,
+        itemId: UUID,
+        folderId: UUID,
+        assetId: UUID = NULL_UUID,
+        invType: Int = 6,
+        assetType: Int = 6,
+        name: String,
+        description: String = "",
+        itemGroupId: UUID = NULL_UUID,
+        creatorId: UUID = agentId,
+        ownerId: UUID = agentId,
+        lastOwnerId: UUID = NULL_UUID,
+        baseMask: Long = 0x7FFFFFFFL,
+        ownerMask: Long = 0x7FFFFFFFL,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        nextOwnerMask: Long = 0x7FFFFFFFL,
+        groupOwned: Boolean = false,
+        flags: Int = 0,
+        saleType: Int = 0,
+        salePrice: Int = 0,
+        creationDate: Int = 0,
+        transactionId: UUID = UUID.randomUUID(),
+    ): Outgoing {
+        val effectiveCreatorId = if (creatorId == NULL_UUID) agentId else creatorId
+        val effectiveOwnerId = if (ownerId == NULL_UUID) agentId else ownerId
+        val effectiveCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = folderId,
+            creatorId = effectiveCreatorId,
+            ownerId = effectiveOwnerId,
+            lastOwnerId = lastOwnerId,
+            groupId = itemGroupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            everyoneMask = everyoneMask,
+            groupMask = groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = assetId,
+            assetType = assetType,
+            invType = invType,
+            flags = flags,
+            salePrice = salePrice,
+            saleType = saleType,
+            creationDate = creationDate,
+        )
+        return Outgoing(
+            id = Msg.RezRestoreToWorld,
+            body = agentData(agentId, sessionId)
+                // InventoryData (21 fields)
+                .uuid(itemId)
+                .uuid(folderId)
+                .uuid(effectiveCreatorId) // CreatorID
+                .uuid(effectiveOwnerId) // OwnerID
+                .uuid(itemGroupId) // GroupID
+                .u32(baseMask and 0xFFFFFFFFL) // BaseMask
+                .u32(ownerMask and 0xFFFFFFFFL) // OwnerMask
+                .u32(groupMask and 0xFFFFFFFFL) // GroupMask
+                .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
+                .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
+                .bool(groupOwned) // GroupOwned
+                .uuid(transactionId) // TransactionID
+                .u8(assetType and 0xFF) // Type
+                .u8(invType and 0xFF) // InvType
+                .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
+                .u8(saleType and 0xFF) // SaleType
+                .s32(salePrice) // SalePrice
+                .str1(truncateUtf8Bytes(name, 254))
+                .str1(truncateUtf8Bytes(description, 254))
+                .s32(creationDate) // CreationDate
+                .u32(effectiveCrc) // CRC
+                .toByteArray(),
+            reliable = true,
+            zeroCoded = false,
+        )
+    }
+
     /** Reply to a ScriptQuestion permission prompt (ScriptAnswerYes, Low 132). */
     fun scriptAnswerYes(
         agentId: UUID,
@@ -2626,6 +2722,25 @@ object Messages {
         true,
     )
 
+    /**
+     * General directory search (`DirFindQuery`, Low 31, NotTrusted, Zerocoded in `message_template.msg`).
+     * Used for People, Events, and Groups directory searches differentiated by `QueryFlags`.
+     */
+    fun dirFindQuery(
+        agentId: UUID,
+        sessionId: UUID,
+        queryId: UUID,
+        queryText: String,
+        queryFlags: Long,
+        queryStart: Int = 0,
+    ) = Outgoing(
+        Msg.DirFindQuery,
+        agentData(agentId, sessionId)
+            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
     fun dirPeopleQuery(
         agentId: UUID,
         sessionId: UUID,
@@ -2633,12 +2748,7 @@ object Messages {
         queryText: String,
         queryFlags: Long = 0x00000001L,
         queryStart: Int = 0,
-    ) = Outgoing(
-        Msg.DirPeopleQuery,
-        agentData(agentId, sessionId)
-            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
-        true,
-    )
+    ) = dirFindQuery(agentId, sessionId, queryId, queryText, queryFlags, queryStart)
 
     fun dirEventsQuery(
         agentId: UUID,
@@ -2647,12 +2757,7 @@ object Messages {
         queryText: String,
         queryFlags: Long = 0x00000401L,
         queryStart: Int = 0,
-    ) = Outgoing(
-        Msg.DirEventsQuery,
-        agentData(agentId, sessionId)
-            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
-        true,
-    )
+    ) = dirFindQuery(agentId, sessionId, queryId, queryText, queryFlags, queryStart)
 
     fun dirGroupsQuery(
         agentId: UUID,
@@ -2661,12 +2766,7 @@ object Messages {
         queryText: String,
         queryFlags: Long = 0x00000401L,
         queryStart: Int = 0,
-    ) = Outgoing(
-        Msg.DirGroupsQuery,
-        agentData(agentId, sessionId)
-            .uuid(queryId).str1(queryText.take(254)).u32(queryFlags).s32(queryStart).toByteArray(),
-        true,
-    )
+    ) = dirFindQuery(agentId, sessionId, queryId, queryText, queryFlags, queryStart)
 
     fun dirClassifiedQuery(
         agentId: UUID,
@@ -2746,14 +2846,14 @@ object Messages {
             .str1(description.take(254))
             .str1(musicUrl.take(254))
             .str1(mediaUrl.take(254))
-            .uuid(mediaId)
+            .uuid(textureIdOrNull(mediaId)) // MediaID
             .u8(if (mediaAutoScale) 1 else 0)
             .uuid(groupId)
             .s32(passPrice)
             .f32(passHours)
             .u8(category and 0xFF) // Category
             .uuid(authBuyerId) // AuthBuyerID
-            .uuid(snapshotId) // SnapshotID
+            .uuid(textureIdOrNull(snapshotId)) // SnapshotID
             .vec3(userLocation.x, userLocation.y, userLocation.z) // UserLocation
             .vec3(userLookAt.x, userLookAt.y, userLookAt.z) // UserLookAt
             .u8(landingType)
@@ -2850,6 +2950,13 @@ object Messages {
             .u8(1).s32(localId).f32(west).f32(south).f32(east).f32(north)
             .u8(1).f32((brushSize + 1) * 2f)
             .toByteArray(),
+        true,
+    )
+
+    /** Undo the agent's most recent terrain brush stroke (`UndoLand`, Low 77, NotTrusted, Unencoded). */
+    fun undoLand(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
+        Msg.UndoLand,
+        agentData(agentId, sessionId).toByteArray(),
         true,
     )
 
@@ -3689,8 +3796,8 @@ object Messages {
     ): Outgoing = Outgoing(
         Msg.AvatarPropertiesUpdate,
         agentData(agentId, sessionId)
-            .uuid(imageId)
-            .uuid(flImageId)
+            .uuid(textureIdOrNull(imageId))
+            .uuid(textureIdOrNull(flImageId))
             .str2(aboutText.take(4096))
             .str1(flAboutText.take(254))
             .bool(allowPublish)
@@ -3738,7 +3845,7 @@ object Messages {
             .uuid(parcelId)
             .str1(name.take(254))
             .str2(desc.take(4096))
-            .uuid(snapshotId)
+            .uuid(textureIdOrNull(snapshotId))
             .vec3d(posGlobalX, posGlobalY, posGlobalZ)
             .s32(sortOrder)
             .bool(enabled)
@@ -3782,7 +3889,7 @@ object Messages {
             .str2(desc.take(4096))
             .uuid(parcelId)
             .u32(parentEstate)
-            .uuid(snapshotId)
+            .uuid(textureIdOrNull(snapshotId))
             .vec3d(posGlobalX, posGlobalY, posGlobalZ)
             .u8(classifiedFlags and 0xFF)
             .s32(priceForListing)
@@ -3964,6 +4071,42 @@ object Messages {
         }
         return Outgoing(Msg.EstateOwnerMessage, w.toByteArray(), true)
     }
+
+    /**
+     * EjectUser (Low 167, NotTrusted, Unencoded, `message_template.msg` L3851-L3867).
+     * `Flags = 0` ejects the resident from the parcel; `Flags = 1` ejects and bans them from the parcel.
+     */
+    fun ejectUser(
+        agentId: UUID,
+        sessionId: UUID,
+        targetId: UUID,
+        banFromParcel: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.EjectUser,
+        agentData(agentId, sessionId)
+            .uuid(targetId)
+            .u32(if (banFromParcel) 1L else 0L)
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * FreezeUser (Low 168, NotTrusted, Unencoded, `message_template.msg` L3869-L3884).
+     * `Flags = 0` freezes the resident on the parcel; `Flags = 1` unfreezes them.
+     */
+    fun freezeUser(
+        agentId: UUID,
+        sessionId: UUID,
+        targetId: UUID,
+        unfreeze: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.FreezeUser,
+        agentData(agentId, sessionId)
+            .uuid(targetId)
+            .u32(if (unfreeze) 1L else 0L)
+            .toByteArray(),
+        true,
+    )
 
     // ---- Groups (Active Tag, Profile, Notices, Leave) ----
 
@@ -4209,7 +4352,7 @@ object Messages {
                 .str1(cleanName.take(254))
                 .str2(charter.take(1024))
                 .bool(showInList)
-                .uuid(insigniaId)
+                .uuid(textureIdOrNull(insigniaId))
                 .s32(membershipFee.coerceAtLeast(0))
                 .bool(openEnrollment)
                 .bool(allowPublish)
@@ -4237,7 +4380,7 @@ object Messages {
             .uuid(groupId)
             .str2(charter.take(1024))
             .bool(showInList)
-            .uuid(insigniaId)
+            .uuid(textureIdOrNull(insigniaId))
             .s32(membershipFee.coerceAtLeast(0))
             .bool(openEnrollment)
             .bool(allowPublish)
@@ -4304,6 +4447,9 @@ object Messages {
 
     fun logoutRequest(agentId: UUID, sessionId: UUID) = Outgoing(Msg.LogoutRequest, agentData(agentId, sessionId).toByteArray(), true)
 
+    /** Notifies the simulator that this UDP circuit is closing (`CloseCircuit`, Fixed 0xFFFFFFFD, Unencoded). */
+    fun closeCircuit() = Outgoing(Msg.CloseCircuit, ByteArray(0), reliable = false)
+
     /** Pause simulator world/object updates while backgrounded (`AgentPause`, Low 78). */
     fun agentPause(agentId: UUID, sessionId: UUID, serialNum: Int) = Outgoing(Msg.AgentPause, agentData(agentId, sessionId).u32(serialNum.toLong() and 0xFFFFFFFFL).toByteArray(), true)
 
@@ -4319,6 +4465,121 @@ object Messages {
         val w = WireWriter().u8(sequences.size)
         sequences.forEach { w.u32(it.toLong() and 0xFFFFFFFFL) }
         return Outgoing(Msg.PacketAck, w.toByteArray(), false)
+    }
+
+    /**
+     * Server-side `BulkUpdateInventory` (Low 281) builder matching the client decoder in [parseOrThrow]
+     * and [readInventoryItemBlocks] (`callbackBeforeFolder = true`).
+     */
+    fun bulkUpdateInventory(
+        agentId: UUID,
+        transactionId: UUID,
+        folders: List<InventoryFolder> = emptyList(),
+        items: List<InventoryItem> = emptyList(),
+        callbackIds: List<Long> = emptyList(),
+    ): Outgoing {
+        require(folders.size <= 255) { "BulkUpdateInventory supports at most 255 folders per packet" }
+        require(items.size <= 255) { "BulkUpdateInventory supports at most 255 items per packet" }
+        val w = WireWriter()
+            .uuid(agentId)
+            .uuid(transactionId)
+            .u8(folders.size)
+        for (folder in folders) {
+            w.uuid(folder.id)
+                .uuid(folder.parentId ?: NULL_UUID)
+                .u8(folder.typeDefault and 0xFF)
+                .str1(truncateUtf8Bytes(folder.name, 254))
+        }
+        w.u8(items.size)
+        for ((index, item) in items.withIndex()) {
+            val callbackId = callbackIds.getOrElse(index) { 0L }
+            val crc = if (item.crc32 != 0L) item.crc32 else item.computeCrc32()
+            w.uuid(item.id)
+                .u32(callbackId)
+                .uuid(item.parentId)
+                .uuid(item.creatorId)
+                .uuid(item.ownerId)
+                .uuid(item.groupId)
+                .u32(item.baseMask)
+                .u32(item.ownerMask)
+                .u32(item.groupMask)
+                .u32(item.everyoneMask)
+                .u32(item.nextOwnerMask)
+                .bool(item.groupOwned)
+                .uuid(item.assetId ?: NULL_UUID)
+                .u8(item.assetType and 0xFF)
+                .u8(item.invType and 0xFF)
+                .u32(item.flags.toLong() and 0xFFFFFFFFL)
+                .u8(item.saleType and 0xFF)
+                .s32(item.salePrice)
+                .str1(truncateUtf8Bytes(item.name, 254))
+                .str1(truncateUtf8Bytes(item.description, 254))
+                .s32(item.creationDate)
+                .u32(crc)
+        }
+        return Outgoing(Msg.BulkUpdateInventory, w.toByteArray(), true)
+    }
+
+    /**
+     * Splits [folders] and [items] into one or more `BulkUpdateInventory` (Low 281) packets so that
+     * every encoded UDP datagram stays within [maxDatagramBytes] and never truncates a folder or item block.
+     */
+    fun bulkUpdateInventoryChunks(
+        agentId: UUID,
+        transactionId: UUID,
+        folders: List<InventoryFolder> = emptyList(),
+        items: List<InventoryItem> = emptyList(),
+        maxDatagramBytes: Int = 1_200,
+    ): List<Outgoing> {
+        if (folders.isEmpty() && items.isEmpty()) return emptyList()
+        val budget = maxDatagramBytes.coerceAtLeast(700)
+        // 6-byte PacketCodec header + 4-byte Low message number + 32-byte AgentData + 2 count bytes.
+        val fixedOverhead = 10 + 34
+        val packets = ArrayList<Outgoing>()
+        var batchFolders = ArrayList<InventoryFolder>()
+        var batchItems = ArrayList<InventoryItem>()
+        var currentBytes = fixedOverhead
+
+        fun flush() {
+            if (batchFolders.isEmpty() && batchItems.isEmpty()) return
+            packets += bulkUpdateInventory(
+                agentId = agentId,
+                transactionId = transactionId,
+                folders = batchFolders,
+                items = batchItems,
+            )
+            batchFolders = ArrayList()
+            batchItems = ArrayList()
+            currentBytes = fixedOverhead
+        }
+
+        for (folder in folders) {
+            val nameBytes = truncateUtf8Bytes(folder.name, 254).toByteArray(Charsets.UTF_8).size
+            val entryBytes = 35 + nameBytes
+            if ((batchFolders.isNotEmpty() || batchItems.isNotEmpty()) &&
+                (batchFolders.size >= 255 || currentBytes + entryBytes > budget)
+            ) {
+                flush()
+            }
+            batchFolders += folder
+            currentBytes += entryBytes
+        }
+
+        for (item in items) {
+            val nameBytes = truncateUtf8Bytes(item.name, 254).toByteArray(Charsets.UTF_8).size
+            val descBytes = truncateUtf8Bytes(item.description, 254).toByteArray(Charsets.UTF_8).size
+            val entryBytes = 144 + nameBytes + descBytes
+            if ((batchFolders.isNotEmpty() || batchItems.isNotEmpty()) &&
+                (batchItems.size >= 255 || currentBytes + entryBytes > budget)
+            ) {
+                flush()
+            }
+            batchItems += item
+            currentBytes += entryBytes
+        }
+
+        flush()
+        return packets
     }
 
     /** Decode a received message. Returns null for a start-ping/ack that the circuit handles itself. */
@@ -4369,7 +4630,7 @@ object Messages {
                     val _ = r.f32()
                     val _ = r.uuid() // billable factor, cache id
                     repeat(4) { val _ = r.uuid() } // terrain base textures (unused)
-                    val detail = List(4) { r.uuid() }
+                    val detail = List(4) { textureIdOrNull(r.uuid()) }
                     val starts = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     val ranges = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     var regionId: UUID? = null
@@ -4402,7 +4663,7 @@ object Messages {
                             // Optional trailing PBR terrain block (Variable): 4 material UUIDs + optional 4 TextureTransforms.
                             val pbrCount = r.u8()
                             if (pbrCount > 0 && r.remaining >= 64) {
-                                materialIds = List(4) { r.uuid().takeIf { id -> id != NULL_UUID } }
+                                materialIds = List(4) { r.uuid().takeIf { id -> id != NULL_UUID && !AvatarTextureSlots.isBomSentinel(id) } }
                                 if (r.remaining >= 80) {
                                     materialTransforms = List(4) {
                                         val offsetU = r.f32().takeIf { it.isFinite() } ?: 0f
@@ -4743,7 +5004,7 @@ object Messages {
 
             Msg.ParcelMediaUpdate -> {
                 val url = r.str1()
-                val id = r.uuid()
+                val id = textureIdOrNull(r.uuid())
                 val auto = r.u8() != 0
                 // The extended block is missing from older simulators.
                 if (r.remaining >= 2) {
@@ -4771,7 +5032,7 @@ object Messages {
                 val objectName = r.str1()
                 val message = r.str2()
                 val channel = r.s32()
-                val imageId = r.uuid()
+                val imageId = textureIdOrNull(r.uuid())
                 val buttons = List(r.u8()) { r.str1() }
                 // Newer templates append an OwnerData block (one owner id per entry, in
                 // practice one). Older simulators end after the buttons; both are accepted.
@@ -4784,13 +5045,28 @@ object Messages {
                 Incoming.ScriptDialog(objectId, first, last, objectName, message, channel, imageId, buttons, ownerId)
             }
 
-            Msg.ScriptQuestion -> Incoming.ScriptQuestion(
-                taskId = r.uuid(),
-                itemId = r.uuid(),
-                objectName = r.str1(),
-                objectOwner = r.str1(),
-                questions = r.s32(),
-            )
+            Msg.ScriptQuestion -> {
+                val taskId = r.uuid()
+                val itemId = r.uuid()
+                val objectName = r.str1()
+                val objectOwner = r.str1()
+                val questions = r.s32()
+                // Second Life appends a trailing Experience Single block (ExperienceID LLUUID).
+                // Older simulators and OpenSim may omit it; a nil UUID denotes a standard script prompt.
+                val experienceId = if (r.remaining >= 16) {
+                    r.uuid().takeIf { it != Messages.NULL_UUID }
+                } else {
+                    null
+                }
+                Incoming.ScriptQuestion(
+                    taskId = taskId,
+                    itemId = itemId,
+                    objectName = objectName,
+                    objectOwner = objectOwner,
+                    questions = questions,
+                    experienceId = experienceId,
+                )
+            }
 
             Msg.ScriptControlChange -> {
                 val count = r.u8()
@@ -4846,7 +5122,7 @@ object Messages {
                 val n = r.u8()
                 Incoming.MapBlocks(
                     List(n) {
-                        MapBlockInfo(r.u16(), r.u16(), r.str1(), r.u8(), r.u32(), r.u8(), r.u8(), r.uuid())
+                        MapBlockInfo(r.u16(), r.u16(), r.str1(), r.u8(), r.u32(), r.u8(), r.u8(), textureIdOrNull(r.uuid()))
                     },
                 )
             }
@@ -4883,8 +5159,8 @@ object Messages {
             Msg.AvatarPropertiesReply -> {
                 r.uuid()
                 val avatar = r.uuid()
-                val image = r.uuid()
-                val flImage = r.uuid()
+                val image = textureIdOrNull(r.uuid())
+                val flImage = textureIdOrNull(r.uuid())
                 val partner = r.uuid()
                 val about = r.str2()
                 val flAbout = r.str1()
@@ -4911,7 +5187,7 @@ object Messages {
                             groupId = groupId,
                             groupName = groupName,
                             groupTitle = groupTitle,
-                            insigniaId = insignia.takeUnless { it == NULL_UUID },
+                            insigniaId = insignia.takeUnless { it == NULL_UUID || AvatarTextureSlots.isBomSentinel(it) },
                             groupPowers = powers,
                             acceptNotices = acceptNotices,
                         )
@@ -5073,7 +5349,7 @@ object Messages {
                             globalY = globalY,
                             globalZ = globalZ,
                             simName = simName,
-                            snapshotId = snapshotId,
+                            snapshotId = textureIdOrNull(snapshotId),
                             dwell = dwell,
                             price = price,
                             productSku = productSku,
@@ -5382,7 +5658,7 @@ object Messages {
                         charter = charter,
                         memberTitle = memberTitle,
                         founderId = founderId,
-                        insigniaId = insigniaId,
+                        insigniaId = textureIdOrNull(insigniaId),
                         membershipFee = membershipFee,
                         openEnrollment = openEnrollment,
                         memberCount = memberCount,
@@ -5690,7 +5966,7 @@ object Messages {
                         globalY = globalY,
                         globalZ = globalZ,
                         simName = simName,
-                        snapshotId = snapshotId,
+                        snapshotId = textureIdOrNull(snapshotId),
                         dwell = dwell,
                         salePrice = salePrice,
                         auctionId = auctionId,
@@ -5949,7 +6225,7 @@ object Messages {
                         parcelId = parcelId,
                         name = name,
                         description = desc,
-                        snapshotId = snapshotId,
+                        snapshotId = textureIdOrNull(snapshotId),
                         userName = userName,
                         originalName = originalName,
                         simName = simName,
@@ -6000,7 +6276,7 @@ object Messages {
                         description = desc,
                         parcelId = parcelId,
                         parentEstate = parentEstate,
-                        snapshotId = snapshotId,
+                        snapshotId = textureIdOrNull(snapshotId),
                         simName = simName,
                         posGlobalX = pos[0],
                         posGlobalY = pos[1],

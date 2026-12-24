@@ -47,6 +47,7 @@ import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -182,6 +183,7 @@ internal fun BuildStudioBulkScriptRecompileSheet(
         ),
         closeTestTag = "contents_scripts_recompile_close",
         closeContentDescription = stringResource(R.string.world_build_studio_scripts_recompile_close_cd),
+        scrollableBody = false,
         modifier = Modifier.testTag("contents_scripts_recompile_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -279,7 +281,7 @@ internal fun BuildStudioBulkScriptRecompileSheet(
                             text = stringResource(R.string.world_build_studio_scripts_recompile_percent, percent),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.primary,
-                            modifier = Modifier.padding(start = 8.dp),
+                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                         )
                     }
                     ThemedLinearTrack(
@@ -438,7 +440,7 @@ private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
             .testTag("contents_scripts_recompile_row_${row.itemId}"),
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
@@ -512,14 +514,14 @@ private fun BuildStudioRecompileLogRow(row: BulkScriptRecompileItemResult) {
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 28.dp),
+                    .padding(start = LocalLinkpointDensity.current.controlHorizontalPadding + LocalLinkpointDensity.current.listSpacing),
             ) {
                 Text(
                     text = errorBody,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = look.monoFontFamily),
                     color = cs.onErrorContainer,
                     modifier = Modifier
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("contents_scripts_recompile_error_${row.itemId}"),
                 )
             }
