@@ -14,12 +14,14 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -463,75 +466,115 @@ internal fun ArSpatialInspectorContent(
             }
         }
 
-        // Top Floating Pill Bar
-        ArInspectorTopPill(
-            title = subject.title,
-            subtitle = subtitle,
-            onDismiss = onDismiss,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+        // Height-aware overlay chrome layered over the full-bleed viewport
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            val isCompactHeight = maxHeight < 480.dp
+            val horizontalChromePadding = if (isCompactHeight) 12.dp else 16.dp
+            val dockMaxHeight = (maxHeight * 0.42f).coerceAtLeast(116.dp)
 
-        // Status / Fallback pill just below top bar
-        val statusText = resolveInspectorStatusText(state)
-        if (statusText != null) {
-            Surface(
-                shape = CircleShape,
-                color = ArInspectorGlassSurface,
-                border = BorderStroke(1.dp, ArInspectorOutline),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 84.dp, start = 16.dp, end = 16.dp)
-                    .testTag(
-                        if (state.isArMode) {
-                            "ar_spatial_inspector_ar_status_pill"
-                        } else {
-                            "ar_spatial_inspector_fallback_badge"
-                        },
-                    ),
+            Column(
+                modifier = Modifier.fillMaxSize(),
             ) {
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (state.isArMode) ArInspectorPrimary else ArInspectorOnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                // Top Header Slot: stacked pill bar + conditional status/fallback badge
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(
+                            start = horizontalChromePadding,
+                            end = horizontalChromePadding,
+                            top = if (isCompactHeight) 6.dp else 12.dp,
+                            bottom = if (isCompactHeight) 4.dp else 8.dp,
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 8.dp),
+                ) {
+                    ArInspectorTopPill(
+                        title = subject.title,
+                        subtitle = subtitle,
+                        onDismiss = onDismiss,
+                        isCompactHeight = isCompactHeight,
+                    )
+
+                    val statusText = resolveInspectorStatusText(state)
+                    if (statusText != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = ArInspectorGlassSurface,
+                            border = BorderStroke(1.dp, ArInspectorOutline),
+                            modifier = Modifier.testTag(
+                                if (state.isArMode) {
+                                    "ar_spatial_inspector_ar_status_pill"
+                                } else {
+                                    "ar_spatial_inspector_fallback_badge"
+                                },
+                            ),
+                        ) {
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (state.isArMode) ArInspectorPrimary else ArInspectorOnSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(
+                                    horizontal = 14.dp,
+                                    vertical = if (isCompactHeight) 4.dp else 6.dp,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                // Weighted non-clickable center slot so viewport gestures pass through
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (state.showBoundsOverlay) {
+                        ArInspectorMetricCallouts(
+                            dimX = dimX,
+                            dimY = dimY,
+                            dimZ = dimZ,
+                            showReticleRing = state.isArMode && renderer == null,
+                            isCompactHeight = isCompactHeight,
+                            modifier = Modifier.testTag("ar_spatial_inspector_metric_callouts"),
+                        )
+                    }
+                }
+
+                // Bottom Floating Dock
+                ArInspectorBottomDock(
+                    subject = subject,
+                    state = state,
+                    isCompactHeight = isCompactHeight,
+                    onSelectScalePreset = onSelectScalePreset,
+                    onSelectLod = onSelectLod,
+                    onToggleLiveLightMatch = onToggleLiveLightMatch,
+                    onToggleBoundsOverlay = onToggleBoundsOverlay,
+                    onReanchor = onReanchor,
+                    onReset3dView = onReset3dView,
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(
+                            start = horizontalChromePadding,
+                            end = horizontalChromePadding,
+                            top = if (isCompactHeight) 4.dp else 8.dp,
+                            bottom = if (isCompactHeight) 8.dp else 16.dp,
+                        )
+                        .then(
+                            if (isCompactHeight) {
+                                Modifier.heightIn(max = dockMaxHeight)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
             }
         }
-
-        // Center Metric Callouts Overlay (shown when Bounds toggle is enabled)
-        if (state.showBoundsOverlay) {
-            ArInspectorMetricCallouts(
-                dimX = dimX,
-                dimY = dimY,
-                dimZ = dimZ,
-                showReticleRing = state.isArMode && renderer == null,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .testTag("ar_spatial_inspector_metric_callouts"),
-            )
-        }
-
-        // Bottom Floating Dock
-        ArInspectorBottomDock(
-            subject = subject,
-            state = state,
-            onSelectScalePreset = onSelectScalePreset,
-            onSelectLod = onSelectLod,
-            onToggleLiveLightMatch = onToggleLiveLightMatch,
-            onToggleBoundsOverlay = onToggleBoundsOverlay,
-            onReanchor = onReanchor,
-            onReset3dView = onReset3dView,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-        )
     }
 }
 
@@ -540,9 +583,11 @@ private fun ArInspectorTopPill(
     title: String,
     subtitle: String,
     onDismiss: () -> Unit,
+    isCompactHeight: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val closeCd = stringResource(R.string.ar_inspector_close_cd)
+    val verticalPadding = if (isCompactHeight) 6.dp else 8.dp
     Surface(
         shape = CircleShape,
         color = ArInspectorGlassSurface,
@@ -554,7 +599,7 @@ private fun ArInspectorTopPill(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 20.dp, end = 8.dp, top = verticalPadding, bottom = verticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -612,46 +657,77 @@ private fun ArInspectorMetricCallouts(
     dimY: String,
     dimZ: String,
     showReticleRing: Boolean,
+    isCompactHeight: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier.size(width = 290.dp, height = 220.dp),
+    BoxWithConstraints(
+        modifier = modifier.padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (showReticleRing) {
+        val useCompactRow = isCompactHeight || maxHeight < 120.dp
+        if (useCompactRow) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MetricCalloutPill(
+                    text = stringResource(R.string.ar_inspector_metric_callout_format, dimX),
+                    modifier = Modifier.testTag("ar_spatial_inspector_dim_x"),
+                )
+                MetricCalloutPill(
+                    text = stringResource(R.string.ar_inspector_metric_callout_format, dimY),
+                    modifier = Modifier.testTag("ar_spatial_inspector_dim_y"),
+                )
+                MetricCalloutPill(
+                    text = stringResource(R.string.ar_inspector_metric_callout_format, dimZ),
+                    modifier = Modifier.testTag("ar_spatial_inspector_dim_z"),
+                )
+            }
+        } else {
+            val containerWidth = minOf(290.dp, maxWidth)
+            val containerHeight = minOf(220.dp, maxHeight)
+            val canShowReticle = showReticleRing && containerHeight >= 160.dp && containerWidth >= 240.dp
             Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 16.dp)
-                    .size(width = 240.dp, height = 88.dp)
-                    .border(
-                        width = 1.5.dp,
-                        color = ArInspectorPrimaryBorder.copy(alpha = 0.8f),
-                        shape = CircleShape,
-                    ),
-            )
+                modifier = Modifier.size(width = containerWidth, height = containerHeight),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (canShowReticle) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 16.dp)
+                            .size(width = 240.dp, height = 88.dp)
+                            .border(
+                                width = 1.5.dp,
+                                color = ArInspectorPrimaryBorder.copy(alpha = 0.8f),
+                                shape = CircleShape,
+                            ),
+                    )
+                }
+                // Width (X) at bottom center
+                MetricCalloutPill(
+                    text = stringResource(R.string.ar_inspector_metric_callout_format, dimX),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .testTag("ar_spatial_inspector_dim_x"),
+                )
+                // Depth (Y) at center right
+                MetricCalloutPill(
+                    text = stringResource(R.string.ar_inspector_metric_callout_format, dimY),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .testTag("ar_spatial_inspector_dim_y"),
+                )
+                // Height (Z) at top left
+                MetricCalloutPill(
+                    text = stringResource(R.string.ar_inspector_metric_callout_format, dimZ),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .testTag("ar_spatial_inspector_dim_z"),
+                )
+            }
         }
-        // Width (X) at bottom center
-        MetricCalloutPill(
-            text = stringResource(R.string.ar_inspector_metric_callout_format, dimX),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .testTag("ar_spatial_inspector_dim_x"),
-        )
-        // Depth (Y) at center right
-        MetricCalloutPill(
-            text = stringResource(R.string.ar_inspector_metric_callout_format, dimY),
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .testTag("ar_spatial_inspector_dim_y"),
-        )
-        // Height (Z) at top left
-        MetricCalloutPill(
-            text = stringResource(R.string.ar_inspector_metric_callout_format, dimZ),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .testTag("ar_spatial_inspector_dim_z"),
-        )
     }
 }
 
@@ -679,6 +755,7 @@ private fun MetricCalloutPill(
 private fun ArInspectorBottomDock(
     subject: ArSpatialInspectorSubject,
     state: ArSpatialInspectorState,
+    isCompactHeight: Boolean,
     onSelectScalePreset: (ArSpatialScalePreset) -> Unit,
     onSelectLod: (ArSpatialMeshLod) -> Unit,
     onToggleLiveLightMatch: () -> Unit,
@@ -698,8 +775,9 @@ private fun ArInspectorBottomDock(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(if (isCompactHeight) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 10.dp),
         ) {
             // Row 1: Segmented Scale Toggle (AR mode only)
             if (state.isArMode) {
@@ -816,6 +894,7 @@ private fun ArInspectorBottomDock(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .testTag("ar_spatial_inspector_actions_row"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -826,9 +905,7 @@ private fun ArInspectorBottomDock(
                         icon = LinkpointIcons.World.EnvironmentSun,
                         active = state.liveLightMatchEnabled,
                         onClick = onToggleLiveLightMatch,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("ar_spatial_inspector_live_light_btn"),
+                        modifier = Modifier.testTag("ar_spatial_inspector_live_light_btn"),
                     )
                 }
                 InspectorDockActionPill(
@@ -837,9 +914,7 @@ private fun ArInspectorBottomDock(
                     icon = LinkpointIcons.Inventory.Object,
                     active = state.showBoundsOverlay,
                     onClick = onToggleBoundsOverlay,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("ar_spatial_inspector_bounds_btn"),
+                    modifier = Modifier.testTag("ar_spatial_inspector_bounds_btn"),
                 )
                 if (state.isArMode) {
                     InspectorDockActionPill(
@@ -848,9 +923,7 @@ private fun ArInspectorBottomDock(
                         icon = LinkpointIcons.World.TargetCrosshair,
                         active = false,
                         onClick = onReanchor,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("ar_spatial_inspector_reanchor_btn"),
+                        modifier = Modifier.testTag("ar_spatial_inspector_reanchor_btn"),
                     )
                 } else {
                     InspectorDockActionPill(
@@ -859,9 +932,7 @@ private fun ArInspectorBottomDock(
                         icon = LinkpointIcons.Action.Refresh,
                         active = false,
                         onClick = onReset3dView,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("ar_spatial_inspector_reset_view_btn"),
+                        modifier = Modifier.testTag("ar_spatial_inspector_reset_view_btn"),
                     )
                 }
             }

@@ -1,8 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -13,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetSourceKind
@@ -24,6 +33,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
+import app.linkpoint.viewer.world.ArSpatialInspectorReducer
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.ArSpatialMeshLod
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
@@ -33,6 +43,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -293,5 +304,139 @@ class ArSpatialInspectorSheetRobolectricTest {
         assertEquals(1, buildClicks)
         assertEquals(1, meshClicks)
         assertEquals(1, objectClicks)
+    }
+
+    @Test
+    fun arInspectorContentHasZeroLayoutViolationsOn320x640Portrait() {
+        assertArInspectorLayoutInvariants(
+            qualifiers = "w320dp-h640dp-port",
+            configName = "phone_320x640_portrait",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 640f,
+            fontScale = 1.0f,
+        )
+    }
+
+    @Test
+    fun arInspectorContentHasZeroLayoutViolationsOn640x360Landscape() {
+        assertArInspectorLayoutInvariants(
+            qualifiers = "w640dp-h360dp-land",
+            configName = "phone_640x360_landscape",
+            viewportWidthDp = 640f,
+            viewportHeightDp = 360f,
+            fontScale = 1.0f,
+            verifyBoundsToggle = true,
+        )
+    }
+
+    @Test
+    fun arInspectorContentHasZeroLayoutViolationsOn360x640At200PercentFontScale() {
+        assertArInspectorLayoutInvariants(
+            qualifiers = "w360dp-h640dp-port",
+            configName = "phone_360x640_font_2x",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 640f,
+            fontScale = 2.0f,
+        )
+    }
+
+    private fun assertArInspectorLayoutInvariants(
+        qualifiers: String,
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        fontScale: Float,
+        verifyBoundsToggle: Boolean = false,
+    ) {
+        val subject = ArSpatialInspectorSubject.MeshUpload(
+            title = "Sculpted Gazebo Arch",
+            llMeshBytes = byteArrayOf(1, 2, 3),
+            boundsSizeMeters = Vec3(4.0f, 4.0f, 2.5f),
+            lodTriangleCounts = mapOf(
+                ArSpatialMeshLod.HIGH to 1200,
+                ArSpatialMeshLod.MEDIUM to 600,
+                ArSpatialMeshLod.LOW to 250,
+                ArSpatialMeshLod.LOWEST to 80,
+            ),
+            landImpact = 12,
+        )
+
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(fontScale)
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(
+                        density = baseDensity.density,
+                        fontScale = fontScale,
+                    ),
+                ) {
+                    LinkpointTheme(palette = Palettes.byKey("ink")) {
+                        var state by remember {
+                            mutableStateOf(
+                                ArSpatialInspectorReducer.onArModeReady(
+                                    ArSpatialInspectorReducer.initial(subject),
+                                ),
+                            )
+                        }
+                        Box(modifier = Modifier.size(viewportWidthDp.dp, viewportHeightDp.dp)) {
+                            ArSpatialInspectorContent(
+                                subject = subject,
+                                state = state,
+                                renderer = null,
+                                onDismiss = {},
+                                onSelectScalePreset = { preset ->
+                                    state = ArSpatialInspectorReducer.selectScalePreset(state, preset)
+                                },
+                                onPinchScale = {},
+                                onDragRotate = { _, _ -> },
+                                onTapAnchor = { _, _ -> },
+                                onSelectLod = { lod ->
+                                    state = ArSpatialInspectorReducer.selectLod(state, lod)
+                                },
+                                onToggleLiveLightMatch = {
+                                    state = ArSpatialInspectorReducer.toggleLiveLightMatch(state)
+                                },
+                                onToggleBoundsOverlay = {
+                                    state = ArSpatialInspectorReducer.toggleBoundsOverlay(state)
+                                },
+                                onReanchor = {},
+                                onReset3dView = {},
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val violations = LayoutInvariantChecker.collectSurfaceViolations(
+                composeRule = composeRule,
+                surfaceId = "ar_spatial_inspector",
+                surfaceDisplayName = "AR Spatial Inspector",
+                configName = configName,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                fontScale = fontScale,
+            )
+            assertTrue(
+                "Expected zero layout invariant violations for $configName, got ${violations.size}:\n" +
+                    violations.joinToString("\n") { it.formatMessage() },
+                violations.isEmpty(),
+            )
+
+            if (verifyBoundsToggle) {
+                val boundsBtn = composeRule.onNodeWithTag("ar_spatial_inspector_bounds_btn")
+                val _ = composeRule.onNodeWithTag("ar_spatial_inspector_metric_callouts").assertIsDisplayed()
+                val _ = boundsBtn.performScrollTo().performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("ar_spatial_inspector_metric_callouts").assertDoesNotExist()
+                val _ = boundsBtn.performScrollTo().performClick()
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("ar_spatial_inspector_metric_callouts").assertIsDisplayed()
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 }
