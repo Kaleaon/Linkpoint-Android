@@ -2789,6 +2789,48 @@
     <string name="world_lsl_preproc_chip_lazy_lists">Lazy lists</string>
     <string name="world_lsl_preproc_chip_optimizer">Optimizer</string>
     <string name="world_lsl_preproc_chip_switch" translatable="false">switch()</string>
+    <string name="world_lsl_preproc_diag_circular_include">Circular #include detected: %1$s</string>
+    <string name="world_lsl_preproc_diag_duplicate_else">Duplicate #else in conditional block</string>
+    <string name="world_lsl_preproc_diag_elif_after_else">#elif cannot follow #else</string>
+    <string name="world_lsl_preproc_diag_empty_if_expression">Empty #if/#elif expression</string>
+    <string name="world_lsl_preproc_diag_error_directive_empty">Error directive triggered</string>
+    <string name="world_lsl_preproc_diag_expansion_char_budget_exceeded">Macro expansion exceeded the %1$d-character safety budget</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifdef">Expected macro name after #ifdef</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_ifndef">Expected macro name after #ifndef</string>
+    <string name="world_lsl_preproc_diag_expected_macro_name_after_undef">Expected macro name after #undef</string>
+    <string name="world_lsl_preproc_diag_if_expr_division_by_zero">Invalid #if/#elif expression: division by zero</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_expression">Invalid #if/#elif expression: expected expression</string>
+    <string name="world_lsl_preproc_diag_if_expr_expected_ternary_colon">Invalid #if/#elif expression: expected \':\' in ternary expression</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_hex_literal">Invalid #if/#elif expression: invalid hex literal 0x%1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_invalid_int_literal">Invalid #if/#elif expression: invalid integer literal %1$s</string>
+    <string name="world_lsl_preproc_diag_if_expr_missing_closing_paren">Invalid #if/#elif expression: missing closing \')\'</string>
+    <string name="world_lsl_preproc_diag_if_expr_modulo_by_zero">Invalid #if/#elif expression: modulo by zero</string>
+    <string name="world_lsl_preproc_diag_if_expr_unexpected_token">Invalid #if/#elif expression: unexpected token \'%1$s\'</string>
+    <string name="world_lsl_preproc_diag_include_load_failed">Failed to load #include \"%1$s\": %2$s</string>
+    <string name="world_lsl_preproc_diag_include_not_found">Unable to resolve #include \"%1$s\"</string>
+    <string name="world_lsl_preproc_diag_include_not_found_with_locations">Unable to resolve #include \"%1$s\" (searched: %2$s)</string>
+    <string name="world_lsl_preproc_diag_invalid_define_directive">Invalid #define directive</string>
+    <string name="world_lsl_preproc_diag_invalid_include_syntax">Invalid #include syntax: expected \"name\" or &lt;name&gt;</string>
+    <string name="world_lsl_preproc_diag_invalid_macro_param">Invalid macro parameter in #define %1$s</string>
+    <plurals name="world_lsl_preproc_diag_macro_arg_count_mismatch">
+        <item quantity="one">Macro %1$s expects %2$d argument but got %3$d</item>
+        <item quantity="other">Macro %1$s expects %2$d arguments but got %3$d</item>
+    </plurals>
+    <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Maximum #include depth (%1$d) exceeded while including \"%2$s\"</string>
+    <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Maximum total #include expansions (%1$d) exceeded while including \"%2$s\"</string>
+    <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Maximum macro expansions (%1$d) exceeded while expanding %2$s</string>
+    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Preprocessed script size (%1$d bytes) exceeds the %2$d-byte (64 KiB) upload limit</string>
+    <string name="world_lsl_preproc_diag_switch_duplicate_default">Duplicate default: label in switch(%1$s)</string>
+    <string name="world_lsl_preproc_diag_switch_expected_open_brace">Expected \'{\' after switch(%1$s)</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_block">Unterminated switch block (missing \'}\')</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Unterminated switch(...) expression</string>
+    <string name="world_lsl_preproc_diag_unexpected_elif">Unexpected #elif without matching #if</string>
+    <string name="world_lsl_preproc_diag_unexpected_else">Unexpected #else without matching #if</string>
+    <string name="world_lsl_preproc_diag_unexpected_endif">Unexpected #endif without matching #if</string>
+    <string name="world_lsl_preproc_diag_unknown_directive">Unknown preprocessor directive #%1$s</string>
+    <string name="world_lsl_preproc_diag_unterminated_conditional">Unterminated conditional directive (missing #endif)</string>
+    <string name="world_lsl_preproc_diag_unterminated_macro_param_list">Unterminated parameter list in #define %1$s</string>
+    <string name="world_lsl_preproc_diag_warning_directive_empty">Warning directive triggered</string>
     <plurals name="world_lsl_preproc_includes_resolved">
         <item quantity="one">%1$d include resolved</item>
         <item quantity="other">%1$d includes resolved</item>
@@ -2798,6 +2840,8 @@
     <string name="world_lsl_preproc_menu_show_bar">Show options bar</string>
     <string name="world_lsl_preproc_read_only_short" translatable="false">RO</string>
     <string name="world_lsl_preproc_running">Preprocessing script…</string>
+    <string name="world_lsl_preproc_severity_error">Preprocessor error</string>
+    <string name="world_lsl_preproc_severity_warning">Preprocessor warning</string>
     <string name="world_lsl_preproc_status_clean">Preprocessed cleanly · %1$s KB / %2$s KB</string>
     <string name="world_lsl_preproc_status_disabled">Preprocessor disabled</string>
     <plurals name="world_lsl_preproc_status_errors">

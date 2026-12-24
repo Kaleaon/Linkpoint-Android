@@ -84,6 +84,8 @@ object LslPreprocessor {
                     line = 1,
                     col = 1,
                     file = context.scriptName,
+                    code = LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED,
+                    args = listOf(encodedBytes.toString(), cleanConfig.maxOutputBytes.toString()),
                 ),
             )
         }
