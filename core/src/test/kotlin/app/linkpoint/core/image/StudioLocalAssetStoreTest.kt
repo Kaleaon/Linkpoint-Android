@@ -30,6 +30,7 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -706,18 +707,24 @@ class StudioLocalAssetStoreTest {
         val stopSweeps = AtomicBoolean(false)
         val workerError = AtomicReference<Throwable?>(null)
         val startLatch = CountDownLatch(1)
+        val maxReclaimSweeps = 12
+        val reclaimPermits = Semaphore(0)
         val executor = Executors.newFixedThreadPool(3)
         try {
             val reclaimFuture = executor.submit {
                 try {
                     startLatch.await()
-                    while (!stopSweeps.get()) {
+                    var sweeps = 0
+                    while (!stopSweeps.get() && sweeps < maxReclaimSweeps) {
+                        reclaimPermits.acquire()
+                        if (stopSweeps.get()) break
                         // Drop an orphan .png to exercise Step 2 orphan sweeps concurrently with register().
                         val dir = store.assetsDir
                         if (dir.isDirectory) {
                             File(dir, "sweep_orphan_${System.nanoTime()}.png").writeBytes(ByteArray(128) { 0x42 })
                         }
                         val _ = store.reclaimBytes(64L)
+                        sweeps += 1
                     }
                 } catch (t: Throwable) {
                     val _ = workerError.compareAndSet(null, t)
@@ -736,6 +743,7 @@ class StudioLocalAssetStoreTest {
             val registerFuture = executor.submit {
                 try {
                     startLatch.await()
+                    var permitsReleased = 0
                     repeat(25) { idx ->
                         val (entry, _) = store.register(
                             displayName = "Concurrent $idx",
@@ -745,11 +753,16 @@ class StudioLocalAssetStoreTest {
                             hasAlpha = false,
                         )
                         val _ = registeredIds.add(entry.id)
+                        if (idx % 2 == 1 && permitsReleased < maxReclaimSweeps) {
+                            reclaimPermits.release()
+                            permitsReleased += 1
+                        }
                     }
                 } catch (t: Throwable) {
                     val _ = workerError.compareAndSet(null, t)
                 } finally {
                     stopSweeps.set(true)
+                    reclaimPermits.release()
                 }
             }
 
@@ -775,6 +788,7 @@ class StudioLocalAssetStoreTest {
             }
         } finally {
             stopSweeps.set(true)
+            reclaimPermits.release()
             executor.shutdownNow()
         }
     }

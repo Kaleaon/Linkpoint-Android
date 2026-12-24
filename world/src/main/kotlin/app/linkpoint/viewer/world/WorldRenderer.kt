@@ -5503,7 +5503,14 @@ class WorldRenderer(
         val trackedGpuMb = if (snap.trackedGpuMemoryMb > 0) {
             snap.trackedGpuMemoryMb
         } else {
-            ((gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes()) / (1024L * 1024L)).toInt()
+            (
+                (
+                    gpuTextures.textureBytesUsed +
+                        gpuTextures.mediaTextureBytesUsed +
+                        splitSpecularGpuBytes() +
+                        terrain.estimatedGpuTextureBytes
+                    ) / (1024L * 1024L)
+                ).toInt()
         }
         stats = stats.copy(
             fps = frameCount,
@@ -6356,7 +6363,11 @@ class WorldRenderer(
             swapNanos = frameSwapPhaseNs,
             drawCalls = drawLoad.drawCalls,
             triangleCount = drawLoad.triangleCount,
-            textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes(),
+            textureBytes =
+            gpuTextures.textureBytesUsed +
+                gpuTextures.mediaTextureBytesUsed +
+                splitSpecularGpuBytes() +
+                terrain.estimatedGpuTextureBytes,
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
             gpuWaitNanos = frameResult.measuredGpuDurationNanos,
@@ -6665,6 +6676,7 @@ class WorldRenderer(
         val regionHandleForFrame = session.region.value?.handle ?: 0L
         if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
             forceSync = true
+            terrain.onRegionChanged()
         }
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)
@@ -6772,6 +6784,7 @@ class WorldRenderer(
                 region.terrain,
                 textureCapabilityUrl = session.capabilities.value["GetTexture"],
                 pbrEnabled = terrainPbrEnabled,
+                nowNanos = now,
             )
         }
         val enclosingProbe = ReflectionProbeEvaluator.findEnclosingProbe(
@@ -15438,7 +15451,10 @@ class WorldRenderer(
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
         return app.linkpoint.viewer.RendererMemoryResidency(
-            gpuTextureBytes = gpuTextures.textureBytesUsed + splitSpecularGpuBytes(),
+            gpuTextureBytes =
+            gpuTextures.textureBytesUsed +
+                splitSpecularGpuBytes() +
+                terrain.estimatedGpuTextureBytes,
             gpuGeometryBytes = geometryBytes,
             pendingTrim = pendingTrim.isPending,
             drawnCount = drawn.size,
@@ -15624,7 +15640,11 @@ class WorldRenderer(
     }
 
     private fun refreshGpuMemoryStatsAfterTrim() {
-        val textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed + splitSpecularGpuBytes()
+        val textureBytes =
+            gpuTextures.textureBytesUsed +
+                gpuTextures.mediaTextureBytesUsed +
+                splitSpecularGpuBytes() +
+                terrain.estimatedGpuTextureBytes
         val geometryBytes =
             primCache.totalEstimatedBytes +
                 foliageCache.totalEstimatedBytes +
