@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -169,7 +170,7 @@ internal fun WearableTextureThumbnail(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(cs.surface.copy(alpha = 0.65f))
+                    .background(cs.hudOverlaySurface(LocalLinkpointLook.current))
                     .let { base -> if (loadingTestTag != null) base.testTag(loadingTestTag) else base },
             ) {
                 CrystalLoader(
