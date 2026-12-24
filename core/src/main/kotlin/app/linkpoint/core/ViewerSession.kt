@@ -12255,6 +12255,22 @@ class ViewerSession(
         (region?.simOwner != null && region.simOwner == selfId)
 
     /**
+     * Returns true when the current agent is authorized to freeze, unfreeze, eject, or
+     * eject-and-ban residents on [parcel] (parcel owner, estate owner, estate manager,
+     * or owning-group member with `GP_LAND_ADMIN`).
+     */
+    fun canModerateParcelAvatars(
+        parcel: ParcelInfo? = _parcel.value,
+        region: RegionInfo? = _region.value,
+    ): Boolean = app.linkpoint.core.model.canModerateParcelAvatars(
+        parcel = parcel,
+        selfId = selfId,
+        groups = _groups.value,
+        estateOwnerId = _estateCovenant.value?.estateOwnerId,
+        isEstateManager = canManageEstate(region),
+    )
+
+    /**
      * Returns true when the current agent is authorized to list, edit, or cancel a sale on [parcel]
      * (direct owner or owning-group member with `GP_LAND_SET_SALE_INFO`).
      */
@@ -35495,6 +35511,34 @@ class ViewerSession(
         system("Sent estate command: $method")
     }
 
+    /**
+     * Sends a reliable `FreezeUser` (Low 168) UDP packet to freeze (`unfreeze = false`, `Flags = 0`)
+     * or unfreeze (`unfreeze = true`, `Flags = 1`) [targetId] on the current parcel.
+     * Returns `false` if [targetId] is self/nil or the current agent lacks parcel moderation rights.
+     */
+    fun freezeParcelUser(targetId: UUID, unfreeze: Boolean = false): Boolean {
+        if (targetId == selfId || (targetId.mostSignificantBits == 0L && targetId.leastSignificantBits == 0L)) return false
+        if (!canModerateParcelAvatars()) return false
+        requireConnected()
+        circuit!!.send(Messages.freezeUser(agentId, sessionId, targetId, unfreeze = unfreeze))
+        system(if (unfreeze) "Sent parcel unfreeze for $targetId" else "Sent parcel freeze for $targetId")
+        return true
+    }
+
+    /**
+     * Sends a reliable `EjectUser` (Low 167) UDP packet to eject (`banFromParcel = false`, `Flags = 0`)
+     * or eject and ban (`banFromParcel = true`, `Flags = 1`) [targetId] from the current parcel.
+     * Returns `false` if [targetId] is self/nil or the current agent lacks parcel moderation rights.
+     */
+    fun ejectParcelUser(targetId: UUID, banFromParcel: Boolean = false): Boolean {
+        if (targetId == selfId || (targetId.mostSignificantBits == 0L && targetId.leastSignificantBits == 0L)) return false
+        if (!canModerateParcelAvatars()) return false
+        requireConnected()
+        circuit!!.send(Messages.ejectUser(agentId, sessionId, targetId, banFromParcel = banFromParcel))
+        system(if (banFromParcel) "Sent parcel eject and ban for $targetId" else "Sent parcel eject for $targetId")
+        return true
+    }
+
     /** Request live `RegionInfo` (Low 142) metadata from the current simulator. */
     fun requestRegionInfo() {
         requireConnected()
@@ -39333,7 +39377,10 @@ class ViewerSession(
 
     /** Navigate one step backward in the session's [teleportHistory]. */
     fun teleportBack(): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         val st = _teleportHistory.value
         val target = st.backStack.lastOrNull() ?: return false
         if (!checkManualTeleportAllowedWhileSeated()) return false
@@ -39358,7 +39405,10 @@ class ViewerSession(
 
     /** Navigate one step forward in the session's [teleportHistory]. */
     fun teleportForward(): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         val st = _teleportHistory.value
         val target = st.forwardStack.lastOrNull() ?: return false
         if (!checkManualTeleportAllowedWhileSeated()) return false
@@ -39383,7 +39433,10 @@ class ViewerSession(
 
     /** Teleport to a saved recent [TeleportHistoryEntry], using region handle when known. */
     fun teleportToHistoryEntry(entry: TeleportHistoryEntry): Boolean {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return false
+        }
         if (!checkManualTeleportAllowedWhileSeated()) return false
         if (!rlva.canTeleportLocation()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
@@ -39467,7 +39520,10 @@ class ViewerSession(
     }
 
     fun teleportHome() {
-        requireConnected()
+        if (_state.value != ConnectionState.CONNECTED) {
+            failTeleportSession("Not connected to Second Life")
+            return
+        }
         if (!checkManualTeleportAllowedWhileSeated()) return
         if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
             _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted))

@@ -60,6 +60,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.M3ExpressiveShell
 import app.linkpoint.viewer.ui.MoreProfileCard
 import app.linkpoint.viewer.ui.NavDestination
@@ -2377,6 +2379,128 @@ class ThemedSurfaceOverlaysContractTest {
         assertTrue(
             "M3ExpressiveShell body sheet must resolve 0.dp shadowElevation, got $bodySheetShadows",
             bodySheetShadows.all { it == 0f },
+        )
+    }
+
+    @Test
+    fun themedClickableSurfaceExtractsShapeCornerRadiiAndPreservesCalibratedThemeOnOptOut() {
+        val orbitalPack = LayoutPacks.ORBITAL
+        val palette = Palettes.byKey("noir")
+        val scheme = buildLinkpointColorScheme(palette, orbitalPack)
+        val extra = buildLinkpointExtraColors(palette, orbitalPack)
+        val orbitalLook = LookResolver.resolve(orbitalPack, scheme, extra, palette.effects)
+
+        // Pure corner-geometry parity checks matching ThemedSurface
+        val circleGeometry = resolveThemedSurfaceCornerGeometry(
+            shape = CircleShape,
+            role = ThemedSurfaceRole.CARD,
+            layout = orbitalPack,
+        )
+        assertEquals(999.dp, circleGeometry.effectiveCornerRadius)
+        assertEquals(999.dp, circleGeometry.effectiveBottomCornerRadius)
+        assertNull(circleGeometry.asymmetricCornerRadii)
+
+        val orbitalButtonGeometry = resolveThemedSurfaceCornerGeometry(
+            shape = orbitalLook.buttonShape,
+            role = ThemedSurfaceRole.CARD,
+            layout = orbitalPack,
+        )
+        assertEquals(999.dp, orbitalButtonGeometry.effectiveCornerRadius)
+        assertEquals(999.dp, orbitalButtonGeometry.effectiveBottomCornerRadius)
+        assertNull(orbitalButtonGeometry.asymmetricCornerRadii)
+
+        val rectGeometry = resolveThemedSurfaceCornerGeometry(
+            shape = RectangleShape,
+            role = ThemedSurfaceRole.CARD,
+            layout = orbitalPack,
+        )
+        assertEquals(0.dp, rectGeometry.effectiveCornerRadius)
+        assertEquals(0.dp, rectGeometry.effectiveBottomCornerRadius)
+        assertNull(rectGeometry.asymmetricCornerRadii)
+
+        val expectedFrostedSpec = resolveFrostedSurfaceTreatment(
+            resolvedContainer = scheme.hudOverlaySurface(orbitalLook),
+            isLight = extra.isLight,
+            colorScheme = scheme,
+            rawContentColor = scheme.onSurface,
+            overlayColor = if (orbitalLook.paletteOverlayEnabled) orbitalLook.paletteOverlayColor else Color.Unspecified,
+            overlayOpacity = if (orbitalLook.paletteOverlayEnabled) orbitalLook.paletteOverlayOpacity else 0f,
+            overlayBlendMode = orbitalLook.paletteOverlayBlendMode,
+        )
+
+        var treatedMaterialPrimary = Color.Unspecified
+        var treatedLocalPrimary = Color.Unspecified
+        var treatedMaterialOnSurfaceVariant = Color.Unspecified
+        var optOutMaterialPrimary = Color.Unspecified
+        var optOutLocalPrimary = Color.Unspecified
+        var optOutMaterialOnSurfaceVariant = Color.Unspecified
+        val outerBackdrop = Color(0xFFFF00FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f),
+                LocalGlassEffectsEnabled provides true,
+            ) {
+                LinkpointTheme(palette = palette, layout = orbitalPack) {
+                    val cs = MaterialTheme.colorScheme
+                    val look = LocalLinkpointLook.current
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        ThemedClickableSurface(
+                            onClick = {},
+                            role = ThemedSurfaceRole.CARD,
+                            shape = look.buttonShape,
+                            color = cs.hudOverlaySurface(look),
+                            contentColor = cs.onSurface,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("clickable_orbital_pill_treated"),
+                        ) {
+                            treatedMaterialPrimary = MaterialTheme.colorScheme.primary
+                            treatedLocalPrimary = LocalLinkpointColorScheme.current.primary
+                            treatedMaterialOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        ThemedClickableSurface(
+                            onClick = {},
+                            role = ThemedSurfaceRole.CARD,
+                            shape = look.buttonShape,
+                            color = cs.hudOverlaySurface(look),
+                            contentColor = cs.onSurface,
+                            useDefaultBorder = false,
+                            applySurfaceTreatment = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("clickable_orbital_pill_opt_out"),
+                        ) {
+                            optOutMaterialPrimary = MaterialTheme.colorScheme.primary
+                            optOutLocalPrimary = LocalLinkpointColorScheme.current.primary
+                            optOutMaterialOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("clickable_orbital_pill_treated").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("clickable_orbital_pill_opt_out").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
+        // Both treated and opt-out clickable surfaces provide calibrated frosted tokens
+        assertEquals(expectedFrostedSpec.primary, treatedMaterialPrimary)
+        assertEquals(expectedFrostedSpec.primary, treatedLocalPrimary)
+        assertEquals(expectedFrostedSpec.onSurfaceVariant, treatedMaterialOnSurfaceVariant)
+        assertEquals(expectedFrostedSpec.primary, optOutMaterialPrimary)
+        assertEquals(expectedFrostedSpec.primary, optOutLocalPrimary)
+        assertEquals(expectedFrostedSpec.onSurfaceVariant, optOutMaterialOnSurfaceVariant)
+
+        // At (6, 6) inside a 64x64 circular/pill button, radius=32dp (from 999dp) leaves (6, 6)
+        // outside the circle (distance to (32, 32) = 36.77 > 32), whereas hardcoded 20dp would draw inside.
+        val treatedBitmap = captureNodeBitmap(rootView, "clickable_orbital_pill_treated")
+        assertColorClose(
+            "Orbital pill ThemedClickableSurface must clip frosted shader to 999dp circular contour at (6, 6)",
+            expected = outerBackdrop,
+            actual = treatedBitmap.pixelColor(6, 6),
         )
     }
 

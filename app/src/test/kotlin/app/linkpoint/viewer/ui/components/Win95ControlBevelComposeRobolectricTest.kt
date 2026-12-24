@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -49,6 +52,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -815,6 +819,140 @@ class Win95ControlBevelComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("test_linear_indeterminate")
             .assertIsDisplayed()
             .assertRangeInfoEquals(ProgressBarRangeInfo.Indeterminate)
+    }
+
+    @Test
+    fun retroLinearProgressBlockBoundsHelperMirrorsRtlAndClampsEdgeCases() {
+        val inset = 4f
+        val innerWidth = 100f
+        val blockWidth = 8f
+        val gap = 2f
+        val pitch = blockWidth + gap
+        val trackLeft = inset
+        val trackRight = inset + innerWidth
+
+        // LTR starts at left inner edge and steps rightward by pitch
+        val ltr0 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, blockWidth, gap, isRtl = false)
+        val ltr1 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 1, blockWidth, gap, isRtl = false)
+        val ltr9 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 9, blockWidth, gap, isRtl = false)
+        assertEquals(trackLeft, ltr0.leftPx, 1e-3f)
+        assertEquals(blockWidth, ltr0.widthPx, 1e-3f)
+        assertEquals(trackLeft + pitch, ltr1.leftPx, 1e-3f)
+        assertEquals(blockWidth, ltr1.widthPx, 1e-3f)
+        assertEquals(trackLeft + 9 * pitch, ltr9.leftPx, 1e-3f)
+        assertEquals(blockWidth, ltr9.widthPx, 1e-3f)
+
+        // RTL anchors index 0 to right inner edge and steps leftward by pitch
+        val rtl0 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, blockWidth, gap, isRtl = true)
+        val rtl1 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 1, blockWidth, gap, isRtl = true)
+        val rtl9 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 9, blockWidth, gap, isRtl = true)
+        assertEquals(trackRight - blockWidth, rtl0.leftPx, 1e-3f)
+        assertEquals(trackRight, rtl0.leftPx + rtl0.widthPx, 1e-3f)
+        assertEquals(blockWidth, rtl0.widthPx, 1e-3f)
+        assertEquals(pitch, rtl0.leftPx - rtl1.leftPx, 1e-3f)
+        assertEquals(blockWidth, rtl1.widthPx, 1e-3f)
+        assertEquals(trackRight - 9 * pitch - blockWidth, rtl9.leftPx, 1e-3f)
+        assertEquals(blockWidth, rtl9.widthPx, 1e-3f)
+
+        // Exact horizontal mirror symmetry across all blocks
+        for (i in 0 until 10) {
+            val ltr = resolveRetroLinearProgressBlockBounds(inset, innerWidth, i, blockWidth, gap, isRtl = false)
+            val rtl = resolveRetroLinearProgressBlockBounds(inset, innerWidth, i, blockWidth, gap, isRtl = true)
+            assertEquals(ltr.widthPx, rtl.widthPx, 1e-3f)
+            assertEquals(trackLeft + trackRight, ltr.leftPx + rtl.leftPx + rtl.widthPx, 1e-3f)
+        }
+
+        // Narrow track (innerWidth < blockWidth) clamps single block inside [inset, inset + innerWidth]
+        val narrowInnerWidth = 5f
+        val narrowLtr = resolveRetroLinearProgressBlockBounds(inset, narrowInnerWidth, 0, blockWidth, gap, isRtl = false)
+        val narrowRtl = resolveRetroLinearProgressBlockBounds(inset, narrowInnerWidth, 0, blockWidth, gap, isRtl = true)
+        assertEquals(inset, narrowLtr.leftPx, 1e-3f)
+        assertEquals(narrowInnerWidth, narrowLtr.widthPx, 1e-3f)
+        assertEquals(inset, narrowRtl.leftPx, 1e-3f)
+        assertEquals(narrowInnerWidth, narrowRtl.widthPx, 1e-3f)
+
+        // Partially clipped second block in RTL stays inside [inset, inset + innerWidth]
+        val partialRtl = resolveRetroLinearProgressBlockBounds(inset, 14f, 1, blockWidth, gap, isRtl = true)
+        assertEquals(inset, partialRtl.leftPx, 1e-3f)
+        assertEquals(4f, partialRtl.widthPx, 1e-3f)
+
+        // Out-of-range block index produces zero width in both LTR and RTL
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 10, blockWidth, gap, isRtl = false).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 10, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 25, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+
+        // Negative and non-finite inputs produce zero width (negative inset/gap clamped safely)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, -1, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, 0f, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, -10f, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, 0f, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, -4f, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(Float.NaN, innerWidth, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, Float.NaN, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, Float.POSITIVE_INFINITY, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, blockWidth, Float.NEGATIVE_INFINITY, isRtl = true).widthPx, 1e-3f)
+
+        // Negative inset and gap clamp to 0f without producing negative coordinates
+        val negInsetGapRtl = resolveRetroLinearProgressBlockBounds(-4f, 40f, 0, blockWidth, -2f, isRtl = true)
+        assertEquals(32f, negInsetGapRtl.leftPx, 1e-3f)
+        assertEquals(blockWidth, negInsetGapRtl.widthPx, 1e-3f)
+    }
+
+    @Test
+    fun themedLinearProgressIndicatorRendersCleanlyInRtlForWin95AndWinampThemes() {
+        var activePackKey by mutableStateOf("win95")
+        var activePaletteKey by mutableStateOf("win95_classic")
+        var progressValue by mutableStateOf(0.35f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = LayoutPacks.byKey(activePackKey),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        ThemedLinearProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.fillMaxWidth().testTag("rtl_linear_determinate"),
+                        )
+                        ThemedLinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().testTag("rtl_linear_indeterminate"),
+                        )
+                        ThemedLinearProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.width(12.dp).testTag("rtl_linear_narrow"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for ((packKey, paletteKey, updatedProgress) in listOf(
+            Triple("win95", "win95_classic", 0.7f),
+            Triple("winamp", "winamp_classic", 0.5f),
+        )) {
+            activePackKey = packKey
+            activePaletteKey = paletteKey
+            progressValue = 0.35f
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onAllNodesWithTag("skin_progress_linear_win95", useUnmergedTree = true)
+                .assertCountEquals(3)
+            val _ = composeRule.onNodeWithTag("rtl_linear_determinate")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.35f, range = 0f..1f))
+            val _ = composeRule.onNodeWithTag("rtl_linear_indeterminate")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo.Indeterminate)
+            val _ = composeRule.onNodeWithTag("rtl_linear_narrow")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.35f, range = 0f..1f))
+
+            progressValue = updatedProgress
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("rtl_linear_determinate")
+                .assertRangeInfoEquals(ProgressBarRangeInfo(current = updatedProgress, range = 0f..1f))
+        }
     }
 
     @Test
