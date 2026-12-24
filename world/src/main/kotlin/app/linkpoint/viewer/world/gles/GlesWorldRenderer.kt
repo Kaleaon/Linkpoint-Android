@@ -24,6 +24,7 @@ import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.PrecipitationKind
+import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
@@ -103,6 +104,7 @@ import app.linkpoint.core.scene.StudioLight
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.effectiveBaseColorTexture
@@ -305,7 +307,11 @@ class GlesWorldRenderer(
     private val legacyBumpCache = GlesLegacyBumpCache()
     private val splitSpecularPackCache: SplitSpecularPackCache
         get() = sharedPool.splitSpecularPackCache
-    private val splitSpecularGpuCache = GlesSplitSpecularCache()
+    private val splitSpecularGpuCache = GlesSplitSpecularCache(
+        maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
+        stagingPool = sharedPool.textureStagingPool,
+    )
 
     private data class GlesSpecularBinding(
         val glId: Int,
@@ -954,6 +960,7 @@ class GlesWorldRenderer(
     private var adaptiveExposureEv: Float = 0f
     private var lastSyncedBounceLightLevel: Int = -1
     private var lastSyncedAdaptiveExposureEnabled: Boolean = false
+    private var lastSyncedPhototoolsExposureOverride: Boolean = false
     private var lastWeatherShelterCheckNs = 0L
     private var cachedWeatherSheltered = false
     private val baseSunLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
@@ -1664,6 +1671,10 @@ class GlesWorldRenderer(
                 it.initFallbacks()
                 syncAnisotropy(it)
             }
+        splitSpecularGpuCache.resize(
+            newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
+            newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+        )
         val effectiveShadowDetail = if (caps.allowShadowMaps) shadowDetail else 0
         val lib = GlesShaderLibrary(
             preferEs3 = es3Pipeline,
@@ -2210,7 +2221,9 @@ class GlesWorldRenderer(
             textureFetcher = textureFetcher,
             previewMipCount = tex?.previewMipCount ?: 0,
             upgradedOnGpuCount = tex?.upgradedOnGpuCount ?: 0,
-            texBytesUsed = (tex?.textureBytesUsed ?: 0L) + (tex?.mediaTextureBytesUsed ?: 0L),
+            texBytesUsed = (tex?.textureBytesUsed ?: 0L) +
+                (tex?.mediaTextureBytesUsed ?: 0L) +
+                splitSpecularGpuCache.estimatedGpuBytes,
             gpuTextureEvictions = tex?.gpuTextureEvictions ?: 0L,
             gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: 0L,
             skipFrameIdleCount = skipFrameStats.idleCount,
@@ -2236,6 +2249,7 @@ class GlesWorldRenderer(
             mediaTextureBytes = tex?.mediaTextureBytesUsed ?: 0L,
             legacyBumpTextureBytes = legacyBumpCache.estimatedGpuBytes,
             skyIblTextureBytes = skyIblManager?.estimatedGpuBytes ?: 0L,
+            splitSpecularTextureBytes = splitSpecularGpuCache.estimatedGpuBytes,
             sharedGeometryCacheBytes = sharedGeometryBytes,
             ownedDrawnGeometryBytes = ownedDrawnGeometryTracker.totalBytes,
             environmentGeometryBytes = envPasses?.estimatedGeometryBytes ?: 0L,
@@ -2476,10 +2490,13 @@ class GlesWorldRenderer(
         )
         val currentBounceLevel = bounceLightLevel
         val currentAdaptiveExposure = adaptiveExposureEnabled
+        val currentLook = cinematicLook
+        val currentPhototoolsExposureOverride = CinematicLook.hasPhototoolsExposureOverride(currentLook)
         val envSynced =
             nowNanos - lastEnvSyncNanos > 500_000_000L ||
                 currentBounceLevel != lastSyncedBounceLightLevel ||
-                currentAdaptiveExposure != lastSyncedAdaptiveExposureEnabled
+                currentAdaptiveExposure != lastSyncedAdaptiveExposureEnabled ||
+                currentPhototoolsExposureOverride != lastSyncedPhototoolsExposureOverride
         if (envSynced) {
             val interiorDt = if (lastInteriorSyncNanos == 0L) {
                 1f
@@ -2490,6 +2507,7 @@ class GlesWorldRenderer(
             lastInteriorSyncNanos = nowNanos
             lastSyncedBounceLightLevel = currentBounceLevel
             lastSyncedAdaptiveExposureEnabled = currentAdaptiveExposure
+            lastSyncedPhototoolsExposureOverride = currentPhototoolsExposureOverride
             latestEnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
             envPasses?.updateEnvironment(latestEnvSample, waterHeight, camPos, lighting)
             lighting.lightColor.copyInto(baseSunLightColor, destinationOffset = 0, startIndex = 0, endIndex = 3)
@@ -2500,6 +2518,8 @@ class GlesWorldRenderer(
                 bounceLightLevel = currentBounceLevel,
                 adaptiveExposureEnabled = currentAdaptiveExposure,
                 dtSeconds = interiorDt,
+                sky = latestEnvSample.sky,
+                look = currentLook,
             )
         }
         val dynamicIblFlag = dynamicSkyIbl
@@ -4709,6 +4729,7 @@ class GlesWorldRenderer(
             look = lookSnap,
             comparison = cinematicLookComparison,
             liveSplitWipeAllowed = splitAvailability.available,
+            sky = latestEnvSample.sky,
         )
         val grade = resolvedGrade.activeGrade
         val effectiveFilter = resolveEffectiveGlesRenderFilter(renderDebugFilter, lookSnap.isolateSelfOnly, ownLocalId)
@@ -5016,6 +5037,9 @@ class GlesWorldRenderer(
             val activeAdaptiveExposure = adaptiveExposureEnabled
             val ssaoRequested = activeSsaoQuality != app.linkpoint.viewer.world.SsaoQuality.OFF
             val depthTexUnsupported = post?.isDepthTexUnsupported == true
+            val gradeToneMapperActive =
+                grade.toneMapper != ToneMapperCurve.NEUTRAL ||
+                    (resolvedGrade.splitWipeEnabled && resolvedGrade.referenceGrade?.let { it.toneMapper != ToneMapperCurve.NEUTRAL } == true)
             val postBloomProgram = resolveGlesOffscreenPostProgram(
                 lib = lib,
                 isEs3 = isEs3,
@@ -5027,6 +5051,8 @@ class GlesWorldRenderer(
                 ssrEnabled = activeSsrEnabled,
                 adaptiveExposureActive = activeAdaptiveExposure,
                 depthTexUnsupported = depthTexUnsupported,
+                toneMapperActive = gradeToneMapperActive,
+                adaptiveExposureEv = adaptiveExposureEv,
             )
             val wantOffscreenPost = postBloomProgram != null
             val wantBloom = wantOffscreenPost && aurora.bloomEnabled
@@ -5176,7 +5202,7 @@ class GlesWorldRenderer(
                     ssaoQuality = activeSsaoQuality,
                     ssrEnabled = activeSsrEnabled,
                     adaptiveExposureEnabled = activeAdaptiveExposure,
-                    adaptiveExposureEv = if (activeAdaptiveExposure) adaptiveExposureEv else 0f,
+                    adaptiveExposureEv = adaptiveExposureEv,
                     fovDegrees = fovDegrees,
                     aspect = aspect,
                     counters = frameCounters,
@@ -5906,50 +5932,56 @@ class GlesWorldRenderer(
             )
         }
 
-        // 2. Terrain heightmap
-        if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
-            val activeTerrainCuller = if (cubemapPoseOverride != null) null else frustumCuller
-            val activeTerrainDrawDistance =
-                if (cubemapPoseOverride != null) Float.POSITIVE_INFINITY else effectiveDrawDistanceMeters()
-            env.drawTerrain(
-                lib[GlesShaderProgramId.TERRAIN],
-                viewProjMat,
-                lighting,
-                viewCamPos,
-                aurora,
-                linearOutput = linearSceneOutput,
-                frustumCuller = activeTerrainCuller,
-                maxDrawDistance = activeTerrainDrawDistance,
-                uboReady = es3Pipeline && uniformBuffers.isReady,
-                lightCount = activeLights.size,
-                lightPosRange = lightPosRangeBuf,
-                lightColorInt = lightColorIntBuf,
-                projectors = activeProjectors,
-                projectorBuffers = projectorUniformBuffers,
-                counters = frameCounters,
-                skyIbl = skyIblManager,
-                iblAmbiance = localProbeAmbiance.currentAmbiance,
-            )
-        }
+        // 2 & 3. Opaque terrain + prims/meshes/avatars (write ES 3.0 MRT material mask when SSR is active)
+        post?.beginOpaqueMaterialMaskPass()
+        try {
+            // 2. Terrain heightmap
+            if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
+                val activeTerrainCuller = if (cubemapPoseOverride != null) null else frustumCuller
+                val activeTerrainDrawDistance =
+                    if (cubemapPoseOverride != null) Float.POSITIVE_INFINITY else effectiveDrawDistanceMeters()
+                env.drawTerrain(
+                    lib[GlesShaderProgramId.TERRAIN],
+                    viewProjMat,
+                    lighting,
+                    viewCamPos,
+                    aurora,
+                    linearOutput = linearSceneOutput,
+                    frustumCuller = activeTerrainCuller,
+                    maxDrawDistance = activeTerrainDrawDistance,
+                    uboReady = es3Pipeline && uniformBuffers.isReady,
+                    lightCount = activeLights.size,
+                    lightPosRange = lightPosRangeBuf,
+                    lightColorInt = lightColorIntBuf,
+                    projectors = activeProjectors,
+                    projectorBuffers = projectorUniformBuffers,
+                    counters = frameCounters,
+                    skyIbl = skyIblManager,
+                    iblAmbiance = localProbeAmbiance.currentAmbiance,
+                )
+            }
 
-        // 3. Opaque prims, meshes, sculpts, avatars, attachments
-        GLES20.glDisable(GLES20.GL_BLEND)
-        GLES20.glDepthMask(true)
-        GLES20.glEnable(GLES20.GL_CULL_FACE)
-        GLES20.glCullFace(GLES20.GL_BACK)
-        val mainOpaque = reflectionCulling.filterMainOpaque(buckets.opaque)
-        drawBucket(
-            mainOpaque,
-            lib,
-            tex,
-            env,
-            aurora,
-            directToneMap,
-            isTransparentPass = false,
-            cameraPos = viewCamPos,
-            batches = if (mainOpaque === buckets.opaque) buckets.opaqueBatches else emptyList(),
-            counters = frameCounters,
-        )
+            // 3. Opaque prims, meshes, sculpts, avatars, attachments
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glDepthMask(true)
+            GLES20.glEnable(GLES20.GL_CULL_FACE)
+            GLES20.glCullFace(GLES20.GL_BACK)
+            val mainOpaque = reflectionCulling.filterMainOpaque(buckets.opaque)
+            drawBucket(
+                mainOpaque,
+                lib,
+                tex,
+                env,
+                aurora,
+                directToneMap,
+                isTransparentPass = false,
+                cameraPos = viewCamPos,
+                batches = if (mainOpaque === buckets.opaque) buckets.opaqueBatches else emptyList(),
+                counters = frameCounters,
+            )
+        } finally {
+            post?.endOpaqueMaterialMaskPass()
+        }
 
         // 4. Water surface & marked water prims
         var waterDepthCapturedInPass = false
@@ -8642,6 +8674,7 @@ class GlesWorldRenderer(
             releasePostTargets = ::releaseOffscreenPostTargets,
             releaseShadowTargets = { envPasses?.releaseShadowTargets() },
             trimSkyIbl = { aggressive -> skyIblManager?.trimMemory(aggressive) },
+            trimSplitSpecular = { aggressive -> splitSpecularGpuCache.trimMemory(aggressive) },
             refreshGpuMemoryStats = ::refreshGpuMemoryStatsAfterTrim,
         )
         refreshStatsAfterTrim()
@@ -8790,6 +8823,10 @@ class GlesWorldRenderer(
     private fun applyResolvedBudgetOnGlThread(budget: MemoryBudgetProfile) {
         lastResolvedBudget = budget
         textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+        splitSpecularGpuCache.resize(
+            newMaxEntries = budget.gpuSplitSpecularCacheEntries,
+            newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+        )
         val activeBuffers = collectActiveMeshBuffers()
         resizeAndSweepGpuGeometryCaches(
             budget = budget,
@@ -8829,6 +8866,7 @@ class GlesWorldRenderer(
         if (request.flushTextures) {
             predictivePreloadCoordinator.clearWarmQueue()
             textures?.flushCachedTextures()
+            splitSpecularGpuCache.clear()
             envPasses?.resetTerrainPbrCaches()
         }
         if (request.flushMedia) {
@@ -8878,6 +8916,7 @@ class GlesWorldRenderer(
             },
             clearSculptFaceCache = { pickingSupport.clearSculptFaceCache() },
             evictInactiveTextures = { textures?.evictInactiveOnRegionChange() },
+            clearSplitSpecularCache = { splitSpecularGpuCache.clear() },
             releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
             releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
             releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
@@ -9166,23 +9205,31 @@ fun resolveEffectiveGlesCinematicGrade(
     look: CinematicLookSettings,
     comparison: CinematicLookComparisonState,
     liveSplitWipeAllowed: Boolean = true,
+    sky: Sky? = null,
 ): GlesResolvedCinematicGrade {
+    val resolveGrade: (CinematicLookSettings) -> ResolvedCinematicGrade = { settings ->
+        if (sky != null) {
+            CinematicLook.resolveForSky(settings, sky)
+        } else {
+            CinematicLook.resolve(settings)
+        }
+    }
     val safeComparison = comparison.sanitized()
     if (safeComparison.bypassActive) {
         val refLook = safeComparison.referenceLook ?: CinematicLookSettings.DEFAULT
         return GlesResolvedCinematicGrade(
-            activeGrade = CinematicLook.resolve(refLook),
+            activeGrade = resolveGrade(refLook),
             referenceGrade = null,
             splitWipeEnabled = false,
             splitRatio = safeComparison.splitRatio,
         )
     }
-    val activeGrade = CinematicLook.resolve(look)
+    val activeGrade = resolveGrade(look)
     if (liveSplitWipeAllowed && safeComparison.splitWipeEnabled) {
         val refLook = safeComparison.referenceLook ?: CinematicLookSettings.DEFAULT
         return GlesResolvedCinematicGrade(
             activeGrade = activeGrade,
-            referenceGrade = CinematicLook.resolve(refLook),
+            referenceGrade = resolveGrade(refLook),
             splitWipeEnabled = true,
             splitRatio = safeComparison.splitRatio,
         )

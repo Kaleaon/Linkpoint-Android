@@ -688,4 +688,95 @@ class CacheStorageBreakdownComposeRobolectricTest {
             host.cacheOverview.value = originalOverview
         }
     }
+
+    @Test
+    fun clearAllDialogExcludesSharedWebViewOverheadAndProtectedTranslationPacksWhileKeepingSharedRows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val mib = AssetCacheManager.BYTES_PER_MIB
+
+        val agniBytes = 10L * mib
+        val osgridBytes = 5L * mib
+        val sharedWebViewBytes = 2L * mib
+        val mlKitTotalBytes = 90L * mib
+        val mlKitReclaimableBytes = 30L * mib
+        val totalSharedBytes = sharedWebViewBytes + mlKitTotalBytes
+        val expectedClearAllReclaimable = agniBytes + osgridBytes + mlKitReclaimableBytes
+
+        val testOverview = CacheOverview(
+            totalBytesUsed = agniBytes,
+            totalLimitBytes = 2048L * mib,
+            freeDiskBytes = 4L * AssetCacheManager.BYTES_PER_GIB,
+            externalLocation = false,
+            rootPath = "/tmp/cache/grids/agni",
+            buckets = CacheBucket.entries.map { bucket ->
+                BucketStats(
+                    bucket = bucket,
+                    bytesUsed = if (bucket == CacheBucket.TEXTURES) agniBytes else 0L,
+                    limitBytes = 256L * mib,
+                    entryCount = if (bucket == CacheBucket.TEXTURES) 1 else 0,
+                    hits = 0L,
+                    misses = 0L,
+                    enabled = true,
+                )
+            },
+            activeGridKey = Grid.AGNI.key,
+            allGridsBytesUsed = agniBytes + osgridBytes,
+            cachedGridCount = 2,
+            gridEntries = listOf(
+                GridCacheSummary(gridKey = Grid.AGNI.key, bytesUsed = agniBytes, isActive = true),
+                GridCacheSummary(gridKey = Grid.OSGRID.key, bytesUsed = osgridBytes, isActive = false),
+            ),
+            externalContributorBytes = mapOf(
+                AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS to mlKitTotalBytes,
+                AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES to osgridBytes + sharedWebViewBytes,
+            ),
+            externalContributorsTotalBytes = mlKitTotalBytes + osgridBytes + sharedWebViewBytes,
+            activeGridBytesUsed = agniBytes,
+            sharedExternalBytesUsed = totalSharedBytes,
+            sharedExternalContributorBytes = mapOf(
+                AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS to mlKitTotalBytes,
+                AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES to sharedWebViewBytes,
+            ),
+            sharedReclaimableExternalBytes = mlKitReclaimableBytes,
+            sharedPreservedExternalBytes = totalSharedBytes - mlKitReclaimableBytes,
+            clearAllReclaimableBytes = expectedClearAllReclaimable,
+        )
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LazyColumn {
+                            storageAndCacheSettingsItems(host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(testOverview)
+            }
+            composeRule.waitForIdle()
+
+            // Shared App Storage rows still display full on-disk sizes (90.0 MB and 2.0 MB).
+            val sharedPanel = composeRule.onNodeWithTag("settings_cache_shared_storage_panel")
+            val _ = sharedPanel.performScrollTo()
+            val _ = sharedPanel.assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_shared_size_${AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS}")
+                .assertTextContains("90.0 MB")
+            val _ = composeRule.onNodeWithTag("settings_cache_shared_size_${AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES}")
+                .assertTextContains("2.0 MB")
+
+            // Clear All Grids dialog promises only 45.0 MB total (10 + 5 + 30), excluding 2 MB WebView overhead and 60 MB protected packs.
+            val clearAllBtn = composeRule.onNodeWithTag("settings_cache_clear_all")
+            val _ = clearAllBtn.performScrollTo()
+            val _ = clearAllBtn.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("45.0 MB total", substring = true).assertIsDisplayed()
+        } finally {
+            host.cacheOverview.value = originalOverview
+        }
+    }
 }
