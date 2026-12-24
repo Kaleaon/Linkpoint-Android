@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -332,6 +335,136 @@ class OfflineColladaExportHelperTest {
             assertTrue("Expected ZipOutputStream to be closed on write failure", zipClosed)
             assertFalse("Expected caller OutputStream to remain open on write failure", callerClosed)
             assertEquals(0, cacheDir.listFiles().orEmpty().size)
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun exportLodZipBundlesResolvedLocalTexturePngsAndSingleDaeOmitsBrokenTexturePaths() {
+        val texFound = UUID.fromString("11111111-aaaa-bbbb-cccc-222222222222")
+        val texMissing = UUID.fromString("33333333-dddd-eeee-ffff-444444444444")
+        val fakePng = byteArrayOf(
+            0x89.toByte(),
+            0x50,
+            0x4E,
+            0x47,
+            0x0D,
+            0x0A,
+            0x1A,
+            0x0A,
+            0x01,
+            0x02,
+            0x03,
+            0x04,
+        )
+        val prim = SimObject(
+            localId = 4001L,
+            fullId = UUID(0L, 4001L),
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = FaceAppearance.BLANK_ID,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = mapOf(
+                    0 to FaceAppearance(
+                        textureId = texFound,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                    ),
+                    1 to FaceAppearance(
+                        textureId = texMissing,
+                        color = floatArrayOf(0.4f, 0.5f, 0.6f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                    ),
+                ),
+            ),
+        )
+        val pngReader: (UUID) -> ByteArray? = { id ->
+            if (id == texFound) fakePng else null
+        }
+
+        // Single .dae must omit relative texture paths even when localTexturePngReader is provided.
+        val singleOut = ByteArrayOutputStream()
+        val singleSummary = OfflineColladaExportHelper.exportSingleDaeToStream(
+            prims = listOf(prim),
+            output = singleOut,
+            localTexturePngReader = pngReader,
+        )
+        val singleXml = singleOut.toString(Charsets.UTF_8.name())
+        assertEquals(1, singleSummary.fileCount)
+        assertFalse(singleXml.contains("<library_images>"))
+        assertFalse(singleXml.contains("textures/$texFound.png"))
+
+        // LOD ZIP package bundles resolved PNGs and references textures/<uuid>.png in LOD .dae files.
+        val cacheDir = Files.createTempDirectory("offline_collada_textures_cache_").toFile()
+        try {
+            val zipOut = ByteArrayOutputStream()
+            val zipSummary = OfflineColladaExportHelper.exportLodZipToStream(
+                prims = listOf(prim),
+                output = zipOut,
+                cacheDir = cacheDir,
+                localTexturePngReader = pngReader,
+            )
+            assertEquals(6, zipSummary.fileCount)
+
+            val entries = LinkedHashMap<String, ByteArray>()
+            ZipInputStream(ByteArrayInputStream(zipOut.toByteArray())).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    entries[entry.name] = zis.readBytes()
+                    zis.closeEntry()
+                }
+            }
+
+            val expectedTextureEntry = "textures/$texFound.png"
+            assertEquals(
+                setOf(
+                    "high_lod.dae",
+                    "medium_lod.dae",
+                    "low_lod.dae",
+                    "lowest_lod.dae",
+                    "physics_convex.dae",
+                    expectedTextureEntry,
+                ),
+                entries.keys,
+            )
+            assertArrayEquals(fakePng, entries[expectedTextureEntry])
+            assertFalse("textures/$texMissing.png" in entries)
+
+            val highXml = entries.getValue("high_lod.dae").toString(Charsets.UTF_8)
+            assertTrue(highXml.contains("<library_images>"))
+            assertTrue(highXml.contains("<init_from>$expectedTextureEntry</init_from>"))
+            assertTrue(highXml.contains("<diffuse><texture "))
+            assertTrue(highXml.contains("<diffuse><color "))
+
+            val physXml = entries.getValue("physics_convex.dae").toString(Charsets.UTF_8)
+            assertFalse(physXml.contains("<library_images>"))
+
+            // Staging LOD_ZIP_PACKAGE forwards localTexturePngReader and reports bundled PNG in fileCount.
+            val stagedZip = OfflineColladaExportHelper.stageExportToCacheFile(
+                prims = listOf(prim),
+                format = OfflineColladaExportFormat.LOD_ZIP_PACKAGE,
+                cacheDir = cacheDir,
+                localTexturePngReader = pngReader,
+            )
+            try {
+                assertEquals(6, stagedZip.summary.fileCount)
+                assertTrue(stagedZip.file.isFile && stagedZip.file.length() > 0L)
+            } finally {
+                val _ = stagedZip.file.delete()
+            }
         } finally {
             val _ = cacheDir.deleteRecursively()
         }
