@@ -1567,7 +1567,7 @@ fun OfflineGridScreen(
                         )
                     }
                     item(key = "offline_grid_iar") {
-                        OfflineGridIarPanel()
+                        OfflineGridIarPanel(localStatus = localStatus)
                     }
                     item(key = "offline_grid_pfs") {
                         OfflineGridPfsProjectPanel(

@@ -587,6 +587,7 @@
     <string name="offline_grid_iar_malformed_path">Архив содержит небезопасный или некорректный путь.</string>
     <string name="offline_grid_iar_open_failed">Не удалось открыть выбранный архив .iar.</string>
     <string name="offline_grid_iar_select_folders">Выберите папки для импорта</string>
+    <string name="offline_grid_iar_server_required">Запустите локальный сервер грида перед импортом архива .iar.</string>
     <string name="offline_grid_iar_summary">Версия %1$s · Папки: %2$s · Предметы: %3$s · Ассеты: %4$s</string>
     <string name="offline_grid_iar_working">Чтение архива .iar…</string>
     <string name="offline_grid_pfs_open_btn">Открыть .pfs</string>
