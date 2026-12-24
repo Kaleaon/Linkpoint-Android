@@ -1,11 +1,18 @@
 package app.linkpoint.viewer.ui
 
 import android.speech.SpeechRecognizer
+import androidx.activity.ComponentDialog
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -18,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.CommandPaletteRegistry
 import app.linkpoint.core.mcp.McpApprovalChoice
@@ -26,8 +34,13 @@ import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpSessionBridge
 import app.linkpoint.core.mcp.McpToolPermission
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.SpeechRecognitionCallback
 import app.linkpoint.viewer.voice.SpeechRecognizerClient
@@ -41,6 +54,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowDialog
 
 /**
  * Behavioral Robolectric Compose UI tests for [CommandPaletteSheetContent] and the `Ctrl+K`
@@ -351,5 +365,135 @@ class CommandPaletteComposeRobolectricTest {
         composeRule.runOnIdle { showSheet = false }
         composeRule.waitForIdle()
         assertFalse("Spatial voice must be restored when sheet closes", voiceMic.muted)
+    }
+
+    @Test
+    fun hostedWorldCommandPaletteSheetEmitsSingleDrawerOpenAndCloseCues() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var activeTool by mutableStateOf(ActiveWorldTool.NONE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    val performUiAudio = rememberUiAudioPerformer()
+                    var prevActiveTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+                    LaunchedEffect(activeTool) {
+                        if (activeTool != prevActiveTool) {
+                            if (activeTool != ActiveWorldTool.NONE) {
+                                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                            } else if (prevActiveTool != ActiveWorldTool.NONE) {
+                                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                            }
+                        }
+                        prevActiveTool = activeTool
+                    }
+                    if (activeTool == ActiveWorldTool.COMMAND_PALETTE) {
+                        WorldCommandPaletteSheet(
+                            host = app.host,
+                            playTransitionSound = false,
+                            onDismiss = { activeTool = ActiveWorldTool.NONE },
+                            onDispatchShortcutAction = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
+
+        composeRule.runOnIdle { activeTool = ActiveWorldTool.COMMAND_PALETTE }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("command_palette_sheet").assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), capturedSounds)
+
+        composeRule.runOnUiThread {
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog()) { "Expected active Command Palette dialog" }
+            (dialog as ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(ActiveWorldTool.NONE, activeTool)
+        assertEquals(
+            listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE),
+            capturedSounds,
+        )
+    }
+
+    @Test
+    fun standaloneWorldCommandPaletteSheetDefaultsToPlayingTransitionSound() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var showSheet by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    if (showSheet) {
+                        WorldCommandPaletteSheet(
+                            host = app.host,
+                            onDismiss = { showSheet = false },
+                            onDispatchShortcutAction = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
+
+        composeRule.runOnIdle { showSheet = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("command_palette_sheet").assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), capturedSounds)
+
+        composeRule.runOnUiThread {
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog()) { "Expected active Command Palette dialog" }
+            (dialog as ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertFalse(showSheet)
+        assertEquals(
+            listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE),
+            capturedSounds,
+        )
+    }
+
+    @Test
+    fun desktopMenuItemForOpenCommandPaletteSuppressesButtonTapAudio() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var clicked = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    val focusRequester = remember { FocusRequester() }
+                    DesktopDropdownMenuItemRow(
+                        id = "command_palette",
+                        label = "Command Palette",
+                        shortcutLabel = "Ctrl+K",
+                        checked = null,
+                        isActive = false,
+                        enabled = true,
+                        minHeight = 32.dp,
+                        focusRequester = focusRequester,
+                        onFocused = {},
+                        onClick = { clicked = true },
+                        sound = resolveDesktopDropdownItemSound(DesktopMenuAction.OpenCommandPalette),
+                        modifier = Modifier.testTag("test_desktop_menu_open_command_palette"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("test_desktop_menu_open_command_palette").performClick()
+        composeRule.waitForIdle()
+        assertTrue(clicked)
+        assertTrue(
+            "OpenCommandPalette desktop menu item must suppress BUTTON_TAP audio",
+            capturedSounds.isEmpty(),
+        )
     }
 }

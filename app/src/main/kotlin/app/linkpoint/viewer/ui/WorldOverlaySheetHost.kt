@@ -1448,6 +1448,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                     WorldCommandPaletteSheet(
                         host = host,
                         startVoiceOnOpen = commandPaletteStartVoice,
+                        playTransitionSound = false,
                         onDismiss = {
                             commandPaletteStartVoice = false
                             activeTool = ActiveWorldTool.NONE

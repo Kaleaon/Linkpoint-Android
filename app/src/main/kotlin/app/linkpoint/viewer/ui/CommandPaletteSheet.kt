@@ -124,6 +124,7 @@ internal data class CommandPaletteFeedback(
 internal fun WorldCommandPaletteSheet(
     host: ViewerHost,
     startVoiceOnOpen: Boolean = false,
+    playTransitionSound: Boolean = true,
     onDismiss: () -> Unit,
     onDispatchShortcutAction: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -178,6 +179,7 @@ internal fun WorldCommandPaletteSheet(
         },
         paneTitleText = stringResource(R.string.world_command_palette_title),
         sheetState = sheetState,
+        playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
     ) {
