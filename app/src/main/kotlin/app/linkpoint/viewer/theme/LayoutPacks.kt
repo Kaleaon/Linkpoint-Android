@@ -526,7 +526,64 @@ object LayoutPacks {
     val MAC_AQUA: LayoutPack = CanonicalLayoutPacks.MAC_AQUA
     val TERMINAL: LayoutPack = CanonicalLayoutPacks.TERMINAL
     val PIP_BOY: LayoutPack = CanonicalLayoutPacks.PIP_BOY
-    val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS
+    private val SWISS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 26.dp,
+            headerStyle = DesktopHeaderStyle.RULE,
+            cornerStyle = DesktopCornerStyle.SHARP,
+            panelRadius = 0.dp,
+            controlRadius = 0.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 6.dp,
+                blurRadius = 16.dp,
+                color = Color(0x26000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.02f,
+            textTransform = DesktopTextTransform.NONE,
+            dropdownRadius = 0.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 8.dp,
+                blurRadius = 20.dp,
+                color = Color(0x26000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 0.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 0.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 0.dp,
+            buttonRadius = 0.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 4.dp,
+                blurRadius = 12.dp,
+                color = Color(0x1F000000),
+            ),
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 26.dp,
+            titleCapRadius = 0.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = false,
+        ),
+    )
+
+    val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS.copy(
+        desktopAdaptation = SWISS_DESKTOP_ADAPTATION,
+    )
     val BRUTALIST: LayoutPack = CanonicalLayoutPacks.BRUTALIST
     val SKEUOMORPH: LayoutPack = CanonicalLayoutPacks.SKEUOMORPH
     private val LCARS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
@@ -877,6 +934,7 @@ object LayoutPacks {
     val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
         when (pack.key) {
             STARGATE.key -> STARGATE
+            SWISS.key -> SWISS
             LCARS.key -> LCARS
             METRO.key -> METRO
             FRUTIGER_AERO.key -> FRUTIGER_AERO

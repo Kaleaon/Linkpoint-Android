@@ -23,6 +23,7 @@ import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.voice.VoiceCaptionLayoutMode
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
@@ -215,6 +216,7 @@ class VoiceCaptionSpatialOverlayRobolectricTest {
                     val colors = resolveSoundRadarCaptionPillContrastColors(
                         colorScheme = MaterialTheme.colorScheme,
                         extra = LocalLinkpoint.current,
+                        look = LocalLinkpointLook.current,
                     )
                     val _ = resolvedPillColors.add(colors)
                 }
