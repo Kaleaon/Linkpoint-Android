@@ -1277,9 +1277,10 @@ internal fun NotificationHubSummaryBanner(
                     .fillMaxWidth()
                     .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (isCompactScale) 2.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
@@ -1293,6 +1294,7 @@ internal fun NotificationHubSummaryBanner(
                         text = stringResource(R.string.shell_notification_center_do_not_disturb),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurface,
+                        modifier = Modifier.weight(1f),
                     )
                 }
                 ThemedSwitch(
@@ -1865,48 +1867,36 @@ private fun NotificationCard(
                                 )
                             }
                             if (showGroupAttachmentActions) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                ) {
-                                    ThemedButton(
-                                        onClick = {
-                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
-                                                host.session.acceptGroupNoticeAttachment(liveGroupNotice)
-                                            }
-                                        },
-                                        enabled = isConnected,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("notif_group_notice_save_${item.id}"),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.social_info_save_attachment),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    ThemedButton(
-                                        onClick = {
-                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
-                                                host.session.declineGroupNoticeAttachment(liveGroupNotice)
-                                            }
-                                        },
-                                        enabled = isConnected,
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("notif_group_notice_decline_${item.id}"),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.shell_notification_center_decline),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
+                                val attachmentSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                                AdaptiveCardActionBar(
+                                    actions = listOf(
+                                        AdaptiveCardButtonAction(
+                                            label = stringResource(R.string.social_info_save_attachment),
+                                            enabled = isConnected,
+                                            variant = ThemedButtonVariant.PRIMARY,
+                                            onClick = {
+                                                val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                    host.session.acceptGroupNoticeAttachment(liveGroupNotice)
+                                                }
+                                            },
+                                            testTag = "notif_group_notice_save_${item.id}",
+                                        ),
+                                        AdaptiveCardButtonAction(
+                                            label = stringResource(R.string.shell_notification_center_decline),
+                                            enabled = isConnected,
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            onClick = {
+                                                val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                                                    host.session.declineGroupNoticeAttachment(liveGroupNotice)
+                                                }
+                                            },
+                                            testTag = "notif_group_notice_decline_${item.id}",
+                                        ),
+                                    ),
+                                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                                    horizontalSpacing = attachmentSpacing,
+                                    verticalSpacing = attachmentSpacing,
+                                )
                             }
                         }
                     }

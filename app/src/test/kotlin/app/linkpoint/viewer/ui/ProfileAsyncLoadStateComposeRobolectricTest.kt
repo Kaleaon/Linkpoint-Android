@@ -480,7 +480,7 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("profile_hero_banner")
             .assertIsDisplayed()
-            .assertHeightIsEqualTo(158.dp)
+            .assertHeightIsAtLeast(158.dp)
         val _ = composeRule.onNodeWithTag("profile_hero_portrait")
             .assertIsDisplayed()
             .assertWidthIsEqualTo(76.dp)

@@ -32,7 +32,6 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -280,8 +279,11 @@ internal fun ColumnScope.InventoryContentListSection(
                                     onLibraryPathChange(libraryPath + f.id)
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
-                                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                                onPathChange(inv.navigationPathTo(f.id))
+                                val targetPath = inv.navigationPathTo(f.id)
+                                host.inventoryNavigation.navigateToLocation(
+                                    InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
+                                )
+                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
@@ -360,8 +362,11 @@ internal fun ColumnScope.InventoryContentListSection(
                                     onLibraryPathChange(libraryPath + f.id)
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
-                                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                                onPathChange(inv.navigationPathTo(f.id))
+                                val targetPath = inv.navigationPathTo(f.id)
+                                host.inventoryNavigation.navigateToLocation(
+                                    InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
+                                )
+                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))

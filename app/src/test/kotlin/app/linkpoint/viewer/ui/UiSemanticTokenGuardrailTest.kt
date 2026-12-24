@@ -370,8 +370,15 @@ class UiSemanticTokenGuardrailTest {
      * `LocalLinkpointDensity.current` / `LocalLinkpointLook.current.densityTokens` (or
      * `LookResolver.densityTokensFor` in Glance widgets), or document genuine optical offsets /
      * fixed hardware geometry with `// guardrail-allow-literal-padding: <reason>`.
+     *
+     * Note: `McpControlCenterScreen.kt` and `McpHudOverlays.kt` are protected under the
+     * `security` category in `.github/sensitive-paths.json` and are deferred to a dedicated
+     * maintainer-reviewed PR.
      */
-    private val legacyLiteralPaddingAllowlist = emptyMap<String, Int>()
+    private val legacyLiteralPaddingAllowlist = mapOf(
+        "McpControlCenterScreen.kt" to 8,
+        "McpHudOverlays.kt" to 2,
+    )
 
     /**
      * Ratcheted per-file ceiling for unexempted `contentPadding = PaddingValues(...)` calls
@@ -380,8 +387,13 @@ class UiSemanticTokenGuardrailTest {
      * (`screenContentPadding`, `cardContentPadding`, `rowContentPadding`, `buttonContentPadding`,
      * `textButtonContentPadding`, `menuItemContentPadding`), or document genuine exceptions with
      * `// guardrail-allow-literal-content-padding: <reason>` (or `// guardrail-allow-literal-padding: <reason>`).
+     *
+     * Note: `McpControlCenterScreen.kt` is protected under the `security` category in
+     * `.github/sensitive-paths.json` and is deferred to a dedicated maintainer-reviewed PR.
      */
-    private val legacyLiteralContentPaddingAllowlist = emptyMap<String, Int>()
+    private val legacyLiteralContentPaddingAllowlist = mapOf(
+        "McpControlCenterScreen.kt" to 1,
+    )
 
     /**
      * Ratcheted per-file ceiling for unexempted `Spacer(...)` calls containing literal `>= 8.dp`
@@ -389,8 +401,13 @@ class UiSemanticTokenGuardrailTest {
      * `ResolvedDensityTokens` (`itemSpacing`, `listSpacing`, `sectionSpacing`, `minTouchTarget`),
      * or document genuine optical offsets / fixed hardware geometry with
      * `// guardrail-allow-literal-spacer: <reason>` (or `// guardrail-allow-literal-padding: <reason>`).
+     *
+     * Note: `McpControlCenterScreen.kt` is protected under the `security` category in
+     * `.github/sensitive-paths.json` and is deferred to a dedicated maintainer-reviewed PR.
      */
-    private val legacyLiteralSpacerAllowlist = emptyMap<String, Int>()
+    private val legacyLiteralSpacerAllowlist = mapOf(
+        "McpControlCenterScreen.kt" to 1,
+    )
 
     private val rawSnackbarHostExemptFiles = setOf(
         "components/UndoSnackbar.kt",

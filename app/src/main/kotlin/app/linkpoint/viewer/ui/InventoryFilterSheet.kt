@@ -26,6 +26,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -103,43 +104,50 @@ internal fun InventoryFilterSheet(
                 .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 val filterHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
                 Text(
                     text = filterSheetTitle,
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(
-                            if (filterHeaderFocusRequester != null) {
-                                Modifier.linkpointFocusableHeader(filterHeaderFocusRequester)
-                            } else {
-                                Modifier.linkpointHeading()
-                            },
-                        ),
+                    modifier = Modifier.then(
+                        if (filterHeaderFocusRequester != null) {
+                            Modifier.linkpointFocusableHeader(filterHeaderFocusRequester)
+                        } else {
+                            Modifier.linkpointHeading()
+                        },
+                    ),
                 )
-                ThemedButton(
-                    onClick = onReset,
-                    enabled = enabled && activeFilterCount > 0,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_filter_sheet_reset"),
+                ThemedFlowActionRow(
+                    fillMaxWidth = false,
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.commerce_grid_search_reset_filters))
-                }
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_filter_sheet_done"),
-                ) {
-                    Text(stringResource(R.string.theme_studio_color_picker_done))
+                    ThemedButton(
+                        onClick = onReset,
+                        enabled = enabled && activeFilterCount > 0,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_filter_sheet_reset"),
+                    ) {
+                        Text(stringResource(R.string.commerce_grid_search_reset_filters))
+                    }
+                    ThemedButton(
+                        onClick = onDismiss,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_filter_sheet_done"),
+                    ) {
+                        Text(stringResource(R.string.theme_studio_color_picker_done))
+                    }
                 }
             }
             ThemedHorizontalDivider()
@@ -203,9 +211,10 @@ internal fun InventoryFilterSheet(
                         enabled = enabled,
                         modifier = Modifier.testTag("inventory_filter_since_logoff"),
                     )
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                     ) {
                         dateDirectionItems.forEach { (direction, labelRes) ->
                             val selected = dateFilter.direction == direction
