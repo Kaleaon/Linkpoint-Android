@@ -88,20 +88,11 @@ class WorldScreenOverlayScopingTest {
         onChildComposed(simTelemetry.updatedAtMs)
     }
 
-    private fun readWorldScreenSource(): String {
-        val file =
-            listOf(
-                File("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
-                File("app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt"),
-            ).first { it.exists() }
-        // WorldInputHandlerEffects first, HUD test host last: rootBody is
-        // the prefix up to STEP_NUDGE_MS, which must still span both.
-        return listOf(
-            File(file.parentFile, "WorldInputHandlerEffects.kt"),
-            file,
-            File(file.parentFile, "WorldScreenHudTestHostAndSnapshot.kt"),
-        ).joinToString("\n") { it.readText() }
-    }
+    private fun readWorldUiSource(filename: String): String =
+        listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/$filename"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/$filename"),
+        ).first { it.exists() }.readText()
 
     private fun readWorldStatsOverlaySource(): String {
         val file =
@@ -316,12 +307,21 @@ class WorldScreenOverlayScopingTest {
 
     @Test
     fun worldScreenRootDoesNotCollectOverlayFlowsAndGatesStatsPolling() {
-        val src = readWorldScreenSource()
+        val root = readWorldUiSource("WorldScreen.kt")
+        val active = readWorldUiSource("WorldScreenActiveContent.kt")
+        val viewport = readWorldUiSource("WorldViewportAndOverlayHost.kt")
+        val topHud = readWorldUiSource("WorldHudTopOverlay.kt")
+        val inputEffects = readWorldUiSource("WorldInputHandlerEffects.kt")
         val statsSrc = readWorldStatsOverlaySource()
         val minimapSrc = readWorldMinimapHudSource()
         val overlayHelpersStart = statsSrc.indexOf("internal fun WorldStatsAndPerformanceOverlay(")
         assertTrue("WorldStatsAndPerformanceOverlay must exist in WorldStatsOverlay.kt", overlayHelpersStart >= 0)
-        val rootBody = src.substring(0, src.indexOf("internal const val STEP_NUDGE_MS"))
+        val rootScopes = listOf(root, active, viewport, topHud, inputEffects, readWorldUiSource("WorldScreenStateHost.kt")).joinToString("\n")
+        assertTrue("WorldScreen must mount active content", root.contains("WorldScreenActiveContent("))
+        assertTrue("Active content must mount viewport host", active.contains("WorldViewportAndOverlayHost("))
+        assertTrue("Viewport host must mount top HUD", viewport.contains("WorldHudTopOverlay("))
+        assertTrue("Top HUD must mount scoped performance overlay", topHud.contains("WorldStatsAndPerformanceOverlay("))
+        assertTrue("Active content must mount input effects", active.contains("WorldInputHandlerEffects()"))
 
         val forbiddenRootSnippets =
             listOf(
@@ -332,18 +332,14 @@ class WorldScreenOverlayScopingTest {
                 "var stats by remember { mutableStateOf(renderer.stats) }",
             )
         forbiddenRootSnippets.forEach { snippet ->
-            assertFalse("WorldScreen root must not contain $snippet", rootBody.contains(snippet))
+            assertFalse("WorldScreen root must not contain $snippet", rootScopes.contains(snippet))
         }
-        val requiredRootSnippets =
-            listOf(
-                "WorldStatsAndPerformanceOverlay(",
-                "val hasActiveStatsConsumer =",
-                "if (hasActiveStatsConsumer)",
-                "host.updateLatestWorldStats(renderer.stats)",
-            )
-        requiredRootSnippets.forEach { snippet ->
-            assertTrue("WorldScreen root must contain $snippet", rootBody.contains(snippet))
-        }
+        val statsPollStart = inputEffects.indexOf("val hasActiveStatsConsumer =")
+        val statsPublish = inputEffects.indexOf("host.updateLatestWorldStats(renderer.stats)", statsPollStart)
+        assertTrue("Input effects must gate stats polling on consumer demand", statsPollStart >= 0 && statsPublish > statsPollStart)
+        val statsGuard = inputEffects.substring(statsPollStart, statsPublish)
+        assertTrue("Poll gate must include active flow subscribers", statsGuard.contains("host.latestWorldStats.subscriptionCount.value > 0"))
+        assertTrue("Stats publication must remain inside consumer gate", statsGuard.contains("if (hasActiveStatsConsumer) {"))
 
         val hudStart = minimapSrc.indexOf("fun BoxScope.WorldMinimapHud(")
         assertTrue("WorldMinimapHud must exist in WorldMinimapHud.kt", hudStart >= 0)
