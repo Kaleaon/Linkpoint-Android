@@ -8,6 +8,8 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
@@ -18,6 +20,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertArrayEquals
@@ -622,5 +625,245 @@ class OutfitAppearanceSnapshotTest {
         assertEquals(AvatarTextureSlots.BOM_UPPER, hydratedOverrides[1]?.textures?.get(0))
         assertNull(hydratedOverrides[1]?.textures?.get(1))
         assertEquals(AvatarTextureSlots.BOM_LOWER, hydratedOverrides[1]?.textures?.get(2))
+    }
+
+    @Test
+    fun legacyMaterialsCaptureRoundTripReferenceAuxiliaryMapsAndEnforceBounds() {
+        val sourceScene = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val meshId = UUID.randomUUID()
+        val diffuseTexId = UUID.randomUUID()
+        val sharedDiffuseAndNormId = UUID.randomUUID()
+        val hairMatId = UUID.randomUUID()
+        val jacketMatId = UUID.randomUUID()
+        val hudMatId = UUID.randomUUID()
+        val normTexId = UUID.randomUUID()
+        val specTexId = UUID.randomUUID()
+
+        val avatarObj = SimObject(
+            localId = 10L,
+            fullId = avatarId,
+            parentId = 0L,
+            pcode = PCode.AVATAR,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.45f, 0.6f, 1.85f),
+        )
+        sourceScene.putObject(avatarObj)
+        val _ = sourceScene.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = byteArrayOf(1, 2),
+            appearanceVersion = 1,
+            cofVersion = 1,
+            hoverHeight = Vec3.ZERO,
+        )
+
+        val hairTe = TextureEntry(
+            default = FaceAppearance(
+                textureId = diffuseTexId,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                materialId = hairMatId,
+            ),
+            faces = mapOf(
+                1 to FaceAppearance(
+                    textureId = sharedDiffuseAndNormId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                    materialId = jacketMatId,
+                ),
+            ),
+        )
+        val hairAttachment = SimObject(
+            localId = 20L,
+            fullId = UUID.randomUUID(),
+            parentId = 10L,
+            attachmentPoint = 2, // Skull (non-HUD)
+            sculpt = SculptInfo(meshId, 5),
+            textures = hairTe,
+        )
+        val hudAttachment = SimObject(
+            localId = 30L,
+            fullId = UUID.randomUUID(),
+            parentId = 10L,
+            attachmentPoint = 31, // HUD Center 2 (must be excluded)
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = diffuseTexId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                    materialId = hudMatId,
+                ),
+                faces = emptyMap(),
+            ),
+        )
+        sourceScene.putObject(hairAttachment)
+        sourceScene.putObject(hudAttachment)
+
+        val hairLegacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+            normMap = normTexId,
+            normTransform = TextureTransform(
+                offsetU = 0.25f,
+                offsetV = -0.125f,
+                scaleU = 2.0f,
+                scaleV = 3.0f,
+                rotation = 0.5f,
+            ),
+            specMap = specTexId,
+            specTransform = TextureTransform(
+                offsetU = -0.1f,
+                offsetV = 0.2f,
+                scaleU = 1.5f,
+                scaleV = 1.5f,
+                rotation = -0.25f,
+            ),
+            specColorR = 0.9f,
+            specColorG = 0.7f,
+            specColorB = 0.5f,
+            specColorA = 0.8f,
+            specExp = 120,
+            envIntensity = 42,
+        )
+        val jacketLegacyMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+            normMap = sharedDiffuseAndNormId,
+        )
+        val hudLegacyMat = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.NONE)
+        val lookupMap = mapOf(
+            hairMatId to hairLegacyMat,
+            jacketMatId to jacketLegacyMat,
+            hudMatId to hudLegacyMat,
+        )
+
+        val captured = OutfitAppearanceSnapshot.captureFromScene(
+            folderId = folderId,
+            gridKey = Grid.AGNI.key,
+            selfAvatar = avatarObj,
+            appearance = sourceScene.avatarAppearance(avatarId),
+            scene = sourceScene,
+            capturedAtMs = 1_700_000_555_000L,
+            legacyMaterialLookup = lookupMap::get,
+        )
+        assertNotNull(captured)
+        val snapshot = captured!!
+        assertEquals(setOf(hairMatId, jacketMatId), snapshot.legacyMaterials.keys)
+        assertFalse("HUD attachment legacy material must not be captured", hudMatId in snapshot.legacyMaterials)
+        assertEquals(hairLegacyMat, snapshot.legacyMaterials[hairMatId])
+        assertEquals(jacketLegacyMat, snapshot.legacyMaterials[jacketMatId])
+
+        // JSON encode/decode round-trip preserves all LegacyMaterial fields and value equality.
+        val encoded = OutfitAppearanceSnapshotCodec.encode(snapshot)
+        val decoded = OutfitAppearanceSnapshotCodec.decode(encoded)
+        assertNotNull(decoded)
+        assertEquals(snapshot, decoded)
+        assertEquals(snapshot.hashCode(), decoded!!.hashCode())
+        assertEquals(hairLegacyMat, decoded.legacyMaterials[hairMatId])
+        assertEquals(jacketLegacyMat, decoded.legacyMaterials[jacketMatId])
+
+        // referencedAssets includes legacy normMap/specMap in auxiliaryPbrTextureIds without demoting primary textures.
+        val refs = decoded.referencedAssets()
+        assertTrue(diffuseTexId in refs.textureIds)
+        assertTrue(sharedDiffuseAndNormId in refs.textureIds)
+        assertTrue(normTexId in refs.textureIds)
+        assertTrue(specTexId in refs.textureIds)
+        assertTrue(normTexId in refs.auxiliaryPbrTextureIds)
+        assertTrue(specTexId in refs.auxiliaryPbrTextureIds)
+        assertFalse(diffuseTexId in refs.auxiliaryPbrTextureIds)
+        assertFalse(
+            "Texture used as both diffuse and legacy normMap must remain primary",
+            sharedDiffuseAndNormId in refs.auxiliaryPbrTextureIds,
+        )
+
+        // Bounded serialization cap enforces MAX_SNAPSHOT_LEGACY_MATERIALS.
+        val oversizedLegacyMap = LinkedHashMap<UUID, LegacyMaterial>()
+        repeat(OutfitAppearanceSnapshot.MAX_SNAPSHOT_LEGACY_MATERIALS + 25) { idx ->
+            oversizedLegacyMap[UUID(0L, (idx + 1).toLong())] = LegacyMaterial(
+                diffuseAlphaMode = LegacyAlphaMode.MASK,
+                alphaMaskCutoff = idx % 256,
+            )
+        }
+        val oversizedSnapshot = snapshot.copy(legacyMaterials = oversizedLegacyMap)
+        val decodedBounded = OutfitAppearanceSnapshotCodec.decode(
+            OutfitAppearanceSnapshotCodec.encode(oversizedSnapshot),
+        )
+        assertNotNull(decodedBounded)
+        assertEquals(
+            OutfitAppearanceSnapshot.MAX_SNAPSHOT_LEGACY_MATERIALS,
+            decodedBounded!!.legacyMaterials.size,
+        )
+    }
+
+    @Test
+    fun decodeToleratesLegacyV1JsonWithoutLegacyMaterialsAndSkipsMalformedLegacyEntries() {
+        val folderId = UUID.randomUUID()
+        val avatarId = UUID.randomUUID()
+        val validMatId = UUID.randomUUID()
+        val normTexId = UUID.randomUUID()
+
+        val v1WithoutLegacyJson = """
+            {
+              "v": 1,
+              "folderId": "$folderId",
+              "gridKey": "agni",
+              "capturedAtMs": 1700000123456,
+              "avatarId": "$avatarId",
+              "avatarScale": [0.45, 0.6, 1.85],
+              "appearanceVersion": 1,
+              "cofVersion": 0,
+              "hoverHeight": [0.0, 0.0, 0.0],
+              "attachments": []
+            }
+        """.trimIndent()
+        val decodedV1 = OutfitAppearanceSnapshotCodec.decode(v1WithoutLegacyJson)
+        assertNotNull(decodedV1)
+        assertTrue(decodedV1!!.legacyMaterials.isEmpty())
+
+        val malformedEntriesJson = """
+            {
+              "v": 1,
+              "folderId": "$folderId",
+              "gridKey": "agni",
+              "capturedAtMs": 1700000123456,
+              "avatarId": "$avatarId",
+              "avatarScale": [0.45, 0.6, 1.85],
+              "appearanceVersion": 1,
+              "cofVersion": 0,
+              "hoverHeight": [0.0, 0.0, 0.0],
+              "attachments": [],
+              "legacyMaterials": {
+                "not-a-uuid": {"am": "MASK"},
+                "${FaceAppearance.NULL_ID}": {"am": "MASK"},
+                "$validMatId": {
+                  "am": 2,
+                  "ac": 999,
+                  "nm": "$normTexId",
+                  "sm": "bad-uuid",
+                  "se": -5,
+                  "ei": 300
+                }
+              }
+            }
+        """.trimIndent()
+        val decodedMalformed = OutfitAppearanceSnapshotCodec.decode(malformedEntriesJson)
+        assertNotNull(decodedMalformed)
+        assertEquals(1, decodedMalformed!!.legacyMaterials.size)
+        val parsed = decodedMalformed.legacyMaterials[validMatId]
+        assertNotNull(parsed)
+        assertEquals(LegacyAlphaMode.MASK, parsed!!.diffuseAlphaMode)
+        assertEquals(255, parsed.alphaMaskCutoff)
+        assertEquals(normTexId, parsed.normMap)
+        assertNull(parsed.specMap)
+        assertEquals(0, parsed.specExp)
+        assertEquals(255, parsed.envIntensity)
     }
 }
