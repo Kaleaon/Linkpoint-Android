@@ -109,6 +109,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -2066,6 +2068,11 @@ internal data class FitRailMetrics(
     val compressionPass: Int,
 )
 
+internal val ShellRailFitMetricsKey: SemanticsPropertyKey<FitRailMetrics> =
+    SemanticsPropertyKey("ShellRailFitMetrics")
+
+internal var SemanticsPropertyReceiver.shellRailFitMetrics: FitRailMetrics by ShellRailFitMetricsKey
+
 /**
  * Pure four-pass vertical rail height solver modeled on `fitRailHeights` in `linkpoint-design`
  * (`docs/react/src/components/ConsoleFrame.jsx`).
@@ -2582,7 +2589,8 @@ internal fun ScrollableShellRail(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .semantics { shellRailFitMetrics = fitMetrics },
         ) {
             if (showTopOverflow) {
                 AdaptiveRailOverflowButton(
