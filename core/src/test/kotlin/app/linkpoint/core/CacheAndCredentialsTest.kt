@@ -38,6 +38,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
@@ -487,18 +488,19 @@ class CacheAndCredentialsTest {
     }
 
     @Test
-    fun prefetchAvatarAssetsSkipsSentinelMeshSculptAndMaterialIds() {
-        // BoM/invisible sentinels name no mesh, sculpt map, or material:
+    fun prefetchAvatarAssetsSkipsSentinelMeshSculptMaterialAndAnimationIds() {
+        // BoM/invisible sentinels name no mesh, sculpt map, material, or animation:
         // prefetch must not request them (warmTexture already skips them).
         val manager = AssetCacheManager(
             initialRootDir = File(tempRoot, "prefetch-sentinel-assets"),
             initialTotalLimitBytes = 64L * 1024L * 1024L,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dispatcher = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = dispatcher,
         )
         try {
             val selfId = UUID.randomUUID()
@@ -506,6 +508,7 @@ class CacheAndCredentialsTest {
             val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
             val realMesh = UUID.randomUUID()
             val realMaterial = UUID.randomUUID()
+            val realAnimation = UUID.randomUUID()
             val store = SceneStore()
             store.putForTest(
                 SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(100f, 100f, 25f)),
@@ -536,6 +539,8 @@ class CacheAndCredentialsTest {
                     sculpt = SculptInfo(realMesh, 5),
                 ),
             )
+            store.applyAvatarAnimation(selfId, listOf(bom, invisible, FaceAppearance.NULL_ID, realAnimation))
+            val animations = LinkedHashSet<UUID>()
             val meshes = LinkedHashSet<UUID>()
             val sculpts = LinkedHashSet<UUID>()
             val materials = LinkedHashSet<UUID>()
@@ -543,12 +548,14 @@ class CacheAndCredentialsTest {
                 scene = store,
                 selfId = selfId,
                 hooks = AvatarPrefetchHooks(
+                    requestAnim = { val _ = animations.add(it) },
                     requestMesh = { val _ = meshes.add(it) },
                     requestSculpt = { val _ = sculpts.add(it) },
                     requestMaterial = { val _ = materials.add(it) },
                 ),
                 maxAvatars = 2,
             )
+            assertEquals(setOf(realAnimation), animations)
             assertEquals(setOf(realMesh), meshes)
             assertEquals(emptySet<UUID>(), sculpts)
             assertEquals(setOf(realMaterial), materials)
