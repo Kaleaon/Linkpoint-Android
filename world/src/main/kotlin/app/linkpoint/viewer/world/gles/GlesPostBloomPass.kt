@@ -2288,11 +2288,14 @@ class GlesPostBloomPass(
             val clampedSplitRatio = CinematicLook.clampSplitRatio(splitWipeRatio)
             val ssaoSpec = resolveSsaoParams(ssaoQuality)
             val clampedAdaptiveEv = if (adaptiveExposureEv.isFinite()) {
-                adaptiveExposureEv.coerceIn(AdaptiveExposure.MIN_EV, AdaptiveExposure.MAX_EV)
+                adaptiveExposureEv.coerceIn(AdaptiveExposure.ABSOLUTE_MIN_EV, AdaptiveExposure.ABSOLUTE_MAX_EV)
             } else {
                 0f
             }
             val adaptiveRequested = adaptiveExposureEnabled || abs(clampedAdaptiveEv) > 1e-4f
+            val toneMapperRequested =
+                grade.toneMapper != ToneMapperCurve.NEUTRAL ||
+                    (splitWipeEnabled && effectiveRefGrade.toneMapper != ToneMapperCurve.NEUTRAL)
             val ssaoRequested = ssaoSpec.enabled && ssaoTargetsAvailable
             val ssrRequested = ssrEnabled && ssrTargetsAvailable
             val offscreen =
@@ -2301,6 +2304,7 @@ class GlesPostBloomPass(
                         frame.bloomEnabled ||
                             grade.active ||
                             (splitWipeEnabled && effectiveRefGrade.active) ||
+                            toneMapperRequested ||
                             adaptiveRequested ||
                             ssaoRequested ||
                             ssrRequested
