@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
@@ -81,7 +82,9 @@ import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
+import app.linkpoint.viewer.ui.resolveNotificationCardSurfaceStyle
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
+import app.linkpoint.viewer.ui.resolveRadarCardBorderStyle
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import app.linkpoint.viewer.ui.worldDockedViewportHostShapeFor
 import kotlinx.serialization.json.Json
@@ -5331,5 +5334,223 @@ class LookTokenAndControlContractTest {
 
         // MAC_AQUA must remain SurfaceTreatment.AQUA_PORCELAIN (excluded from frosted clamping)
         assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+    }
+
+    @Test
+    fun metroResolvesDesktopAdaptationAndContrastSafeFloaterChromeAcrossAll64Palettes() {
+        val metroPack = LayoutPacks.METRO
+        assertEquals(NavChrome.TOP_PIVOT, metroPack.navChrome)
+        assertEquals(CardStyle.FLAT, metroPack.look.card)
+        assertEquals(0.dp, metroPack.cornerSmall)
+        assertEquals(0.dp, metroPack.cornerMedium)
+        assertEquals(0.dp, metroPack.cornerLarge)
+        assertEquals(0.dp, metroPack.borderWidth)
+        assertEquals(ShadowPolicy.NONE, metroPack.shadowPolicy)
+        assertEquals(DesktopAdaptation.DEFAULT, metroPack.desktopAdaptation)
+        assertTrue("LayoutPacks.ALL must expose METRO", metroPack in LayoutPacks.ALL)
+        assertEquals("Expected 64 palettes in Palettes.ALL", 64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, metroPack)
+            val extra = buildLinkpointExtraColors(palette, metroPack, scheme)
+            val highlight = ColorContrast.specularHighlightFor(scheme)
+
+            for (paletteDesktopOverride in listOf(palette.desktopAdaptation, null)) {
+                val overrideTag = if (paletteDesktopOverride == null) "nullOverride" else "paletteOverride"
+                val resolvedLook = LookResolver.resolve(
+                    layout = metroPack,
+                    colorScheme = scheme,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = paletteDesktopOverride,
+                )
+                val expectedDa = paletteDesktopOverride ?: DesktopAdaptation.DEFAULT
+                assertEquals(
+                    "${palette.key}/$overrideTag must resolve expected DesktopAdaptation fallback",
+                    expectedDa,
+                    resolvedLook.desktopAdaptation,
+                )
+
+                for (isActive in listOf(true, false)) {
+                    for (isShaded in listOf(true, false)) {
+                        val chrome = resolvedLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                        val tag = "${palette.key}/metro/$overrideTag active=$isActive shaded=$isShaded"
+
+                        if (paletteDesktopOverride == null) {
+                            assertEquals("$tag headerStyle", DesktopAdaptation.DEFAULT.windowChrome.headerStyle, chrome.headerStyle)
+                            assertEquals("$tag cornerStyle", DesktopAdaptation.DEFAULT.windowChrome.cornerStyle, chrome.cornerStyle)
+                            assertEquals("$tag panelRadius", DesktopAdaptation.DEFAULT.windowChrome.panelRadius, chrome.panelRadius)
+                            assertEquals("$tag controlRadius", DesktopAdaptation.DEFAULT.windowChrome.controlRadius, chrome.controlRadius)
+                            assertFalse("$tag must not resolve glass chrome", chrome.isGlassChrome)
+                            assertFalse("$tag must not resolve LCARS sweep desk", chrome.isSweepDesk)
+                            assertFalse("$tag must not resolve bevel frame", chrome.isBevelFrame)
+                            assertFalse("$tag must not resolve Mac Aqua chrome", chrome.isMacAquaChrome)
+                            assertFalse("$tag must not resolve geometric stepped chrome", chrome.isGeometricStepped)
+                            assertEquals("$tag showElbowBar", expectedDa.sweep.showElbowBar, chrome.showElbowBar)
+                            assertEquals("$tag elbowBadge.visible", expectedDa.sweep.showElbowBar, chrome.elbowBadge.visible)
+                        }
+
+                        val compositedTitleBarBg = ColorContrast.compositeOver(
+                            chrome.titleBarBackground,
+                            chrome.windowSurface,
+                        )
+                        val effectiveTitleBarBg = if (chrome.isGlassChrome) {
+                            ColorContrast.aeroGlossCompositedSurface(compositedTitleBarBg, highlight)
+                        } else {
+                            compositedTitleBarBg
+                        }
+                        assertMinContrast(
+                            "$tag titleBarForeground on titleBarBackground",
+                            chrome.titleBarForeground,
+                            effectiveTitleBarBg,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                        val actionBtnBg = if (chrome.isTitlebarChrome) chrome.windowSurface else effectiveTitleBarBg
+                        assertMinContrast(
+                            "$tag actionButtonForeground on action button surface",
+                            chrome.actionButtonForeground,
+                            actionBtnBg,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertMinContrast(
+                            "$tag headerAccentRuleColor on titleBarBackground",
+                            chrome.headerAccentRuleColor,
+                            compositedTitleBarBg,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                        if (!chrome.isBevelFrame) {
+                            val borderColor = (chrome.border?.brush as? SolidColor)?.value
+                            assertNotNull("$tag non-bevel floater border must be present", borderColor)
+                            assertMinContrast(
+                                "$tag floater border on windowSurface",
+                                borderColor!!,
+                                chrome.windowSurface,
+                                ColorContrast.WCAG_AA_CHROME,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun metroCardStyleFlatResolvesBorderlessCardPolicyAndWorkflowCardStylesAcrossAll64Palettes() {
+        val metroPack = LayoutPacks.METRO
+        assertEquals("Expected 64 palettes in Palettes.ALL", 64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, metroPack)
+            val extra = buildLinkpointExtraColors(palette, metroPack, scheme)
+            val look = LookResolver.resolve(
+                layout = metroPack,
+                colorScheme = scheme,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            val tag = "${palette.key}/metro"
+
+            assertEquals("$tag card style", CardStyle.FLAT, look.look.card)
+            assertEquals("$tag cardShape", RectangleShape, look.cardShape)
+            assertEquals("$tag tileShape", RectangleShape, look.tileShape)
+            assertNull("$tag cardBorder must be null for CardStyle.FLAT", look.cardBorder)
+            assertNull("$tag panelBorder must be null for CardStyle.FLAT", look.panelBorder)
+            assertEquals("$tag cardShadowElevation", 0.dp, look.cardShadowElevation)
+            assertEquals("$tag cardTonalElevation", 0.dp, look.cardTonalElevation)
+            assertEquals("$tag cardAccentBarWidth", 4.dp, look.cardAccentBarWidth)
+            assertEquals("$tag cardTopRuleWidth", 0.dp, look.cardTopRuleWidth)
+            assertEquals("$tag cardBottomRuleWidth", 0.dp, look.cardBottomRuleWidth)
+
+            for (glassEnabled in listOf(false, true)) {
+                val defaultPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = glassEnabled,
+                )
+                assertNull("$tag glass=$glassEnabled default card policy must be borderless", defaultPolicy.surfaceBorder)
+                assertEquals("$tag glass=$glassEnabled surfaceColor", look.cardSurface, defaultPolicy.surfaceColor)
+                assertEquals("$tag glass=$glassEnabled tonalElevation", 0.dp, defaultPolicy.tonalElevation)
+                assertEquals("$tag glass=$glassEnabled shadowElevation", 0.dp, defaultPolicy.shadowElevation)
+
+                val explicitBorder = BorderStroke(1.dp, scheme.primary)
+                val explicitPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = glassEnabled,
+                    border = explicitBorder,
+                )
+                assertEquals("$tag glass=$glassEnabled explicit border must be preserved", explicitBorder, explicitPolicy.surfaceBorder)
+                assertEquals("$tag glass=$glassEnabled explicit tonalElevation", 0.dp, explicitPolicy.tonalElevation)
+                assertEquals("$tag glass=$glassEnabled explicit shadowElevation", 0.dp, explicitPolicy.shadowElevation)
+            }
+
+            val notificationCases = listOf(
+                // (isActive, isUnread, isCaution, severity, expectedBg, expectedBorderColor)
+                Triple(false, false, false) to Triple(null, scheme.surfaceContainerLow, scheme.outlineVariant),
+                Triple(true, false, false) to Triple(null, scheme.surfaceContainerHigh, scheme.outlineVariant),
+                Triple(true, true, false) to Triple(null, scheme.surfaceContainerHigh, scheme.primary.copy(alpha = 0.4f)),
+                Triple(true, true, false) to Triple(
+                    NotificationAlertSeverity.INFO,
+                    scheme.subtleContainerTint(ContainerTone.PRIMARY),
+                    scheme.primary.copy(alpha = 0.6f),
+                ),
+                Triple(true, true, false) to Triple(
+                    NotificationAlertSeverity.WARNING,
+                    scheme.subtleContainerTint(ContainerTone.TERTIARY),
+                    scheme.tertiary.copy(alpha = 0.6f),
+                ),
+                Triple(true, true, false) to Triple(
+                    NotificationAlertSeverity.CRITICAL,
+                    scheme.subtleContainerTint(ContainerTone.ERROR),
+                    scheme.error.copy(alpha = 0.6f),
+                ),
+                Triple(true, true, true) to Triple(
+                    NotificationAlertSeverity.CRITICAL,
+                    scheme.subtleContainerTint(ContainerTone.ERROR),
+                    scheme.error,
+                ),
+            )
+            for ((flags, expected) in notificationCases) {
+                val (isActive, isUnread, isCaution) = flags
+                val (severity, expectedBg, expectedBorderColor) = expected
+                val style = resolveNotificationCardSurfaceStyle(
+                    look = look,
+                    colorScheme = scheme,
+                    isActive = isActive,
+                    isUnread = isUnread,
+                    isCautionCard = isCaution,
+                    alertSeverity = severity,
+                )
+                val nTag = "$tag notif active=$isActive unread=$isUnread caution=$isCaution severity=$severity"
+                assertEquals("$nTag containerColor", expectedBg, style.containerColor)
+                assertNotEquals("$nTag CardStyle.FLAT notification container must not be transparent", Color.Transparent, style.containerColor)
+                assertNull("$nTag CardStyle.FLAT notification must not use QUIET/RULE accentBarColor", style.accentBarColor)
+                assertNotNull("$nTag border must be present", style.border)
+                assertEquals("$nTag border width", if (isActive) 1.dp else 0.5.dp, style.border!!.width)
+                assertEquals("$nTag border color", expectedBorderColor, (style.border.brush as? SolidColor)?.value)
+            }
+
+            val radarCases = listOf(
+                Triple(false, false, scheme.outlineVariant),
+                Triple(true, false, scheme.primary.copy(alpha = 0.65f)),
+                Triple(true, true, scheme.primary),
+                Triple(false, true, scheme.primary),
+            )
+            for ((isSelected, isConferenceSelected, expectedBorderColor) in radarCases) {
+                val style = resolveRadarCardBorderStyle(
+                    look = look,
+                    colorScheme = scheme,
+                    isSelected = isSelected,
+                    isConferenceSelected = isConferenceSelected,
+                )
+                val rTag = "$tag radar selected=$isSelected conference=$isConferenceSelected"
+                assertNotNull("$rTag border must be present", style.border)
+                assertEquals("$rTag border width", if (isSelected) 1.5.dp else 1.dp, style.border!!.width)
+                assertEquals("$rTag border color", expectedBorderColor, (style.border.brush as? SolidColor)?.value)
+                assertNull("$rTag CardStyle.FLAT radar must omit QUIET borderColor", style.borderColor)
+                assertNull("$rTag CardStyle.FLAT radar must omit QUIET accentBarColor", style.accentBarColor)
+            }
+        }
     }
 }
