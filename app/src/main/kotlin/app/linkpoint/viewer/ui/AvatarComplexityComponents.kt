@@ -632,7 +632,10 @@ internal fun WorldComplexityXRayHudChip(
         playInteractionSound = false,
         onClick = onToggle,
         modifier = Modifier
-            .defaultMinSize(minHeight = minHeight)
+            .defaultMinSize(
+                minWidth = HUD_MIN_TOUCH_TARGET,
+                minHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET),
+            )
             .semantics { contentDescription = xrayCd }
             .testTag("world_complexity_xray_chip"),
     )

@@ -46,8 +46,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,7 +57,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
@@ -71,6 +68,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedPopup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -79,9 +77,7 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
-import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 
 internal const val SPLIT_COCKPIT_WORLD_WEIGHT: Float = 0.56f
 internal const val SPLIT_COCKPIT_DOCKED_WEIGHT: Float = 0.44f
@@ -355,16 +351,12 @@ fun AdaptiveSplitCockpitPane(
                 if (toolsMenuExpanded) {
                     val density = LocalDensity.current
                     val menuOffsetY = with(density) { 52.dp.roundToPx() }
-                    val toolsMenuAudio = rememberModalTransitionAudioController(autoEmitOpen = false)
-                    val dismissToolsMenu: () -> Unit = {
-                        toolsMenuAudio.emitCloseOnce()
-                        toolsMenuExpanded = false
-                    }
-                    Popup(
+                    ThemedPopup(
                         alignment = Alignment.TopEnd,
                         offset = IntOffset(0, menuOffsetY),
-                        onDismissRequest = dismissToolsMenu,
+                        onDismissRequest = { toolsMenuExpanded = false },
                         properties = PopupProperties(focusable = true),
+                        autoEmitOpen = false,
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.PANEL,
@@ -374,14 +366,6 @@ fun AdaptiveSplitCockpitPane(
                             border = LocalLinkpointLook.current.borderStroke(color = look.controlBorder, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
                             modifier = Modifier
                                 .widthIn(min = 188.dp, max = 240.dp)
-                                .onPreviewKeyEvent { keyEvent ->
-                                    if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
-                                        dismissToolsMenu()
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
                                 .accessibleOverlayPane(toolsCd)
                                 .testTag("split_cockpit_tools_menu"),
                         ) {

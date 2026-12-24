@@ -564,18 +564,34 @@ class ChatAnnouncementCoalescer(
         mutedIds: Set<UUID> = emptySet(),
         suppress: Boolean = false,
         senderDisplay: ((ChatEntry) -> String)? = null,
+        entryFilter: ((ChatEntry) -> Boolean)? = null,
     ): Boolean {
         if (!initialized) {
             initialized = true
-            lastSeenId = entries.filterNot { it.isHistorical }.maxOfOrNull { it.id } ?: Long.MIN_VALUE
+            var maxId = Long.MIN_VALUE
+            for (idx in entries.lastIndex downTo 0) {
+                val entry = entries[idx]
+                if (entry.isHistorical) continue
+                if (entry.id > maxId) maxId = entry.id
+            }
+            lastSeenId = maxId
             return false
         }
+        var firstNewIndex = entries.size
+        for (idx in entries.lastIndex downTo 0) {
+            val entry = entries[idx]
+            if (entry.isHistorical) continue
+            if (entry.id <= lastSeenId) break
+            firstNewIndex = idx
+        }
         var added = false
-        for (entry in entries) {
+        for (idx in firstNewIndex until entries.size) {
+            val entry = entries[idx]
             if (entry.isHistorical) continue
             if (entry.id <= lastSeenId) continue
             lastSeenId = entry.id
             if (suppress) continue
+            if (entryFilter != null && !entryFilter(entry)) continue
             if (entry.outgoing) continue
             if (entry.fromId != null && entry.fromId in mutedIds) continue
             if (entry.text.isBlank()) continue

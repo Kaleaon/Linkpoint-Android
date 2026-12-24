@@ -124,7 +124,6 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedBorder
-import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -244,15 +243,17 @@ internal fun resolveCyberpunkFloaterTickColors(
 
 /**
  * Resolves the outer `ThemedSurface` border for [FloaterWindowFrame], omitting [ResolvedFloaterChrome.border]
- * for glossy chrome (which draws its own specular rim), Stargate tactical frames (which draw
- * chamfered corner brackets and chevron notches via `stargateTacticalFrameForSurface`), and
- * Art Deco geometric stepped frames (which draw their own double-rule frame via `artDecoSteppedFrame`).
+ * for glossy chrome (which draws its own specular rim), frosted glass chrome (which draws its own
+ * AGSL rim), Stargate tactical frames (which draw chamfered corner brackets and chevron notches
+ * via `stargateTacticalFrameForSurface`), and Art Deco geometric stepped frames (which draw their
+ * own double-rule frame via `artDecoSteppedFrame`).
  */
 internal fun resolveFloaterSurfaceBorder(
     chrome: ResolvedFloaterChrome,
     isGlossChrome: Boolean,
+    isFrostedChrome: Boolean = false,
     isGeometricSteppedChrome: Boolean = false,
-): BorderStroke? = if (isGlossChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
+): BorderStroke? = if (isGlossChrome || isFrostedChrome || chrome.isStargateTacticalFrame || isGeometricSteppedChrome) {
     null
 } else {
     chrome.border
@@ -479,6 +480,7 @@ internal fun FloaterWindowFrame(
             border = resolveFloaterSurfaceBorder(
                 chrome = chrome,
                 isGlossChrome = isGlossChrome,
+                isFrostedChrome = isFrostedChrome,
                 isGeometricSteppedChrome = isGeometricSteppedChrome,
             ),
             borderColor = null,
@@ -560,14 +562,7 @@ internal fun FloaterWindowFrame(
 
                     isFrostedChrome ->
                         Modifier
-                            .themedLiquidGlass(
-                                cornerRadius = titleBarCornerRadius,
-                                bottomCornerRadius = if (shaded) titleBarCornerRadius else 0.dp,
-                                alpha = titleBarBackground.alpha.coerceIn(0.72f, 0.90f),
-                                refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
-                                tintOverride = titleBarBackground.copy(alpha = 1f),
-                                drawRim = false,
-                            )
+                            .background(titleBarBackground)
                             .drawBehind {
                                 drawLine(
                                     color = chrome.titleBarForeground.copy(alpha = 0.24f),
@@ -864,6 +859,7 @@ internal fun FloaterWindowFrame(
                                                 contentDescription = null,
                                             )
                                         },
+                                        playInteractionSound = false,
                                         stateDescription = geometryStateDescription,
                                         onClick = {
                                             onFocus()
@@ -959,7 +955,7 @@ internal fun FloaterWindowFrame(
                                     contentDescription = geometryCd,
                                     stateDescription = geometryStateDescription,
                                     chromeTestTag = "floater_geometry_chrome_$panelId",
-                                    sound = UiInteractionSound.SELECTION_TICK,
+                                    sound = if (geometryPopoverOpen) UiInteractionSound.DRAWER_CLOSE else null,
                                     onClick = {
                                         onFocus()
                                         if (geometryPopoverOpen) {

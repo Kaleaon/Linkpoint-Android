@@ -530,7 +530,12 @@ private fun StudioSecondaryFooterButton(
             .testTag(tag),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -539,6 +544,7 @@ private fun StudioSecondaryFooterButton(
                 color = cs.onSurface,
                 maxLines = 2,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

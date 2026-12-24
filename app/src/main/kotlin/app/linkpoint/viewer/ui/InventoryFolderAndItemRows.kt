@@ -28,6 +28,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -97,7 +98,7 @@ internal fun FolderRow(
             isPipBoyInverted = isPipBoyInverted,
             busy = busy,
             onOpenActions = onOpenActions,
-            modifier = rowInteractionModifier,
+            modifier = rowInteractionModifier.defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET),
         )
         return
     }
@@ -368,7 +369,7 @@ internal fun ItemRow(
             isPipBoyInverted = isPipBoyInverted,
             busy = busy,
             onOpenActions = onOpenActions,
-            modifier = itemRowModifier,
+            modifier = itemRowModifier.defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET),
         )
         return
     }

@@ -349,7 +349,8 @@ internal fun DesktopMenuBarTrigger(
     minWidth: Dp = DESKTOP_MIN_TARGET_SIZE,
     minHeight: Dp = DESKTOP_MIN_TARGET_SIZE,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     containerColor: Color = if (expanded) {
         MaterialTheme.colorScheme.primaryContainer
@@ -476,6 +477,7 @@ internal fun DesktopMenuBarTrigger(
 internal fun resolveDesktopDropdownMenuItemShape(look: ResolvedLook): Shape = LookResolver.resolveDesktopCornerShape(
     radius = look.desktopAdaptation.menuBar.dropdownRadius,
     forceSharp = LookResolver.isSharpBevel(look),
+    isChamfer = look.look.card == CardStyle.CHAMFER,
 )
 
 /**
@@ -604,7 +606,8 @@ internal fun DesktopStatusActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -648,7 +651,8 @@ internal fun DesktopInlineChatInput(
     height: Dp,
     modifier: Modifier = Modifier,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     frameModifier: Modifier? = null,
     submitFrameModifier: Modifier = Modifier,
@@ -708,28 +712,14 @@ internal fun DesktopInlineChatInput(
             .widthIn(min = minWidth, max = maxWidth)
             .heightIn(min = height)
             .height(IntrinsicSize.Min)
-            .then(
-                when {
-                    frameModifier != null -> frameModifier
-
-                    useFrostedGlass -> Modifier.themedLiquidGlass(
-                        cornerRadius = 999.dp,
-                        alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
-                        tintOverride = cs.surface,
-                        rimWidth = look.controlBorderWidth,
-                    )
-
-                    else -> Modifier
-                },
-            )
+            .then(frameModifier ?: Modifier)
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
         shape = shape,
-        containerColor = if (useFrostedGlass) Color.Transparent else cs.surface,
+        containerColor = if (useFrostedGlass) cs.surface.copy(alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA) else cs.surface,
         contentColor = resolvedTextColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass) null else look.borderStroke(cs.outlineVariant),
+        border = if (hasCustomFrameModifier || isSharpBevel) null else look.borderStroke(cs.outlineVariant),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -1052,7 +1042,8 @@ internal fun DesktopTaskbarWindowPill(
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     frameModifier: Modifier? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -1098,7 +1089,8 @@ internal fun DesktopTaskbarWindowPill(
         else -> ColorContrast.LIQUID_GLASS_CARD_ALPHA
     }
     val pillContainerColor = when {
-        useAquaGel || useFrostedGlass -> Color.Transparent
+        useAquaGel -> Color.Transparent
+        useFrostedGlass -> basePillColor.copy(alpha = frostedAlpha)
         else -> basePillColor
     }
     val preferredContentColor = when {
@@ -1148,16 +1140,6 @@ internal fun DesktopTaskbarWindowPill(
                         cornerRadius = 999.dp,
                     )
 
-                    useFrostedGlass -> Modifier.themedLiquidGlass(
-                        cornerRadius = 999.dp,
-                        alpha = frostedAlpha,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-                        borderColor = pillBorderColor,
-                        tintOverride = basePillColor,
-                        isLightOverride = pillIsLight,
-                        rimWidth = pillBorderWidth,
-                    )
-
                     else -> Modifier
                 },
             )
@@ -1177,7 +1159,7 @@ internal fun DesktopTaskbarWindowPill(
         shape = shape,
         containerColor = pillContainerColor,
         contentColor = pillContentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass || pillBorderWidth <= 0.dp) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || pillBorderWidth <= 0.dp) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -1239,7 +1221,8 @@ internal fun DesktopTaskbarToggleButton(
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
     activeIndicatorTestTag: String? = null,
@@ -1283,7 +1266,8 @@ internal fun DesktopTaskbarToggleButton(
         ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA
     }
     val containerColor = when {
-        useAquaGel || useFrostedGlass -> Color.Transparent
+        useAquaGel -> Color.Transparent
+        useFrostedGlass -> baseContainerColor.copy(alpha = frostedAlpha)
         else -> baseContainerColor
     }
     val preferredContentColor = if (active) cs.onPrimaryContainer else cs.onSurface
@@ -1323,16 +1307,6 @@ internal fun DesktopTaskbarToggleButton(
                         cornerRadius = 999.dp,
                     )
 
-                    useFrostedGlass -> Modifier.themedLiquidGlass(
-                        cornerRadius = 999.dp,
-                        alpha = frostedAlpha,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-                        borderColor = borderColor,
-                        tintOverride = baseContainerColor,
-                        isLightOverride = toggleIsLight,
-                        rimWidth = borderWidth,
-                    )
-
                     else -> Modifier
                 },
             )
@@ -1353,7 +1327,7 @@ internal fun DesktopTaskbarToggleButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass || borderWidth <= 0.dp) null else look.borderStroke(borderColor, width = borderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || borderWidth <= 0.dp) null else look.borderStroke(borderColor, width = borderWidth),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,

@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsPillCap
+import app.linkpoint.viewer.ui.components.PipBoyDecorativeGlyph
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -392,10 +393,11 @@ fun PresetGroupHeaderStrip(
             }
 
             PresetGroupHeaderIndicator.PIP_BOY_BRACKETS -> {
-                Text(
-                    text = "[::]",
+                PipBoyDecorativeGlyph(
+                    glyph = "[::]",
                     style = MaterialTheme.typography.labelMedium,
                     color = groupAccent,
+                    testTagValue = "preset_group_indicator_pip_boy",
                 )
             }
 

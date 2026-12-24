@@ -136,7 +136,13 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                         border = if (look.look.card == CardStyle.TONAL) {
                             null
                         } else {
-                            look.borderStroke(cs.hudOverlayBorderColor(look, cs.tertiary))
+                            look.borderStroke(
+                                cs.hudOverlayBorderColor(
+                                    look = look,
+                                    baseColor = cs.tertiary,
+                                    surfaceBackground = standButtonColors.container,
+                                ),
+                            )
                         },
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier

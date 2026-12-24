@@ -1008,6 +1008,10 @@
     <string name="world_action_status_friend_request_sent">Запрос в друзья отправлен</string>
     <string name="world_action_status_move_to_trash_sent">Запрос на перемещение в корзину отправлен</string>
     <string name="world_action_status_no_textures_to_refresh">Нет текстур для обновления</string>
+    <string name="world_action_status_resident_ejected">%1$s выгнан с участка</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s выгнан и забанен на участке</string>
+    <string name="world_action_status_resident_frozen">%1$s заморожен на участке</string>
+    <string name="world_action_status_resident_unfrozen">%1$s разморожен на участке</string>
     <string name="world_action_status_return_sent">Запрос на возврат отправлен</string>
     <string name="world_action_status_take_copy_sent">Запрос на взятие копии отправлен</string>
     <string name="world_action_status_take_sent">Запрос на взятие отправлен</string>
@@ -1661,7 +1665,10 @@
         <item quantity="other">%1$d примов</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Шаг %1$d из %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Недостаточно свободного места на устройстве, чтобы поставить эту постройку Studio в автономную очередь.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">В очередь синхронизации</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Достигнут лимит хранилища для построек Studio в очереди. Синхронизируйте или удалите постройки из очереди, чтобы освободить место.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Не удалось подготовить эту постройку Studio для автономной синхронизации.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">«%1$s» добавлен в исходящие для синхронизации при переподключении.</string>
     <string name="world_build_rez_studio_plan_quote_button">Оценить стоимость загрузки</string>
     <string name="world_build_rez_studio_plan_quote_error">Не удалось оценить стоимость загрузки: %1$s</string>

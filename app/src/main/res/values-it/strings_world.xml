@@ -990,6 +990,10 @@
     <string name="world_action_status_friend_request_sent">Richiesta di amicizia inviata</string>
     <string name="world_action_status_move_to_trash_sent">Richiesta di spostamento nel cestino inviata</string>
     <string name="world_action_status_no_textures_to_refresh">Nessuna texture da aggiornare</string>
+    <string name="world_action_status_resident_ejected">%1$s espulso dalla particella</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s espulso e bannato dalla particella</string>
+    <string name="world_action_status_resident_frozen">%1$s congelato nella particella</string>
+    <string name="world_action_status_resident_unfrozen">%1$s scongelato nella particella</string>
     <string name="world_action_status_return_sent">Richiesta di restituzione inviata</string>
     <string name="world_action_status_take_copy_sent">Richiesta di copia inviata</string>
     <string name="world_action_status_take_sent">Richiesta di prelievo inviata</string>
@@ -1589,7 +1593,10 @@
         <item quantity="other">%1$d prim</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Passaggio %1$d di %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Spazio di archiviazione libero insufficiente sul dispositivo per mettere in coda questa build Studio offline.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Metti in coda</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Limite di archiviazione raggiunto per le build Studio in coda. Sincronizza o scarta le build in coda per liberare spazio.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Impossibile preparare questa build Studio per la sincronizzazione offline.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" messo in coda nella posta in uscita per la sincronizzazione alla riconnessione.</string>
     <string name="world_build_rez_studio_plan_quote_button">Calcola costi di caricamento</string>
     <string name="world_build_rez_studio_plan_quote_error">Impossibile calcolare i costi di caricamento: %1$s</string>

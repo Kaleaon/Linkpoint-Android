@@ -478,6 +478,13 @@
     <string name="outfits_worn_attachment_touched">%1$s touché.</string>
     <string name="outfits_worn_layer">%1$s · Couche %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Partie du corps requise</string>
+    <string name="parcel_action_eject_and_ban">Expulser et bannir</string>
+    <string name="parcel_action_eject_only">Expulser uniquement</string>
+    <string name="parcel_action_unfreeze">Dégeler</string>
+    <string name="parcel_eject_confirm_message">Retirez ce résident de votre parcelle, ou expulsez-le et ajoutez-le à la liste des bannis de la parcelle.</string>
+    <string name="parcel_eject_confirm_title">Expulser %1$s ?</string>
+    <string name="parcel_freeze_confirm_message">Gelez ce résident sur place sur votre parcelle, ou dégelez-le pour rétablir ses déplacements.</string>
+    <string name="parcel_freeze_confirm_title">Geler %1$s ?</string>
     <string name="radar_action_derender">Masquer</string>
     <string name="radar_action_estate_ban">Bannir du domaine</string>
     <string name="radar_action_freeze">Figer</string>

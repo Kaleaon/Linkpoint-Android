@@ -186,6 +186,9 @@ internal fun InventorySearchAndStatusSection(
                     val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                     uiScope.launch {
                         val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
+                        if (result.isSuccess) {
+                            host.recordOutfitWear(outfitFolderId, fallbackName = folderName)
+                        }
                         val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                             val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                             when {
@@ -217,6 +220,9 @@ internal fun InventorySearchAndStatusSection(
                     val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                     uiScope.launch {
                         val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
+                        if (result.isSuccess) {
+                            host.recordOutfitWear(outfitFolderId, fallbackName = folderName)
+                        }
                         val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                             val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                             when {

@@ -92,12 +92,17 @@ internal fun WorldFrozenBanner(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+    val bannerSurface = cs.hudOverlaySurface(look)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
-        containerColor = cs.hudOverlaySurface(look),
+        containerColor = bannerSurface,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha),
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            minAlpha = look.hudBannerBorderAlpha,
+            surfaceBackground = bannerSurface,
+        ),
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_frozen_banner"),
@@ -126,7 +131,11 @@ internal fun WorldFrozenBanner(
                 shape = look.buttonShape,
                 color = resumeColors.container,
                 contentColor = resumeColors.content,
-                borderColor = cs.hudOverlayBorderColor(look, cs.secondary),
+                borderColor = cs.hudOverlayBorderColor(
+                    look = look,
+                    baseColor = cs.secondary,
+                    surfaceBackground = resumeColors.container,
+                ),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics { contentDescription = resumeCd }
@@ -208,12 +217,17 @@ internal fun WorldQuickTouchBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val bannerSurface = cs.hudOverlaySurface(look)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.small,
-        containerColor = cs.hudOverlaySurface(look),
+        containerColor = bannerSurface,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha),
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            minAlpha = look.hudBannerBorderAlpha,
+            surfaceBackground = bannerSurface,
+        ),
         modifier = modifier.testTag("world_quick_touch_banner"),
     ) {
         Row(
