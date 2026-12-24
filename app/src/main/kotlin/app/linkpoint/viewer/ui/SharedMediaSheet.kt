@@ -2119,9 +2119,10 @@ internal fun SharedMediaRecoveryOverlay(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Row(
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
                 onClick = onRetry,

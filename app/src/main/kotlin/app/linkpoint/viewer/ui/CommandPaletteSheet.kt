@@ -94,6 +94,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -1480,9 +1481,9 @@ private fun CommandPaletteApprovalCard(
                     color = cs.onTertiaryContainer,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                verticalSpacing = density.listSpacing,
             ) {
                 ThemedButton(
                     onClick = onDeny,

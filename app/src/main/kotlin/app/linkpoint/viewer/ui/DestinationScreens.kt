@@ -1898,7 +1898,10 @@ private fun OfflineGridAccountPanel(
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    ) {
                         ThemedButton(
                             enabled = resetPasswordInput.isNotBlank(),
                             onClick = {

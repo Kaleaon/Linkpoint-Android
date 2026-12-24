@@ -2330,9 +2330,9 @@ private fun WorldDetailsProfileButtons(
     validCreatorId: UUID?,
     creatorName: String,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ThemedFlowActionRow(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
     ) {
         if (validOwnerId != null) {
             val ownerProfileFallback = stringResource(R.string.world_action_owner_fallback)

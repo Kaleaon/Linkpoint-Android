@@ -924,7 +924,10 @@ private fun EepDayCycleTabContent(
     onDayLengthChange: (Float) -> Unit,
 ) {
     ThemedSectionTitle(stringResource(R.string.world_eep_section_day_cycle_scrubber))
-    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+    ThemedFlowActionRow(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) {
         ThemedChip(
             selected = !draft.useFourPhaseCycle,
             onClick = { onUpdateDraftAndPreview { d -> d.copy(useFourPhaseCycle = false) } },
