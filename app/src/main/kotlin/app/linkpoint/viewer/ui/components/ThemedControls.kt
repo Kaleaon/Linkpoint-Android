@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -5037,7 +5038,7 @@ internal data class ThemedLinearProgressStyle(
     val suppressStopIndicator: Boolean,
 )
 
-internal fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): ThemedLinearProgressStyle = if (progressTrackShape == RectangleShape) {
+internal fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): ThemedLinearProgressStyle = if (progressTrackShape == RectangleShape || progressTrackShape is CutCornerShape) {
     ThemedLinearProgressStyle(
         strokeCap = StrokeCap.Butt,
         gapSize = 0.dp,
@@ -5058,7 +5059,8 @@ internal fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): Themed
  * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
  * sunken 3D bevel track with segmented rectangular blocks. Otherwise delegates to Material 3
  * [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape] and semantic color tokens,
- * using [StrokeCap.Butt], `0.dp` gap, and no circular stop indicator on sharp [RectangleShape] tracks.
+ * using [StrokeCap.Butt], `0.dp` gap, and no circular stop indicator on sharp [RectangleShape] and
+ * chamfered [CutCornerShape] tracks.
  */
 @Composable
 fun ThemedLinearProgressIndicator(
@@ -5107,7 +5109,8 @@ fun ThemedLinearProgressIndicator(
  * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
  * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). Otherwise
  * delegates to Material 3 [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape]
- * and semantic color tokens, using [StrokeCap.Butt] and `0.dp` gap on sharp [RectangleShape] tracks.
+ * and semantic color tokens, using [StrokeCap.Butt] and `0.dp` gap on sharp [RectangleShape] and
+ * chamfered [CutCornerShape] tracks.
  */
 @Composable
 fun ThemedLinearProgressIndicator(
