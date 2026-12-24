@@ -591,6 +591,7 @@ fun InventoryScreen(
             is InventoryUndoCommand.Rename -> ctx.getString(R.string.inventory_undo_action_rename)
             is InventoryUndoCommand.Move -> ctx.getString(R.string.inventory_undo_action_move)
             is InventoryUndoCommand.Trash -> ctx.getString(R.string.inventory_undo_action_trash)
+            is InventoryUndoCommand.Batch -> ctx.getString(R.string.inventory_undo_action_triage)
         }
 
         fun runUndoOrRedo(isRedo: Boolean) {

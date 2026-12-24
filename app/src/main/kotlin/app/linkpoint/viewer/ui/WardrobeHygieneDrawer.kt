@@ -106,9 +106,6 @@ internal fun WardrobeHygieneDrawer(
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.large,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("wardrobe_hygiene_drawer"),

@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupNoticeSummary
+import app.linkpoint.core.model.NoticeAttachmentState
+import app.linkpoint.viewer.data.CachedGroupNoticeEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -145,5 +149,127 @@ class GroupNoticeSortFilterTest {
         val formatted = GroupNoticeSortFilter.formatTimestamp(1_700_000_000L, ZoneOffset.UTC, Locale.ENGLISH)
         assertNotNull(formatted)
         assertTrue("Formatted timestamp must not be blank", formatted!!.isNotBlank())
+    }
+
+    @Test
+    fun mergeDigestDeduplicatesByNoticeIdAndPreservesLiveBodyReadAndClaimedStates() {
+        val groupA = UUID.fromString("10000000-0000-0000-0000-000000000001")
+        val groupB = UUID.fromString("10000000-0000-0000-0000-000000000002")
+        val sharedId = UUID.fromString("20000000-0000-0000-0000-000000000010")
+        val cachedOnlyId = UUID.fromString("20000000-0000-0000-0000-000000000011")
+
+        val cachedShared = CachedGroupNoticeEntry(
+            noticeId = sharedId.toString(),
+            groupId = groupA.toString(),
+            groupName = "Cached Alpha",
+            subject = "Gift Drop",
+            fromName = "Alice",
+            timestampMs = 1_700_000_500_000L,
+            hasAttachment = true,
+            attachmentAssetType = 6,
+        )
+        val cachedOnly = CachedGroupNoticeEntry(
+            noticeId = cachedOnlyId.toString(),
+            groupId = groupB.toString(),
+            groupName = "Beta Guild",
+            subject = "Old Announcement",
+            fromName = "Bob",
+            timestampMs = 1_700_000_100_000L,
+            hasAttachment = false,
+        )
+        val archivedShared = GroupNoticeSummary(
+            groupId = groupA,
+            noticeId = sharedId,
+            timestamp = 1_700_000_500L,
+            fromName = "Alice",
+            subject = "Gift Drop",
+            hasAttachment = true,
+            assetType = 6,
+        )
+        // Live notice re-fetched from simulator starts AVAILABLE, but persisted marker says ACCEPTED.
+        val liveShared = GroupNotice(
+            id = sharedId,
+            groupId = groupA,
+            groupName = "—",
+            senderName = "Alice",
+            subject = "Gift Drop",
+            body = "Here is your monthly gift!",
+            timestampMs = 1_700_000_500_000L,
+            hasAttachment = true,
+            attachmentAssetType = 6,
+            attachmentName = "Gift Box",
+            attachmentState = NoticeAttachmentState.AVAILABLE,
+        )
+
+        val merged = GroupNoticeSortFilter.mergeDigest(
+            liveNotices = listOf(liveShared),
+            archivedByGroup = mapOf(groupA to listOf(archivedShared)),
+            cachedNotices = listOf(cachedShared, cachedOnly),
+            groupNames = mapOf(groupA to "Alpha Builders"),
+            readNoticeIds = setOf(cachedOnlyId),
+            attachmentStates = mapOf(sharedId to NoticeAttachmentState.ACCEPTED),
+        )
+
+        assertEquals(2, merged.size)
+        val first = merged[0]
+        assertEquals(sharedId, first.noticeId)
+        assertEquals("Alpha Builders", first.groupName)
+        assertEquals(NoticeAttachmentState.ACCEPTED, first.attachmentState)
+        assertEquals(NoticeAttachmentState.ACCEPTED, first.liveNotice?.attachmentState)
+        assertEquals("Gift Box", first.attachmentName)
+        assertFalse(first.isRead)
+        assertFalse(first.fromCache)
+
+        val second = merged[1]
+        assertEquals(cachedOnlyId, second.noticeId)
+        assertEquals("Beta Guild", second.groupName)
+        assertTrue(second.isRead)
+        assertTrue(second.fromCache)
+    }
+
+    @Test
+    fun filterAndSortDigestFiltersByGroupAttachmentsUnreadAndUnifiedSearch() {
+        val groupA = UUID.fromString("10000000-0000-0000-0000-000000000001")
+        val groupB = UUID.fromString("10000000-0000-0000-0000-000000000002")
+        val item1 = GroupNoticeDigestItem(
+            noticeId = UUID.fromString("30000000-0000-0000-0000-000000000001"),
+            groupId = groupA,
+            groupName = "Alpha Builders",
+            subject = "Weekend Build",
+            fromName = "Zara",
+            timestampMs = 1_700_000_100_000L,
+            hasAttachment = true,
+            isRead = false,
+        )
+        val item2 = GroupNoticeDigestItem(
+            noticeId = UUID.fromString("30000000-0000-0000-0000-000000000002"),
+            groupId = groupB,
+            groupName = "Beta Music",
+            subject = "Concert Tonight",
+            fromName = "Alice",
+            timestampMs = 1_700_000_500_000L,
+            hasAttachment = false,
+            isRead = true,
+            liveNotice = GroupNotice(
+                id = UUID.fromString("30000000-0000-0000-0000-000000000002"),
+                groupId = groupB,
+                groupName = "Beta Music",
+                senderName = "Alice",
+                subject = "Concert Tonight",
+                body = "Jazz quartet starts at 8pm SLT",
+                timestampMs = 1_700_000_500_000L,
+            ),
+        )
+        val items = listOf(item1, item2)
+
+        assertEquals(listOf(item1), GroupNoticeSortFilter.filterAndSortDigest(items, groupIdFilter = groupA))
+        assertEquals(listOf(item1), GroupNoticeSortFilter.filterAndSortDigest(items, attachmentsOnly = true))
+        assertEquals(listOf(item1), GroupNoticeSortFilter.filterAndSortDigest(items, unreadOnly = true))
+        assertEquals(listOf(item2), GroupNoticeSortFilter.filterAndSortDigest(items, query = "Beta Music"))
+        assertEquals(listOf(item2), GroupNoticeSortFilter.filterAndSortDigest(items, query = "quartet"))
+        assertEquals(
+            listOf(item2, item1),
+            GroupNoticeSortFilter.filterAndSortDigest(items, sortMode = GroupNoticeSortMode.SENDER_ASC),
+        )
     }
 }

@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">مطوي</string>
     <string name="a11y_state_expanded">موسّع</string>
     <string name="action_cancel">إلغاء</string>
+    <string name="action_close">إغلاق</string>
     <string name="action_retry">إعادة المحاولة</string>
+    <string name="action_undo">تراجع</string>
     <string name="appearance_grid_hover_max">&#x2066;+2.00 m&#x2069;</string>
     <string name="appearance_grid_hover_min">&#x2066;-2.00 m&#x2069;</string>
     <string name="appearance_grid_hover_step_minus">&#x2066;-0.01 m&#x2069;</string>
@@ -1641,6 +1643,7 @@
     <string name="inventory_undo_action_move">النقل</string>
     <string name="inventory_undo_action_rename">إعادة التسمية</string>
     <string name="inventory_undo_action_trash">النقل إلى المهملات</string>
+    <string name="inventory_undo_action_triage">فرز وتنظيم</string>
     <string name="inventory_undo_applied">تم التراجع عن %1$s</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="zero">تم التراجع عن %1$s لـ %2$d عنصر (فشل %3$d).</item>
@@ -2761,10 +2764,12 @@
     <string name="transactions_session_outflow">الصادرات في الجلسة</string>
     <string name="try_on_action_copy_and_try_on">نسخ وتجربة</string>
     <string name="try_on_action_keep">إبقاء</string>
+    <string name="try_on_action_keep_and_file">حفظ وتصنيف</string>
     <string name="try_on_action_remove_item_cd">إزالة %1$s</string>
     <string name="try_on_action_restore_item_cd">استعادة %1$s</string>
     <string name="try_on_action_revert">تراجع</string>
     <string name="try_on_action_reverting">جارٍ التراجع…</string>
+    <string name="try_on_action_trash_demo_folders">نقل مجلدات التجربة للمهملات</string>
     <string name="try_on_action_try_on_folder">تجربة (قابلة للتراجع)</string>
     <string name="try_on_action_try_on_folder_desc">ارتداء في وضع التجربة مع مقارنة مباشرة وتراجع بنقرة واحدة</string>
     <string name="try_on_action_unpack_and_try_on">فك الحزمة وتجربتها</string>
@@ -2791,12 +2796,38 @@
     <string name="try_on_diff_wearable_reordered">نُقل %1$s من الطبقة %2$d إلى %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s استبدل %2$s</string>
     <string name="try_on_diff_wearables_section_title">الملابس وطبقات ألفا</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="zero">تم تصنيف %1$d مجلد في %2$s.</item>
+        <item quantity="one">تم تصنيف مجلد واحد (%1$d) في %2$s.</item>
+        <item quantity="two">تم تصنيف مجلدين (%1$d) في %2$s.</item>
+        <item quantity="few">تم تصنيف %1$d مجلدات في %2$s.</item>
+        <item quantity="many">تم تصنيف %1$d مجلدًا في %2$s.</item>
+        <item quantity="other">تم تصنيف %1$d مجلد في %2$s.</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="zero">تم نقل %1$d مجلد تجربة إلى المهملات.</item>
+        <item quantity="one">تم نقل مجلد تجربة واحد (%1$d) إلى المهملات.</item>
+        <item quantity="two">تم نقل مجلدي تجربة (%1$d) إلى المهملات.</item>
+        <item quantity="few">تم نقل %1$d مجلدات تجربة إلى المهملات.</item>
+        <item quantity="many">تم نقل %1$d مجلد تجربة إلى المهملات.</item>
+        <item quantity="other">تم نقل %1$d مجلد تجربة إلى المهملات.</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">تصنيف مجلدات التجربة</string>
     <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">تعذر تحديث مجلد الزي الحالي أثناء التراجع عن تغييرات التجربة.</string>
     <string name="try_on_notice_revert_not_connected">غير متصل بـ Second Life. اتصل أولاً للتراجع عن تغييرات التجربة.</string>
     <string name="try_on_notice_rlva_blocked_revert">منع RLVa التراجع عن: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s، %2$s</string>
     <string name="try_on_notice_unresolved_revert">تعذر استعادة عناصر الأساس المفقودة: %1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="zero">نقل %1$d مجلد تجربة مرفوض إلى المهملات؟</item>
+        <item quantity="one">نقل مجلد تجربة مرفوض واحد (%1$d) إلى المهملات؟</item>
+        <item quantity="two">نقل مجلدي تجربة مرفوضين (%1$d) إلى المهملات؟</item>
+        <item quantity="few">نقل %1$d مجلدات تجربة مرفوضة إلى المهملات؟</item>
+        <item quantity="many">نقل %1$d مجلد تجربة مرفوض إلى المهملات؟</item>
+        <item quantity="other">نقل %1$d مجلد تجربة مرفوض إلى المهملات؟</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">تمت استعادة %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="zero">تغيرت %1$d خانة</item>
         <item quantity="one">تغيرت خانة واحدة (%1$d)</item>
@@ -2805,6 +2836,63 @@
         <item quantity="many">تغيرت %1$d خانة</item>
         <item quantity="other">تغيرت %1$d خانة</item>
     </plurals>
+    <string name="unpack_triage_action_button">فرز وتصنيف</string>
+    <string name="unpack_triage_category_attachments">المرفقات</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">العروض والمقاسات البديلة</string>
+    <string name="unpack_triage_category_huds">واجهات التحكم</string>
+    <string name="unpack_triage_category_landmarks">المعالم</string>
+    <string name="unpack_triage_category_notecards">البطاقات النصية</string>
+    <string name="unpack_triage_category_other">عناصر أخرى</string>
+    <string name="unpack_triage_category_scripts">النصوص البرمجية</string>
+    <string name="unpack_triage_category_wearables">الملابس</string>
+    <string name="unpack_triage_choose_folder">اختيار مجلد…</string>
+    <string name="unpack_triage_confirm_default">تطبيق</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="zero">تصنيف ونقل %1$d للمهملات</item>
+        <item quantity="one">تصنيف ونقل عنصر (%1$d) للمهملات</item>
+        <item quantity="two">تصنيف ونقل عنصرين (%1$d) للمهملات</item>
+        <item quantity="few">تصنيف ونقل %1$d عناصر للمهملات</item>
+        <item quantity="many">تصنيف ونقل %1$d عنصرًا للمهملات</item>
+        <item quantity="other">تصنيف ونقل %1$d عنصر للمهملات</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">نقل المجلد</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="zero">نقل %1$d عنصر للمهملات</item>
+        <item quantity="one">نقل عنصر واحد (%1$d) للمهملات</item>
+        <item quantity="two">نقل عنصرين (%1$d) للمهملات</item>
+        <item quantity="few">نقل %1$d عناصر للمهملات</item>
+        <item quantity="many">نقل %1$d عنصرًا للمهملات</item>
+        <item quantity="other">نقل %1$d عنصر للمهملات</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">وجهة خزانة الملابس</string>
+    <string name="unpack_triage_done_filed">تم نقل المجلد إلى خزانة الملابس.</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="zero">تم تصنيف المجلد ونقل %1$d عنصر إلى المهملات.</item>
+        <item quantity="one">تم تصنيف المجلد ونقل عنصر واحد (%1$d) إلى المهملات.</item>
+        <item quantity="two">تم تصنيف المجلد ونقل عنصرين (%1$d) إلى المهملات.</item>
+        <item quantity="few">تم تصنيف المجلد ونقل %1$d عناصر إلى المهملات.</item>
+        <item quantity="many">تم تصنيف المجلد ونقل %1$d عنصرًا إلى المهملات.</item>
+        <item quantity="other">تم تصنيف المجلد ونقل %1$d عنصر إلى المهملات.</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="zero">تم نقل %1$d عنصر إلى المهملات.</item>
+        <item quantity="one">تم نقل عنصر واحد (%1$d) إلى المهملات.</item>
+        <item quantity="two">تم نقل عنصرين (%1$d) إلى المهملات.</item>
+        <item quantity="few">تم نقل %1$d عناصر إلى المهملات.</item>
+        <item quantity="many">تم نقل %1$d عنصرًا إلى المهملات.</item>
+        <item quantity="other">تم نقل %1$d عنصر إلى المهملات.</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">حدد العناصر لنقلها إلى المهملات</string>
+    <string name="unpack_triage_keep_current_folder">إبقاء في المجلد الحالي</string>
+    <string name="unpack_triage_no_copy_badge">بلا نسخ</string>
+    <string name="unpack_triage_no_items">لم يتم العثور على عناصر في هذا المجلد.</string>
+    <string name="unpack_triage_picker_title">اختر مجلد خزانة الملابس</string>
+    <string name="unpack_triage_selected_destination">نقل المجلد إلى %1$s</string>
+    <string name="unpack_triage_sheet_title">فرز وتصنيف</string>
+    <string name="unpack_triage_spent_box_section">الصندوق الفارغ</string>
+    <string name="unpack_triage_trash_spent_box_hint">نقل الصندوق الفارغ إلى المهملات</string>
+    <string name="unpack_triage_undone">تم التراجع عن تغييرات الفرز.</string>
     <string name="upload_encoding_on_device">جارٍ ترميز %1$s على الجهاز…</string>
     <string name="upload_failed_detail">فشل رفع الأصل: %1$s</string>
     <string name="upload_failed_generic">فشل رفع الأصل</string>

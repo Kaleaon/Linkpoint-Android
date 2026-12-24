@@ -49,8 +49,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.audio.AudioUploadTranscoder
+import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
@@ -113,6 +115,8 @@ internal suspend fun ingestBulkUriToItem(
     overrideDisplayName: String? = null,
     stagedFilePath: String? = null,
     spoolPayload: ((itemId: Int, payloadBytes: ByteArray) -> BulkSpoolWriteResult)? = null,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    imageEncodeOptions: J2kEncodeOptions = J2kEncodeOptions(),
 ): BulkUriIngestionOutcome = withContext(Dispatchers.IO) {
     val metadata = queryPickedUriMetadata(
         contentResolver = ctx.contentResolver,
@@ -235,7 +239,7 @@ internal suspend fun ingestBulkUriToItem(
             )
         }
 
-        val maxBytes = AssetUploadLogic.maxIngestionBytes(detectedKind)
+        val maxBytes = AssetUploadLogic.maxIngestionBytes(detectedKind, deviceTier)
         if (reportedSize != null && reportedSize > maxBytes) {
             return@withContext skippedItem(
                 reason = AssetUploadLogic.formatTooLargeError(detectedKind, maxBytes),
@@ -252,6 +256,7 @@ internal suspend fun ingestBulkUriToItem(
                     headerBytes = headerBytes,
                     reportedByteSize = reportedSize,
                     maxBytes = maxBytes,
+                    options = imageEncodeOptions,
                     emptyFileError = ctx.getString(R.string.commerce_upload_error_selected_file_empty),
                     openImageError = { name -> ctx.getString(R.string.commerce_upload_error_open_image_file, name) },
                     decodeImageError = { name -> ctx.getString(R.string.commerce_upload_error_decode_image_file, name) },
@@ -1738,6 +1743,8 @@ internal class BulkUploadController(
                                 usableSpaceProvider = { usableSpaceProvider(spoolDir) },
                             )
                         },
+                        deviceTier = host.deviceTierState.value,
+                        imageEncodeOptions = J2kEncodeOptions(maxDimension = host.session.localTextures.maxDimension),
                     )
                     if (queue.any { it.id == itemId }) {
                         queue = queue.map { existing -> if (existing.id == itemId) outcome.item else existing }

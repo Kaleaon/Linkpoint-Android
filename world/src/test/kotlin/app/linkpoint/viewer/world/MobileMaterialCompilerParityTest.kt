@@ -426,4 +426,31 @@ class MobileMaterialCompilerParityTest {
         assertNotEquals("Changing refractionType must invalidate filamat_cache filename", baseKey, thinKey)
         assertNotEquals("Changing refractionMode must invalidate filamat_cache filename", baseKey, noRefractKey)
     }
+
+    @Test
+    fun avatarSkinSubsurfaceMaterialsParseSubsurfaceShadingAndVariantFiltersCleanly() {
+        val opaque = MatFileParser.parse(expandedMat("avatar_skin_sss.mat"))
+        assertEquals("subsurface", opaque.shadingModel)
+        assertEquals("opaque", opaque.blending)
+        assertEquals("object", opaque.vertexDomain)
+        assertFalse("avatar_skin_sss.mat must keep doubleSided : false", opaque.doubleSided)
+        assertFalse("avatar_skin_sss.mat must not enable alphaToCoverage", opaque.alphaToCoverage)
+        assertTrue("avatar_skin_sss.mat must enable specularAntiAliasing", opaque.specularAntiAliasing)
+        assertEquals(
+            MaterialBuilder.BlendingMode.TRANSPARENT,
+            MobileMaterialCompiler.mapBlending(opaque.postLightingBlending!!),
+        )
+
+        val masked = MatFileParser.parse(expandedMat("avatar_skin_sss_mask.mat"))
+        assertEquals("subsurface", masked.shadingModel)
+        assertEquals("masked", masked.blending)
+        assertEquals("object", masked.vertexDomain)
+        assertFalse("avatar_skin_sss_mask.mat must keep doubleSided : false", masked.doubleSided)
+        assertTrue("avatar_skin_sss_mask.mat must enable alphaToCoverage", masked.alphaToCoverage)
+        assertTrue("avatar_skin_sss_mask.mat must enable specularAntiAliasing", masked.specularAntiAliasing)
+        assertEquals(
+            MaterialBuilder.BlendingMode.TRANSPARENT,
+            MobileMaterialCompiler.mapBlending(masked.postLightingBlending!!),
+        )
+    }
 }
