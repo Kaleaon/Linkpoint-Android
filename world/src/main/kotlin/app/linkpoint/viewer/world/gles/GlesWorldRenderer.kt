@@ -6929,8 +6929,11 @@ class GlesWorldRenderer(
             d.appliedPbrAlphaMode[i] = pbr?.alphaMode?.name
 
             val legacyMatId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
+            val localLegacyMat = session.scene.localLegacyMaterialsFor(o.localId)?.get(buf.faceIndex)
             val legacyMat =
-                if (legacyMatId != null) {
+                if (localLegacyMat != null) {
+                    localLegacyMat
+                } else if (legacyMatId != null) {
                     legacyMaterialFetcher?.request(legacyMatId)
                     val peeked = legacyMaterialFetcher?.peek(legacyMatId)
                     if (peeked == null && legacyMaterialFetcher != null &&

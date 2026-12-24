@@ -8244,7 +8244,7 @@ class WorldRenderer(
         for (face in decoded.faces) {
             val app = o.textures?.face(face.faceIndex) ?: WHITE_APPEARANCE
             val pbr = resolvePbr(o, face.faceIndex)
-            val legacyMat = resolveLegacyMaterial(app)
+            val legacyMat = resolveLegacyMaterial(o, face.faceIndex, app)
             val faceTexId = if (app.hasTexture) app.textureId else null
             val mediaId = o.mediaTextureIds.getOrNull(face.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawTexId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
@@ -10546,7 +10546,7 @@ class WorldRenderer(
         }
         val app = faceApp(o, f) ?: WHITE_APPEARANCE
         val resolved = pbr ?: resolvePbr(o, f)
-        val legacyMat = legacyMaterial ?: resolveLegacyMaterial(app)
+        val legacyMat = legacyMaterial ?: resolveLegacyMaterial(o, f.faceIndex, app)
         val mediaIdForFace = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val effectiveRawTexId = effectiveBaseColorTexture(
             resolved,
@@ -10911,7 +10911,8 @@ class WorldRenderer(
         }
     }
 
-    private fun resolveLegacyMaterial(app: FaceAppearance?): LegacyMaterial? {
+    private fun resolveLegacyMaterial(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? {
+        session.scene.localLegacyMaterialsFor(o.localId)?.get(faceIndex)?.let { return it }
         val id = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
         val fetcher = legacyMaterialFetcher ?: return null
         fetcher.request(id)
@@ -11227,7 +11228,7 @@ class WorldRenderer(
                 hasUnresolvedPbrMaterial = true
             }
             val legacyId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
-            val legacyMat = resolveLegacyMaterial(app)
+            val legacyMat = resolveLegacyMaterial(o, f.faceIndex, app)
             if (legacyId != null && legacyMaterialFetcher != null && legacyMat == null) {
                 hasUnresolvedLegacyMaterial = true
             }
@@ -12357,7 +12358,7 @@ class WorldRenderer(
         for ((i, app) in d.apps.withIndex()) {
             val f = d.faces[i]
             val pbr = resolvePbr(o, f)
-            val legacyMat = resolveLegacyMaterial(app)
+            val legacyMat = resolveLegacyMaterial(o, f.faceIndex, app)
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
             val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)

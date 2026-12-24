@@ -4,7 +4,6 @@ import app.linkpoint.core.net.EventQueue
 import app.linkpoint.core.net.EventQueueExit
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -75,7 +74,7 @@ class EventQueueErrorBodySnippetTest {
             nowMs.addAndGet(30_000L)
             HttpResponse(500, "event queue timeout token=do-not-log-me".toByteArray())
         }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val exit = withTimeout(5_000L) {
                 EventQueue(
@@ -111,7 +110,7 @@ class EventQueueErrorBodySnippetTest {
         val activeElapsed = CopyOnWriteArrayList<Long>()
         val idleTimeouts = CopyOnWriteArrayList<Pair<Long, Int>>()
         val pollSuccesses = AtomicLong(0L)
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = CoroutineScope(coroutineContext + SupervisorJob())
         val http = FakeHttp { _, body ->
             val req = app.linkpoint.core.llsd.Llsd.parseXml(body) as? Map<*, *>
             receivedAcks += req?.get("ack")
