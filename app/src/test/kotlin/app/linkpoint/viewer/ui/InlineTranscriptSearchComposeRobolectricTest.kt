@@ -659,6 +659,52 @@ class InlineTranscriptSearchComposeRobolectricTest {
     }
 
     @Test
+    fun inlineTranscriptSearchInputPassesLayoutInvariantsWithZeroOverlapOrTouchTargetViolations() {
+        val worldInput = WorldInputController()
+        var query by mutableStateOf("")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                InlineTranscriptSearchBar(
+                    visible = true,
+                    query = query,
+                    onQueryChange = { query = it },
+                    activeMatchIndex = 0,
+                    totalMatches = 0,
+                    onPrevious = {},
+                    onNext = {},
+                    onClose = {},
+                    worldInput = worldInput,
+                    testTagPrefix = "local_chat",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_chat_search_input")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "inline_transcript_search",
+            surfaceDisplayName = "InlineTranscriptSearchBar",
+            configName = "inline_transcript_search",
+            viewportWidthDp = 412f,
+            viewportHeightDp = 915f,
+        ).filter { v ->
+            v.rule == LayoutInvariantRule.SIBLING_OVERLAP ||
+                v.rule == LayoutInvariantRule.MIN_TOUCH_TARGET
+        }
+        assertTrue(
+            "Expected zero sibling overlap or touch-target violations in InlineTranscriptSearchBar, got:\n" +
+                violations.joinToString("\n") { it.detail },
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun tabletInlineTranscriptSearchCentersControlsWithin760dpAndPress520dpWhileSurfaceStaysFullWidth() {
         val defaultPack = LayoutPacks.ALL.first { it.look.measure == null }
