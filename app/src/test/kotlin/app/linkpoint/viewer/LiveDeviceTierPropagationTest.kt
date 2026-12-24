@@ -21,6 +21,7 @@ import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.LindenLedgerRecord
+import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.OfflineOutboxStore
@@ -132,6 +133,9 @@ class LiveDeviceTierPropagationTest {
         val host = ViewerHost(app, prefs)
         assertEquals(DeviceTier.STANDARD, host.memoryBudgetProfile.deviceTier)
         assertEquals(AssetStreamingTier.STANDARD.meshMaxConcurrent, host.meshes.maxConcurrent)
+        assertEquals(DeviceTierDefaults.STANDARD.worldMapTileBitmapCacheEntries, host.mapTileLoader.maxMemoryEntries)
+        assertEquals(MapTileLoader.DEFAULT_MAX_TILE_DIMENSION_PX, host.mapTileLoader.maxTileDimensionPx)
+        assertFalse(host.mapTileLoader.preferRgb565)
 
         host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
 
@@ -174,6 +178,10 @@ class LiveDeviceTierPropagationTest {
         assertEquals(host.memoryBudgetProfile.legacyMaterialCacheEntries, host.legacyMaterials.maxEntries)
         assertEquals(host.memoryBudgetProfile.animCacheBytes, host.animations.maxCachedBytes)
         assertEquals(host.memoryBudgetProfile.soundRawCacheBytes, host.sounds.maxCacheBytes)
+        assertEquals(DeviceTierDefaults.CONSTRAINED.worldMapTileBitmapCacheEntries, host.mapTileLoader.maxMemoryEntries)
+        assertEquals(host.memoryBudgetProfile.mapTileCacheBytes, host.mapTileLoader.maxMemoryBytes)
+        assertEquals(MapTileLoader.CONSTRAINED_MAX_TILE_DIMENSION_PX, host.mapTileLoader.maxTileDimensionPx)
+        assertTrue(host.mapTileLoader.preferRgb565)
     }
 
     @Test

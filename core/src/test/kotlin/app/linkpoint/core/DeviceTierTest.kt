@@ -817,6 +817,21 @@ class DeviceTierTest {
         assertEquals(DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_MAX_BYTES, standard.offlineOutboxMaxBytes)
         assertEquals(DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_MAX_BYTES, highEnd.offlineOutboxMaxBytes)
         assertTrue(constrained.offlineOutboxMaxBytes < standard.offlineOutboxMaxBytes)
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            constrained.offlineOutboxStagedBuildsMaxBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            standard.offlineOutboxStagedBuildsMaxBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
+            highEnd.offlineOutboxStagedBuildsMaxBytes,
+        )
+        assertTrue(constrained.offlineOutboxStagedBuildsMaxBytes < standard.offlineOutboxStagedBuildsMaxBytes)
+        assertTrue(constrained.offlineOutboxStagedBuildsMaxBytes > constrained.offlineOutboxMaxBytes)
     }
 
     @Test
@@ -1003,5 +1018,31 @@ class DeviceTierTest {
         assertEquals(LocalGridServer.MAX_HTTP_QUEUE_CAPACITY, highEnd.localGridServerConfig.maxHttpQueueCapacity)
         assertEquals(LocalGridServer.DEFAULT_MAX_BODY_BYTES, highEnd.localGridServerConfig.maxHttpBodyBytes)
         assertEquals(LocalGridServer.DEFAULT_UDP_SOCKET_BUFFER_BYTES, highEnd.localGridServerConfig.udpSocketBufferBytes)
+    }
+
+    @Test
+    fun `legacy bake concurrency and strict decode limits scale by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(1, constrained.legacyBakeCompositeConcurrency)
+        assertEquals(2, constrained.legacyBakeFetchConcurrency)
+        assertEquals(2, constrained.legacyBakeUploadConcurrency)
+        assertEquals(256, constrained.legacyBakeDecodeTargetPx)
+        assertTrue(constrained.legacyBakeStrictDecodeBound)
+
+        assertTrue(standard.legacyBakeCompositeConcurrency > 1)
+        assertTrue(highEnd.legacyBakeCompositeConcurrency > 1)
+        assertEquals(DeviceTierDefaults.STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY, standard.legacyBakeCompositeConcurrency)
+        assertEquals(DeviceTierDefaults.HIGH_END_LEGACY_BAKE_COMPOSITE_CONCURRENCY, highEnd.legacyBakeCompositeConcurrency)
+        assertEquals(DeviceTierDefaults.STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY, standard.legacyBakeFetchConcurrency)
+        assertEquals(DeviceTierDefaults.HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY, highEnd.legacyBakeFetchConcurrency)
+        assertEquals(DeviceTierDefaults.STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY, standard.legacyBakeUploadConcurrency)
+        assertEquals(DeviceTierDefaults.HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY, highEnd.legacyBakeUploadConcurrency)
+        assertEquals(256, standard.legacyBakeDecodeTargetPx)
+        assertEquals(256, highEnd.legacyBakeDecodeTargetPx)
+        assertFalse(standard.legacyBakeStrictDecodeBound)
+        assertFalse(highEnd.legacyBakeStrictDecodeBound)
     }
 }

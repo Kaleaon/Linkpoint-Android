@@ -442,6 +442,35 @@ class MaterialWriterTest {
             modifyReply = successReply()
             assertTrue(session.commitFacesMaterialEdit(objectId, listOf(0), mat))
             assertEquals(3, modifyPosts.size)
+
+            // Seed a live SimObject in SceneStore and verify flushMaterialUpdates optimistically updates materialIds.
+            session.scene.process(
+                app.linkpoint.core.net.Received(
+                    app.linkpoint.core.net.Msg.ObjectUpdate,
+                    app.linkpoint.core.mock.ObjectPackets.full(
+                        app.linkpoint.core.mock.ObjectSpec(
+                            localId = 7001L,
+                            fullId = objectId,
+                            position = app.linkpoint.core.scene.Vec3(128f, 128f, 25f),
+                        ),
+                    ),
+                ),
+            )
+            assertTrue(session.queueFaceMaterialApply(objectId, 1, assetId))
+            assertTrue(session.flushMaterialUpdates())
+            assertEquals(listOf(Llsd.NIL_UUID, assetId), session.scene.get(7001L)?.materialIds)
+
+            // Failed flush must NOT mutate SceneStore.materialIds.
+            modifyReply = HttpResponse(200, Llsd.toXml(mapOf("success" to false, "message" to "denied")).toByteArray())
+            assertTrue(session.queueFaceMaterialApply(objectId, 0, baseUuid))
+            assertFalse(session.flushMaterialUpdates())
+            assertEquals(listOf(Llsd.NIL_UUID, assetId), session.scene.get(7001L)?.materialIds)
+
+            // Clearing face 1 with NIL_UUID trims trailing NIL_UUID entries to emptyList().
+            modifyReply = successReply()
+            assertTrue(session.queueFaceMaterialApply(objectId, 1, Llsd.NIL_UUID))
+            assertTrue(session.flushMaterialUpdates())
+            assertEquals(emptyList<UUID>(), session.scene.get(7001L)?.materialIds)
         } finally {
             scope.cancel()
             sim.close()

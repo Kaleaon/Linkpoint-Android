@@ -512,7 +512,9 @@ class RlvaAttachmentPolicyGateTest {
                 assertFalse("Adding clothing must be blocked by @addoutfit=n", session.wearItem(newShirtItem))
                 assertTrue("Attaching object must succeed under @addoutfit=n", session.attachInventoryItem(ringItem, attachmentPt = 6, add = true))
                 assertTrue("World attach must succeed under @addoutfit=n", session.attachWorldObject(localId = 555L, attachmentPt = 6, add = true))
-                assertEquals(1, session.wearFolderOutfitItems(attOutfitId))
+                val attFolderRes = session.wearFolderOutfitItemsResult(attOutfitId)
+                assertTrue("Expected Success wearing attachment outfit folder, got $attFolderRes", attFolderRes is OutfitActionResult.Success)
+                assertEquals(1, (attFolderRes as OutfitActionResult.Success).itemCount)
                 assertTrue(session.wearOutfitFolderResult(attOutfitId, replace = false) is OutfitActionResult.Success)
                 val stripRes = session.removeAllClothesResult()
                 assertTrue("removeAllClothesResult must succeed under @addoutfit=n, got $stripRes", stripRes is OutfitActionResult.Success)
@@ -538,7 +540,9 @@ class RlvaAttachmentPolicyGateTest {
                     session.attachInventoryItemResult(ringItem, attachmentPt = 5, add = true).isSuccess,
                 )
                 assertTrue("Clothing wear must still succeed under attachment locks", session.wearItem(newShirtItem))
-                assertEquals(1, session.wearFolderOutfitItems(clothOutfitId))
+                val clothFolderRes = session.wearFolderOutfitItemsResult(clothOutfitId)
+                assertTrue("Expected Success wearing clothing outfit folder, got $clothFolderRes", clothFolderRes is OutfitActionResult.Success)
+                assertEquals(1, (clothFolderRes as OutfitActionResult.Success).itemCount)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -1330,7 +1334,7 @@ class RlvaAttachmentPolicyGateTest {
     }
 
     @Test
-    fun `wearOutfitFolderResult and wearFolderOutfitItems evaluate per-item resolved attachment points`() = runBlocking {
+    fun `wearOutfitFolderResult and wearFolderOutfitItemsResult evaluate per-item resolved attachment points`() = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val outfitId = UUID.randomUUID()
@@ -1384,18 +1388,19 @@ class RlvaAttachmentPolicyGateTest {
                 assertEquals(setOf(leftGloveId, unknownBadgeId), outfitAttachedIds)
                 assertFalse("Locked rightGlove must not be attached by wearOutfitFolderResult", rightGloveId in outfitAttachedIds)
 
-                // 2. wearFolderOutfitItems (applyFolderOutfitItems) blocks only rightGlove and still attaches leftGlove and unknownBadge.
+                // 2. wearFolderOutfitItemsResult blocks only rightGlove and still attaches leftGlove and unknownBadge.
                 session.attachmentStateReconciler.recordDetach(setOf(leftGloveId, unknownBadgeId), recordOptimisticCofRemoval = false)
                 session.attachmentStateReconciler.tracker.recordFallback(leftGloveId, 5)
                 sim.receivedPackets.clear()
-                val folderCount = session.wearFolderOutfitItems(outfitId)
-                assertEquals(2, folderCount)
+                val folderRes = session.wearFolderOutfitItemsResult(outfitId)
+                assertTrue("Expected Success wearing allowed folder items, got $folderRes", folderRes is OutfitActionResult.Success)
+                assertEquals(2, (folderRes as OutfitActionResult.Success).itemCount)
                 sim.activitySignal.awaitCondition(what = "RezMultipleAttachmentsFromInv for folder items") {
                     sim.receivedPackets.any { it.first == Msg.RezMultipleAttachmentsFromInv }
                 }
                 val folderAttachedIds = decodeMultipleAttachPackets(sim).map { it.first }.toSet()
                 assertEquals(setOf(leftGloveId, unknownBadgeId), folderAttachedIds)
-                assertFalse("Locked rightGlove must not be attached by wearFolderOutfitItems", rightGloveId in folderAttachedIds)
+                assertFalse("Locked rightGlove must not be attached by wearFolderOutfitItemsResult", rightGloveId in folderAttachedIds)
 
                 // 3. Under @defaultwear=n, only unknownBadge is blocked while known-point rightGlove and leftGlove are allowed.
                 session.attachmentStateReconciler.recordDetach(setOf(leftGloveId, unknownBadgeId), recordOptimisticCofRemoval = false)

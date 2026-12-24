@@ -72,6 +72,7 @@ class StudioPlanRezzerTest {
         val callLog: MutableList<String> = Collections.synchronizedList(ArrayList())
         val detailedEvents = ArrayList<String>()
         val sentTransforms = ArrayList<Pair<Long, Vec3?>>()
+        val sentTransformDetails = ArrayList<SentTransform>()
         val sentFlagCalls = ArrayList<Pair<Long, StudioPlanFlags>>()
         val sentTextureEntries = ArrayList<Pair<Long, TextureEntry>>()
         val sentLinkCalls = ArrayList<List<Long>>()
@@ -79,6 +80,7 @@ class StudioPlanRezzerTest {
         val inspectedLocalIds = ArrayList<Long>()
         val deselectedLocalIds = ArrayList<Long>()
         val appliedFaceMaterials = ArrayList<Triple<UUID, Int, UUID>>()
+        private val pendingMaterialApplies = ArrayList<Triple<UUID, Int, UUID>>()
         var flushedMaterialBatches: Int = 0
         var nextLocalId: Long = 1001L
         var uploadFeePerTexture: Int = 10
@@ -90,6 +92,7 @@ class StudioPlanRezzerTest {
         var onRezPrim: ((Int, Long) -> Unit)? = null
         var onInspectObject: ((Long) -> Unit)? = null
         var autoEmitObjectUpdate: Boolean = true
+        var autoApplyLinkToScene: Boolean = true
         var echoCreateSelected: Boolean = true
         var rezTargetOverride: Vec3? = null
         private var rezCount = 0
@@ -170,6 +173,7 @@ class StudioPlanRezzerTest {
         override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean {
             callLog += "matFace:$objectId:$side:$assetId"
             appliedFaceMaterials += Triple(objectId, side, assetId)
+            pendingMaterialApplies += Triple(objectId, side, assetId)
             return true
         }
 
@@ -179,6 +183,20 @@ class StudioPlanRezzerTest {
         override suspend fun flushMaterialUpdates(): Boolean {
             callLog += "matFlush"
             flushedMaterialBatches += 1
+            val batch = pendingMaterialApplies.toList()
+            pendingMaterialApplies.clear()
+            if (flushMaterialUpdatesResult && batch.isNotEmpty()) {
+                val byObject = LinkedHashMap<UUID, ArrayList<Pair<Int, UUID>>>()
+                for ((objectId, side, assetId) in batch) {
+                    byObject.getOrPut(objectId) { ArrayList() } += side to assetId
+                }
+                for ((objectId, faceUpdates) in byObject) {
+                    val liveObj = scene.findByFullId(objectId) ?: continue
+                    scene.updateObjectLocal(liveObj.localId) { obj ->
+                        obj.copy(materialIds = applyMaterialIdUpdates(obj.materialIds, faceUpdates))
+                    }
+                }
+            }
             return flushMaterialUpdatesResult
         }
 
@@ -253,7 +271,15 @@ class StudioPlanRezzerTest {
         override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
             callLog += "transform:$localId"
             sentTransforms += localId to position
+            sentTransformDetails += SentTransform(localId, position, rotationXyz, scale)
             detailedEvents += "transform:$localId"
+            scene.updateObjectLocal(localId) { obj ->
+                obj.copy(
+                    position = position ?: obj.position,
+                    rotation = rotationXyz?.let { Quat.fromPacked(it.x, it.y, it.z) } ?: obj.rotation,
+                    scale = scale ?: obj.scale,
+                )
+            }
         }
 
         override fun renameObject(localId: Long, name: String, description: String) {
@@ -275,6 +301,14 @@ class StudioPlanRezzerTest {
                 castShadows = castShadows,
             )
             detailedEvents += "flags:$localId:phys=$usePhysics:temp=$isTemporary:phantom=$isPhantom:shadows=$castShadows"
+            scene.updateObjectLocal(localId) { obj ->
+                var flags = obj.updateFlags
+                flags = if (usePhysics) (flags or 0x00000001L) else (flags and 0x00000001L.inv())
+                flags = if (isTemporary) (flags or 0x00000010L) else (flags and 0x00000010L.inv())
+                flags = if (isPhantom) (flags or 0x00000400L) else (flags and 0x00000400L.inv())
+                flags = if (castShadows) (flags or 0x00800000L) else (flags and 0x00800000L.inv())
+                obj.copy(updateFlags = flags)
+            }
         }
 
         override fun updateObjectLight(localId: Long, params: LightParams?) {
@@ -315,8 +349,34 @@ class StudioPlanRezzerTest {
             callLog += "link:${localIds.joinToString(",")}"
             detailedEvents += "link:${localIds.joinToString(",")}"
             sentLinkCalls += localIds
+            if (autoApplyLinkToScene && localIds.size >= 2) {
+                val rootId = localIds.first()
+                val root = scene.get(rootId) ?: return
+                val (rootPos, rootRot) = scene.worldTransform(root) ?: (root.position to root.rotation)
+                val rootRotInv = rootRot.normalized().inverse()
+                for (childId in localIds.drop(1)) {
+                    val child = scene.get(childId) ?: continue
+                    val (childWorldPos, childWorldRot) = scene.worldTransform(child) ?: (child.position to child.rotation)
+                    val localPos = rootRotInv.rotate(childWorldPos - rootPos)
+                    val localRot = (rootRotInv * childWorldRot.normalized()).normalized()
+                    scene.updateObjectLocal(childId) { obj ->
+                        obj.copy(
+                            parentId = rootId,
+                            position = localPos,
+                            rotation = localRot,
+                        )
+                    }
+                }
+            }
         }
     }
+
+    private data class SentTransform(
+        val localId: Long,
+        val position: Vec3?,
+        val rotationXyz: Vec3?,
+        val scale: Vec3?,
+    )
 
     @Test
     fun codecRoundTripsBinaryPfsZipArchiveWithFullPrimProperties() {
@@ -1669,7 +1729,8 @@ class StudioPlanRezzerTest {
         assertEquals(2, session.callLog.count { it.startsWith("rezPrim:") })
         assertTrue(session.callLog.any { it == "clickAction:1002:${ClickAction.OPEN}" })
 
-        // Simulate remote edit to live primA in SceneStore -> must pause with ConflictDetected!
+        // Simulate remote edit to live primA in SceneStore -> moving the linkset root shifts
+        // both root primA and linked child primB in world space, so both report ConflictDetected!
         val liveA = session.scene.get(1001L)!!
         session.emitSimObject(
             localId = liveA.localId,
@@ -1679,16 +1740,15 @@ class StudioPlanRezzerTest {
         val conflictOutcome = coordinator.rezOrReconcileProject(editedProject)
         assertTrue("Expected ConflictDetected, got $conflictOutcome", conflictOutcome is StudioPlanRezOutcome.ConflictDetected)
         val conflict = conflictOutcome as StudioPlanRezOutcome.ConflictDetected
-        assertEquals(1, conflict.conflicts.size)
-        assertEquals(1L, conflict.conflicts[0].prim.localId)
+        assertEquals(listOf(1L, 2L), conflict.conflicts.map { it.prim.localId })
 
-        // Explicit OVERWRITE_REMOTE applies the local edit to the conflicted prim.
+        // Explicit OVERWRITE_REMOTE restores both root and linked child back to their target transforms.
         val overwriteOutcome = coordinator.rezOrReconcileProject(
             project = editedProject,
             conflictResolution = StudioBuildConflictResolution.OVERWRITE_REMOTE,
         )
         assertTrue("Expected Completed, got $overwriteOutcome", overwriteOutcome is StudioPlanRezOutcome.Completed)
-        assertEquals(1, (overwriteOutcome as StudioPlanRezOutcome.Completed).updatedCount)
+        assertEquals(2, (overwriteOutcome as StudioPlanRezOutcome.Completed).updatedCount)
 
         // Account scope isolation: a different account sees no manifest.
         assertTrue(manifestStore.listForAccount("agni_other").isEmpty())
@@ -2337,6 +2397,8 @@ class StudioPlanRezzerTest {
             ),
         )
 
+        // Simulate first run where ObjectLink was not yet processed by the simulator (parentId remains 0L).
+        session.autoApplyLinkToScene = false
         val first = coordinator.rezOrReconcileProject(project)
         assertTrue("Expected Completed, got $first", first is StudioPlanRezOutcome.Completed)
         val completed = first as StudioPlanRezOutcome.Completed
@@ -2352,6 +2414,7 @@ class StudioPlanRezzerTest {
         // Resume run with zero newly rezzed prims while live children still have parentId = 0L
         // (simulating prior disconnect before linking) must still link both unlinked linksets.
         session.sentLinkCalls.clear()
+        session.autoApplyLinkToScene = true
         val resumeUnlinked = coordinator.rezOrReconcileProject(project)
         assertTrue("Expected Completed, got $resumeUnlinked", resumeUnlinked is StudioPlanRezOutcome.Completed)
         val resumedCompleted = resumeUnlinked as StudioPlanRezOutcome.Completed
@@ -2366,9 +2429,9 @@ class StudioPlanRezzerTest {
         )
 
         // Once children report parentId == rootLiveId in SceneStore, re-running skips linking.
-        session.emitSimObject(localId = 1002L, fullId = session.scene.get(1002L)!!.fullId!!, parent = 1001L)
-        session.emitSimObject(localId = 1004L, fullId = session.scene.get(1004L)!!.fullId!!, parent = 1003L)
-        session.emitSimObject(localId = 1005L, fullId = session.scene.get(1005L)!!.fullId!!, parent = 1003L)
+        assertEquals(1001L, session.scene.get(1002L)?.parentId)
+        assertEquals(1003L, session.scene.get(1004L)?.parentId)
+        assertEquals(1003L, session.scene.get(1005L)?.parentId)
         session.sentLinkCalls.clear()
         val alreadyLinked = coordinator.rezOrReconcileProject(project)
         assertTrue("Expected Completed, got $alreadyLinked", alreadyLinked is StudioPlanRezOutcome.Completed)
@@ -2446,6 +2509,222 @@ class StudioPlanRezzerTest {
             "Expected queueFaceMaterialApply(..., 0, NIL_UUID) to clear removed PBR material; got ${session.appliedFaceMaterials}",
             session.appliedFaceMaterials.any { it.second == 0 && it.third == app.linkpoint.core.llsd.Llsd.NIL_UUID },
         )
+    }
+
+    @Test
+    fun inPlaceUpdateAndOverwriteSendParentRelativeChildTransformsWithRootFirstOrdering() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_linked_transforms",
+        )
+        val anchor = Vec3.ZERO
+        // Intentionally list child BEFORE root in project.prims to verify Phase 3 root-first ordering.
+        val initialChild = LocalScenePrim(
+            localId = 2L,
+            name = "Arm",
+            x = 130f,
+            y = 128f,
+            z = 26f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 2f,
+            parentId = 1L,
+            rotation = Quat.fromEulerDegrees(0f, 0f, 45f),
+        )
+        val initialRoot = LocalScenePrim(
+            localId = 1L,
+            name = "Torso",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            parentId = 0L,
+            rotation = Quat.fromEulerDegrees(0f, 0f, 90f),
+        )
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-linked-xform", projectName = "Rotated Linkset"),
+            prims = listOf(initialChild, initialRoot),
+        )
+
+        val firstOutcome = coordinator.rezOrReconcileProject(
+            project = initialProject,
+            anchorOverride = anchor,
+            relativeToRoot = false,
+        )
+        assertTrue("Expected Completed, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Completed)
+        val rootLiveId = coordinator.loadManifest(initialProject)!!.prims[1L]!!.lastGridLocalId!!
+        val childLiveId = coordinator.loadManifest(initialProject)!!.prims[2L]!!.lastGridLocalId!!
+        assertEquals(rootLiveId, session.scene.get(childLiveId)?.parentId)
+
+        // Update both root (move + rotate) and child (move + rotate) in place.
+        session.sentTransformDetails.clear()
+        val updatedRootRot = Quat.fromEulerDegrees(0f, 0f, 90f)
+        val updatedChildRot = Quat.fromEulerDegrees(0f, 0f, 180f)
+        val updatedProject = initialProject.copy(
+            prims = listOf(
+                initialChild.copy(x = 131f, y = 134f, z = 28f, rotation = updatedChildRot),
+                initialRoot.copy(x = 131f, y = 130f, z = 26f, rotation = updatedRootRot),
+            ),
+        )
+        val updateOutcome = coordinator.rezOrReconcileProject(
+            project = updatedProject,
+            anchorOverride = anchor,
+            relativeToRoot = false,
+        )
+        assertTrue("Expected Completed, got $updateOutcome", updateOutcome is StudioPlanRezOutcome.Completed)
+        val updated = updateOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(2, updated.updatedCount)
+
+        // Root must be updated BEFORE child even though child appears first in project.prims.
+        assertEquals(listOf(rootLiveId, childLiveId), session.sentTransformDetails.map { it.localId })
+
+        // Child transform sent over wire must be parent-relative (not region-space):
+        // world delta = (0, 4, 2); rotated by inverse(+90 deg Z = -90 deg Z) => (4, 0, 2).
+        val childSent = session.sentTransformDetails[1]
+        assertVec3Equals(Vec3(4f, 0f, 2f), childSent.position!!, 1e-3f)
+
+        // Composing back via SceneStore.interpolatedWorldTransform must yield exact target world transform.
+        val liveChild = session.scene.get(childLiveId)!!
+        val (worldPos, worldRot) = session.scene.interpolatedWorldTransform(liveChild)!!
+        assertVec3Equals(Vec3(131f, 134f, 28f), worldPos, 1e-3f)
+        assertQuatEquivalent(updatedChildRot, worldRot, 1e-3f)
+
+        // Immediate re-plan must report SKIP_UNCHANGED for both prims.
+        val postUpdatePlan = coordinator.planReconciliation(
+            project = updatedProject,
+            anchorOverride = anchor,
+            relativeToRoot = false,
+        )
+        assertEquals(
+            listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
+            postUpdatePlan.items.map { it.kind },
+        )
+
+        // Now simulate remote drift on the child and recover via OVERWRITE_REMOTE.
+        session.scene.updateObjectLocal(childLiveId) { it.copy(position = Vec3(9f, -3f, 5f)) }
+        session.sentTransformDetails.clear()
+        val overwriteOutcome = coordinator.rezOrReconcileProject(
+            project = updatedProject,
+            anchorOverride = anchor,
+            conflictResolution = StudioBuildConflictResolution.OVERWRITE_REMOTE,
+            relativeToRoot = false,
+        )
+        assertTrue("Expected Completed, got $overwriteOutcome", overwriteOutcome is StudioPlanRezOutcome.Completed)
+        val liveChildAfterOverwrite = session.scene.get(childLiveId)!!
+        val (restoredPos, restoredRot) = session.scene.interpolatedWorldTransform(liveChildAfterOverwrite)!!
+        assertVec3Equals(Vec3(131f, 134f, 28f), restoredPos, 1e-3f)
+        assertQuatEquivalent(updatedChildRot, restoredRot, 1e-3f)
+    }
+
+    @Test
+    fun linkedPhysicalTemporaryPbrBuildPersistsPostPhase5HashAndSkipsUnchangedOnReplan() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_post_phase5",
+        )
+        val matId = UUID.fromString("aaaaaaaa-1234-4567-89ab-000000000001")
+        val rootFlags = StudioPlanFlags(
+            usePhysics = true,
+            isTemporary = true,
+            isPhantom = false,
+            castShadows = true,
+        ).toUpdateFlags()
+        val childFlags = StudioPlanFlags(
+            usePhysics = true,
+            isTemporary = false,
+            isPhantom = true,
+            castShadows = false,
+        ).toUpdateFlags()
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-post-phase5", projectName = "Physical PBR Linkset"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Hull",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 2f,
+                    sy = 1f,
+                    sz = 1f,
+                    parentId = 0L,
+                    rotation = Quat.fromEulerDegrees(0f, 0f, 30f),
+                    updateFlags = rootFlags,
+                    materialIds = listOf(matId, Llsd.NIL_UUID),
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "Wing",
+                    x = 130f,
+                    y = 129f,
+                    z = 26f,
+                    sx = 1f,
+                    sy = 2f,
+                    sz = 0.2f,
+                    parentId = 1L,
+                    rotation = Quat.fromEulerDegrees(15f, 0f, 60f),
+                    updateFlags = childFlags,
+                    materialIds = listOf(Llsd.NIL_UUID, matId, Llsd.NIL_UUID),
+                ),
+            ),
+            pbrMaterials = mapOf(matId to GltfMaterial(metallicFactor = 0.8f, roughnessFactor = 0.25f)),
+        )
+
+        val outcome = coordinator.rezOrReconcileProject(project = project, uploadBundledAssets = true)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertTrue(completed.linked)
+        assertEquals(2, completed.rezzedCount)
+
+        // Verify post-Phase-5 flags and optimistic materialIds are reflected in SceneStore and manifest hashes.
+        val liveRoot = session.scene.get(1001L)!!
+        val liveChild = session.scene.get(1002L)!!
+        assertEquals(1001L, liveChild.parentId)
+        assertTrue((liveRoot.updateFlags and 0x00000001L) != 0L)
+        assertTrue((liveRoot.updateFlags and 0x00000010L) != 0L)
+        assertTrue((liveChild.updateFlags and 0x00000001L) != 0L)
+        assertTrue(liveRoot.materialIds.isNotEmpty())
+        assertEquals(2, liveChild.materialIds.size)
+
+        // Immediate re-plan must classify every prim as SKIP_UNCHANGED (zero false drift).
+        val replan = coordinator.planReconciliation(project = project)
+        assertEquals(
+            listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
+            replan.items.map { it.kind },
+        )
+
+        // Trailing NIL_UUID differences in SceneStore.materialIds must NOT cause false drift.
+        session.scene.updateObjectLocal(1001L) { it.copy(materialIds = it.materialIds + Llsd.NIL_UUID) }
+        val replanWithTrailingNil = coordinator.planReconciliation(project = project)
+        assertEquals(
+            listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
+            replanWithTrailingNil.items.map { it.kind },
+        )
+
+        // Remotely modifying the linked child must still trigger CONFLICT_REMOTE_DRIFT on the child only.
+        session.scene.updateObjectLocal(1002L) { it.copy(position = it.position + Vec3(0.5f, 0f, 0f)) }
+        val driftPlan = coordinator.planReconciliation(project = project)
+        assertEquals(StudioBuildReconcileActionKind.SKIP_UNCHANGED, driftPlan.items[0].kind)
+        assertEquals(StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT, driftPlan.items[1].kind)
+    }
+
+    private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
+        assertEquals("x mismatch: expected=$expected actual=$actual", expected.x, actual.x, eps)
+        assertEquals("y mismatch: expected=$expected actual=$actual", expected.y, actual.y, eps)
+        assertEquals("z mismatch: expected=$expected actual=$actual", expected.z, actual.z, eps)
+    }
+
+    private fun assertQuatEquivalent(expected: Quat, actual: Quat, eps: Float) {
+        val dot = kotlin.math.abs(expected.normalized().dot(actual.normalized()))
+        assertTrue("Quat mismatch: expected=$expected actual=$actual (|dot|=$dot)", dot >= 1f - eps)
     }
 
     companion object {

@@ -672,6 +672,31 @@ class VoiceLiveCaptionControllerTest {
         assertEquals("[$trExpectedTime] Alice Linden [İT->TR]: Merhaba (Ciao)", trTranscript)
     }
 
+    @Test
+    fun verticalOffsetFractionInitializesUpdatesAndSanitizesOutOfRangeValues() {
+        val recognizer = FakeRecognizerClient()
+        val controller = VoiceLiveCaptionController(
+            isSupportedProvider = { true },
+            recognizerClient = recognizer,
+            setAudioTap = { _, _ -> },
+            resolveSpeakerName = { null },
+            initialVerticalOffsetFraction = -0.45f,
+        )
+        assertEquals(-0.45f, controller.state.value.verticalOffsetFraction, 0.0001f)
+
+        controller.setVerticalOffsetFraction(-1f)
+        assertEquals(-1f, controller.state.value.verticalOffsetFraction, 0.0001f)
+
+        controller.setVerticalOffsetFraction(Float.NaN)
+        assertEquals(0f, controller.state.value.verticalOffsetFraction, 0.0001f)
+
+        controller.setVerticalOffsetFraction(2.5f)
+        assertEquals(0f, controller.state.value.verticalOffsetFraction, 0.0001f)
+
+        controller.setVerticalOffsetFraction(-1.5f)
+        assertEquals(0f, controller.state.value.verticalOffsetFraction, 0.0001f)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun updateMaxStoredSegmentsBoundsRetainedHistoryCancelsEvictedTranslationsAndKeepsPartial() = runTest {

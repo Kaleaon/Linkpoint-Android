@@ -32,6 +32,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpPanelDef
 import app.linkpoint.viewer.layout.LpPanelState
 import app.linkpoint.viewer.layout.LpRect
@@ -59,6 +60,22 @@ private val DESKTOP_MODAL_OVERLAY_IDS: Set<String> = setOf(
     "settings_backup",
 )
 
+/**
+ * Returns true when desktop floater mode is active, Zen mode is off, and at least one
+ * non-`world_3d` registry panel is currently open and not minimized.
+ */
+internal fun hasVisibleDesktopFloaters(
+    layoutState: LpLayoutState,
+    desktopFloatersActive: Boolean,
+): Boolean {
+    if (!desktopFloatersActive || layoutState.zen) return false
+    return LpLayoutModel.REGISTRY.any { panelDef ->
+        if (panelDef.id == "world_3d") return@any false
+        val panelState = layoutState.panels[panelDef.id] ?: return@any false
+        panelState.open && !panelState.minimised
+    }
+}
+
 /** Classifies a desktop screen or panel ID into base world, floater, or centered modal overlay. */
 internal fun resolveDesktopScreenMode(screenId: String): DesktopScreenMode = when (screenId.trim().lowercase()) {
     "world_3d", "world" -> DesktopScreenMode.BASE_WORLD
@@ -79,6 +96,31 @@ internal fun NavDestination.toDesktopFloaterPanelId(): String? = when (this) {
     NavDestination.TRANSACTIONS -> "transactions"
     NavDestination.MUTE_LIST -> "mute_list"
     NavDestination.WORLD, NavDestination.MORE -> null
+}
+
+/**
+ * Maps a `More` subscreen route key (such as `"SETTINGS"`, `"AREA_SEARCH"`, or `"CACHE"`) to its
+ * dedicated desktop floater panel ID, or returns `null` when it should open inside the desktop
+ * `More` modal overlay.
+ */
+internal fun resolveDesktopFloaterPanelIdForMoreScreen(moreScreen: String): String? = when (moreScreen.trim().uppercase()) {
+    "INVENTORY" -> "inventory"
+    "OUTFITS" -> "outfits"
+    "TELEPORT" -> "teleport"
+    "AREA_SEARCH", "OBJECTS" -> "objects"
+    "PARCEL" -> "parcel"
+    "GROUPS" -> "groups"
+    "NOTICES" -> "notices"
+    "PROFILE" -> "profile"
+    "GRID_SEARCH", "SEARCH" -> "search"
+    "TRANSACTIONS" -> "transactions"
+    "MUTE_LIST" -> "mute_list"
+    "SETTINGS" -> "settings"
+    "CACHE" -> "cache"
+    "DIAGNOSTICS" -> "diagnostics"
+    "LOCAL_GRID", "OFFLINE_GRID" -> "offline_grid"
+    "GRID_CONSOLE" -> "grid_console"
+    else -> null
 }
 
 /**

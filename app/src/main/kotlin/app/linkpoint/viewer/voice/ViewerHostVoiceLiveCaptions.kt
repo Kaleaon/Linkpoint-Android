@@ -8,6 +8,7 @@ import app.linkpoint.viewer.data.voiceLiveCaptionsDisplayMode
 import app.linkpoint.viewer.data.voiceLiveCaptionsLayoutMode
 import app.linkpoint.viewer.data.voiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.data.voiceLiveCaptionsTranslationEnabled
+import app.linkpoint.viewer.data.voiceLiveCaptionsVerticalOffset
 
 internal fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionController = VoiceLiveCaptionController(
     context = app,
@@ -21,6 +22,7 @@ internal fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionCont
     initialSpokenLanguageTag = prefs.voiceLiveCaptionsSpokenLanguageTag,
     initialDisplayMode = prefs.voiceLiveCaptionsDisplayMode,
     initialLayoutMode = prefs.voiceLiveCaptionsLayoutMode,
+    initialVerticalOffsetFraction = prefs.voiceLiveCaptionsVerticalOffset,
     translationScope = scope,
     translateAdHoc = { text, allowMeteredDownload ->
         val controller = chatTranslationControllerRef
@@ -66,4 +68,10 @@ fun ViewerHost.setVoiceLiveCaptionsDisplayMode(mode: VoiceCaptionDisplayMode) {
 fun ViewerHost.setVoiceLiveCaptionsLayoutMode(mode: VoiceCaptionLayoutMode) {
     prefs.voiceLiveCaptionsLayoutMode = mode
     voiceLiveCaptions.setLayoutMode(mode)
+}
+
+fun ViewerHost.setVoiceLiveCaptionsVerticalOffset(fraction: Float) {
+    val sanitized = if (fraction.isFinite() && fraction in -1f..1f) fraction else 0f
+    prefs.voiceLiveCaptionsVerticalOffset = sanitized
+    voiceLiveCaptions.setVerticalOffsetFraction(sanitized)
 }
