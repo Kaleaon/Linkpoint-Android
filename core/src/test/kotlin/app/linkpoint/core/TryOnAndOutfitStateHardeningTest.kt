@@ -733,6 +733,393 @@ class TryOnAndOutfitStateHardeningTest {
         }
     }
 
+    @Test
+    fun `outfitsInventorySnapshot increments linkTargetRevision when ancestor folder of linked outfit item moves into and out of Trash`() {
+        runBlocking {
+            val rootId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+            val myOutfitsId = UUID.randomUUID()
+            val outfitAId = UUID.randomUUID()
+            val trashId = UUID.randomUUID()
+            val wardrobeId = UUID.randomUUID()
+            val jacketsId = UUID.randomUUID()
+            val unrelatedId = UUID.randomUUID()
+            val linkItemId = UUID.randomUUID()
+            val targetItemId = UUID.randomUUID()
+
+            val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+            val cof = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+            val myOutfits = InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1)
+            val outfitA = InventoryFolder(outfitAId, myOutfitsId, "Cyber Streetwear", 47, 1)
+            val trash = InventoryFolder(trashId, rootId, "Trash", 14, 1)
+            val wardrobe = InventoryFolder(wardrobeId, rootId, "Wardrobe", 5, 1)
+            val jackets = InventoryFolder(jacketsId, wardrobeId, "Jackets", 5, 1)
+            val unrelated = InventoryFolder(unrelatedId, rootId, "Textures", 0, 1)
+
+            val outfitLink = InventoryItem(
+                id = linkItemId,
+                parentId = outfitAId,
+                name = "Cyber Jacket Link",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                flags = WearableType.JACKET.code,
+                assetId = targetItemId,
+            )
+            val jacketTarget = InventoryItem(
+                id = targetItemId,
+                parentId = jacketsId,
+                name = "Cyber Jacket Real Target",
+                description = "",
+                assetType = 5,
+                invType = 18,
+                flags = WearableType.JACKET.code,
+                assetId = UUID.randomUUID(),
+            )
+
+            val okHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    val baseFolders = mapOf(
+                        rootId to root,
+                        cofId to cof,
+                        myOutfitsId to myOutfits,
+                        outfitAId to outfitA,
+                        trashId to trash,
+                        wardrobeId to wardrobe,
+                        jacketsId to jackets,
+                        unrelatedId to unrelated,
+                    )
+                    setInventory(
+                        session,
+                        InventoryState(
+                            rootId = rootId,
+                            folders = baseFolders,
+                            items = mapOf(
+                                outfitAId to listOf(outfitLink),
+                                jacketsId to listOf(jacketTarget),
+                            ),
+                            loaded = setOf(rootId, cofId, myOutfitsId, outfitAId, jacketsId),
+                        ),
+                    )
+                    val snap1 = session.outfitsInventorySnapshot.awaitState(what = "initial outfits snapshot") {
+                        it.outfitFolderItems[outfitAId]?.size == 1
+                    }
+                    assertFalse(session.inventory.value.isItemByIdInitialized())
+
+                    // 1. Moving an unrelated folder into Trash must keep outfitsInventorySnapshot reference-equal.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            folders = session.inventory.value.folders + (unrelatedId to unrelated.copy(parentId = trashId)),
+                        ),
+                    )
+                    assertSame(
+                        "Moving an unrelated folder into Trash must not republish outfitsInventorySnapshot",
+                        snap1,
+                        session.outfitsInventorySnapshot.value,
+                    )
+                    assertFalse(session.inventory.value.isItemByIdInitialized())
+
+                    // 2. Moving the ancestor folder (Wardrobe) into Trash must increment linkTargetRevision.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            folders = session.inventory.value.folders + (wardrobeId to wardrobe.copy(parentId = trashId)),
+                        ),
+                    )
+                    val snap2 = session.outfitsInventorySnapshot.awaitState(what = "snapshot updated after ancestor folder trashed") {
+                        it.linkTargetRevision > snap1.linkTargetRevision
+                    }
+                    assertNotSame(snap1, snap2)
+                    assertEquals(snap1.linkTargetRevision + 1L, snap2.linkTargetRevision)
+                    assertTrue(session.inventory.value.isItemOrTargetInTrash(outfitLink, resolved = jacketTarget))
+
+                    // 3. Restoring the ancestor folder (Wardrobe) from Trash must increment linkTargetRevision again.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            folders = session.inventory.value.folders + (wardrobeId to wardrobe.copy(parentId = rootId)),
+                        ),
+                    )
+                    val snap3 = session.outfitsInventorySnapshot.awaitState(what = "snapshot updated after ancestor folder restored") {
+                        it.linkTargetRevision > snap2.linkTargetRevision
+                    }
+                    assertNotSame(snap2, snap3)
+                    assertEquals(snap2.linkTargetRevision + 1L, snap3.linkTargetRevision)
+                    assertFalse(session.inventory.value.isItemOrTargetInTrash(outfitLink, resolved = jacketTarget))
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `outfitsInventorySnapshot tracks multi-hop AT_LINK chains and guards against link cycles`() {
+        runBlocking {
+            val rootId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+            val myOutfitsId = UUID.randomUUID()
+            val outfitAId = UUID.randomUUID()
+            val trashId = UUID.randomUUID()
+            val linksFolderId = UUID.randomUUID()
+            val clothingId = UUID.randomUUID()
+            val objectsId = UUID.randomUUID()
+            val unrelatedId = UUID.randomUUID()
+
+            val outfitLinkId = UUID.randomUUID()
+            val midLinkId = UUID.randomUUID()
+            val finalTargetId = UUID.randomUUID()
+
+            val cofLinkId = UUID.randomUUID()
+            val cofMidLinkId = UUID.randomUUID()
+            val cofTargetId = UUID.randomUUID()
+
+            val cycleAId = UUID.randomUUID()
+            val cycleBId = UUID.randomUUID()
+            val selfCycleId = UUID.randomUUID()
+
+            val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+            val cof = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+            val myOutfits = InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1)
+            val outfitA = InventoryFolder(outfitAId, myOutfitsId, "Layered Look", 47, 1)
+            val trash = InventoryFolder(trashId, rootId, "Trash", 14, 1)
+            val linksFolder = InventoryFolder(linksFolderId, rootId, "Saved Links", -1, 1)
+            val clothing = InventoryFolder(clothingId, rootId, "Clothing", 5, 1)
+            val objects = InventoryFolder(objectsId, rootId, "Objects", 6, 1)
+            val unrelated = InventoryFolder(unrelatedId, rootId, "Landmarks", 3, 1)
+
+            val outfitLink = InventoryItem(
+                id = outfitLinkId,
+                parentId = outfitAId,
+                name = "Outfit Hop 1",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                assetId = midLinkId,
+            )
+            val midLink = InventoryItem(
+                id = midLinkId,
+                parentId = linksFolderId,
+                name = "Outfit Hop 2",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                assetId = finalTargetId,
+            )
+            val finalTarget = InventoryItem(
+                id = finalTargetId,
+                parentId = clothingId,
+                name = "Chained Jacket",
+                description = "",
+                assetType = 5,
+                invType = 18,
+                flags = WearableType.JACKET.code,
+                assetId = UUID.randomUUID(),
+            )
+
+            val cofLink = InventoryItem(
+                id = cofLinkId,
+                parentId = cofId,
+                name = "COF Hop 1",
+                description = "",
+                assetType = 24,
+                invType = 6,
+                assetId = cofMidLinkId,
+            )
+            val cofMidLink = InventoryItem(
+                id = cofMidLinkId,
+                parentId = linksFolderId,
+                name = "COF Hop 2",
+                description = "",
+                assetType = 24,
+                invType = 6,
+                assetId = cofTargetId,
+            )
+            val cofTarget = InventoryItem(
+                id = cofTargetId,
+                parentId = objectsId,
+                name = "Chained Visor HUD",
+                description = "",
+                assetType = 6,
+                invType = 6,
+                assetId = UUID.randomUUID(),
+            )
+
+            val cycleA = InventoryItem(
+                id = cycleAId,
+                parentId = outfitAId,
+                name = "Cycle A",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                assetId = cycleBId,
+            )
+            val cycleB = InventoryItem(
+                id = cycleBId,
+                parentId = linksFolderId,
+                name = "Cycle B",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                assetId = cycleAId,
+            )
+            val selfCycle = InventoryItem(
+                id = selfCycleId,
+                parentId = outfitAId,
+                name = "Self Cycle",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                assetId = selfCycleId,
+            )
+
+            val okHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    val baseFolders = mapOf(
+                        rootId to root,
+                        cofId to cof,
+                        myOutfitsId to myOutfits,
+                        outfitAId to outfitA,
+                        trashId to trash,
+                        linksFolderId to linksFolder,
+                        clothingId to clothing,
+                        objectsId to objects,
+                        unrelatedId to unrelated,
+                    )
+                    // Initial state: midLink and cycleB are loaded, finalTarget and cofMidLink/cofTarget are not yet loaded.
+                    setInventory(
+                        session,
+                        InventoryState(
+                            rootId = rootId,
+                            folders = baseFolders,
+                            items = mapOf(
+                                cofId to listOf(cofLink),
+                                outfitAId to listOf(outfitLink, cycleA, selfCycle),
+                                linksFolderId to listOf(midLink, cycleB),
+                            ),
+                            loaded = setOf(rootId, cofId, myOutfitsId, outfitAId, linksFolderId),
+                        ),
+                    )
+                    val snap1 = session.outfitsInventorySnapshot.awaitState(what = "initial multi-hop snapshot") {
+                        it.outfitFolderItems[outfitAId]?.size == 3 && it.cofItems.size == 1
+                    }
+
+                    // 1. Loading the 2nd-hop target of outfitLink must increment linkTargetRevision.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = session.inventory.value.items + (clothingId to listOf(finalTarget)),
+                            loaded = session.inventory.value.loaded + clothingId,
+                        ),
+                    )
+                    val snap2 = session.outfitsInventorySnapshot.awaitState(what = "2nd-hop target loaded") {
+                        it.linkTargetRevision > snap1.linkTargetRevision
+                    }
+                    assertEquals(snap1.linkTargetRevision + 1L, snap2.linkTargetRevision)
+
+                    // 2. Renaming the 2nd-hop target must increment linkTargetRevision.
+                    val renamedTarget = finalTarget.copy(name = "Chained Jacket v2")
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = session.inventory.value.items + (clothingId to listOf(renamedTarget)),
+                        ),
+                    )
+                    val snap3 = session.outfitsInventorySnapshot.awaitState(what = "2nd-hop target renamed") {
+                        it.linkTargetRevision > snap2.linkTargetRevision
+                    }
+                    assertEquals(snap2.linkTargetRevision + 1L, snap3.linkTargetRevision)
+
+                    // 3. Moving the 2nd-hop target's folder into Trash must increment linkTargetRevision.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            folders = session.inventory.value.folders + (clothingId to clothing.copy(parentId = trashId)),
+                        ),
+                    )
+                    val snap4 = session.outfitsInventorySnapshot.awaitState(what = "2nd-hop target folder trashed") {
+                        it.linkTargetRevision > snap3.linkTargetRevision
+                    }
+                    assertEquals(snap3.linkTargetRevision + 1L, snap4.linkTargetRevision)
+
+                    // 4. Loading COF 1st-hop intermediate link and then 2nd-hop target must each increment linkTargetRevision.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = session.inventory.value.items + (linksFolderId to listOf(midLink, cycleB, cofMidLink)),
+                        ),
+                    )
+                    val snap5 = session.outfitsInventorySnapshot.awaitState(what = "COF intermediate hop loaded") {
+                        it.linkTargetRevision > snap4.linkTargetRevision
+                    }
+                    assertEquals(snap4.linkTargetRevision + 1L, snap5.linkTargetRevision)
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = session.inventory.value.items + (objectsId to listOf(cofTarget)),
+                            loaded = session.inventory.value.loaded + objectsId,
+                        ),
+                    )
+                    val snap6 = session.outfitsInventorySnapshot.awaitState(what = "COF 2nd-hop target loaded") {
+                        it.linkTargetRevision > snap5.linkTargetRevision
+                    }
+                    assertEquals(snap5.linkTargetRevision + 1L, snap6.linkTargetRevision)
+
+                    // 5. Unrelated folder load must still keep outfitsInventorySnapshot reference-equal.
+                    val unrelatedLandmark = InventoryItem(
+                        id = UUID.randomUUID(),
+                        parentId = unrelatedId,
+                        name = "Unrelated Plaza",
+                        description = "",
+                        assetType = 3,
+                        invType = 3,
+                        assetId = UUID.randomUUID(),
+                    )
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = session.inventory.value.items + (unrelatedId to listOf(unrelatedLandmark)),
+                            loaded = session.inventory.value.loaded + unrelatedId,
+                        ),
+                    )
+                    assertSame(snap6, session.outfitsInventorySnapshot.value)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
     private fun buildFetchInventory2ItemLlsd(
         itemId: UUID,
         parentId: UUID,
