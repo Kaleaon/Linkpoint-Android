@@ -977,4 +977,76 @@ class CommandPaletteComposeRobolectricTest {
         assertEquals("set_weather", bridge.calls.single().first)
         assertEquals("light_rain", bridge.calls.single().second["preset"]?.jsonPrimitive?.content)
     }
+
+    @Test
+    fun commandPaletteSearchAndSlotInputsPassLayoutInvariantsWithZeroOverlapOrTouchTargetViolations() {
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = emptyMap(),
+                    killSwitchEngaged = false,
+                    pendingApprovals = emptyList(),
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                    onStartRoutine = {},
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Empty search input renders placeholder via decorationBox without sibling overlap or <48dp touch target.
+        val _ = composeRule.onNodeWithTag("command_palette_search_input")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val initialViolations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "command_palette_search",
+            surfaceDisplayName = "CommandPaletteSheet search",
+            configName = "command_palette_search",
+            viewportWidthDp = 412f,
+            viewportHeightDp = 915f,
+        )
+        val searchViolations = initialViolations.filter { v ->
+            v.rule == LayoutInvariantRule.SIBLING_OVERLAP ||
+                (v.rule == LayoutInvariantRule.MIN_TOUCH_TARGET && v.nodeDescriptor.contains("command_palette_search_input"))
+        }
+        assertTrue(
+            "Expected zero sibling overlap or search input touch-target violations, got:\n" +
+                searchViolations.joinToString("\n") { it.detail },
+            searchViolations.isEmpty(),
+        )
+
+        // 2. Filter to a command with a TEXT slot input (teleport_to_slurl -> destination) and verify slot input invariants.
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("teleport to slurl")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_slot_input_tool:teleport_to_slurl_destination")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val slotViolations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "command_palette_slot",
+            surfaceDisplayName = "CommandPaletteSheet slot",
+            configName = "command_palette_slot",
+            viewportWidthDp = 412f,
+            viewportHeightDp = 915f,
+        ).filter { v ->
+            v.rule == LayoutInvariantRule.SIBLING_OVERLAP ||
+                (v.rule == LayoutInvariantRule.MIN_TOUCH_TARGET && v.nodeDescriptor.contains("command_palette_slot_input_"))
+        }
+        assertTrue(
+            "Expected zero sibling overlap or slot input touch-target violations, got:\n" +
+                slotViolations.joinToString("\n") { it.detail },
+            slotViolations.isEmpty(),
+        )
+    }
 }

@@ -2263,6 +2263,30 @@ class ThemeAndLayoutTest {
                     assertFalse("M3_EXPRESSIVE layout must disable LCARS sweep elbow bar", m3Da.sweep.showElbowBar)
                 }
 
+                LayoutPacks.BRUTALIST.key -> {
+                    val brutalistDa = pack.desktopAdaptation
+                    assertEquals(DesktopHeaderStyle.FLAT, brutalistDa.windowChrome.headerStyle)
+                    assertEquals(26.dp, brutalistDa.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.SHARP, brutalistDa.windowChrome.cornerStyle)
+                    assertEquals(0.dp, brutalistDa.windowChrome.panelRadius)
+                    assertEquals(0.dp, brutalistDa.windowChrome.controlRadius)
+                    assertEquals(1.dp, brutalistDa.windowChrome.borderWidth)
+                    assertFalse("BRUTALIST layout must disable windowChrome shadow", brutalistDa.windowChrome.shadow.enabled)
+                    assertEquals(28.dp, brutalistDa.menuBar.height)
+                    assertEquals(DesktopTextTransform.UPPERCASE, brutalistDa.menuBar.textTransform)
+                    assertEquals(0.0f, brutalistDa.menuBar.letterSpacingEm, 0.0001f)
+                    assertEquals(0.dp, brutalistDa.menuBar.dropdownRadius)
+                    assertFalse("BRUTALIST layout must disable menuBar dropdownShadow", brutalistDa.menuBar.dropdownShadow.enabled)
+                    assertEquals(40.dp, brutalistDa.taskbar.height)
+                    assertEquals(0.dp, brutalistDa.taskbar.buttonRadius)
+                    assertEquals(0.dp, brutalistDa.taskbar.quickChatBorderRadius)
+                    assertEquals(0.dp, brutalistDa.cameraHud.panelRadius)
+                    assertEquals(0.dp, brutalistDa.cameraHud.buttonRadius)
+                    assertFalse("BRUTALIST layout must disable cameraHud shadow", brutalistDa.cameraHud.shadow.enabled)
+                    assertEquals(0.dp, brutalistDa.sweep.titleCapRadius)
+                    assertFalse("BRUTALIST layout must disable LCARS sweep elbow bar", brutalistDa.sweep.showElbowBar)
+                }
+
                 LayoutPacks.CYBERPUNK.key -> {
                     val cpDa = pack.desktopAdaptation
                     assertEquals(DesktopHeaderStyle.STANDARD, cpDa.windowChrome.headerStyle)
@@ -2601,13 +2625,13 @@ class ThemeAndLayoutTest {
         val baseMenu = LookResolver.resolveDesktopMenuBarChrome(base)
         // 8. menuBar.height
         val mutatedMenuHeight = LookResolver.resolveDesktopMenuBarChrome(
-            base.copy(menuBar = base.menuBar.copy(height = 36.dp)),
+            base.copy(menuBar = base.menuBar.copy(height = 56.dp)),
         )
         assertNotEquals(baseMenu.height, mutatedMenuHeight.height)
-        assertEquals(36.dp, mutatedMenuHeight.height)
+        assertEquals(56.dp, mutatedMenuHeight.height)
         assertEquals(
-            "menuBar height must clamp to >= 24.dp minimum pointer target",
-            24.dp,
+            "menuBar height must clamp to >= 48.dp minimum touch target",
+            48.dp,
             LookResolver.resolveDesktopMenuBarChrome(base.copy(menuBar = base.menuBar.copy(height = 16.dp))).height,
         )
 
@@ -2653,13 +2677,13 @@ class ThemeAndLayoutTest {
         val baseTaskbar = LookResolver.resolveDesktopTaskbarChrome(base)
         // 14. taskbar.height
         val mutatedTaskbarHeight = LookResolver.resolveDesktopTaskbarChrome(
-            base.copy(taskbar = base.taskbar.copy(height = 48.dp)),
+            base.copy(taskbar = base.taskbar.copy(height = 56.dp)),
         )
         assertNotEquals(baseTaskbar.height, mutatedTaskbarHeight.height)
-        assertEquals(48.dp, mutatedTaskbarHeight.height)
+        assertEquals(56.dp, mutatedTaskbarHeight.height)
         assertEquals(
-            "taskbar height must clamp to >= 24.dp minimum pointer target",
-            24.dp,
+            "taskbar height must clamp to >= 48.dp minimum touch target",
+            48.dp,
             LookResolver.resolveDesktopTaskbarChrome(base.copy(taskbar = base.taskbar.copy(height = 18.dp))).height,
         )
 
@@ -2769,8 +2793,8 @@ class ThemeAndLayoutTest {
             }
             val menuChrome = LookResolver.resolveDesktopMenuBarChrome(adaptation)
             val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(adaptation)
-            assertTrue("${palette.key} menuBar height >= 24dp", menuChrome.height >= 24.dp)
-            assertTrue("${palette.key} taskbar height >= 24dp", taskbarChrome.height >= 24.dp)
+            assertTrue("${palette.key} menuBar height >= 48dp", menuChrome.height >= 48.dp)
+            assertTrue("${palette.key} taskbar height >= 48dp", taskbarChrome.height >= 48.dp)
 
             for (layout in sampleLayouts) {
                 val scheme = buildLinkpointColorScheme(palette, layout)
