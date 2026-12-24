@@ -26,7 +26,6 @@
     <string name="alt_monitor_title">Monitor alt</string>
     <string name="alt_monitor_topbar_badge">Alt · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Apri monitor alt</string>
-    <string name="alt_monitor_topbar_badge_unread">Alt · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="one">%1$d non letto</item>
         <item quantity="many">%1$d non letti</item>
