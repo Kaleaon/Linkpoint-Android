@@ -3978,6 +3978,7 @@ private fun PolishedGlassShell(
                                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                                     verticalAlignment = Alignment.CenterVertically,
                                     overflowFadeColor = cs.surfaceContainerHigh,
+                                    overflowChevronInset = 8.dp,
                                 ) { dest, itemModifier, isScrollable ->
                                     val active = state.selectedDestination.compactSelection() == dest
                                     val badgeCount = state.badgeCount(dest)
