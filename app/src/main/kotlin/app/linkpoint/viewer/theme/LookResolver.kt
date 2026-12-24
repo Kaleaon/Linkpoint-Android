@@ -887,6 +887,22 @@ data class ResolvedLook(
         get() = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
 
     /**
+     * Whether this look uses flat 1dp wireframe HUD/box chrome (`BRUTALIST` and `TERMINAL`),
+     * matching [LookResolver.usesWireframeHudChrome].
+     */
+    val usesWireframeHudChrome: Boolean
+        get() = look.card == CardStyle.BOX && cardShadowElevation == 0.dp
+
+    /**
+     * Resolves the semantic active/emphasis border width for cards, buttons, badges, swatches,
+     * and drop zones. Flat wireframe `CardStyle.BOX` packs (such as `BRUTALIST` and `TERMINAL`)
+     * stay locked to [controlBorderWidth] (`1.dp`) to preserve the 1dp wireframe grid, while
+     * non-wireframe packs preserve [preferredWidth] (default `2.dp`) without inheriting
+     * `NavChrome.TOP_PIVOT`'s `3.dp` HUD chip accent bar width.
+     */
+    fun emphasisBorderWidth(preferredWidth: Dp = 2.dp): Dp = if (usesWireframeHudChrome) controlBorderWidth else preferredWidth
+
+    /**
      * Resolves an interactive border [color] against [cardContrastSurface] and [panelSurface],
      * raising translucent alpha or lightness to meet WCAG 2.1 SC 1.4.11 (`>= 3.0:1`) unless
      * [enforceContrast] is `false` (for WCAG-exempt disabled states) or [color] is transparent.
