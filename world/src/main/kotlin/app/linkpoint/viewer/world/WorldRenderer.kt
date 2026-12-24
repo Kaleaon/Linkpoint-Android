@@ -1832,6 +1832,19 @@ class WorldRenderer(
             }
         }
 
+    /** Local-only multi-avatar poser bone and spatial alignment overrides. */
+    @Volatile override var multiAvatarPoseState: MultiAvatarPoseState = MultiAvatarPoseState.EMPTY
+        set(value) {
+            if (field != value) {
+                val offsetsChanged = field.spatialOffsets != value.spatialOffsets
+                field = value
+                avatarRenderer.avatarPoserOverrides = value.toQuaternionOverrideMap()
+                avatarRenderer.avatarPoserPositionOverrides = value.toPositionOverrideMap()
+                avatarRenderer.avatarSpatialOffsets = value.toSpatialOffsetMap()
+                if (offsetsChanged) forceSync = true
+            }
+        }
+
     /** Ephemeral live camera facial overrides for the local avatar (never mutates [avatarPoseState]). */
     @Volatile override var selfLiveFaceOverrides: app.linkpoint.core.scene.LiveFacialOverride =
         app.linkpoint.core.scene.LiveFacialOverride.EMPTY
@@ -1855,6 +1868,14 @@ class WorldRenderer(
 
     override fun resetAvatarSkeleton(ownAvatarId: UUID?) {
         avatarPoseState = AvatarPoseState.INACTIVE
+        multiAvatarPoseState = if (ownAvatarId == null) {
+            MultiAvatarPoseState.EMPTY
+        } else {
+            multiAvatarPoseState.copy(
+                poses = multiAvatarPoseState.poses - ownAvatarId - AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID,
+                spatialOffsets = multiAvatarPoseState.spatialOffsets - ownAvatarId - AvatarPoser.LOCAL_SELF_PLACEHOLDER_ID,
+            )
+        }
         avatarRenderer.resetAvatarSkeleton(ownAvatarId)
         forceSync = true
     }
