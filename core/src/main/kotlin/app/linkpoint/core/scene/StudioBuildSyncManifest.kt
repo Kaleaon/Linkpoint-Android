@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.sim.LocalScenePrim
 import kotlinx.serialization.Serializable
@@ -348,11 +349,22 @@ internal fun computeProjectPrimHash(
 /**
  * Deterministic SHA-256 hash of the wire-observable [SimObject] state currently in [SceneStore],
  * used to detect remote live edits (drift) before overwriting an existing prim.
+ *
+ * When [scene] is provided and [obj] is a linked child (`parentId != 0L`), position and rotation
+ * are resolved into canonical region-space via [SceneStore.worldTransform] so the hash remains
+ * identical before and after simulator `ObjectLink` parent-relative updates arrive.
  */
-internal fun computeLiveObjectHash(obj: SimObject): String {
+internal fun computeLiveObjectHash(obj: SimObject, scene: SceneStore? = null): String {
+    val worldTransform = if (obj.parentId != 0L && scene != null) {
+        scene.worldTransform(obj)
+    } else {
+        null
+    }
+    val worldPos = worldTransform?.first ?: obj.position
+    val worldRot = (worldTransform?.second ?: obj.rotation).normalized()
     val sb = StringBuilder(512)
-    sb.append("v1|pos=").append(formatVec3(obj.position))
-    sb.append("|rot=").append(formatQuat(obj.rotation.normalized()))
+    sb.append("v1|pos=").append(formatVec3(worldPos))
+    sb.append("|rot=").append(formatQuat(worldRot))
     sb.append("|scale=").append(formatVec3(obj.scale))
     sb.append("|flags=").append(obj.updateFlags and WIRE_OBJECT_FLAGS_MASK)
     sb.append("|click=").append(obj.clickAction)
@@ -509,11 +521,22 @@ private fun appendFace(sb: StringBuilder, f: FaceAppearance, promotedTextures: M
 
 private fun appendMaterialIds(sb: StringBuilder, materialIds: List<UUID>, promotedMaterials: Map<UUID, UUID>) {
     sb.append("|mats=")
-    if (materialIds.isEmpty()) {
+    var effectiveSize = materialIds.size
+    while (effectiveSize > 0) {
+        val id = materialIds[effectiveSize - 1]
+        val resolved = promotedMaterials[id] ?: id
+        if (resolved == Llsd.NIL_UUID) {
+            effectiveSize -= 1
+        } else {
+            break
+        }
+    }
+    if (effectiveSize == 0) {
         sb.append("none")
     } else {
-        for ((idx, id) in materialIds.withIndex()) {
+        for (idx in 0 until effectiveSize) {
             if (idx > 0) sb.append(',')
+            val id = materialIds[idx]
             sb.append(promotedMaterials[id] ?: id)
         }
     }

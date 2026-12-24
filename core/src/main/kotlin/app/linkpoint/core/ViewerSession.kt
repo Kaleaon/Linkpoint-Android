@@ -79,6 +79,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
+import app.linkpoint.core.scene.MaterialUpdate
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectCostData
@@ -111,6 +112,7 @@ import app.linkpoint.core.scene.WaterPrimSettings
 import app.linkpoint.core.scene.WaterPrimTracker
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
+import app.linkpoint.core.scene.applyMaterialIdUpdates
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
@@ -35610,7 +35612,25 @@ class ViewerSession(
      */
     suspend fun flushMaterialUpdates(): Boolean {
         requireConnected()
-        return materialWriter.flush()
+        val applied = materialWriter.flushAndReturnApplied() ?: return false
+        applyOptimisticMaterialIds(applied)
+        return true
+    }
+
+    private fun applyOptimisticMaterialIds(updates: List<MaterialUpdate>) {
+        if (updates.isEmpty()) return
+        val byObject = LinkedHashMap<UUID, ArrayList<Pair<Int, UUID>>>()
+        for (update in updates) {
+            if (update is MaterialUpdate.Apply) {
+                byObject.getOrPut(update.objectId) { ArrayList() } += update.side to update.assetId
+            }
+        }
+        for ((objectId, faceUpdates) in byObject) {
+            val liveObj = scene.findByFullId(objectId) ?: continue
+            scene.updateObjectLocal(liveObj.localId) { obj ->
+                obj.copy(materialIds = applyMaterialIdUpdates(obj.materialIds, faceUpdates))
+            }
+        }
     }
 
     /**
