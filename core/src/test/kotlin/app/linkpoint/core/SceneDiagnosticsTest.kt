@@ -2203,6 +2203,110 @@ class SceneDiagnosticsTest {
     }
 
     @Test
+    fun `json and markdown formatters export http asset bandwidth, raw texture cache hits, and capped avatar complexity summary`() {
+        val selfId = java.util.UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val reports = (1..7).associate { idx ->
+            val id = java.util.UUID.fromString("00000000-0000-0000-0000-00000000000$idx")
+            id to app.linkpoint.core.scene.AvatarComplexityReport(
+                avatarId = id,
+                localId = idx.toLong(),
+                score = idx * 30_000,
+                attachmentCount = idx * 2,
+                triangleEstimate = idx * 10_000,
+                isJellyDoll = idx >= 6,
+                isCrasherSpike = idx == 7,
+            )
+        }
+        val selfReport = reports[selfId]
+        val arcSummary = app.linkpoint.core.diagnostics.AvatarComplexitySummary.fromReports(
+            nearbyReports = reports,
+            selfReport = selfReport,
+            maxComplexityLimit = 120_000,
+        )!!
+
+        assertEquals(7, arcSummary.nearbyAvatarCount)
+        assertEquals(840_000L, arcSummary.totalNearbyArc)
+        assertEquals(30_000, arcSummary.selfArc)
+        assertEquals(2, arcSummary.jellyDollCount)
+        assertEquals(3, arcSummary.overLimitCount) // scores 150k, 180k, 210k > 120k
+        assertEquals(120_000, arcSummary.maxComplexityLimit)
+        assertEquals(5, arcSummary.topHeaviestAvatars.size)
+        assertEquals(210_000, arcSummary.topHeaviestAvatars.first().score)
+        assertEquals(90_000, arcSummary.topHeaviestAvatars.last().score)
+        assertTrue(arcSummary.topHeaviestAvatars.first().isCrasherSpike)
+        assertTrue(arcSummary.topHeaviestAvatars.first().isJellyDoll)
+        assertTrue(arcSummary.topHeaviestAvatars.first().isOverLimit)
+
+        val snap = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "BandwidthRegion",
+            waterHeight = 20.0f,
+            cameraEye = Vec3(128f, 128f, 25f),
+            cameraLookAt = Vec3(128f, 132f, 25f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128.0f,
+            drawnCount = 10,
+            inSightTotalCount = 10,
+            regionObjectCount = 10,
+            avatarsCount = 7,
+            attachmentsCount = 28,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            assetTelemetry = AssetPipelineTelemetry(
+                textures = AssetFetcherTelemetry(
+                    ramHits = 10L,
+                    diskHits = 4L,
+                    rawRamHits = 6L,
+                    rawDiskHits = 3L,
+                    misses = 9L,
+                    httpBytesIn = 512_000L,
+                    httpInKbps = 409.6f,
+                ),
+                meshes = AssetFetcherTelemetry(
+                    ramHits = 5L,
+                    httpBytesIn = 128_000L,
+                    httpInKbps = 102.4f,
+                ),
+            ),
+            avatarComplexity = arcSummary,
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val root = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(snap, prettyPrint = false)).jsonObject
+        val assetJson = root["assetTelemetry"]!!.jsonObject
+        assertEquals(640_000L, assetJson["totalHttpBytesIn"]!!.jsonPrimitive.content.toLong())
+        assertEquals(512.0f, assetJson["totalHttpInKbps"]!!.jsonPrimitive.float, 0.1f)
+        val texJson = assetJson["textures"]!!.jsonObject
+        assertEquals(6L, texJson["rawRamHits"]!!.jsonPrimitive.content.toLong())
+        assertEquals(3L, texJson["rawDiskHits"]!!.jsonPrimitive.content.toLong())
+        assertEquals(512_000L, texJson["httpBytesIn"]!!.jsonPrimitive.content.toLong())
+        assertEquals(409.6f, texJson["httpInKbps"]!!.jsonPrimitive.float, 0.1f)
+
+        val arcJson = root["avatarComplexity"]!!.jsonObject
+        assertEquals(7, arcJson["nearbyAvatarCount"]!!.jsonPrimitive.int)
+        assertEquals(840_000L, arcJson["totalNearbyArc"]!!.jsonPrimitive.content.toLong())
+        assertEquals(30_000, arcJson["selfArc"]!!.jsonPrimitive.int)
+        assertEquals(2, arcJson["jellyDollCount"]!!.jsonPrimitive.int)
+        assertEquals(3, arcJson["overLimitCount"]!!.jsonPrimitive.int)
+        assertEquals(120_000, arcJson["maxComplexityLimit"]!!.jsonPrimitive.int)
+        val topArray = arcJson["topHeaviestAvatars"] as kotlinx.serialization.json.JsonArray
+        assertEquals(5, topArray.size)
+
+        val fullMd = SceneDiagnosticsFormatter.toFullSceneMarkdown(snap)
+        assertTrue("Expected HTTP asset bandwidth in full scene markdown", fullMd.contains("512.00 kbps"))
+        assertTrue("Expected ARC summary in full scene markdown", fullMd.contains("Avatar Complexity (ARC)"))
+        assertTrue("Expected JellyDoll count in full scene markdown", fullMd.contains("2"))
+    }
+
+    @Test
     fun `frameTelemetry serializes distinct Filament and GLES GPU duration sources`() {
         val sources = setOf(
             FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
