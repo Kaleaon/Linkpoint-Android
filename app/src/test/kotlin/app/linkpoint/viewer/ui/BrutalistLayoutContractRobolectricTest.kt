@@ -81,6 +81,7 @@ import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
@@ -420,6 +421,7 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(RectangleShape, look.hudStatusIndicatorShape)
         val brutalistScheme = buildLinkpointColorScheme(Palettes.ALL.first(), brutalistPack)
         assertEquals(1.0f, brutalistScheme.hudOverlaySurface(look).alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScheme.hudDisabledOverlaySurface(look).alpha, 0.0001f)
         assertEquals(1.0f, brutalistScheme.hudOverlayBorderColor(look).alpha, 0.0001f)
         assertEquals(1.0f, brutalistScheme.hudOverlayBorderColor(look, brutalistScheme.primary).alpha, 0.0001f)
         assertEquals(
@@ -475,9 +477,9 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(liquidGlassPack.bodyFontFamily, lgLook.hudChipLabelFontFamily)
         assertEquals(0.sp, lgLook.hudChipLabelLetterSpacing)
         assertEquals(1.5.dp, lgLook.hudOverlayBorderWidth)
-        assertEquals(0.94f, lgLook.hudOverlaySurfaceAlpha, 0.0001f)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgLook.hudOverlaySurfaceAlpha, 0.0001f)
         assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgLook.hudBannerSurfaceAlpha, 0.0001f)
-        assertEquals(0.82f, lgLook.hudMacroStripSurfaceAlpha, 0.0001f)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgLook.hudMacroStripSurfaceAlpha, 0.0001f)
         assertTrue(
             "Non-Brutalist hudBannerBorderAlpha must be in [0.85f, 1.0f], got ${lgLook.hudBannerBorderAlpha}",
             lgLook.hudBannerBorderAlpha in 0.85f..1.0f,
@@ -502,6 +504,7 @@ class BrutalistLayoutContractRobolectricTest {
         )
         assertEquals(CircleShape, lgLook.hudStatusIndicatorShape)
         assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgScheme.hudOverlaySurface(lgLook).alpha, 0.005f)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgScheme.hudDisabledOverlaySurface(lgLook).alpha, 0.005f)
         assertEquals(lgLook.hudOverlayBorderAlpha, lgScheme.hudOverlayBorderColor(lgLook).alpha, 0.005f)
     }
 

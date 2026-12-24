@@ -16,6 +16,8 @@ import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.net.capabilityAssetUrl
 import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialFetcher
@@ -286,6 +288,37 @@ class CapabilityAssetCacheTest {
     }
 
     @Test
+    fun animAndSettingsFetchersRefuseSentinelTextureIdsWithoutFetching() = runBlocking {
+        val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val anim = AnimFetcher(http, scope, { "https://sim.example/ViewerAsset" })
+            val settings = SettingsAssetFetcher(http, scope, { "https://sim.example/ViewerAsset" })
+            val sentinels = listOf(
+                FaceAppearance.BLANK_ID,
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (id in sentinels) {
+                assertNull("sentinel $id must not start an animation download", anim.request(id))
+                assertNull(anim.request(id, forceRetry = true))
+                assertNull(anim.peek(id))
+                assertNull(anim.failure(id))
+                assertNull("sentinel $id must not start a settings download", settings.request(id))
+                assertNull(settings.request(id, forceRetry = true))
+                assertNull(settings.peek(id))
+                assertNull(settings.failure(id))
+                assertTrue(runCatching { settings.fetch(id) }.isFailure)
+            }
+            assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun animFetcherDownloadsWith30SecondTimeoutAndCachesResultsAndFailures() = runBlocking {
         val animId = UUID.randomUUID()
         val failedId = UUID.randomUUID()
@@ -441,6 +474,30 @@ class CapabilityAssetCacheTest {
             fetcher.trimMemory()
             assertNull("trimMemory must drop completed animations from heap", fetcher.peek(goodId))
             assertNull("trimMemory must clear failure tombstones so assets can retry", fetcher.failure(badId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun sculptFetcherRefusesInvisibleAndBoMSentinelIdsWithoutFetching() = runBlocking {
+        val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = SculptFetcher(http, scope, { "https://sim.example/GetTexture" })
+            val sentinels = listOf(
+                AvatarTextureSlots.IMG_INVISIBLE,
+                AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (id in sentinels) {
+                assertFalse("sentinel $id must not start a download", fetcher.request(id))
+                assertFalse(fetcher.request(id, forceRetry = true))
+                assertNull("sentinel $id must not peek a sculpt map", fetcher.peek(id))
+                assertNull("sentinel $id must not record a failure", fetcher.failure(id))
+            }
+            assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
         } finally {
             scope.cancel()
         }
