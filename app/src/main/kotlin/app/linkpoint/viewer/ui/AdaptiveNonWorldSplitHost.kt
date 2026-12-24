@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -646,6 +649,7 @@ internal fun NonWorldDetailSidePane(
     onCyclePaneMode: () -> Unit = {},
     onSelectPaneMode: (PersistentSidePaneMode) -> Unit = {},
     selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
+    isDetailHydrating: Boolean = selectionState.isDetailHydrating,
     compactChrome: Boolean = false,
     onCollapseSidePane: (() -> Unit)? = null,
     collapseIcon: ImageVector = LinkpointIcons.Nav.ChevronRight,
@@ -807,26 +811,93 @@ internal fun NonWorldDetailSidePane(
                     )
                     CompositionLocalProvider(LocalDetailInspectorActionCoordinator provides actionCoordinator) {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            when (destination) {
-                                NavDestination.CHAT -> ChatDetailInspector(
-                                    host = host,
-                                    selectionState = selectionState,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-
-                                NavDestination.INVENTORY -> InventoryDetailInspector(
-                                    host = host,
-                                    selectionState = selectionState,
-                                    actionCoordinator = actionCoordinator,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-
-                                NavDestination.RADAR -> Box(
+                            if (isDetailHydrating && destination != NavDestination.RADAR && destination != NavDestination.MAP) {
+                                Column(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .testTag("detail_inspector_radar"),
+                                        .verticalScroll(rememberScrollState()),
                                 ) {
-                                    PersistentRadarMapPane(
+                                    SkeletonDetail(modifier = Modifier.fillMaxWidth())
+                                }
+                            } else {
+                                when (destination) {
+                                    NavDestination.CHAT -> ChatDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    NavDestination.INVENTORY -> InventoryDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    NavDestination.RADAR -> Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .testTag("detail_inspector_radar"),
+                                    ) {
+                                        PersistentRadarMapPane(
+                                            host = host,
+                                            paneMode = paneMode,
+                                            onCyclePaneMode = onCyclePaneMode,
+                                            onSelectPaneMode = onSelectPaneMode,
+                                            compactChrome = compactChrome,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+
+                                    NavDestination.MAP -> Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .testTag("detail_inspector_map"),
+                                    ) {
+                                        PersistentRadarMapPane(
+                                            host = host,
+                                            paneMode = paneMode,
+                                            onCyclePaneMode = onCyclePaneMode,
+                                            onSelectPaneMode = onSelectPaneMode,
+                                            compactChrome = compactChrome,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+
+                                    NavDestination.OUTFITS -> OutfitsDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    NavDestination.OBJECTS -> ObjectsDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    NavDestination.PARCEL -> ParcelDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    NavDestination.MUTE_LIST -> MuteListDetailInspector(
+                                        host = host,
+                                        selectionState = selectionState,
+                                        actionCoordinator = actionCoordinator,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+
+                                    else -> PersistentRadarMapPane(
                                         host = host,
                                         paneMode = paneMode,
                                         onCyclePaneMode = onCyclePaneMode,
@@ -835,63 +906,6 @@ internal fun NonWorldDetailSidePane(
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
-
-                                NavDestination.MAP -> Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .testTag("detail_inspector_map"),
-                                ) {
-                                    PersistentRadarMapPane(
-                                        host = host,
-                                        paneMode = paneMode,
-                                        onCyclePaneMode = onCyclePaneMode,
-                                        onSelectPaneMode = onSelectPaneMode,
-                                        compactChrome = compactChrome,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-
-                                NavDestination.OUTFITS -> OutfitsDetailInspector(
-                                    host = host,
-                                    selectionState = selectionState,
-                                    actionCoordinator = actionCoordinator,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-
-                                NavDestination.OBJECTS -> ObjectsDetailInspector(
-                                    host = host,
-                                    selectionState = selectionState,
-                                    actionCoordinator = actionCoordinator,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-
-                                NavDestination.PARCEL -> ParcelDetailInspector(
-                                    host = host,
-                                    selectionState = selectionState,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-
-                                NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
-                                    host = host,
-                                    selectionState = selectionState,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-
-                                NavDestination.MUTE_LIST -> MuteListDetailInspector(
-                                    host = host,
-                                    selectionState = selectionState,
-                                    actionCoordinator = actionCoordinator,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-
-                                else -> PersistentRadarMapPane(
-                                    host = host,
-                                    paneMode = paneMode,
-                                    onCyclePaneMode = onCyclePaneMode,
-                                    onSelectPaneMode = onSelectPaneMode,
-                                    compactChrome = compactChrome,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
                             }
                         }
                     }
