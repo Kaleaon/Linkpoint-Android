@@ -1,10 +1,11 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 1351,
+  "import_build_file_count": 1354,
   "included_exact_files": [
     "tools/ci/benchmark_baseline.json",
     "tools/ci/collect_as_state_allowlist.txt",
     "tools/ci/macrobenchmark_baseline.json",
+    "tools/ci/macrobenchmark_baseline_physical.json",
     "tools/ci/opensim_live_latency_baseline.json",
     "tools/ci/opensim_workload_baseline.json",
     "tools/ci/pss_soak_baseline.json",
@@ -30,7 +31,9 @@
     "world/src/testFixtures/",
     "world/src/benchmarkTest/",
     "viewer-data/src/test/",
+    "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
+    "media-audio/src/benchmarkTest/",
     "wear/src/test/",
     "wear/src/androidTest/",
     "macrobenchmark/",
@@ -42,7 +45,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "2ebfbbb7f5e0064fbe90a3e2e7a0206757e0742e",
-  "tests_only_file_count": 2378,
-  "tests_only_total_files": 2379
+  "source_sha": "995e1542e2c72f63e7010c59533a81312a38c6b0",
+  "tests_only_file_count": 2388,
+  "tests_only_total_files": 2389
 }
