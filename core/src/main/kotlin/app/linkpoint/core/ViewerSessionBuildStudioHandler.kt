@@ -1816,7 +1816,7 @@ internal class ViewerSessionBuildStudioHandler(
                 else -> m2["state"]?.toString() == "complete"
             }
             val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-            val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+            val newAssetId = parseReadableTextAssetId(m2["new_asset"])
             val success = m2["state"]?.toString() == "complete" || compiled
             val finalControlledRunning = compiled && running
             synchronized(scriptRunningStatesLock) {
@@ -1982,7 +1982,7 @@ internal class ViewerSessionBuildStudioHandler(
                 else -> m2["state"]?.toString() == "complete"
             }
             val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-            val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+            val newAssetId = parseReadableTextAssetId(m2["new_asset"])
             if (newAssetId != null) {
                 withContext(Dispatchers.IO) {
                     assetDiskCache?.put(

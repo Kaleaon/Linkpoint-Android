@@ -1615,6 +1615,14 @@ internal class ViewerSessionOutfitAppearanceHandler(
         }
     }
 
+    // A script/notecard save whose new_asset comes back as a blank/invisible/
+    // BoM texture sentinel is masked exactly like the null UUID: it names no
+    // readable text asset, so it must never be cached under a sentinel
+    // script/notecard key, stamped onto the inventory/task item, or handed
+    // back as the new asset id. (Texture uploads keep parseNonNilLlsdUuid:
+    // blank/invisible are real texture assets there.)
+    fun parseReadableTextAssetId(raw: Any?): UUID? = parseNonNilLlsdUuid(raw)?.takeUnless { isSentinelTextAssetId(it) }
+
     fun parseNonNilLlsdUuid(raw: Any?): UUID? = with(session) {
         when (raw) {
             is UUID -> raw

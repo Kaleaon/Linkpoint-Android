@@ -3545,6 +3545,7 @@ class ViewerSession(
     internal fun onImagePacket(m: Incoming.ImagePacket) = outfitAppearanceHandler.onImagePacket(m)
     internal fun onImageNotInDatabase(m: Incoming.ImageNotInDatabase) = outfitAppearanceHandler.onImageNotInDatabase(m)
     internal fun cancelAllUdpDownloads() = outfitAppearanceHandler.cancelAllUdpDownloads()
+    internal fun parseReadableTextAssetId(raw: Any?): UUID? = outfitAppearanceHandler.parseReadableTextAssetId(raw)
     internal fun parseNonNilLlsdUuid(raw: Any?): UUID? = outfitAppearanceHandler.parseNonNilLlsdUuid(raw)
     internal fun handleRebakeAvatarTextures(requestedTextureId: UUID) = outfitAppearanceHandler.handleRebakeAvatarTextures(requestedTextureId)
     internal fun flattenWornWearables(wearablesMap: Map<WearableType, List<WornWearable>>): List<WornWearable> = wearablesMap.entries

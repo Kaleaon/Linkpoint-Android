@@ -164,7 +164,7 @@ internal class ViewerSessionInventoryRlvaHandler(
 
                 !preserveExistingEmbeddedItems -> null
 
-                resolved.assetId != null && resolved.assetId != Messages.NULL_UUID -> {
+                resolved.assetId != null && !isSentinelTextAssetId(resolved.assetId) -> {
                     try {
                         NotecardParser.parse(fetchNotecardBytesByAssetId(resolved.assetId)).embeddedItemsBlock
                     } catch (e: CancellationException) {
@@ -212,7 +212,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                 val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Notecard save failed ($state)."
                 throw java.io.IOException(err)
             }
-            val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+            val newAssetId = parseReadableTextAssetId(m2["new_asset"])
             if (newAssetId != null) {
                 withContext(Dispatchers.IO) {
                     assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
