@@ -46,6 +46,7 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -56,7 +57,12 @@ import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
+
+private val WORLD_TOOLS_MENU_ICON = Icons.Filled.Apps
+private val WORLD_RELEASE_KEYS_ICON = Icons.Filled.KeyOff
 
 private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.TOOLS_MENU,
@@ -198,7 +204,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             )
             ThemedHudChip(
                 label = stringResource(R.string.shell_root_split_cockpit_tools),
-                icon = Icons.Filled.Apps,
+                icon = WORLD_TOOLS_MENU_ICON,
                 checked = secondaryToolActive,
                 accent = cs.tertiary,
                 playInteractionSound = false,
@@ -409,7 +415,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
                 ThemedHudChip(
                     label = stringResource(R.string.world_release_keys_chip),
-                    icon = Icons.Filled.KeyOff,
+                    icon = WORLD_RELEASE_KEYS_ICON,
                     active = true,
                     accent = cs.primary,
                     onClick = {
@@ -517,10 +523,15 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     oneHandedUtilityRailHeightPx = 0
                 }
             }
-            val topEssentialsCustom = !zenMode && !isOneHandedActive && hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.TOP_ESSENTIALS)
+            val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
+                viewportWidthDp = maxWidth.value,
+                viewportHeightDp = maxHeight.value,
+            )
+            val activeClusterPositions = hudOverlayLayout.clusterPositionsFor(active2dOrientation)
+            val topEssentialsCustom = !zenMode && !isOneHandedActive && activeClusterPositions.containsKey(Hud2dClusterId.TOP_ESSENTIALS)
             // Slot 1 (Top-Start): Compact 3-pill essentials bar (Voice, Quick, Tools)
             if (!zenMode) {
-                val perfLagCustom = !isOneHandedActive && hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.PERF_LAG)
+                val perfLagCustom = !isOneHandedActive && activeClusterPositions.containsKey(Hud2dClusterId.PERF_LAG)
                 val perfLagActive = hudVisibility.showPerformanceOverlays
                 if (!isOneHandedActive && (hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode)) {
                     DisposableEffect(Unit) {
@@ -689,6 +700,31 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         minOf(solvedMax.coerceAtLeast(HUD_MIN_TOUCH_TARGET), liveMaxRailHeight)
                     } ?: liveMaxRailHeight
                     val look = LocalLinkpointLook.current
+                    val scriptDebugState by host.session.scriptDebugState.collectAsStateWithLifecycle()
+                    val mcpKillSwitchVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged
+                    val releaseKeysVisible = shouldShowReleaseKeysChip(scriptControls)
+                    val railSpec = resolveOneHandedUtilityRailSpec(
+                        zenMode = zenMode,
+                        showTopEssentialsBar = hudVisibility.showTopEssentialsBar,
+                        mcpKillSwitchVisible = mcpKillSwitchVisible,
+                        releaseKeysVisible = releaseKeysVisible,
+                    )
+                    val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
+                        quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
+                    val demotedToolActive = hasActiveOneHandedDemotedTool(
+                        activeTool = activeTool,
+                        complexityXRayEnabled = complexityXRayEnabled,
+                        scriptDebugHasEntries = scriptDebugState.entries.isNotEmpty(),
+                        scriptDebugUnreadCount = scriptDebugState.unreadCount,
+                        audioMasterMuted = audioSettings.masterMuted,
+                        liveFaceActive = liveFaceState.isStreaming || liveFaceState.userRequested,
+                        hasActiveBeacon = activeBeacon != null,
+                        hasDiagnosticOverlays = renderDebugFilter.hasActiveDiagnosticOverlays,
+                    )
+                    val oneHandedToolsActive = secondaryToolActive || demotedToolActive
+                    val railButtonSize = topEssentialsChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+                    val quickChipCd = stringResource(R.string.world_hud_quick_chip)
+                    val toolsChipCd = stringResource(R.string.shell_root_split_cockpit_tools)
                     val swapCd = stringResource(
                         if (effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB) {
                             R.string.world_one_handed_swap_to_left_cd
@@ -715,14 +751,103 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                         horizontalAlignment = railHorizontalAlignment,
                     ) {
-                        if (!zenMode && hudVisibility.showTopEssentialsBar) {
-                            WorldHudTopEssentialsChips(
-                                metrics = metrics,
-                                vertical = true,
-                                horizontalAlignment = railHorizontalAlignment,
+                        if (railSpec.showCoreEssentials) {
+                            VoiceCockpitPill(
+                                host = host,
+                                onOpenControls = {
+                                    selectedPick = null
+                                    camControlsExpanded = false
+                                    val onOpenDockedPane = this@WorldHudTopOverlay.onOpenDockedPane
+                                    if (isSplitCockpitDocked && onOpenDockedPane != null) {
+                                        if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
+                                        onOpenDockedPane(SplitCockpitPane.VOICE)
+                                    } else {
+                                        activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
+                                    }
+                                },
+                                minHeight = railButtonSize,
+                                itemSpacing = topEssentialsSpacing,
+                                iconOnly = true,
                             )
+                            ThemedHudIconButton(
+                                onClick = {
+                                    selectedPick = null
+                                    camControlsExpanded = false
+                                    lastToolTriggerFocus = quickPrefsTriggerFocusRequester
+                                    activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
+                                },
+                                active = activeTool == ActiveWorldTool.QUICK_PREFS,
+                                accent = cs.primary,
+                                playInteractionSound = false,
+                                modifier = Modifier
+                                    .size(railButtonSize)
+                                    .focusRequester(quickPrefsTriggerFocusRequester)
+                                    .semantics { contentDescription = quickChipCd }
+                                    .testTag("world_quick_prefs_chip"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.System.Sliders,
+                                    contentDescription = null,
+                                )
+                            }
+                            ThemedHudIconButton(
+                                onClick = {
+                                    selectedPick = null
+                                    camControlsExpanded = false
+                                    lastToolTriggerFocus = toolsMenuTriggerFocusRequester
+                                    activeTool = if (activeTool == ActiveWorldTool.TOOLS_MENU) ActiveWorldTool.NONE else ActiveWorldTool.TOOLS_MENU
+                                },
+                                active = oneHandedToolsActive,
+                                accent = cs.tertiary,
+                                playInteractionSound = false,
+                                modifier = Modifier
+                                    .size(railButtonSize)
+                                    .focusRequester(toolsMenuTriggerFocusRequester)
+                                    .semantics { contentDescription = toolsChipCd }
+                                    .testTag("world_tools_menu_chip"),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = WORLD_TOOLS_MENU_ICON,
+                                        contentDescription = null,
+                                    )
+                                    if (demotedToolActive) {
+                                        ThemedSurface(
+                                            role = ThemedSurfaceRole.BADGE,
+                                            shape = look.badgeShape,
+                                            containerColor = cs.tertiary,
+                                            contentColor = cs.onTertiary,
+                                            useDefaultBorder = false,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(8.dp)
+                                                .testTag("world_one_handed_tools_active_indicator"),
+                                        ) {}
+                                    }
+                                }
+                            }
                         }
-                        if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
+                        if (railSpec.showReleaseKeys) {
+                            val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
+                            ThemedHudIconButton(
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.session.releaseScriptControls()
+                                },
+                                active = true,
+                                accent = cs.primary,
+                                modifier = Modifier
+                                    .size(railButtonSize)
+                                    .semantics { contentDescription = releaseKeysCd }
+                                    .testTag("world_release_keys_chip"),
+                            ) {
+                                Icon(
+                                    imageVector = WORLD_RELEASE_KEYS_ICON,
+                                    contentDescription = null,
+                                )
+                            }
+                        }
+                        if (railSpec.showMcpKillSwitch) {
                             McpHudKillSwitchChip(
                                 killSwitchEngaged = mcpKillSwitchEngaged,
                                 pendingCount = mcpPendingApprovals.size,
@@ -738,7 +863,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
                             )
                         }
-                        if (zenMode) {
+                        if (railSpec.showZenControls) {
                             MasterAudioMuteButton(
                                 muted = audioSettings.masterMuted,
                                 onToggle = host::toggleMasterMute,
@@ -752,7 +877,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 testTagName = "world_zen_notifications_button",
                             )
                         }
-                        if (!zenMode && !hudVisibility.showTopEssentialsBar) {
+                        if (railSpec.showRestoreControls) {
                             WorldHudRestoreControls(
                                 quickPrefsOpen = activeTool == ActiveWorldTool.QUICK_PREFS,
                                 quickPrefsTriggerFocusRequester = quickPrefsTriggerFocusRequester,
@@ -768,28 +893,34 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 },
                             )
                         }
-                        WorldZenToggleButton(
-                            zenMode = zenMode,
-                            hapticsEnabled = hapticsEnabled,
-                            onToggleZen = onToggleZen,
-                            modifier = Modifier.testTag("world_zen_toggle"),
-                        )
-                        ThemedHudIconButton(
-                            onClick = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                host.swapHudOneHandedSide()
-                            },
-                            active = false,
-                            accent = cs.primary,
-                            modifier = Modifier
-                                .size(HUD_MIN_TOUCH_TARGET)
-                                .semantics { contentDescription = swapCd }
-                                .testTag("world_one_handed_swap_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SwapHoriz,
-                                contentDescription = null,
+                        if (railSpec.showZenToggle) {
+                            WorldZenToggleButton(
+                                zenMode = zenMode,
+                                hapticsEnabled = hapticsEnabled,
+                                onToggleZen = onToggleZen,
+                                modifier = Modifier
+                                    .size(railButtonSize)
+                                    .testTag("world_zen_toggle"),
                             )
+                        }
+                        if (railSpec.showSwapButton) {
+                            ThemedHudIconButton(
+                                onClick = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    host.swapHudOneHandedSide()
+                                },
+                                active = false,
+                                accent = cs.primary,
+                                modifier = Modifier
+                                    .size(railButtonSize)
+                                    .semantics { contentDescription = swapCd }
+                                    .testTag("world_one_handed_swap_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SwapHoriz,
+                                    contentDescription = null,
+                                )
+                            }
                         }
                     }
                 }
@@ -901,10 +1032,16 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     hudScalePercent = hudScalePercent,
                     onHudScalePercentChange = { hudScalePercent = it },
                     onExitHudEditLayoutMode = { hudEditLayoutMode = false },
-                    hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions,
+                    hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions(active2dOrientation),
                     onReset2dHudLayout = {
                         performHaptic(HapticEffect.CHIP_TAP)
-                        resetHud2dClusterPositionsWithUndo(host, ctx, scope, worldSnackbarHost)
+                        resetHud2dClusterPositionsWithUndo(
+                            host = host,
+                            ctx = ctx,
+                            scope = scope,
+                            snackbarHost = worldSnackbarHost,
+                            orientation = active2dOrientation,
+                        )
                     },
                     onExitHud2dEditLayoutMode = {
                         performHaptic(HapticEffect.CONFIRM)

@@ -5,6 +5,12 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamMeta
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -229,5 +235,51 @@ class ParcelAudioBarLogicTest {
         assertEquals(0, ParcelAudioBarLogic.volumePercent(-0.2f))
         assertEquals(60, ParcelAudioBarLogic.volumePercent(0.6f))
         assertEquals(100, ParcelAudioBarLogic.volumePercent(1.4f))
+    }
+
+    @Test
+    fun frostedSurfaceMeetsWcagAaTitleIconAndRimContrastAcrossAllCanonicalPalettes() {
+        val pack = LayoutPacks.LIQUID_GLASS
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            val highlight = if (extra.isLight) cs.surfaceContainerLowest else extra.specularHighlight
+            val spec = resolveParcelAudioBarFrostedSurface(
+                colorScheme = cs,
+                look = look,
+                highlight = highlight,
+                isLight = extra.isLight,
+            )
+            assertEquals(
+                "${palette.key}: pre-overlaid tint must equal effectiveTint",
+                spec.surface.tint,
+                spec.surface.effectiveTint,
+            )
+            for (bg in spec.surface.compositeEnvelope) {
+                assertTrue(
+                    "${palette.key}: title contrast < 4.5:1",
+                    ColorContrast.contrastRatio(spec.titleColor, bg) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "${palette.key}: secondaryIcon contrast < 4.5:1",
+                    ColorContrast.contrastRatio(spec.secondaryIconColor, bg) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "${palette.key}: liveIcon contrast < 4.5:1",
+                    ColorContrast.contrastRatio(spec.liveIconColor, bg) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "${palette.key}: rimBorder contrast < 3.0:1",
+                    ColorContrast.contrastRatio(spec.surface.rimBorderColor, bg) >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
     }
 }

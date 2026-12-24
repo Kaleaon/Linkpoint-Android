@@ -763,6 +763,9 @@ dependencies {
         androidTestImplementation(platform(libs.compose.bom))
         androidTestImplementation(libs.junit)
         androidTestImplementation(libs.kotlinx.coroutines.test)
+        if (hasWorldTestFixtures) {
+            androidTestImplementation(testFixtures(project(":world")))
+        }
         androidTestImplementation(libs.androidx.test.core.ktx)
         androidTestImplementation(libs.androidx.test.ext.junit)
         androidTestImplementation(libs.androidx.test.runner)
@@ -870,9 +873,11 @@ if (!isImportBuild) {
     tasks.register<TestSkinContractsVerifierTask>("testSkinContractsVerifier") {
         group = "verification"
         description =
-            "Runs self-tests for SkinContractsVerifier covering exact chrome enum sets and upstream sourceContentHash provenance."
+            "Runs self-tests for SkinContractsVerifier and IconRegistryCodegen covering exact chrome enum sets " +
+            "and offline/upstream sourceContentHash provenance."
         snapshotFile.set(canonicalTokensSnapshot)
         skinContractsFile.set(skinContractsSnapshot)
+        iconRegistryFile.set(iconRegistrySnapshot)
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
 }

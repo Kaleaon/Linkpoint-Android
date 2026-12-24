@@ -419,6 +419,14 @@ REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS = (
     "rendererFrameDurationMs",
     "rendererGpuSubmitSwapDurationMs",
 )
+# Candidate-only validation until measured emulator/physical runs supply all trace metrics.
+# Never derive committed measurements from CPU timing percentiles. Enable --fail-on-new
+# on the comparison workflows only after provenance-verified candidate baselines land.
+ALL_VIEWPORT_RENDERER_TRACE_METRICS = (
+    "rendererFrameDurationMs",
+    "rendererRenderDurationMs",
+    "rendererGpuSubmitSwapDurationMs",
+)
 MACROBENCHMARK_PERCENTILES = ("P50", "P95", "P99")
 
 
@@ -795,6 +803,7 @@ def validate_baseline_document(
     require_commit: bool = False,
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
+    require_renderer_trace_baselines: bool = False,
 ) -> dict[str, Any]:
     """Strictly validate a benchmark baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -1129,6 +1138,38 @@ def validate_baseline_document(
                 f"record distinct empirically measured distributions."
             )
 
+    if require_renderer_trace_baselines:
+        viewport_cases: set[tuple[str, str]] = set()
+        for entry in benchmarks.values():
+            suite_name = str(entry["suite"]).strip()
+            metric_name = str(entry["metric"]).strip()
+            parts = metric_name.split(".")
+            if len(parts) >= 2 and parts[0].startswith("viewport"):
+                viewport_cases.add((suite_name, parts[0]))
+        if not viewport_cases:
+            raise ValueError(
+                f"Baseline file {source!r} contains no viewport benchmark cases to satisfy "
+                "--require-renderer-trace-baselines"
+            )
+        missing_renderer_keys: list[str] = []
+        for suite_name, case_name in sorted(viewport_cases):
+            for trace_metric in ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for pct in MACROBENCHMARK_PERCENTILES:
+                    expected_renderer_key = f"{suite_name}::{case_name}.{trace_metric}.{pct}"
+                    if expected_renderer_key not in benchmarks:
+                        missing_renderer_keys.append(expected_renderer_key)
+        if missing_renderer_keys:
+            preview = ", ".join(missing_renderer_keys[:10])
+            suffix = (
+                f" (and {len(missing_renderer_keys) - 10} more)"
+                if len(missing_renderer_keys) > 10
+                else ""
+            )
+            raise ValueError(
+                f"Baseline file {source!r} is missing {len(missing_renderer_keys)} required "
+                f"renderer trace baseline(s): {preview}{suffix}"
+            )
+
     if require_run_provenance:
         commit_info = data.get("commit")
         assert isinstance(commit_info, dict)
@@ -1150,8 +1191,15 @@ _WORKFLOW_ENV_FALLBACK_RE = re.compile(
 )
 
 
-def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str], dict[str, str]]:
-    """Extract workflow_dispatch input defaults and refresh-baseline env fallbacks using stdlib only."""
+def parse_refresh_workflow_defaults(
+    workflow_path: str,
+    *,
+    job_names: tuple[str, ...] = (
+        "refresh-baseline",
+        "refresh-macrobenchmark-baseline",
+    ),
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Extract workflow_dispatch input defaults and refresh job env fallbacks using stdlib only."""
     if not os.path.isfile(workflow_path):
         raise FileNotFoundError(f"Refresh workflow file not found: {workflow_path}")
     with open(workflow_path, encoding="utf-8") as fh:
@@ -1165,7 +1213,7 @@ def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str],
     current_input: str | None = None
 
     in_jobs = False
-    in_refresh_baseline = False
+    in_target_job = False
 
     for raw_line in lines:
         line = raw_line.rstrip("\r\n")
@@ -1179,7 +1227,7 @@ def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str],
             in_inputs = False
             current_input = None
             in_jobs = stripped == "jobs:"
-            in_refresh_baseline = False
+            in_target_job = False
             continue
 
         if not in_jobs:
@@ -1199,11 +1247,8 @@ def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str],
         else:
             if indent == 2 and stripped.endswith(":"):
                 job_name = stripped[:-1].strip()
-                in_refresh_baseline = job_name in (
-                    "refresh-baseline",
-                    "refresh-macrobenchmark-baseline",
-                )
-            elif in_refresh_baseline:
+                in_target_job = job_name in job_names
+            elif in_target_job:
                 match = _WORKFLOW_ENV_FALLBACK_RE.match(line)
                 if match:
                     env_name, _input_name, fallback_val = match.groups()
@@ -1223,15 +1268,34 @@ def validate_baseline_workflow_alignment(
     if not isinstance(defaults, dict):
         raise ValueError(f"Baseline file {baseline_source!r} must contain a 'defaults' JSON object")
 
-    input_defaults, env_fallbacks = parse_refresh_workflow_defaults(workflow_path)
-    required_mappings: tuple[tuple[str, str, str, type], ...] = (
-        ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
-        ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
-        ("p95HardThresholdPct", "p95_hard_threshold_pct", "P95_HARD_THRESHOLD_PCT", float),
-    )
-    optional_mappings: tuple[tuple[str, str, str, type], ...] = (
-        ("p95SoftThresholdPct", "p95_soft_threshold_pct", "P95_SOFT_THRESHOLD_PCT", float),
-        ("minSamples", "min_samples", "MIN_SAMPLES", int),
+    is_opensim_baseline = "opensim" in os.path.basename(baseline_source).lower()
+    if is_opensim_baseline:
+        job_names: tuple[str, ...] = ("refresh-opensim-baseline",)
+        job_label = "jobs.refresh-opensim-baseline"
+        required_mappings: tuple[tuple[str, str, str, type], ...] = (
+            ("softThresholdPct", "opensim_soft_threshold_pct", "OPENSIM_SOFT_THRESHOLD_PCT", float),
+            ("hardThresholdPct", "opensim_hard_threshold_pct", "OPENSIM_HARD_THRESHOLD_PCT", float),
+            ("p95HardThresholdPct", "opensim_p95_hard_threshold_pct", "OPENSIM_P95_HARD_THRESHOLD_PCT", float),
+        )
+        optional_mappings: tuple[tuple[str, str, str, type], ...] = (
+            ("minSamples", "opensim_samples", "OPENSIM_SAMPLES", int),
+        )
+    else:
+        job_names = ("refresh-baseline", "refresh-macrobenchmark-baseline")
+        job_label = "jobs.refresh-baseline"
+        required_mappings = (
+            ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
+            ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
+            ("p95HardThresholdPct", "p95_hard_threshold_pct", "P95_HARD_THRESHOLD_PCT", float),
+        )
+        optional_mappings = (
+            ("p95SoftThresholdPct", "p95_soft_threshold_pct", "P95_SOFT_THRESHOLD_PCT", float),
+            ("minSamples", "min_samples", "MIN_SAMPLES", int),
+        )
+
+    input_defaults, env_fallbacks = parse_refresh_workflow_defaults(
+        workflow_path,
+        job_names=job_names,
     )
     expected_mappings = list(required_mappings)
     for mapping in optional_mappings:
@@ -1265,19 +1329,19 @@ def validate_baseline_workflow_alignment(
 
         raw_env_val = env_fallbacks.get(env_key)
         if raw_env_val is None:
-            mismatches.append(f"{workflow_path} jobs.refresh-baseline env.{env_key} fallback is missing")
+            mismatches.append(f"{workflow_path} {job_label} env.{env_key} fallback is missing")
         else:
             try:
                 parsed_env_val = caster(raw_env_val)
             except ValueError:
                 mismatches.append(
-                    f"{workflow_path} jobs.refresh-baseline env.{env_key} fallback={raw_env_val!r} is not a valid {caster.__name__}"
+                    f"{workflow_path} {job_label} env.{env_key} fallback={raw_env_val!r} is not a valid {caster.__name__}"
                 )
             else:
                 if parsed_env_val != baseline_val:
                     mismatches.append(
                         f"defaults.{baseline_key}={baseline_val} != "
-                        f"jobs.refresh-baseline env.{env_key} fallback={parsed_env_val}"
+                        f"{job_label} env.{env_key} fallback={parsed_env_val}"
                     )
 
     if mismatches:
@@ -1293,6 +1357,7 @@ def load_baseline(
     require_commit: bool = False,
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
+    require_renderer_trace_baselines: bool = False,
 ) -> dict[str, Any] | None:
     if not baseline_path:
         return None
@@ -1305,6 +1370,7 @@ def load_baseline(
         require_commit=require_commit,
         require_run_provenance=require_run_provenance,
         require_max_spread=require_max_spread,
+        require_renderer_trace_baselines=require_renderer_trace_baselines,
     )
 
 
@@ -2283,6 +2349,19 @@ def build_baseline_document(
                     blinds_soft = prev_floor > 0.0 and prev_floor >= soft_abs
                     if not exceeds_rel_cap and not blinds_soft:
                         entry["minDeltaAbs"] = prev["minDeltaAbs"]
+        if "tier" not in entry:
+            metric_parts = str(rec["metric"]).split(".")
+            if (
+                len(metric_parts) == 3
+                and metric_parts[1] in ALL_VIEWPORT_RENDERER_TRACE_METRICS
+            ):
+                case_name, _metric_name, pct_name = metric_parts
+                for sibling_pct in (pct_name, "P50"):
+                    sibling_key = f"{rec['suite']}::{case_name}.frameDurationCpuMs.{sibling_pct}"
+                    sibling_entry = existing_benchmarks.get(sibling_key)
+                    if isinstance(sibling_entry, dict) and "tier" in sibling_entry:
+                        entry["tier"] = sibling_entry["tier"]
+                        break
         benchmarks[key] = entry
 
     commit_meta["benchmarksSha256"] = compute_benchmarks_digest(benchmarks)
@@ -2547,6 +2626,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="When used with --validate-baseline, require defaults.maxP95ToMedianRatio to be configured.",
     )
     ap.add_argument(
+        "--require-renderer-trace-baselines",
+        action="store_true",
+        help=(
+            "When used with --validate-baseline, require every viewport case in a macrobenchmark "
+            "baseline to define rendererFrameDurationMs, rendererRenderDurationMs, and "
+            "rendererGpuSubmitSwapDurationMs across P50, P95, and P99."
+        ),
+    )
+    ap.add_argument(
         "--provenance-workflow",
         default="",
         help="Source workflow name to record in commit.workflow when using --write-baseline.",
@@ -2712,6 +2800,7 @@ def main(argv: list[str] | None = None) -> int:
                 require_commit=True,
                 require_run_provenance=args.require_run_provenance,
                 require_max_spread=args.require_max_spread,
+                require_renderer_trace_baselines=args.require_renderer_trace_baselines,
             )
             assert baseline_doc is not None
             if args.check_refresh_workflow:

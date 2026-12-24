@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
@@ -1095,6 +1096,11 @@ internal fun computeMinimapAndBannerClearance(
     measuredDesktopCameraHudHeight: Dp = 0.dp,
     extraBottomInsetDp: Dp = 0.dp,
     bottomEndClusterAtBottomEnd: Boolean = true,
+    measuredUtilityRailHeight: Dp = 0.dp,
+    oneHandedUtilityRailVisible: Boolean = shouldShowOneHandedUtilityRail(
+        isOneHandedActive = effectiveOneHandedMode.isActive,
+        imeVisible = imeVisible,
+    ),
 ): WorldMinimapAndBannerClearance {
     val minimapTopClearance = computeMinimapTopClearance(
         hudTopClearance = hudTopClearance,
@@ -1146,17 +1152,27 @@ internal fun computeMinimapAndBannerClearance(
     } else {
         hudBottomClearance + HUD_SLOT_VERTICAL_GUTTER
     }
+    val utilityRailBottomReserved = if (
+        effectiveOneHandedMode.isActive &&
+        oneHandedUtilityRailVisible &&
+        measuredUtilityRailHeight > 0.dp
+    ) {
+        hudBottomClearance + measuredUtilityRailHeight + HUD_SLOT_VERTICAL_GUTTER
+    } else {
+        0.dp
+    }
+    val effectiveBaseBottomReserved = maxOf(baseBottomReserved, utilityRailBottomReserved)
     val bottomReservedForMinimap = if (desktopCameraHudActive) {
         val aboveTaskbarBottom = 6.dp + extraBottomInsetDp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
         val panelBaseBottom = if (bottomEndClusterAtBottomEnd) {
-            maxOf(baseBottomReserved, aboveTaskbarBottom)
+            maxOf(effectiveBaseBottomReserved, aboveTaskbarBottom)
         } else {
             aboveTaskbarBottom
         }
         val effectiveCameraHudHeight = maxOf(measuredDesktopCameraHudHeight, DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT)
         panelBaseBottom + effectiveCameraHudHeight + HUD_SLOT_VERTICAL_GUTTER
     } else {
-        baseBottomReserved
+        effectiveBaseBottomReserved
     }
     val minimapBudget = computeMinimapBudget(
         viewportWidthDp = viewportWidthDp,
@@ -1188,6 +1204,87 @@ internal fun shouldShowOneHandedUtilityRail(
     isOneHandedActive: Boolean,
     imeVisible: Boolean,
 ): Boolean = isOneHandedActive && !imeVisible
+
+/**
+ * Shared render/layout specification for `world_one_handed_utility_rail` so
+ * [WorldHudTopOverlay] and [WorldHudSlotLayout.solveOneHandedSlots] always model and render
+ * the exact same vertical item count.
+ */
+internal data class OneHandedUtilityRailSpec(
+    val showCoreEssentials: Boolean,
+    val showReleaseKeys: Boolean,
+    val showMcpKillSwitch: Boolean,
+    val showZenControls: Boolean,
+    val showRestoreControls: Boolean,
+    val showZenToggle: Boolean = true,
+    val showSwapButton: Boolean = true,
+) {
+    val itemCount: Int
+        get() = (if (showCoreEssentials) 3 else 0) + // Voice, Quick, Tools
+            (if (showReleaseKeys) 1 else 0) +
+            (if (showMcpKillSwitch) 1 else 0) +
+            (if (showZenControls) 2 else 0) + // MasterAudioMuteButton, NotificationBellButton
+            (if (showRestoreControls) 2 else 0) + // QuickPrefsRestore + RestoreHud
+            (if (showZenToggle) 1 else 0) +
+            (if (showSwapButton) 1 else 0)
+}
+
+/**
+ * Resolves the exact sections rendered inside `world_one_handed_utility_rail`.
+ * Default non-Zen state renders 5 core icon actions: Voice, Quick, Tools, Zen, and Swap.
+ */
+internal fun resolveOneHandedUtilityRailSpec(
+    zenMode: Boolean,
+    showTopEssentialsBar: Boolean = true,
+    mcpKillSwitchVisible: Boolean = false,
+    releaseKeysVisible: Boolean = false,
+): OneHandedUtilityRailSpec = OneHandedUtilityRailSpec(
+    showCoreEssentials = !zenMode && showTopEssentialsBar,
+    showReleaseKeys = !zenMode && showTopEssentialsBar && releaseKeysVisible,
+    showMcpKillSwitch = mcpKillSwitchVisible,
+    showZenControls = zenMode,
+    showRestoreControls = !zenMode && !showTopEssentialsBar,
+)
+
+/**
+ * Computes the exact vertical control count rendered inside `world_one_handed_utility_rail`.
+ */
+internal fun computeOneHandedUtilityRailItemCount(
+    zenMode: Boolean,
+    showTopEssentialsBar: Boolean = true,
+    mcpKillSwitchVisible: Boolean = false,
+    releaseKeysVisible: Boolean = false,
+): Int = resolveOneHandedUtilityRailSpec(
+    zenMode = zenMode,
+    showTopEssentialsBar = showTopEssentialsBar,
+    mcpKillSwitchVisible = mcpKillSwitchVisible,
+    releaseKeysVisible = releaseKeysVisible,
+).itemCount
+
+/**
+ * Returns `true` when any tool demoted from the one-handed utility rail into [WorldToolsMenuSheet]
+ * (or conditional diagnostic/utility control) is currently active, so the one-handed Tools button
+ * can display an active indicator badge.
+ */
+internal fun hasActiveOneHandedDemotedTool(
+    activeTool: ActiveWorldTool,
+    complexityXRayEnabled: Boolean,
+    scriptDebugHasEntries: Boolean,
+    scriptDebugUnreadCount: Int,
+    audioMasterMuted: Boolean = false,
+    liveFaceActive: Boolean = false,
+    hasActiveBeacon: Boolean = false,
+    hasDiagnosticOverlays: Boolean = false,
+): Boolean = activeTool == ActiveWorldTool.COMMAND_PALETTE ||
+    activeTool == ActiveWorldTool.TARGET_PICKER ||
+    activeTool == ActiveWorldTool.SCRIPT_DEBUG ||
+    complexityXRayEnabled ||
+    scriptDebugHasEntries ||
+    scriptDebugUnreadCount > 0 ||
+    audioMasterMuted ||
+    liveFaceActive ||
+    hasActiveBeacon ||
+    hasDiagnosticOverlays
 
 /**
  * Computes the bottom padding for bottom-anchored priority banners in one-handed HUD mode,
@@ -1380,10 +1477,15 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
     isOneHandedActive: Boolean = false,
     measuredUtilityRailHeight: Dp = 0.dp,
 ): Dp {
+    val activeOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = viewportWidthDp.value,
+        viewportHeightDp = viewportHeightDp.value,
+    )
+    val activeClusterPositions = hudOverlayLayout.clusterPositionsFor(activeOrientation)
     val movementPadAtBottom = showMovementPad &&
-        (isOneHandedActive || isBottomClusterInBottomRow(hudOverlayLayout.clusterPositions[Hud2dClusterId.MOVEMENT_PAD]))
+        (isOneHandedActive || isBottomClusterInBottomRow(activeClusterPositions[Hud2dClusterId.MOVEMENT_PAD]))
     val actionClusterAtBottom = showActionCluster &&
-        (isOneHandedActive || isBottomClusterInBottomRow(hudOverlayLayout.clusterPositions[Hud2dClusterId.ACTION_CLUSTER]))
+        (isOneHandedActive || isBottomClusterInBottomRow(activeClusterPositions[Hud2dClusterId.ACTION_CLUSTER]))
     val isTabletViewport = if (viewportHeightDp != Dp.Unspecified) {
         isTabletHudViewport(viewportWidthDp = viewportWidthDp, viewportHeightDp = viewportHeightDp)
     } else {
@@ -2328,6 +2430,8 @@ object WorldHudSlotLayout {
         bannerHeightDp: Float = 56f,
         mcpKillSwitchVisible: Boolean = false,
         zenMode: Boolean = false,
+        showTopEssentialsBar: Boolean = true,
+        releaseKeysVisible: Boolean = false,
         systemTopInsetDp: Float = 0f,
         systemBottomInsetDp: Float = 0f,
     ): WorldHudOneHandedLayoutGeometry? {
@@ -2451,11 +2555,12 @@ object WorldHudSlotLayout {
         }
         val utilityRailItemHeight = computeScaledTouchTargetDp(scale = normalizedLayout.topEssentialsScale).value
         val utilityRailSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = normalizedLayout.topEssentialsScale).value
-        val utilityItemCount = if (zenMode) {
-            4 + if (mcpKillSwitchVisible) 1 else 0 // Mute, Notifications, Zen, Swap (+ optional MCP)
-        } else {
-            7 + if (mcpKillSwitchVisible) 1 else 0 // Voice, Search, Quick, Tools, Targets, Zen, Swap (+ optional MCP)
-        }
+        val utilityItemCount = computeOneHandedUtilityRailItemCount(
+            zenMode = zenMode,
+            showTopEssentialsBar = showTopEssentialsBar,
+            mcpKillSwitchVisible = mcpKillSwitchVisible,
+            releaseKeysVisible = releaseKeysVisible,
+        )
         val utilityRailWidth = HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH.value
             .coerceAtMost((availableHorizontalSpan - outerStackWidth - HUD_SLOT_HORIZONTAL_GUTTER.value).coerceAtLeast(HUD_ONE_HANDED_UTILITY_RAIL_MIN_WIDTH.value))
         val maxRailHeight = (dockBottomY - safeTopInset - effectiveBannerReserve - HUD_SLOT_VERTICAL_GUTTER.value * 2f)
@@ -3463,4 +3568,187 @@ internal class DecoupledYawAccumulator(initialYaw: Float = 0f) {
             hasUnflushedDelta = false
         }
     }
+}
+
+/**
+ * Evaluates whether [SoundRadarOverlay] and background radar telemetry should be suppressed.
+ *
+ * Returns `true` during Zen mode, 360 capture, docked viewport tool hosts, 2D HUD layout editing,
+ * AR passthrough, soft keyboard (IME) input, or any open modal sheet/prompt/inspector overlay.
+ */
+internal fun resolveSoundRadarOverlaySuppressed(
+    zenMode: Boolean,
+    capturing360: Boolean,
+    dockedViewportHostActive: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    showArPassthroughHud: Boolean,
+    imeVisible: Boolean,
+    anyOverlayOpen: Boolean,
+): Boolean = zenMode ||
+    capturing360 ||
+    dockedViewportHostActive ||
+    hud2dEditLayoutMode ||
+    showArPassthroughHud ||
+    imeVisible ||
+    anyOverlayOpen
+
+/**
+ * Collects active HUD obstacle rectangles in viewport dp coordinates for [SoundRadarOverlay]
+ * obstacle-aware edge lane and center ring layout.
+ *
+ * Includes top banners, the expanded or collapsed minimap, Movement Pad, Action Cluster,
+ * One-Handed Utility Rail (and stacked one-handed thumb dock), macro strip, Desktop Camera HUD,
+ * performance/lag telemetry, and any custom 2D cluster placements from [resolved2dClusterPlacements].
+ */
+internal fun collectSoundRadarHudObstacles(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
+    effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+    resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> = emptyMap(),
+    topBannerBounds: HudRect? = null,
+    minimapBounds: HudRect? = null,
+    movementPadVisible: Boolean = false,
+    movementPadSizeDp: Pair<Float, Float> = 0f to 0f,
+    actionClusterVisible: Boolean = false,
+    actionClusterSizeDp: Pair<Float, Float> = 0f to 0f,
+    perfLagVisible: Boolean = false,
+    perfLagSizeDp: Pair<Float, Float> = 0f to 0f,
+    oneHandedGeometry: WorldHudOneHandedLayoutGeometry? = null,
+    macroStripBounds: HudRect? = null,
+    desktopCameraHudObstacles: List<HudRect> = emptyList(),
+    topStartEndPaddingDp: Float = 0f,
+    perfLagTopOffsetDp: Float = 8f,
+    perfLagEndPaddingDp: Float = topStartEndPaddingDp,
+    minimapTopClearanceDp: Float = HUD_MIN_TOP_BAR_HEIGHT.value,
+    hudBottomClearanceDp: Float = HUD_MIN_BOTTOM_BAR_HEIGHT.value,
+    extraHudPadHDp: Float = 0f,
+    extraHudPadTopDp: Float = 0f,
+    extraHudPadBottomDp: Float = 0f,
+    trailingDrawerClearanceDp: Float = 0f,
+): List<HudRect> {
+    if (!viewportWidthDp.isFinite() || !viewportHeightDp.isFinite() || viewportWidthDp <= 0f || viewportHeightDp <= 0f) {
+        return emptyList()
+    }
+    val obstacles = ArrayList<HudRect>(12)
+    fun addIfValid(rect: HudRect?) {
+        if (rect == null) return
+        if (
+            rect.left.isFinite() &&
+            rect.top.isFinite() &&
+            rect.right.isFinite() &&
+            rect.bottom.isFinite() &&
+            rect.width > 0f &&
+            rect.height > 0f
+        ) {
+            val _ = obstacles.add(rect)
+        }
+    }
+
+    addIfValid(topBannerBounds)
+    addIfValid(macroStripBounds)
+    for (desktopObstacle in desktopCameraHudObstacles) {
+        addIfValid(desktopObstacle)
+    }
+
+    if (effectiveOneHandedMode.isActive && oneHandedGeometry != null) {
+        if (movementPadVisible) {
+            addIfValid(oneHandedGeometry.movementPadBounds)
+        }
+        if (actionClusterVisible) {
+            addIfValid(oneHandedGeometry.actionClusterBounds)
+        }
+        addIfValid(oneHandedGeometry.utilityRailBounds)
+        addIfValid(oneHandedGeometry.bannerBounds)
+        addIfValid(oneHandedGeometry.chatBarBounds)
+        return obstacles
+    }
+
+    for (placement in resolved2dClusterPlacements.values) {
+        addIfValid(placement.bounds)
+    }
+
+    if (!resolved2dClusterPlacements.containsKey(Hud2dClusterId.MINIMAP)) {
+        addIfValid(minimapBounds)
+    }
+    if (
+        !resolved2dClusterPlacements.containsKey(Hud2dClusterId.MOVEMENT_PAD) &&
+        movementPadVisible &&
+        movementPadSizeDp.first > 0f &&
+        movementPadSizeDp.second > 0f
+    ) {
+        addIfValid(
+            WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.MOVEMENT_PAD,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                clusterWidthDp = movementPadSizeDp.first,
+                clusterHeightDp = movementPadSizeDp.second,
+                thumbstickPlacement = thumbstickPlacement,
+                topStartEndPaddingDp = topStartEndPaddingDp,
+                perfLagTopOffsetDp = perfLagTopOffsetDp,
+                perfLagEndPaddingDp = perfLagEndPaddingDp,
+                minimapTopClearanceDp = minimapTopClearanceDp,
+                hudBottomClearanceDp = hudBottomClearanceDp,
+                extraHudPadHDp = extraHudPadHDp,
+                extraHudPadTopDp = extraHudPadTopDp,
+                extraHudPadBottomDp = extraHudPadBottomDp,
+                trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+            ),
+        )
+    }
+    if (
+        !resolved2dClusterPlacements.containsKey(Hud2dClusterId.ACTION_CLUSTER) &&
+        actionClusterVisible &&
+        actionClusterSizeDp.first > 0f &&
+        actionClusterSizeDp.second > 0f
+    ) {
+        addIfValid(
+            WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.ACTION_CLUSTER,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                clusterWidthDp = actionClusterSizeDp.first,
+                clusterHeightDp = actionClusterSizeDp.second,
+                thumbstickPlacement = thumbstickPlacement,
+                topStartEndPaddingDp = topStartEndPaddingDp,
+                perfLagTopOffsetDp = perfLagTopOffsetDp,
+                perfLagEndPaddingDp = perfLagEndPaddingDp,
+                minimapTopClearanceDp = minimapTopClearanceDp,
+                hudBottomClearanceDp = hudBottomClearanceDp,
+                extraHudPadHDp = extraHudPadHDp,
+                extraHudPadTopDp = extraHudPadTopDp,
+                extraHudPadBottomDp = extraHudPadBottomDp,
+                trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+            ),
+        )
+    }
+    if (
+        !resolved2dClusterPlacements.containsKey(Hud2dClusterId.PERF_LAG) &&
+        perfLagVisible &&
+        perfLagSizeDp.first > 0f &&
+        perfLagSizeDp.second > 0f
+    ) {
+        addIfValid(
+            WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.PERF_LAG,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                clusterWidthDp = perfLagSizeDp.first,
+                clusterHeightDp = perfLagSizeDp.second,
+                thumbstickPlacement = thumbstickPlacement,
+                topStartEndPaddingDp = topStartEndPaddingDp,
+                perfLagTopOffsetDp = perfLagTopOffsetDp,
+                perfLagEndPaddingDp = perfLagEndPaddingDp,
+                minimapTopClearanceDp = minimapTopClearanceDp,
+                hudBottomClearanceDp = hudBottomClearanceDp,
+                extraHudPadHDp = extraHudPadHDp,
+                extraHudPadTopDp = extraHudPadTopDp,
+                extraHudPadBottomDp = extraHudPadBottomDp,
+                trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+            ),
+        )
+    }
+
+    return obstacles
 }

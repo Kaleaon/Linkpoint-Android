@@ -3600,4 +3600,241 @@ class WorldHudCoordinatorTest {
             }
         }
     }
+
+    @Test
+    fun oneHandedUtilityRailSpecAndSolveOneHandedSlotsMatchExactItemCounts() {
+        val defaultSpec = resolveOneHandedUtilityRailSpec(zenMode = false)
+        assertEquals(5, defaultSpec.itemCount)
+        assertEquals(5, computeOneHandedUtilityRailItemCount(zenMode = false))
+        assertTrue(defaultSpec.showCoreEssentials)
+        assertFalse(defaultSpec.showReleaseKeys)
+        assertFalse(defaultSpec.showMcpKillSwitch)
+        assertFalse(defaultSpec.showZenControls)
+        assertFalse(defaultSpec.showRestoreControls)
+
+        val mcpSpec = resolveOneHandedUtilityRailSpec(zenMode = false, mcpKillSwitchVisible = true)
+        assertEquals(6, mcpSpec.itemCount)
+        assertEquals(6, computeOneHandedUtilityRailItemCount(zenMode = false, mcpKillSwitchVisible = true))
+
+        val releaseKeysSpec = resolveOneHandedUtilityRailSpec(zenMode = false, releaseKeysVisible = true)
+        assertEquals(6, releaseKeysSpec.itemCount)
+        assertTrue(releaseKeysSpec.showReleaseKeys)
+
+        val zenSpec = resolveOneHandedUtilityRailSpec(zenMode = true)
+        assertEquals(4, zenSpec.itemCount)
+        assertEquals(4, computeOneHandedUtilityRailItemCount(zenMode = true))
+
+        val zenMcpSpec = resolveOneHandedUtilityRailSpec(zenMode = true, mcpKillSwitchVisible = true)
+        assertEquals(5, zenMcpSpec.itemCount)
+
+        val restoreSpec = resolveOneHandedUtilityRailSpec(zenMode = false, showTopEssentialsBar = false)
+        assertEquals(4, restoreSpec.itemCount)
+        assertTrue(restoreSpec.showRestoreControls)
+        assertFalse(restoreSpec.showCoreEssentials)
+
+        val settings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB)
+        val defaultGeom = requireNotNull(
+            WorldHudSlotLayout.solveOneHandedSlots(
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutSettings = settings,
+                zenMode = false,
+                mcpKillSwitchVisible = false,
+            ),
+        )
+        assertEquals(5f * 48f + 4f * 6f, defaultGeom.utilityRailBounds.height, 1e-2f)
+
+        val zenGeom = requireNotNull(
+            WorldHudSlotLayout.solveOneHandedSlots(
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutSettings = settings,
+                zenMode = true,
+                mcpKillSwitchVisible = false,
+            ),
+        )
+        assertEquals(4f * 48f + 3f * 6f, zenGeom.utilityRailBounds.height, 1e-2f)
+
+        val mcpGeom = requireNotNull(
+            WorldHudSlotLayout.solveOneHandedSlots(
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutSettings = settings,
+                zenMode = false,
+                mcpKillSwitchVisible = true,
+            ),
+        )
+        assertEquals(6f * 48f + 5f * 6f, mcpGeom.utilityRailBounds.height, 1e-2f)
+    }
+
+    @Test
+    fun oneHandedMinimapClearancePreventsOverlapWithUtilityRailAcrossScalesAndModes() {
+        val viewports = listOf(360.dp to 800.dp, 390.dp to 844.dp)
+        val scales = listOf(1.0f, 1.20f, 1.40f)
+        val modes = listOf(OneHandedHudMode.LEFT_THUMB, OneHandedHudMode.RIGHT_THUMB)
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = 70.dp
+
+        for ((widthDp, heightDp) in viewports) {
+            for (mode in modes) {
+                for (scale in scales) {
+                    for (mcpActive in listOf(false, true)) {
+                        val itemCount = computeOneHandedUtilityRailItemCount(
+                            zenMode = false,
+                            mcpKillSwitchVisible = mcpActive,
+                        )
+                        val itemHeight = computeScaledTouchTargetDp(scale = scale)
+                        val spacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = scale)
+                        val measuredRailHeight = itemHeight * itemCount + spacing * (itemCount - 1)
+                        val joystickDiameter = computeJoystickDiameter(
+                            viewportWidthDp = widthDp,
+                            viewportHeightDp = heightDp,
+                            scale = scale,
+                        )
+                        val clearance = computeMinimapAndBannerClearance(
+                            viewportWidthDp = widthDp,
+                            viewportMaxHeightDp = heightDp,
+                            hudTopClearance = hudTopClearance,
+                            hudBottomClearance = hudBottomClearance,
+                            measuredBannerHeight = 56.dp,
+                            isCompactPhone = true,
+                            bannerActive = false,
+                            camFlyOnTrailingEdge = mode == OneHandedHudMode.RIGHT_THUMB,
+                            measuredActionClusterHeight = (48f * scale).dp,
+                            measuredMovementPadHeight = (152f * scale).dp,
+                            isNarrowActionStack = true,
+                            useDpad = false,
+                            autoHideWhenIdle = false,
+                            movementPadRevealed = true,
+                            joystickDiameterDp = joystickDiameter,
+                            zenMode = false,
+                            imeVisible = false,
+                            minimapScale = scale,
+                            extraHorizontalInsetDp = 0.dp,
+                            minimapVisible = true,
+                            minimapPanned = false,
+                            anyBottomSheetExpanded = false,
+                            trailingDrawerClearance = 0.dp,
+                            effectiveOneHandedMode = mode,
+                            measuredUtilityRailHeight = measuredRailHeight,
+                            oneHandedUtilityRailVisible = true,
+                        )
+
+                        val label = "${widthDp.value.toInt()}x${heightDp.value.toInt()} $mode scale=$scale mcp=$mcpActive"
+                        val minimapBottomDp = clearance.minimapTopClearance + clearance.minimapBudget.totalHeightDp
+                        val railTopDp = heightDp - hudBottomClearance - measuredRailHeight
+                        assertTrue(
+                            "bottomReservedForMinimap (${clearance.bottomReservedForMinimap}) must clear measured rail ($measuredRailHeight) + gutter ($label)",
+                            clearance.bottomReservedForMinimap >= hudBottomClearance + measuredRailHeight + HUD_SLOT_VERTICAL_GUTTER,
+                        )
+                        assertTrue(
+                            "Minimap bottom ($minimapBottomDp) must stay >= $HUD_SLOT_VERTICAL_GUTTER above utility rail top ($railTopDp) ($label)",
+                            minimapBottomDp.value <= (railTopDp - HUD_SLOT_VERTICAL_GUTTER).value + 1e-3f,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun oneHanded360x800Default1xKeepsMinimapExpandedAndThumbDockBannerBelow380dp() {
+        val hudTopClearance = computeHudTopClearance(0.dp)
+        val hudBottomClearance = 70.dp
+        val defaultRailHeight = 5 * 48 + 4 * 8 // 272dp in standard density (264dp in compact)
+        val measuredRailDp = defaultRailHeight.dp
+
+        for (mode in listOf(OneHandedHudMode.LEFT_THUMB, OneHandedHudMode.RIGHT_THUMB)) {
+            val clearance = computeMinimapAndBannerClearance(
+                viewportWidthDp = 360.dp,
+                viewportMaxHeightDp = 800.dp,
+                hudTopClearance = hudTopClearance,
+                hudBottomClearance = hudBottomClearance,
+                measuredBannerHeight = 0.dp,
+                isCompactPhone = true,
+                bannerActive = false,
+                camFlyOnTrailingEdge = mode == OneHandedHudMode.RIGHT_THUMB,
+                measuredActionClusterHeight = 48.dp,
+                measuredMovementPadHeight = 152.dp,
+                isNarrowActionStack = true,
+                useDpad = false,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameterDp = HUD_COMPACT_JOYSTICK_DIAMETER,
+                zenMode = false,
+                imeVisible = false,
+                minimapScale = 1.0f,
+                extraHorizontalInsetDp = 0.dp,
+                minimapVisible = true,
+                minimapPanned = false,
+                anyBottomSheetExpanded = false,
+                trailingDrawerClearance = 0.dp,
+                effectiveOneHandedMode = mode,
+                measuredUtilityRailHeight = measuredRailDp,
+                oneHandedUtilityRailVisible = true,
+            )
+            assertFalse(
+                "Compact minimap must stay expanded on 360x800dp at 1.0x scale in $mode",
+                clearance.minimapBudget.collapsedToPill,
+            )
+            val bannerBottomPadding = computeOneHandedThumbDockBannerBottomPadding(
+                maxHeightDp = 800.dp,
+                hudTopClearance = hudTopClearance,
+                hudBottomClearance = hudBottomClearance,
+                measuredMovementPadHeight = 152.dp,
+                measuredActionClusterHeight = 48.dp,
+                measuredUtilityRailHeight = measuredRailDp,
+                zenMode = false,
+                imeVisible = false,
+            )
+            assertTrue(
+                "Thumb-dock banner bottom padding ($bannerBottomPadding) must stay below 380dp on 360x800dp ($mode)",
+                bannerBottomPadding < 380.dp,
+            )
+        }
+    }
+
+    @Test
+    fun hasActiveOneHandedDemotedToolReflectsDemotedAndConditionalTools() {
+        assertFalse(
+            hasActiveOneHandedDemotedTool(
+                activeTool = ActiveWorldTool.NONE,
+                complexityXRayEnabled = false,
+                scriptDebugHasEntries = false,
+                scriptDebugUnreadCount = 0,
+            ),
+        )
+        assertTrue(
+            hasActiveOneHandedDemotedTool(
+                activeTool = ActiveWorldTool.COMMAND_PALETTE,
+                complexityXRayEnabled = false,
+                scriptDebugHasEntries = false,
+                scriptDebugUnreadCount = 0,
+            ),
+        )
+        assertTrue(
+            hasActiveOneHandedDemotedTool(
+                activeTool = ActiveWorldTool.TARGET_PICKER,
+                complexityXRayEnabled = false,
+                scriptDebugHasEntries = false,
+                scriptDebugUnreadCount = 0,
+            ),
+        )
+        assertTrue(
+            hasActiveOneHandedDemotedTool(
+                activeTool = ActiveWorldTool.NONE,
+                complexityXRayEnabled = true,
+                scriptDebugHasEntries = false,
+                scriptDebugUnreadCount = 0,
+            ),
+        )
+        assertTrue(
+            hasActiveOneHandedDemotedTool(
+                activeTool = ActiveWorldTool.NONE,
+                complexityXRayEnabled = false,
+                scriptDebugHasEntries = true,
+                scriptDebugUnreadCount = 0,
+            ),
+        )
+    }
 }
