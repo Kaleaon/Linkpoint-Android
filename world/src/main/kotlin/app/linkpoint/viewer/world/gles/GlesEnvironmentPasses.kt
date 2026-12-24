@@ -67,6 +67,7 @@ import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.HudSlotLayoutState
 import app.linkpoint.viewer.world.HudSyncGate
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.TerrainPbrArrayUploader
@@ -4630,7 +4631,7 @@ internal object GlesHudDrawPlanner {
             val khrEmissiveRot = khrEmissive?.rotation ?: 0f
             val khrEmissiveCos = if (khrEmissiveRot != 0f) cos(khrEmissiveRot) else 1f
             val khrEmissiveSin = if (khrEmissiveRot != 0f) sin(khrEmissiveRot) else 0f
-            val emissiveFactor = pbr?.emissive
+            val emissiveFactor = pbr?.let { LitMaterial.resolveLitEmissive(it) }
             val cmd = GlesHudDrawCommand(
                 orderIndex = candidate.orderIndex,
                 viewZ = candidate.viewZ,
