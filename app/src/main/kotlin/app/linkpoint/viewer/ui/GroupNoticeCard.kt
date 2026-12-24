@@ -197,9 +197,10 @@ internal fun GroupNoticeCard(
                                                 val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
                                             },
                                         ) {
-                                            if (!digestScoped || host.isDigestAttachmentActionAllowed(notice)) {
-                                                host.session.acceptGroupNoticeAttachment(notice)
-                                                host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.ACCEPTED)
+                                            val current = if (digestScoped) host.currentDigestAttachmentNotice(notice) else notice
+                                            if (current != null) {
+                                                host.session.acceptGroupNoticeAttachment(current)
+                                                host.recordDigestAttachmentState(current.id, NoticeAttachmentState.ACCEPTED)
                                             }
                                         }
                                     },
@@ -219,9 +220,10 @@ internal fun GroupNoticeCard(
                                                 val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
                                             },
                                         ) {
-                                            if (!digestScoped || host.isDigestAttachmentActionAllowed(notice)) {
-                                                host.session.declineGroupNoticeAttachment(notice)
-                                                host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.DECLINED)
+                                            val current = if (digestScoped) host.currentDigestAttachmentNotice(notice) else notice
+                                            if (current != null) {
+                                                host.session.declineGroupNoticeAttachment(current)
+                                                host.recordDigestAttachmentState(current.id, NoticeAttachmentState.DECLINED)
                                             }
                                         }
                                     },

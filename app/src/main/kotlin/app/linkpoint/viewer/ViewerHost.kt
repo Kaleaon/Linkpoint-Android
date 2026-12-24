@@ -8985,9 +8985,14 @@ class ViewerHost(
             }
     }
 
-    internal fun isDigestAttachmentActionAllowed(notice: GroupNotice): Boolean = synchronized(digestScopeLock) {
-        isDigestNoticeActionAllowed(notice.groupId, notice.id) &&
-            session.groupNotices.value.any { it === notice && it.attachmentState == NoticeAttachmentState.AVAILABLE }
+    internal fun currentDigestAttachmentNotice(notice: GroupNotice): GroupNotice? = synchronized(digestScopeLock) {
+        if (!isDigestNoticeActionAllowed(notice.groupId, notice.id)) return@synchronized null
+        // The digest may copy a live row to decorate its group name. Always use the
+        // current raw live offer, not that presentation copy, for the protocol action.
+        session.groupNotices.value.firstOrNull {
+            it.attachmentState == NoticeAttachmentState.AVAILABLE &&
+                it.copy(groupName = notice.groupName) == notice
+        }
     }
 
     fun markDigestNoticeRead(noticeId: UUID) {
