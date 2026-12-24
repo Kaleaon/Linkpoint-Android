@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -423,6 +424,7 @@ internal fun OxpImportWizardDialog(
         canDismiss = !isRunning,
         showCloseButton = !isRunning,
         closeTestTag = "oxp_import_close_icon",
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier.testTag("oxp_import_wizard_dialog"),
         dismissButton = {
             if (isRunning) {
@@ -606,7 +608,7 @@ private fun OxpImportArchiveSummarySection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        modifier = Modifier.weight(1f).padding(end = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -640,7 +642,10 @@ private fun OxpImportArchiveSummarySection(
                         .clip(MaterialTheme.shapes.small)
                         .background(cs.surfaceContainerLowest)
                         .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .padding(
+                            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                            vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
+                        )
                         .testTag("oxp_import_counts_grid"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -709,7 +714,7 @@ private fun OxpImportArchiveSummarySection(
                             R.string.world_oxp_import_change_file
                         },
                     ),
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding),
                 )
             }
         }
@@ -949,7 +954,7 @@ private fun OxpImportCrossGridAssetsSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    modifier = Modifier.weight(1f).padding(end = density.textButtonHorizontalPadding),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

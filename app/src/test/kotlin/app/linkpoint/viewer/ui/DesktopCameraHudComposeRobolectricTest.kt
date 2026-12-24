@@ -70,7 +70,10 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
+import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -1089,7 +1092,7 @@ class DesktopCameraHudComposeRobolectricTest {
             val look = requireNotNull(capturedLook)
             val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
                 desktopAdaptation = look.desktopAdaptation,
-                isBevel = false,
+                isSharpBevel = false,
                 flatOverlayChrome = look.flatOverlayChrome,
                 isChamfer = look.look.card == app.linkpoint.viewer.theme.CardStyle.CHAMFER,
             )
@@ -1129,7 +1132,7 @@ class DesktopCameraHudComposeRobolectricTest {
     fun desktopCameraHud_resolvesChamferedPanelAndButtonShapesForStargateAndCyberpunk() {
         val stargateHud = LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = LayoutPacks.STARGATE.desktopAdaptation,
-            isBevel = LayoutPacks.STARGATE.shadowPolicy == ShadowPolicy.BEVEL,
+            isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.STARGATE),
             isChamfer = LayoutPacks.STARGATE.look.card == CardStyle.CHAMFER,
         )
         assertEquals(CutCornerShape(6.dp), stargateHud.panelShape)
@@ -1137,7 +1140,7 @@ class DesktopCameraHudComposeRobolectricTest {
 
         val cyberpunkHud = LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = CanonicalLayoutPacks.CYBERPUNK.desktopAdaptation,
-            isBevel = CanonicalLayoutPacks.CYBERPUNK.shadowPolicy == ShadowPolicy.BEVEL,
+            isSharpBevel = LookResolver.isSharpBevel(CanonicalLayoutPacks.CYBERPUNK),
             isChamfer = CanonicalLayoutPacks.CYBERPUNK.look.card == CardStyle.CHAMFER,
         )
         assertEquals(CutCornerShape(10.dp), cyberpunkHud.panelShape)
@@ -1145,7 +1148,7 @@ class DesktopCameraHudComposeRobolectricTest {
 
         val win95Hud = LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = LayoutPacks.WIN95.desktopAdaptation,
-            isBevel = true,
+            isSharpBevel = true,
             isChamfer = LayoutPacks.WIN95.look.card == CardStyle.CHAMFER,
         )
         assertEquals(RectangleShape, win95Hud.panelShape)
@@ -1153,7 +1156,7 @@ class DesktopCameraHudComposeRobolectricTest {
 
         val polishedHud = LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = LayoutPacks.POLISHED.desktopAdaptation,
-            isBevel = false,
+            isSharpBevel = false,
             isChamfer = LayoutPacks.POLISHED.look.card == CardStyle.CHAMFER,
         )
         assertTrue(polishedHud.panelShape is RoundedCornerShape)
@@ -1227,6 +1230,122 @@ class DesktopCameraHudComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
         } finally {
             host.setDesktopCameraHudVisible(previousCamHudVisible)
+        }
+    }
+
+    @Test
+    fun skeuomorphCameraHudAndToggleUseRoundedTactileBevelsWhileWin95AndWinampStaySharp() {
+        var activePack by mutableStateOf(LayoutPacks.SKEUOMORPH)
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                capturedLook = LocalLinkpointLook.current
+                Column {
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = {},
+                    )
+                    DesktopCameraHudTaskbarToggle(
+                        visible = false,
+                        onToggle = {},
+                    )
+                }
+            }
+        }
+
+        // Skeuomorph: rounded panel & button bevels matching resolved desktopAdaptation.cameraHud + positive shadow, no Bevel3DFrameElement
+        composeRule.waitForIdle()
+        val skeuoLook = requireNotNull(capturedLook)
+        val skeuoDefaultChrome = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = LayoutPacks.SKEUOMORPH.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.SKEUOMORPH),
+            isChamfer = LayoutPacks.SKEUOMORPH.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(RoundedCornerShape(10.dp), skeuoDefaultChrome.panelShape)
+        assertEquals(RoundedCornerShape(8.dp), skeuoDefaultChrome.buttonShape)
+        assertTrue("SKEUOMORPH Camera HUD shadowElevation must be positive", skeuoDefaultChrome.shadowElevation > 0.dp)
+
+        val skeuoResolvedChrome = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = skeuoLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(LayoutPacks.SKEUOMORPH),
+            flatOverlayChrome = skeuoLook.flatOverlayChrome,
+            isChamfer = skeuoLook.look.card == CardStyle.CHAMFER,
+        )
+        assertTrue("SKEUOMORPH resolved panelRadius must be positive", skeuoResolvedChrome.panelRadius > 0.dp)
+        assertTrue("SKEUOMORPH resolved buttonRadius must be positive", skeuoResolvedChrome.buttonRadius > 0.dp)
+        assertTrue("SKEUOMORPH resolved panelShape must be RoundedCornerShape", skeuoResolvedChrome.panelShape is RoundedCornerShape)
+        assertTrue("SKEUOMORPH resolved buttonShape must be RoundedCornerShape", skeuoResolvedChrome.buttonShape is RoundedCornerShape)
+        assertTrue("SKEUOMORPH resolved shadowElevation must be positive", skeuoResolvedChrome.shadowElevation > 0.dp)
+
+        val skeuoPanelModifiers = composeRule
+            .onNodeWithTag("desktop_camera_hud", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+        assertTrue(
+            "SKEUOMORPH Camera HUD panel must not install sharp Bevel3DFrameElement",
+            skeuoPanelModifiers.none { it is Bevel3DFrameElement },
+        )
+        val skeuoPanelBevel = skeuoPanelModifiers.filterIsInstance<RoundedTactileBevelElement>().single()
+        assertEquals(skeuoResolvedChrome.panelRadius, skeuoPanelBevel.cornerRadius)
+        assertEquals(SurfaceCornerRadii.all(skeuoResolvedChrome.panelRadius), skeuoPanelBevel.cornerRadii)
+
+        val skeuoToggleModifiers = composeRule
+            .onNodeWithTag("desktop_taskbar_cam_hud_toggle", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier }
+        assertTrue(
+            "SKEUOMORPH taskbar toggle must not install sharp Bevel3DFrameElement",
+            skeuoToggleModifiers.none { it is Bevel3DFrameElement },
+        )
+        val skeuoToggleBevel = skeuoToggleModifiers.filterIsInstance<RoundedTactileBevelElement>().single()
+        assertEquals(skeuoResolvedChrome.buttonRadius, skeuoToggleBevel.cornerRadius)
+        assertEquals(SurfaceCornerRadii.all(skeuoResolvedChrome.buttonRadius), skeuoToggleBevel.cornerRadii)
+
+        // WIN95 and WINAMP: sharp RectangleShape and Bevel3DFrameElement without RoundedTactileBevelElement
+        for (sharpPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnIdle { activePack = sharpPack }
+            composeRule.waitForIdle()
+
+            val sharpChrome = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = sharpPack.desktopAdaptation,
+                isSharpBevel = LookResolver.isSharpBevel(sharpPack),
+                isChamfer = sharpPack.look.card == CardStyle.CHAMFER,
+            )
+            assertEquals("${sharpPack.key} panelShape must be RectangleShape", RectangleShape, sharpChrome.panelShape)
+            assertEquals("${sharpPack.key} buttonShape must be RectangleShape", RectangleShape, sharpChrome.buttonShape)
+            assertEquals("${sharpPack.key} shadowElevation must be 0.dp", 0.dp, sharpChrome.shadowElevation)
+
+            val sharpPanelModifiers = composeRule
+                .onNodeWithTag("desktop_camera_hud", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            assertTrue(
+                "${sharpPack.key} Camera HUD panel must install Bevel3DFrameElement",
+                sharpPanelModifiers.any { it is Bevel3DFrameElement },
+            )
+            assertTrue(
+                "${sharpPack.key} Camera HUD panel must not install RoundedTactileBevelElement",
+                sharpPanelModifiers.none { it is RoundedTactileBevelElement },
+            )
+
+            val sharpToggleModifiers = composeRule
+                .onNodeWithTag("desktop_taskbar_cam_hud_toggle", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            assertTrue(
+                "${sharpPack.key} taskbar toggle must not install RoundedTactileBevelElement",
+                sharpToggleModifiers.none { it is RoundedTactileBevelElement },
+            )
         }
     }
 }

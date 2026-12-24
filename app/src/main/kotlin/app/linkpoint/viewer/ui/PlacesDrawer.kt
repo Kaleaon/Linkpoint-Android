@@ -97,6 +97,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -1566,7 +1567,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                         scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp)
+                            .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                             .testTag("places_favorites_empty_state"),
                     )
                 }
@@ -1597,7 +1598,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                         scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp)
+                            .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                             .testTag("places_favorites_empty_state"),
                     )
                 }
@@ -1935,7 +1936,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                                     color = cs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                                 )
                             }
                         }
@@ -1979,7 +1980,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                             scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 24.dp)
+                                .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                                 .testTag("places_landmarks_empty_state"),
                         )
                     }
@@ -1995,7 +1996,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp)
+                            .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                             .testTag("places_landmarks_empty_state"),
                     )
                 }
@@ -2044,7 +2045,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                             scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 24.dp)
+                                .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                                 .testTag("places_landmarks_empty_state"),
                         )
                     }
@@ -2060,7 +2061,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                         scrollable = false,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp)
+                            .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding)
                             .testTag("places_landmarks_empty_state"),
                     )
                 }
@@ -2268,7 +2269,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp)
+                .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                 .testTag("places_destinations_empty_state"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2426,7 +2427,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     .testTag("places_destinations_webview"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -2737,7 +2738,7 @@ internal fun EditLandmarkDialog(
                 .then(nameInputModifier)
                 .testTag("landmark_edit_name_input"),
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
         ThemedTextField(
             value = descriptionInput,
             onValueChange = { descriptionInput = it.take(PlacesUiLogic.MAX_LANDMARK_DESCRIPTION_LENGTH) },
@@ -2804,7 +2805,7 @@ internal fun LandmarkDestinationFolderPicker(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -2904,7 +2905,7 @@ private fun PlacesLandmarkFolderRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -3005,7 +3006,7 @@ internal fun PlacesLandmarkRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             PlacesLandmarkCardHeader(
@@ -3054,14 +3055,14 @@ private fun PlacesLandmarkActionFooter(
     ThemedFlowActionRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(end = 8.dp),
+            .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
         ThemedButton(
             enabled = canTeleport,
             variant = ThemedButtonVariant.PRIMARY,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
             onClick = onTeleport,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
@@ -3081,7 +3082,7 @@ private fun PlacesLandmarkActionFooter(
         }
         ThemedButton(
             variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
             onClick = onPreviewOnMap,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
@@ -3101,7 +3102,7 @@ private fun PlacesLandmarkActionFooter(
         }
         ThemedButton(
             variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
             onClick = onCopySlurl,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)

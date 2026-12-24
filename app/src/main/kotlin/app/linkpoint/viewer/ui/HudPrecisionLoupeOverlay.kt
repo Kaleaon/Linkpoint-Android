@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -300,14 +301,18 @@ internal fun HudPrecisionLoupeOverlay(
             lensWidthPx = loupeDiameterPx,
             lensHeightPx = loupeDiameterPx,
         )
-        val lensBgColor = cs.surfaceContainerLowest.copy(alpha = 0.92f)
+        val lensBgColor = cs.hudOverlaySurface(look, baseColor = cs.surfaceContainerLowest)
         val crosshairStrokePx = with(density) { 1.dp.toPx() }
         val crosshairColor = cs.primary.copy(alpha = 0.78f)
         val reticleFillColor = cs.primary.copy(alpha = 0.22f)
         val reticleStrokeColor = cs.primary
         val reticleRadiusPx = with(density) { 6.dp.toPx() }
         val reticleStroke = remember(density) { Stroke(width = with(density) { 1.5.dp.toPx() }) }
-        val outerRingColor = cs.primary.copy(alpha = 0.85f)
+        val outerRingColor = cs.hudOverlayBorderColor(
+            look = look,
+            baseColor = cs.primary,
+            surfaceBackground = lensBgColor,
+        )
         val outerRingRadiusPx = (loupeRadiusPx - with(density) { 1.dp.toPx() }).coerceAtLeast(0f)
         val outerRingStroke = remember(density) { Stroke(width = with(density) { 2.dp.toPx() }) }
 
@@ -388,7 +393,7 @@ internal fun HudPrecisionLoupeOverlay(
                     shape = look.badgeShape,
                     borderColor = cs.hudOverlayBorderColor(look),
                     modifier = Modifier
-                        .padding(top = 8.dp)
+                        .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("world_hud_loupe_zoom_badge"),
                 ) {
                     Text(
@@ -415,7 +420,7 @@ internal fun HudPrecisionLoupeOverlay(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.world_hud_loupe_release_to_tap),

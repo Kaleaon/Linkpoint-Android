@@ -615,7 +615,7 @@
     <string name="transactions_budget_over_pill">Лимит превышен +%1$s</string>
     <string name="transactions_buy_linden_custom_caption">Открыть клавиатуру для ввода любой суммы L$</string>
     <string name="transactions_buy_linden_custom_option">Произвольная сумма L$</string>
-    <string name="transactions_buy_linden_handoff_note">Оплата откроется в браузере на официальной странице LindeX Second Life.</string>
+    <string name="transactions_buy_linden_handoff_note">Оплата откроется в браузере на официальной странице LindeX в Second Life.</string>
     <string name="transactions_buy_linden_keypad_subtitle">Введите произвольную сумму L$ для оплаты на LindeX</string>
     <string name="transactions_buy_linden_open_lindex">Открыть LindeX</string>
     <string name="transactions_buy_linden_package_caption">Быстрый пакет LindeX</string>

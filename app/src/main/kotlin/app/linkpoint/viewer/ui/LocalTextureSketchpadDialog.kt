@@ -70,7 +70,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -445,6 +447,7 @@ internal fun LocalTextureSketchpadDialog(
     ThemedDialog(
         title = stringResource(R.string.sketchpad_title),
         onDismissRequest = onDismiss,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -631,7 +634,7 @@ internal fun LocalTextureSketchpadDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {

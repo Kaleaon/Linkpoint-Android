@@ -54,7 +54,24 @@ class RenderMemoryBudgetTest {
         val candidates = listOf(File(relPath), File("app/$relPath"), File("../app/$relPath"), File("world/$relPath"))
         val file = candidates.firstOrNull { it.isFile }
             ?: error("Could not locate source file $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldRendererPolicies.kt"),
+                File(file.parentFile, "WorldRendererHelpers.kt"),
+                File(file.parentFile, "WorldRendererHudDelegate.kt"),
+                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     // ---- 1. Monotonic scaling and physical RAM ceilings ----------------------------------------
@@ -567,7 +584,7 @@ class RenderMemoryBudgetTest {
         assertTrue("RenderBackendProbe reads MemoryInfo.totalMem", probe.contains("memInfo.totalMem"))
         assertTrue("RenderBackendProbe reads isLowRamDevice", probe.contains("isLowRamDevice"))
 
-        assertTrue("WorldRenderer uses PendingBudgetSignal", worldRenderer.contains("private val pendingBudget = PendingBudgetSignal()"))
+        assertTrue("WorldRenderer uses PendingBudgetSignal", worldRenderer.contains("internal val pendingBudget = PendingBudgetSignal()"))
         assertTrue("WorldRenderer drains pending budget on render thread", worldRenderer.contains("drainPendingBudget()"))
         assertTrue("WorldRenderer applies GPU texture budget on render thread", worldRenderer.contains("gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)"))
         assertTrue("WorldRenderer resizes Filament materials on render thread", worldRenderer.contains("materials.resizeCaches("))
