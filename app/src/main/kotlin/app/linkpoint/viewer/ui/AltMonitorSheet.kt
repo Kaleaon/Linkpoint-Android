@@ -578,7 +578,7 @@ private fun PaymentInboxCard(item: CompanionInboxItem.Payment) {
                 modifier = Modifier
                     .size(40.dp)
                     .clip(LocalLinkpointLook.current.badgeShape)
-                    .background(cs.secondaryContainer.copy(alpha = 0.35f)),
+                    .background(cs.subtleContainerTint(ContainerTone.SECONDARY)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -832,7 +832,7 @@ private fun InstantMessageInboxCard(
                     .clip(LocalLinkpointLook.current.badgeShape)
                     .background(
                         if (item.isOutgoing) {
-                            cs.primaryContainer.copy(alpha = 0.35f)
+                            cs.subtleContainerTint(ContainerTone.PRIMARY)
                         } else {
                             cs.surfaceContainerHigh
                         },

@@ -103,6 +103,7 @@ class CompanionAlertAndNotificationTest {
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = { 1_700_000_000_000L },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         )
 
         val scopeAria = "secondlife|aria.trader"

@@ -3255,13 +3255,17 @@ class BackgroundNotificationManager internal constructor(
     internal fun clearCompanionNotifications(accountScope: String) {
         val prefix = companionPrefix(accountScope)
         val idsToCancel = store.clearConversationsWithPrefix(prefix)
-        for (id in idsToCancel) {
-            poster.cancel(id)
-        }
         synchronized(seenWorldAlertKeys) {
             val _ = seenWorldAlertKeys.removeAll { it.startsWith(prefix) }
         }
-        syncSummary()
+        notificationIpcQueue.enqueue {
+            for (id in idsToCancel) {
+                if (id != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                    poster.cancel(id)
+                }
+            }
+            syncSummaryNow()
+        }
     }
 
     internal fun onWorldAlertResolved(alertKey: String) {
