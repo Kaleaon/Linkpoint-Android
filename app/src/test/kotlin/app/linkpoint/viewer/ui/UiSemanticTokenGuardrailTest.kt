@@ -72,44 +72,54 @@ class UiSemanticTokenGuardrailTest {
     )
     private val inlineContainerAlphaExemptionRegex = Regex("""//\s*guardrail-allow-container-alpha:\s*\S+""")
     private val hudOverlaySurfaceCopyAlphaRegex = Regex(
-        """\b(?:surface|surfaceContainer|surfaceContainerLow|surfaceContainerHigh)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
+        """\b(?:surface|surfaceContainer|surfaceContainerLowest|surfaceContainerLow|surfaceContainerHigh|surfaceContainerHighest)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
+    )
+    private val hudOverlaySurfaceTokenCopyAlphaRegex = Regex(
+        """\b(?:surface|surfaceContainer|surfaceContainerLowest|surfaceContainerLow|surfaceContainerHigh|surfaceContainerHighest)\.copy\s*\([^)]*?\balpha\s*=\s*[A-Za-z0-9_.]*\b(?:hudOverlaySurfaceAlpha|hudMacroStripSurfaceAlpha)\b[^)]*\)""",
     )
 
     /**
      * Ratcheted per-file allowlist of existing sub-[HUD_OVERLAY_SURFACE_ALPHA] (`0.95f`)
-     * translucent `surface`/`surfaceContainer`/`surfaceContainerLow`/`surfaceContainerHigh`
-     * `.copy(alpha = ...)` usages under `viewer/ui/` (verified non-text decorative, sheet, or
-     * legacy fills).
+     * translucent `surface`/`surfaceContainer`/`surfaceContainerLowest`/`surfaceContainerLow`/
+     * `surfaceContainerHigh`/`surfaceContainerHighest` `.copy(alpha = ...)` usages under
+     * `viewer/ui/` (verified non-text decorative, sheet, or legacy fills).
      *
-     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` (`0.95f` alpha floor,
-     * `1.0f` in Brutalist mode) to
-     * preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes over `#000000`
-     * and `#FFFFFF` scenes. Do not add new files or increase ceilings here; lower or remove entries
-     * as remaining usages are migrated.
+     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` or
+     * `ColorScheme.hudDisabledOverlaySurface(look)` (`0.95f` alpha floor, `1.0f` in Brutalist
+     * mode) to preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes over
+     * `#000000` and `#FFFFFF` scenes. Do not add new files or increase ceilings here; lower or
+     * remove entries as remaining usages are migrated.
      */
     private val legacySubFloorHudSurfaceFillCeilings = mapOf(
         "AnimationExplorerPanel.kt" to 1,
+        "AppearanceEditorSupport.kt" to 1,
+        "AppearancePicker.kt" to 1,
         "AssetUploadPreviewCards.kt" to 2,
         "BomLayerCards.kt" to 1,
-        "BuildStudioAlignUi.kt" to 1,
         "ChatRichContent.kt" to 1,
+        "ControllerMappingDiagram.kt" to 1,
+        "EstateTerrainTab.kt" to 2,
         "GestureEditorDialog.kt" to 2,
-        "GesturesScreen.kt" to 1,
-        "LookCompareOverlay.kt" to 1,
+        "GesturesScreen.kt" to 2,
+        "GridSearchScreen.kt" to 1,
+        "GridSplashPanel.kt" to 2,
+        "HelpAndGridStatusScreen.kt" to 1,
+        "HudPrecisionLoupeOverlay.kt" to 1,
         "MapScreen.kt" to 1,
         "PhototoolsDrawer.kt" to 2,
         "PresenceAndLogsUi.kt" to 1,
         "Root.kt" to 2,
         "ScriptDebugConsoleSheet.kt" to 3,
         "ShapeXmlImportPreviewSheet.kt" to 1,
+        "SnapshotPreviewSheet.kt" to 1,
+        "SoundRadarOverlay.kt" to 1,
         "StylusHoverReticleOverlay.kt" to 1,
-        "VirtualTouchJoystick.kt" to 1,
-        "VoiceActionCoordinator.kt" to 1,
-        "WorldGesturesSheet.kt" to 1,
-        "WorldMovementPadOverlay.kt" to 1,
+        "WorldChatBar.kt" to 1,
+        "WorldGesturesSheet.kt" to 2,
         "WorldPhototoolsOverlay.kt" to 1,
+        "components/SkinNativeControls.kt" to 6,
         "components/TeleportHistoryDropdown.kt" to 1,
-        "crystal/TeleportModalSheet.kt" to 1,
+        "crystal/TeleportModalSheet.kt" to 2,
     )
 
     /**
@@ -1779,6 +1789,18 @@ class UiSemanticTokenGuardrailTest {
                 violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
             }
         }
+        generateSequence(hudOverlaySurfaceTokenCopyAlphaRegex.find(code)) { it.next() }.forEach { match ->
+            if (borderRanges.any { match.range.first in it }) return@forEach
+
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (isInsideBorderVariableDeclaration(lines, startLineIdx)) return@forEach
+
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
         return violations
     }
 
@@ -1818,10 +1840,12 @@ class UiSemanticTokenGuardrailTest {
         )
 
         assertTrue(
-            "Found translucent surface/surfaceContainer/surfaceContainerLow/surfaceContainerHigh .copy(alpha = ...) " +
-                "fills below HUD_OVERLAY_SURFACE_ALPHA ($HUD_OVERLAY_SURFACE_ALPHA) under viewer/ui/ " +
-                "(use cs.hudOverlaySurface(look) on floating HUD overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast " +
-                "across all 128 canonical palette modes):\n" +
+            "Found translucent surface/surfaceContainer/surfaceContainerLowest/surfaceContainerLow/" +
+                "surfaceContainerHigh/surfaceContainerHighest .copy(alpha = ...) fills below " +
+                "HUD_OVERLAY_SURFACE_ALPHA ($HUD_OVERLAY_SURFACE_ALPHA) or raw look.hudOverlaySurfaceAlpha/" +
+                "look.hudMacroStripSurfaceAlpha copies under viewer/ui/ " +
+                "(use cs.hudOverlaySurface(look) or cs.hudDisabledOverlaySurface(look) on floating HUD " +
+                "overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -1851,16 +1875,25 @@ class UiSemanticTokenGuardrailTest {
             "    alpha = 0.90f,",
             ")",
             "*/",
+            "val m = cs.surfaceContainerLowest.copy(alpha = 0.55f)",
+            "val n = cs.surfaceContainerHighest.copy(alpha = 0.72f)",
+            "val o = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
+            "val p = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
+            "val q = cs.hudDisabledOverlaySurface(look)",
         )
         val violations = findSubFloorHudSurfaceFillViolations("SampleOverlay.kt", sampleLines)
         assertEquals(
-            "Expected exactly 5 sub-floor surface fill violations, got: $violations",
+            "Expected exactly 9 sub-floor surface fill violations, got: $violations",
             listOf(
                 "SampleOverlay.kt:1: val a = cs.surface.copy(alpha = 0.90f)",
                 "SampleOverlay.kt:2: val b = cs.surfaceContainer.copy(alpha = 0.92f)",
                 "SampleOverlay.kt:3: val c = cs.surfaceContainerLow.copy(alpha = 0.85f)",
                 "SampleOverlay.kt:4: val d = cs.surfaceContainerHigh.copy(alpha = 0.94f)",
                 "SampleOverlay.kt:14: val k = cs.surfaceContainer.copy(",
+                "SampleOverlay.kt:22: val m = cs.surfaceContainerLowest.copy(alpha = 0.55f)",
+                "SampleOverlay.kt:23: val n = cs.surfaceContainerHighest.copy(alpha = 0.72f)",
+                "SampleOverlay.kt:24: val o = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha)",
+                "SampleOverlay.kt:25: val p = cs.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)",
             ),
             violations,
         )
@@ -3858,7 +3891,8 @@ class UiSemanticTokenGuardrailTest {
         }
     }
 
-    private val navChromeWhenHeaderRegex = Regex("""\bwhen\s*\([^)\n]*\bnavChrome\b[^)\n]*\)\s*\{""")
+    private val anyWhenHeaderRegex = Regex("""\bwhen\s*\([^)\n]*\)\s*\{""")
+    private val navChromeBranchValueRegex = Regex("""\bNavChrome\.[A-Z0-9_]+\b""")
     private val elseArrowBranchRegex = Regex("""\belse\s*->""")
 
     private fun findNonExhaustiveNavChromeWhenViolations(
@@ -3877,11 +3911,12 @@ class UiSemanticTokenGuardrailTest {
         val violations = mutableListOf<String>()
         val reportedStartLines = mutableSetOf<Int>()
 
-        generateSequence(navChromeWhenHeaderRegex.find(code)) { it.next() }.forEach { match ->
+        generateSequence(anyWhenHeaderRegex.find(code)) { it.next() }.forEach { match ->
             var idx = match.range.last + 1
             var depth = 1
             var inString = false
             var inChar = false
+            var foundTopLevelNavChrome = false
             var foundTopLevelElse = false
             while (idx < code.length && depth > 0) {
                 val ch = code[idx]
@@ -3912,17 +3947,24 @@ class UiSemanticTokenGuardrailTest {
 
                     '}' -> depth--
 
-                    else -> if (depth == 1 && ch == 'e') {
+                    else -> if (depth == 1) {
                         val prevChar = if (idx > 0) code[idx - 1] else ' '
-                        if (!prevChar.isLetterOrDigit() && prevChar != '_' && elseArrowBranchRegex.matchAt(code, idx) != null) {
-                            foundTopLevelElse = true
-                            break
+                        if (!prevChar.isLetterOrDigit() && prevChar != '_') {
+                            if (!foundTopLevelNavChrome && ch == 'N' && navChromeBranchValueRegex.matchAt(code, idx) != null) {
+                                foundTopLevelNavChrome = true
+                            }
+                            if (!foundTopLevelElse && ch == 'e' && elseArrowBranchRegex.matchAt(code, idx) != null) {
+                                foundTopLevelElse = true
+                            }
+                            if (foundTopLevelNavChrome && foundTopLevelElse) {
+                                break
+                            }
                         }
                     }
                 }
                 idx++
             }
-            if (foundTopLevelElse) {
+            if (foundTopLevelNavChrome && foundTopLevelElse) {
                 val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
                 if (reportedStartLines.add(startLineIdx)) {
                     violations += "$relPath:${startLineIdx + 1}: ${lines[startLineIdx].trim()}"
@@ -3935,17 +3977,19 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun sharedChromeFilesHaveNoNonExhaustiveNavChromeWhenSwitches() {
         val uiDir = resolveUiDir()
-        val targetPaths = listOf(
-            "SettingsThemeStyle.kt",
-            "components/ThemedToolChrome.kt",
-        )
-        val violations = targetPaths.flatMap { relPath ->
-            val file = File(uiDir, relPath)
-            assertTrue("Expected $relPath at ${file.path}", file.isFile)
+        val themeDir = File(uiDir.parentFile, "theme")
+        assertTrue("Expected viewer/theme directory at ${themeDir.path}", themeDir.isDirectory)
+
+        val uiFiles = listUiKotlinFiles(uiDir).map { (relPath, file) -> "ui/$relPath" to file }
+        val themeFiles = listUiKotlinFiles(themeDir).map { (relPath, file) -> "theme/$relPath" to file }
+        assertTrue("Expected Kotlin files in viewer/ui", uiFiles.isNotEmpty())
+        assertTrue("Expected Kotlin files in viewer/theme", themeFiles.isNotEmpty())
+
+        val violations = (uiFiles + themeFiles).flatMap { (relPath, file) ->
             findNonExhaustiveNavChromeWhenViolations(relPath, readSourceLines(file))
         }
         assertTrue(
-            "Found non-exhaustive `when (...navChrome)` block(s) with an `else ->` fallback in shared chrome files " +
+            "Found non-exhaustive `NavChrome` `when` block(s) with an `else ->` fallback in viewer/ui or viewer/theme " +
                 "(move pack-specific chrome tokens into exhaustive 21-pack resolvers in LookResolver.kt):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -3968,18 +4012,32 @@ class UiSemanticTokenGuardrailTest {
             "    }",
             "    NavChrome.BOTTOM_DOCK -> 3",
             "}",
-            "// when (layout.navChrome) { else -> Unit }",
+            "// when (layout.navChrome) { NavChrome.TOP_PIVOT -> Unit; else -> Unit }",
             "val y = when (layout.navChrome) {",
             "    NavChrome.TOP_PIVOT -> 3.dp",
             "    else -> 2.dp",
             "}",
+            "val aliasedChrome = when (chrome) {",
+            "    NavChrome.WIN95_CLASSIC -> 0f",
+            "    else -> 2f",
+            "}",
+            "val aliasedEffective = when (effectiveNavChrome) {",
+            "    NavChrome.CYBERPUNK -> true",
+            "    else -> false",
+            "}",
+            "val nonNavChrome = when (flag) {",
+            "    true -> 1",
+            "    else -> 0",
+            "}",
         )
         val violations = findNonExhaustiveNavChromeWhenViolations("SampleChrome.kt", sampleLines)
         assertEquals(
-            "Expected exactly 2 non-exhaustive navChrome when violations, got: $violations",
+            "Expected exactly 4 non-exhaustive NavChrome when violations, got: $violations",
             listOf(
                 "SampleChrome.kt:1: val x = when (pack.navChrome) {",
                 "SampleChrome.kt:15: val y = when (layout.navChrome) {",
+                "SampleChrome.kt:19: val aliasedChrome = when (chrome) {",
+                "SampleChrome.kt:23: val aliasedEffective = when (effectiveNavChrome) {",
             ),
             violations,
         )

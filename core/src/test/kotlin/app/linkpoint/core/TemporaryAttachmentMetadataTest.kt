@@ -513,7 +513,7 @@ class TemporaryAttachmentMetadataTest {
 
         val newOutfitAttachmentId = UUID.randomUUID()
 
-        RecordingSim(agentId).use { sim ->
+        RecordingSim(agentId, confirmInventoryLinks = true).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val cofHttp = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
@@ -882,13 +882,17 @@ class TemporaryAttachmentMetadataTest {
 
     private data class RecordedPacket(val messageId: Int, val body: ByteArray)
 
-    private class RecordingSim(val agent: UUID) : AutoCloseable {
+    private class RecordingSim(
+        val agent: UUID,
+        private val confirmInventoryLinks: Boolean = false,
+    ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val receivedPackets = CopyOnWriteArrayList<RecordedPacket>()
         val activitySignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
+        private val createdLinks = HashMap<Long, UUID>()
 
         @Volatile private var client: java.net.SocketAddress? = null
 
@@ -935,6 +939,40 @@ class TemporaryAttachmentMetadataTest {
                                 true,
                             ),
                         )
+                    }
+
+                    Msg.LinkInventoryItem -> if (confirmInventoryLinks) {
+                        // A reliable packet ACK is not an inventory creation confirmation.
+                        // Return the actual new UUID using the callback and transaction IDs.
+                        val r = WireReader(p.body)
+                        val _ = r.uuid() // AgentID
+                        val _ = r.uuid() // SessionID
+                        val callbackId = r.u32()
+                        val folderId = r.uuid()
+                        val transactionId = r.uuid()
+                        val targetId = r.uuid()
+                        val assetType = r.u8()
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val description = r.str1()
+                        if (callbackId != 0L) {
+                            val linkId = createdLinks.getOrPut(callbackId) { UUID.randomUUID() }
+                            send(
+                                Outgoing(
+                                    Msg.UpdateCreateInventoryItem,
+                                    WireWriter()
+                                        .uuid(agent).bool(true).uuid(transactionId).u8(1)
+                                        .uuid(linkId).uuid(folderId).u32(callbackId)
+                                        .uuid(agent).uuid(agent).uuid(Messages.NULL_UUID)
+                                        .u32(0x7FFFFFFFL).u32(0x7FFFFFFFL).u32(0L).u32(0L).u32(0x7FFFFFFFL)
+                                        .bool(false).uuid(targetId).u8(assetType).u8(invType)
+                                        .u32(0L).u8(0).s32(0).str1(name).str1(description)
+                                        .s32(1_765_000_000).u32(0x12345678L)
+                                        .toByteArray(),
+                                    true,
+                                ),
+                            )
+                        }
                     }
 
                     Msg.LogoutRequest -> {

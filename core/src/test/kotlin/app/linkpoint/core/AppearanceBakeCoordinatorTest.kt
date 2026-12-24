@@ -553,22 +553,18 @@ class AppearanceBakeCoordinatorTest {
                     url.startsWith("https://sim.test/ais/category/") && method == "POST" -> {
                         delay(40) // Deliberate latency so any race would fire UpdateAvatarAppearance prematurely
                         val nextVer = cofVersionCounter.incrementAndGet()
-                        val reqLinks = (Llsd.parseXml(body ?: ByteArray(0)).asLlsdMap()?.get("links") as? List<*>)
-                            ?.mapNotNull { it as? Map<*, *> }
-                            .orEmpty()
-                        val linksJson = if (reqLinks.isEmpty()) {
-                            """{"item_id":"${UUID.randomUUID()}"}"""
-                        } else {
-                            reqLinks.joinToString(",") { req ->
-                                val linkedId = req["linked_id"]?.toString().orEmpty()
-                                """{"item_id":"${UUID.randomUUID()}","linked_id":"$linkedId"}"""
-                            }
+                        val request = Llsd.parseXml(requireNotNull(body)).asLlsdMap()!!
+                        val links = (request["links"] as List<*>).map { link ->
+                            val target = link.asLlsdMap()!!["linked_id"] as UUID
+                            mapOf("item_id" to UUID.randomUUID(), "linked_id" to target)
                         }
                         events += "AIS_POST:$nextVer"
                         eventSignal.signal()
                         HttpResponse(
                             200,
-                            """{"_embedded":{"links":[$linksJson]},"_categories_versions":{"$cofId":$nextVer}}""".toByteArray(),
+                            Llsd.toXml(
+                                mapOf("_embedded" to mapOf("links" to links), "_categories_versions" to mapOf(cofId.toString() to nextVer)),
+                            ).toByteArray(),
                         )
                     }
 

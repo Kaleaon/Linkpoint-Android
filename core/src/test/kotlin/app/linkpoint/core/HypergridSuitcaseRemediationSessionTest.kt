@@ -52,6 +52,7 @@ class HypergridSuitcaseRemediationSessionTest {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val agent: UUID = UUID.randomUUID()
         val events = CopyOnWriteArrayList<String>()
+        val attachmentEvents = TestSignal()
         val rezzedAttachments = CopyOnWriteArrayList<Pair<UUID, Int>>()
         val detachedAttachments = CopyOnWriteArrayList<UUID>()
 
@@ -100,6 +101,7 @@ class HypergridSuitcaseRemediationSessionTest {
                         val attachPt = r.u8()
                         val _ = rezzedAttachments.add(itemId to attachPt)
                         val _ = events.add("attach:$itemId:$attachPt")
+                        attachmentEvents.signal()
                     }
 
                     Msg.DetachAttachmentIntoInv -> {
@@ -108,6 +110,7 @@ class HypergridSuitcaseRemediationSessionTest {
                         val itemId = r.uuid()
                         val _ = detachedAttachments.add(itemId)
                         val _ = events.add("detach:$itemId")
+                        attachmentEvents.signal()
                     }
 
                     Msg.LogoutRequest -> {
@@ -539,6 +542,11 @@ class HypergridSuitcaseRemediationSessionTest {
                 // Attachment copy attached to original point (8 | 0x80) BEFORE detaching old item.
                 val copiedBootsId = result.itemResults.first { it.sourceItemId == wardrobeBoots.id }.copiedItemId!!
                 val expectedWirePt = 8 or Messages.ATTACHMENT_ADD_FLAG
+                // The client sending a UDP packet is not proof the simulator has received it.
+                sim.attachmentEvents.awaitCondition(what = "remediated attachment packets") {
+                    "attach:$copiedBootsId:$expectedWirePt" in sim.events &&
+                        "detach:${wardrobeBoots.id}" in sim.events
+                }
                 val attachIdx = sim.events.indexOf("attach:$copiedBootsId:$expectedWirePt")
                 val detachIdx = sim.events.indexOf("detach:${wardrobeBoots.id}")
                 assertTrue("Expected attach before detach, got ${sim.events}", attachIdx >= 0 && detachIdx > attachIdx)

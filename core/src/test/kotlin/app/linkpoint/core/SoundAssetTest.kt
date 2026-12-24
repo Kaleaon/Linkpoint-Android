@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.audio.OggInfo
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -66,6 +68,29 @@ class SoundAssetTest {
         assertNull(f.peek(nullId))
         assertNull(f.failure(nullId))
         assertTrue(http.requests.isEmpty())
+        sc.cancel()
+    }
+
+    @Test fun sentinelTextureIdsFailClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
+        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val f = SoundFetcher(http, sc, { cap })
+        val sentinels = listOf(
+            FaceAppearance.BLANK_ID,
+            AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.IMG_TRANSPARENT,
+            AvatarTextureSlots.BOM_HEAD,
+            AvatarTextureSlots.BOM_AUX3,
+        )
+        for (id in sentinels) {
+            f.request(id)
+            assertTrue("sentinel $id must not fetch a sound", f.fetch(id).isFailure)
+            assertTrue(f.fetch(id, forceRetry = true).isFailure)
+            assertFalse(f.isReady(id))
+            assertNull(f.peek(id))
+            assertNull(f.failure(id))
+        }
+        assertTrue("no sentinel may reach HTTP", http.requests.isEmpty())
         sc.cancel()
     }
 
