@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,6 +65,7 @@ import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -124,27 +128,51 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             }
             if (!zenMode && !imeVisible) {
                 if (isOneHandedActive) {
-                    val activeEdgeAlignment = bottomSlots.movementPadAlignment
-                    val activeHorizontalAlignment = bottomSlots.movementPadHorizontalAlignment
+                    val activeEdgeAlignment = bottomSlots.physicalMovementPadAlignment
+                    val activeHorizontalAlignment = bottomSlots.physicalMovementPadHorizontalAlignment
+                    val edgePadding = 12.dp + extraHudPadH
+                    val solvedOuterWidth = oneHandedLayout?.outerStackWidthDp?.dp
+                    val solvedActionMaxHeight = oneHandedLayout?.actionClusterBounds?.height?.dp
                     Column(
                         modifier = Modifier
                             .align(activeEdgeAlignment)
-                            .padding(
-                                start = 12.dp + extraHudPadH,
-                                end = if (activeHorizontalAlignment == Alignment.End) {
-                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                            .absolutePadding(
+                                left = edgePadding,
+                                right = if (effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB) {
+                                    maxOf(edgePadding, trailingDrawerClearance)
                                 } else {
-                                    12.dp + extraHudPadH
+                                    edgePadding
                                 },
                                 top = 12.dp,
                                 bottom = hudBottomClearance,
+                            )
+                            .then(
+                                if (solvedOuterWidth != null) {
+                                    Modifier.widthIn(max = solvedOuterWidth)
+                                } else {
+                                    Modifier
+                                },
                             )
                             .testTag("world_one_handed_thumb_stack"),
                         horizontalAlignment = activeHorizontalAlignment,
                         verticalArrangement = Arrangement.spacedBy(HUD_SLOT_VERTICAL_GUTTER),
                     ) {
                         if (hudVisibility.showActionCluster) {
-                            WorldHudActionClusterContent(metrics)
+                            Box(
+                                modifier = Modifier
+                                    .then(
+                                        if (solvedActionMaxHeight != null) {
+                                            Modifier
+                                                .heightIn(max = solvedActionMaxHeight)
+                                                .verticalScroll(rememberScrollState())
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .testTag("world_one_handed_action_cluster_scroll"),
+                            ) {
+                                WorldHudActionClusterContent(metrics)
+                            }
                         }
                         if (showMovementPadForMode) {
                             WorldHudMovementPadContent(metrics)
@@ -712,6 +740,7 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 },
                 onHudScalePercentChange = { hudScalePercent = it },
                 isNarrowActionStack = isNarrowActionStack,
+                maxClusterWidthDp = oneHandedLayout?.outerStackWidthDp?.dp ?: Dp.Unspecified,
                 actionChipMinHeight = actionChipMinHeight,
                 actionSpacing = actionSpacing,
                 isSeated = isSeated,
@@ -743,8 +772,14 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 detachedSessionHuds = detachedSessionHuds,
                 onOpenHudMenu = { hudMenuOpen = true },
                 onSizeChanged = { w, h ->
-                    actionClusterWidthPx = w
-                    actionClusterHeightPx = h
+                    val maxOuterWidthPx = oneHandedLayout?.outerStackWidthDp?.let {
+                        with(density) { it.dp.roundToPx() }
+                    }
+                    val maxActionHeightPx = oneHandedLayout?.actionClusterBounds?.height?.let {
+                        with(density) { it.dp.roundToPx() }
+                    }
+                    actionClusterWidthPx = if (maxOuterWidthPx != null) w.coerceAtMost(maxOuterWidthPx) else w
+                    actionClusterHeightPx = if (maxActionHeightPx != null) h.coerceAtMost(maxActionHeightPx) else h
                 },
                 hudLowerOffsetActive = hudLowerOffsetActive,
                 onToggleHudLowerOffset = { hudLowerOffsetActive = !hudLowerOffsetActive },

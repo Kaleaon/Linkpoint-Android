@@ -110,10 +110,19 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
             topBannerMaxWidth
         }
         val outerModifier = if (anchorAboveThumbDock) {
+            val topPadding = if (
+                overlayMetrics.isConstrained &&
+                overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+            ) {
+                0.dp
+            } else {
+                hudTopClearance
+            }
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(
+                    top = topPadding,
                     bottom = thumbDockBottomPadding,
                     start = 12.dp,
                     end = 12.dp,
