@@ -120,6 +120,7 @@ internal fun NotecardAttachmentPickerSheet(
         onClose = onDismiss,
         closeTestTag = "notecard_attach_picker_close",
         closeContentDescription = closeCd,
+        scrollableBody = false,
         modifier = modifier.testTag("notecard_attach_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
