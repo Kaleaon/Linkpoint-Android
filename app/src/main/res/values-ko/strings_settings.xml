@@ -669,6 +669,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
     <string name="settings_cache_shared_storage_subtitle">모든 그리드에서 %1$s 공유</string>
     <string name="settings_cache_shared_storage_title">공유 앱 저장 공간</string>
+    <string name="settings_cache_shared_studio_build_sync_label">빌드 스튜디오 동기화 매니페스트</string>
     <string name="settings_cache_shared_studio_local_textures_label">빌드 스튜디오 로컬 텍스처</string>
     <string name="settings_cache_shared_track_journal_label">트랙 저널</string>
     <string name="settings_cache_shared_translation_models_label">오프라인 번역 언어 팩 (ML Kit)</string>
