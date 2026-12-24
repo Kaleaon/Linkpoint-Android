@@ -6,6 +6,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.PrimParams
@@ -172,6 +173,75 @@ class SharedRenderResourcePoolTest {
         assertSame(faces, built)
         assertEquals(1, builds)
         assertEquals(0, pool.geometryCount)
+    }
+
+    @Test
+    fun bomSentinelFailsClosedAcrossPoolStreamingAndFetcherPeeks() {
+        val pool =
+            SharedRenderResourcePool(
+                maxTexturePoolBytes = 256 * 1024L,
+                maxGeometryPoolBytes = 256 * 1024L,
+            )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http =
+            object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+        val fetcher = TextureFetcher(http, scope, { "https://sim.test/GetTexture" }, maxDimension = 128)
+        try {
+            val data = sampleTexture(dim = 8, fill = 0x33)
+            for (bomId in listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER)) {
+                // Put returns an unstored candidate; nothing is pooled or served.
+                val candidate = pool.putTexture(bomId, data)
+                assertSame(data, candidate.data)
+                assertNull(pool.getTexture(bomId))
+                assertNull(pool.peekTexture(bomId))
+                assertNull(pool.putTextureIfEpochMatches(bomId, data, pool.currentTextureEpoch()))
+                // Streaming requests refuse without creating a track or queue entry.
+                assertNull(
+                    pool.requestTextureAsync(
+                        fetcher = fetcher,
+                        id = bomId,
+                        priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        distanceSq = 1f,
+                    ),
+                )
+                assertFalse(pool.prefetchTextureMipAsync(fetcher, bomId, targetMaxDimension = 32))
+                assertFalse(
+                    pool.enqueueReadyForGpuIfPooled(
+                        bomId,
+                        PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        1f,
+                    ),
+                )
+                assertNull(pool.streamState(bomId))
+                // Fetcher peeks fail closed for sentinel ids too.
+                assertNull(fetcher.peek(bomId))
+                assertNull(fetcher.peekMip(bomId))
+                assertFalse(fetcher.hasAny(bomId))
+                assertNull(fetcher.failure(bomId))
+                assertNull(fetcher.requestedTargetDimension(bomId))
+            }
+            assertEquals(0, pool.textureCount)
+            assertEquals(0, pool.stats().streamingQueued)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
     }
 
     @Test
