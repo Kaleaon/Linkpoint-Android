@@ -31,7 +31,6 @@
     <string name="alt_monitor_title">Alt Monitor</string>
     <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Open Alt Monitor</string>
-    <string name="alt_monitor_topbar_badge_unread">Alts · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
@@ -9142,7 +9141,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_accounts_grid_active">%1$s · Active</string>
     <string name="social_accounts_remove_resident_cd">Remove %1$s</string>
     <string name="social_accounts_saved_password_cd">Saved password</string>
-    <string name="social_alt_monitor_limit_reached">Up to 2 companion alts can be monitored at once.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">Up to %1$d companion alt can be monitored at once.</item>
+        <item quantity="other">Up to %1$d companion alts can be monitored at once.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">Save this account’s password to monitor in the background.</string>
     <string name="social_alt_monitor_tos_required">Accept this grid’s Terms of Service before monitoring.</string>
     <string name="social_alt_switch_biometric_cancelled">Biometric unlock cancelled. Account switch aborted.</string>

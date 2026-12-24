@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import java.util.PriorityQueue
 import java.util.UUID
@@ -46,6 +48,9 @@ class PriorityTextureLoadQueue {
         highPriority: Boolean = priorityTier <= TIER_OTHER_AVATAR_OR_HUD,
         usageHint: PredictiveTextureUsageHint? = null,
     ) {
+        // Null and BoM sentinel ids never name a fetchable texture;
+        // refuse them here so no caller can queue, count, or drain one.
+        if (id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)) return
         val safeDistSq = if (distanceSq.isFinite() && distanceSq >= 0f) distanceSq else 0f
         synchronized(lock) {
             val existing = latestById[id]
@@ -129,6 +134,13 @@ class PriorityTextureLoadQueue {
             val current = latestById[head.id]
             if (current == null || current.generation != head.generation) {
                 heap.poll()
+                continue
+            }
+            // Legacy poisoned entry: drop it (before the tier gate, so it
+            // cannot head-of-line block), never hand it to a consumer.
+            if (head.id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(head.id)) {
+                heap.poll()
+                latestById.remove(head.id)
                 continue
             }
             if (head.priorityTier > maxPriorityTier) return null

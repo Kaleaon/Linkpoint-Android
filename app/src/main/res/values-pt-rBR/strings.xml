@@ -31,7 +31,6 @@
     <string name="alt_monitor_title">Monitor de Alts</string>
     <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Abrir Monitor de Alts</string>
-    <string name="alt_monitor_topbar_badge_unread">Alts · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="one">%1$d não lida</item>
         <item quantity="many">%1$d não lidas</item>
@@ -9310,7 +9309,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_accounts_grid_active">%1$s · Ativa</string>
     <string name="social_accounts_remove_resident_cd">Remover %1$s</string>
     <string name="social_accounts_saved_password_cd">Senha salva</string>
-    <string name="social_alt_monitor_limit_reached">Até 2 alts podem ser monitorados ao mesmo tempo.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">Até %1$d alt pode ser monitorado ao mesmo tempo.</item>
+        <item quantity="many">Até %1$d alts podem ser monitorados ao mesmo tempo.</item>
+        <item quantity="other">Até %1$d alts podem ser monitorados ao mesmo tempo.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">Salve a senha desta conta para monitorar em segundo plano.</string>
     <string name="social_alt_monitor_tos_required">Aceite os Termos de Serviço desta grid antes de monitorar.</string>
     <string name="social_alt_switch_biometric_cancelled">Desbloqueio biométrico cancelado. Troca de conta cancelada.</string>
