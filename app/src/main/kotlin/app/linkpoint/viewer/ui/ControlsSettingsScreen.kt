@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -282,7 +281,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         checked = config.keyboardEnabled,
                         onCheckedChange = { host.updateInputConfig(config.copy(keyboardEnabled = it)) },
                         leadingContent = {
-                            Icon(Icons.Filled.Keyboard, contentDescription = null, tint = cs.primary)
+                            Icon(LinkpointIcons.Comms.TypingInput, contentDescription = null, tint = cs.primary)
                         },
                         modifier = Modifier
                             .semantics(mergeDescendants = true) { stateDescription = if (config.keyboardEnabled) onOffState.first else onOffState.second }
@@ -674,9 +673,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     color = cs.primary,
                 )
                 if (activeCapture is CaptureTarget.KeyboardSlot) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalSpacing = density.listSpacing,
+                        verticalSpacing = density.listSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(
                             onClick = {
@@ -838,7 +838,7 @@ private fun BindingRow(
                 ThemedHudChip(
                     label = primaryVisibleLabel,
                     onClick = onEditPrimary,
-                    icon = Icons.Filled.Keyboard,
+                    icon = LinkpointIcons.Comms.TypingInput,
                     active = primaryKey != null,
                     stateDescription = primaryState,
                     modifier = run {

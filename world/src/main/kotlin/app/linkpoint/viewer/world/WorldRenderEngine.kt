@@ -410,6 +410,19 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
 
     fun attach(sv: WorldSurfaceView)
 
+    /**
+     * Cancel any in-flight 3D viewport touch, stylus, mouse, gizmo grab, HUD grab,
+     * HUD loupe, or deferred single-tap gesture on the main thread.
+     */
+    fun cancelActiveTouchGestures() = Unit
+
+    /**
+     * Suppress or re-enable 3D viewport touch gesture routing on the main thread (for example,
+     * while 2D HUD layout edit mode is active). Enabling suppression cancels any in-flight
+     * gesture and ignores subsequent viewport touch sequences until cleared.
+     */
+    fun setViewportTouchSuppressed(suppressed: Boolean) = Unit
+
     /** True when this renderer supports presenting onto a secondary Android `Presentation` display. */
     val supportsExternalPresentationDisplay: Boolean
         get() = false

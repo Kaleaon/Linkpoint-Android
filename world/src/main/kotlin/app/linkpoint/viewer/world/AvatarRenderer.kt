@@ -266,19 +266,35 @@ internal class AvatarRenderer(
 
     /** Upload a freshly skinned system avatar body for [avatarLocalId]. Caller owns the returned [GpuFace]s. */
     fun buildAvatarBodyFaces(avatarLocalId: Long, fallbackScaleZ: Float): List<GpuFace> {
-        val pose = coordinator.poseFor(avatarLocalId) ?: AvatarRig.computePose(fallbackScaleZ)
+        val st = coordinator.stateFor(avatarLocalId)
+        val pose = st?.pose ?: AvatarRig.computePose(fallbackScaleZ)
+        val vertexMorphs = st?.shapeMorph?.vertexMorphs ?: ClassicVertexMorphWeights.NEUTRAL
         return if (sharedPool != null) {
-            AvatarBodyMesh.skinFor(pose).map { Geometry.upload(engine, it, sharedPool.geometryScratchPool) }
+            AvatarBodyMesh.skinFor(pose, vertexMorphs).map { Geometry.upload(engine, it, sharedPool.geometryScratchPool) }
         } else {
-            AvatarBodyMesh.skinFor(pose).map { Geometry.upload(engine, it) }
+            AvatarBodyMesh.skinFor(pose, vertexMorphs).map { Geometry.upload(engine, it) }
         }
     }
 
-    /** Upload bind-pose compacted [AvatarBodyMesh.COMPACTED_MESH] with GPU bone weights for hardware skinning. */
+    /**
+     * Upload bind-pose compacted [compacted] with GPU bone weights for hardware skinning.
+     *
+     * When [dedicated] is true (or [compacted] carries active vertex morphs), uploads a dedicated
+     * [VertexBuffer] owned by the avatar so in-place vertex morph updates never mutate the shared
+     * neutral system avatar geometry cache.
+     */
     fun buildGpuSkinnedAvatarBodyFaces(
         compacted: MeshSkinner.CompactedRiggedMesh = AvatarBodyMesh.COMPACTED_MESH,
+        dedicated: Boolean = false,
     ): List<GpuFace> {
         val maxIdx = (compacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
+        if (dedicated || compacted !== AvatarBodyMesh.COMPACTED_MESH) {
+            return if (sharedPool != null) {
+                Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx, sharedPool.geometryScratchPool)
+            } else {
+                Geometry.uploadConsolidatedRigged(engine, compacted.faces, maxIdx)
+            }
+        }
         if (sharedPool != null) {
             val key = SharedGeometryKey.RiggedMesh(
                 assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
@@ -838,38 +854,57 @@ internal class AvatarRenderer(
         }
     }
 
-    /** Update an existing system avatar body's GPU bone palette or CPU vertex buffers if its pose moved. */
+    /**
+     * Update an existing system avatar body's GPU bone palette, morphed bind-pose vertex buffer,
+     * or CPU vertex buffers if its pose or classic vertex morphs changed.
+     */
     fun reskinAvatarBodyIfNeeded(
         avatarLocalId: Long,
         drawn: WorldRenderer.Drawn,
         rm: RenderableManager,
     ) {
         val st = coordinator.stateFor(avatarLocalId) ?: return
-        if (st.jellyDolled && drawn.appliedPoseRevision >= 0L) return
-        if (drawn.appliedPoseRevision == st.poseRevision) return
-        if (drawn.isGpuSkinned) {
-            uploadBonePalette(AvatarBodyMesh.SKIN, st.pose, drawn, rm)
-            drawn.appliedPoseRevision = st.poseRevision
-            return
-        }
-        val compacted = AvatarBodyMesh.COMPACTED_MESH
-        if (compacted.faces.size != drawn.faces.size) return
-        val _ = skinFacesCpuInto(
-            skin = AvatarBodyMesh.SKIN,
-            pose = st.pose,
-            cpuFaces = compacted.faces,
-            paletteScratch = cpuPaletteScratch,
-            skinScratch = cpuSkinScratch,
-            activeJointIndices = compacted.activeJointIndices,
-            onPaletteScratch = { cpuPaletteScratch = it },
-            updateFace = { faceIdx, vertexCount, positions, normals, uvs, indices, outBoundsMinMax ->
-                Geometry.updateVertices(engine, drawn.faces[faceIdx], vertexCount, positions, normals, uvs, indices, outBoundsMinMax)
+        syncFilamentAvatarBodyState(
+            state = st,
+            isGpuSkinned = drawn.isGpuSkinned,
+            ownsFaces = drawn.ownsFaces,
+            faceCount = drawn.faces.size,
+            appliedPoseRevision = drawn.appliedPoseRevision,
+            appliedVertexMorphRevision = drawn.appliedVertexMorphRevision,
+            uploadMorphedBindVertices = { morphedFaces ->
+                val _ = Geometry.updateConsolidatedVertices(
+                    engine,
+                    drawn.faces,
+                    morphedFaces,
+                    sharedPool?.geometryScratchPool,
+                )
             },
-            onUnionBounds = { minX, minY, minZ, maxX, maxY, maxZ ->
-                applyCpuSkinnedBounds(drawn, minX, minY, minZ, maxX, maxY, maxZ, rm)
+            uploadGpuBonePalette = { pose ->
+                uploadBonePalette(AvatarBodyMesh.SKIN, pose, drawn, rm)
+            },
+            skinCpuBody = { compacted, pose ->
+                val _ = skinFacesCpuInto(
+                    skin = AvatarBodyMesh.SKIN,
+                    pose = pose,
+                    cpuFaces = compacted.faces,
+                    paletteScratch = cpuPaletteScratch,
+                    skinScratch = cpuSkinScratch,
+                    activeJointIndices = compacted.activeJointIndices,
+                    onPaletteScratch = { cpuPaletteScratch = it },
+                    updateFace = { faceIdx, vertexCount, positions, normals, uvs, indices, outBoundsMinMax ->
+                        Geometry.updateVertices(engine, drawn.faces[faceIdx], vertexCount, positions, normals, uvs, indices, outBoundsMinMax)
+                    },
+                    onUnionBounds = { minX, minY, minZ, maxX, maxY, maxZ ->
+                        applyCpuSkinnedBounds(drawn, minX, minY, minZ, maxX, maxY, maxZ, rm)
+                    },
+                )
+            },
+            onApplied = { poseRev, morphRev, vertexMorphs ->
+                drawn.appliedPoseRevision = poseRev
+                drawn.appliedVertexMorphRevision = morphRev
+                drawn.appliedVertexMorphs = vertexMorphs
             },
         )
-        drawn.appliedPoseRevision = st.poseRevision
     }
 
     /**
@@ -1084,4 +1119,53 @@ internal class SharedBoneStagingBuffer {
         const val FLOATS_PER_BONE: Int = 16
         const val BYTES_PER_BONE: Int = FLOATS_PER_BONE * Float.SIZE_BYTES
     }
+}
+
+/**
+ * Pure-Kotlin Filament system-avatar body sync helper invoked by
+ * [AvatarRenderer.reskinAvatarBodyIfNeeded].
+ *
+ * Updates morphed bind-pose vertices on GPU-skinned avatars ONLY when [state.vertexMorphRevision]
+ * changes (never on steady animation frames), and skins CPU-skinned avatars from
+ * [SharedAvatarPoseCoordinator.AvatarState.cachedBodyCompactedMesh] without per-frame morph
+ * rebuilds.
+ */
+internal inline fun syncFilamentAvatarBodyState(
+    state: SharedAvatarPoseCoordinator.AvatarState,
+    isGpuSkinned: Boolean,
+    ownsFaces: Boolean,
+    faceCount: Int,
+    appliedPoseRevision: Long,
+    appliedVertexMorphRevision: Long,
+    uploadMorphedBindVertices: (List<MeshFace>) -> Unit,
+    uploadGpuBonePalette: (AvatarPose) -> Unit,
+    skinCpuBody: (MeshSkinner.CompactedRiggedMesh, AvatarPose) -> Unit,
+    onApplied: (poseRevision: Long, vertexMorphRevision: Long, vertexMorphs: ClassicVertexMorphWeights) -> Unit,
+) {
+    if (state.jellyDolled && appliedPoseRevision >= 0L) return
+    val poseChanged = appliedPoseRevision != state.poseRevision
+    val morphChanged = appliedVertexMorphRevision != state.vertexMorphRevision
+    if (!poseChanged && !morphChanged) return
+
+    if (isGpuSkinned) {
+        if (morphChanged && ownsFaces) {
+            uploadMorphedBindVertices(state.cachedBodyCompactedMesh.faces)
+        }
+        if (poseChanged) {
+            uploadGpuBonePalette(state.pose)
+        }
+        val nextMorphRev = if (morphChanged && !ownsFaces) appliedVertexMorphRevision else state.vertexMorphRevision
+        val nextMorphWeights = if (morphChanged && !ownsFaces) {
+            ClassicVertexMorphWeights.NEUTRAL
+        } else {
+            state.shapeMorph.vertexMorphs
+        }
+        onApplied(state.poseRevision, nextMorphRev, nextMorphWeights)
+        return
+    }
+
+    val compacted = state.cachedBodyCompactedMesh
+    if (compacted.faces.size != faceCount) return
+    skinCpuBody(compacted, state.pose)
+    onApplied(state.poseRevision, state.vertexMorphRevision, state.shapeMorph.vertexMorphs)
 }
