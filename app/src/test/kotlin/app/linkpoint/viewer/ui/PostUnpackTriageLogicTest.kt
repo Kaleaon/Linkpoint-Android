@@ -8,8 +8,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.util.UUID
 
 class PostUnpackTriageLogicTest {
@@ -217,6 +219,57 @@ class PostUnpackTriageLogicTest {
 
         // Suggested wardrobe folders include Clothing, Body Parts, Objects in order
         assertEquals(listOf(clothingId, bodyPartsId, objectsId), plan.suggestedWardrobeFolders.map { it.id })
+    }
+
+    @Test
+    fun partialFailurePreservesConfirmedTrashUndoWithoutClaimingFolderMove() = runTest {
+        val landmark = item("Store LM", 3)
+        val inv = sampleInventory(unpackedItems = listOf(landmark))
+        val executor = StatefulUndoExecutor(inv)
+        val failing = object : InventoryUndoExecutor by executor {
+            override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) {
+                throw IOException("Move failed")
+            }
+        }
+        val coordinator = InventoryUndoCoordinator()
+        val result = PostUnpackTriageLogic.executePostUnpackTriageBatch(
+            inv, unpackedFolderId, clothingId, listOf(landmark.id), failing, coordinator,
+        )
+        assertEquals(0, result.movedFolderCount)
+        assertEquals(1, result.trashedCount)
+        assertEquals(1, result.failedCount)
+        assertTrue(result.folderMoveFailed)
+        assertFalse(result.scopeChanged)
+        assertEquals(receivedId, executor.currentInventory().folders[unpackedFolderId]?.parentId)
+        assertEquals(trashId, executor.currentInventory().findItem(landmark.id)?.parentId)
+        assertTrue(result.recordedUndoCommand is InventoryUndoCommand.Trash)
+        assertTrue(coordinator.state.value.peekUndo === result.recordedUndoCommand)
+        assertTrue(coordinator.undo(executor) is InventoryUndoOutcome.Applied)
+        assertEquals(unpackedFolderId, executor.currentInventory().findItem(landmark.id)?.parentId)
+    }
+
+    @Test
+    fun scopeChangeAfterTrashPreventsFolderMoveAndOldAccountUndoRecord() = runTest {
+        val landmark = item("Store LM", 3)
+        val inv = sampleInventory(unpackedItems = listOf(landmark))
+        val executor = StatefulUndoExecutor(inv)
+        val coordinator = InventoryUndoCoordinator()
+        val newAccountCommand = InventoryUndoCommand.Rename(UUID.randomUUID(), false, "Before", "After")
+        val switching = object : InventoryUndoExecutor by executor {
+            override suspend fun trashItem(itemId: UUID) {
+                executor.trashItem(itemId)
+                coordinator.clear()
+                coordinator.record(newAccountCommand)
+            }
+        }
+        val result = PostUnpackTriageLogic.executePostUnpackTriageBatch(
+            inv, unpackedFolderId, clothingId, listOf(landmark.id), switching, coordinator,
+        )
+        assertTrue(result.scopeChanged)
+        assertFalse(result.hasChanges)
+        assertNull(result.recordedUndoCommand)
+        assertFalse(executor.calls.any { it.startsWith("moveFolder:") })
+        assertEquals(listOf(newAccountCommand), coordinator.state.value.undoStack)
     }
 
     @Test

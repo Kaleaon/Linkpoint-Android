@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 /** Deterministic triage category for items unpacked from a Second Life box. */
@@ -49,6 +50,8 @@ internal data class TriageBatchExecutionResult(
     val failedCount: Int = 0,
     val failureDetails: List<String> = emptyList(),
     val recordedUndoCommand: InventoryUndoCommand? = null,
+    val folderMoveFailed: Boolean = false,
+    val scopeChanged: Boolean = false,
 ) {
     val hasChanges: Boolean
         get() = movedFolderCount > 0 || trashedCount > 0
@@ -254,7 +257,9 @@ internal object PostUnpackTriageLogic {
         executor: InventoryUndoExecutor,
         undoCoordinator: InventoryUndoCoordinator,
     ): TriageBatchExecutionResult {
+        val scopeGeneration = undoCoordinator.state.value.scopeGeneration
         val subCommands = ArrayList<InventoryUndoCommand>()
+        var folderMoveFailed = false
         var movedFolders = 0
         var trashedCount = 0
         var failedCount = 0
@@ -307,6 +312,21 @@ internal object PostUnpackTriageLogic {
             }
         }
 
+        fun recordConfirmedChanges(): InventoryUndoCommand? {
+            val command = when (subCommands.size) {
+                0 -> null
+                1 -> subCommands.first()
+                else -> InventoryUndoCommand.Batch(commands = subCommands.toList())
+            }
+            return command?.takeIf { undoCoordinator.recordIfCurrent(it, scopeGeneration) }
+        }
+
+        // A disconnect or grid/account switch must not dispatch the remaining operation or
+        // register the previous account's Trash actions in the next account's undo history.
+        if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+            return TriageBatchExecutionResult(scopeChanged = true)
+        }
+
         // 2. Move the unpacked folder to the chosen destination wardrobe folder (if changed).
         val folder = inv.folders[folderId]
         val prevParentId = folder?.parentId
@@ -323,31 +343,39 @@ internal object PostUnpackTriageLogic {
             )
         ) {
             val destName = inv.folders[destinationFolderId]?.name.orEmpty()
-            executor.moveFolder(folderId, destinationFolderId)
-            movedFolders = 1
-            subCommands.add(
-                InventoryUndoCommand.Move(
-                    entries = listOf(
-                        InventoryUndoCommand.MovedEntry(
-                            id = folder.id,
-                            isFolder = true,
-                            name = folder.name,
-                            previousParentId = prevParentId,
+            try {
+                executor.moveFolder(folderId, destinationFolderId)
+                movedFolders = 1
+                subCommands.add(
+                    InventoryUndoCommand.Move(
+                        entries = listOf(
+                            InventoryUndoCommand.MovedEntry(
+                                id = folder.id,
+                                isFolder = true,
+                                name = folder.name,
+                                previousParentId = prevParentId,
+                            ),
                         ),
+                        destinationFolderId = destinationFolderId,
+                        destinationName = destName,
                     ),
-                    destinationFolderId = destinationFolderId,
-                    destinationName = destName,
-                ),
-            )
+                )
+            } catch (e: CancellationException) {
+                // The previous Trash operation already returned successfully. Keep its undo
+                // in the original scope even if the later folder move is cancelled.
+                val _ = recordConfirmedChanges()
+                throw e
+            } catch (_: Exception) {
+                // Do not claim an unsuccessful/unconfirmed folder move, but do retain
+                // confirmed Trash operations and surface the failure to the user.
+                failedCount++
+                folderMoveFailed = true
+            }
         }
 
-        val recorded = when (subCommands.size) {
-            0 -> null
-            1 -> subCommands.first()
-            else -> InventoryUndoCommand.Batch(commands = subCommands.toList())
-        }
-        if (recorded != null) {
-            undoCoordinator.record(recorded)
+        val recorded = recordConfirmedChanges()
+        if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+            return TriageBatchExecutionResult(scopeChanged = true)
         }
         return TriageBatchExecutionResult(
             movedFolderCount = movedFolders,
@@ -355,6 +383,7 @@ internal object PostUnpackTriageLogic {
             failedCount = failedCount,
             failureDetails = errors.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
             recordedUndoCommand = recorded,
+            folderMoveFailed = folderMoveFailed,
         )
     }
 

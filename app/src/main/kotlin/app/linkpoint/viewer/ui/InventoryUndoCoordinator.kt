@@ -231,6 +231,20 @@ internal class InventoryUndoCoordinator(
         }
     }
 
+    /** Records only into the same inventory scope that started the operation. */
+    fun recordIfCurrent(command: InventoryUndoCommand, scopeGeneration: Long): Boolean {
+        if (!isNonEmpty(command)) return false
+        while (true) {
+            val current = _state.value
+            if (current.scopeGeneration != scopeGeneration) return false
+            val next = current.copy(
+                undoStack = (current.undoStack + command).takeLast(maxCapacity),
+                redoStack = emptyList(),
+            )
+            if (_state.compareAndSet(current, next)) return true
+        }
+    }
+
     /**
      * Removes commands whose target items/folders no longer exist in [inv].
      */
