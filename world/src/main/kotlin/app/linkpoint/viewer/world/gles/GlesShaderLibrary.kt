@@ -2388,7 +2388,11 @@ object GlesShaderCatalog {
                         highp float sceneViewZ = linearizeSceneDepth(sceneDepth);
                         highp float fragViewZ = linearizeSceneDepth(gl_FragCoord.z);
                         float fadeDist = max(uSoftFadeDistance, 0.05);
-                        outCol.a *= smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));
+                        float softFade = smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));
+                        outCol.a *= softFade;
+                        if (uUseSceneDepth > 1.5) {
+                            outCol.rgb *= softFade;
+                        }
                     }
                     """,
                     "                    ",
@@ -3047,6 +3051,8 @@ object GlesShaderCatalog {
             uniform float uOcclusionStrength;
             uniform float uIor;
             uniform vec4 uGltfSpecular;
+            uniform vec2 uClearCoatParams;
+            uniform vec4 uSheenParams;
             uniform vec3 uEmissiveFactor;
             uniform float uEmissiveMask;
             uniform float uLegacyNormalUv;
@@ -3117,11 +3123,106 @@ object GlesShaderCatalog {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
             }
 
+            float sheenDirectionalAlbedo(float x, float r) {
+                float r2 = r * r;
+                return clamp(0.157 + (1.0 - x) * (0.45 + 0.35 * (1.0 - r2)), 0.0, 1.0);
+            }
+
+            vec3 evalClearcoatLight(vec3 N, vec3 V, vec3 L, vec3 radiance, float clearcoat, float ccRoughness, out float ccF) {
+                ccF = 0.0;
+                float NdotL = max(dot(N, L), 0.0);
+                if (NdotL <= 0.0) return vec3(0.0);
+                vec3 H = normalize(V + L);
+                float NdotV = max(dot(N, V), 0.001);
+                float NdotH = max(dot(N, H), 0.0);
+                float HdotV = max(dot(H, V), 0.0);
+                float F = 0.04 + 0.96 * pow(1.0 - HdotV, 5.0);
+                ccF = F * clearcoat;
+                float a = ccRoughness * ccRoughness;
+                float a2 = max(a * a, 0.0001);
+                float denomD = NdotH * NdotH * (a2 - 1.0) + 1.0;
+                float D = a2 / max(3.14159265 * denomD * denomD, 0.0001);
+                float k = (ccRoughness + 1.0) * (ccRoughness + 1.0) * 0.125;
+                float gV = NdotV / (NdotV * (1.0 - k) + k);
+                float gL = NdotL / (NdotL * (1.0 - k) + k);
+                float G = gV * gL;
+                float spec = (D * G * ccF) / max(4.0 * NdotV * NdotL, 0.001);
+                return vec3(spec) * radiance * NdotL;
+            }
+
+            vec3 evalSheenLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 sheenColor, float sheenRoughness, float sheenMax, out float sheenScale) {
+                sheenScale = 1.0;
+                float NdotL = max(dot(N, L), 0.0);
+                if (NdotL <= 0.0) return vec3(0.0);
+                vec3 H = normalize(V + L);
+                float NdotV = max(dot(N, V), 0.001);
+                float NdotH = max(dot(N, H), 0.0);
+                float alpha = sheenRoughness * sheenRoughness;
+                float invAlpha = 1.0 / max(alpha, 0.0049);
+                float cos2h = NdotH * NdotH;
+                float sin2h = max(1.0 - cos2h, 0.0078125);
+                float D = (2.0 + invAlpha) * pow(sin2h, invAlpha * 0.5) / (2.0 * 3.14159265);
+                float Vneubelt = 1.0 / max(4.0 * (NdotL + NdotV - NdotL * NdotV), 0.001);
+                float maxE = max(sheenDirectionalAlbedo(NdotV, sheenRoughness), sheenDirectionalAlbedo(NdotL, sheenRoughness));
+                sheenScale = clamp(1.0 - sheenMax * maxE, 0.0, 1.0);
+                return sheenColor * (D * Vneubelt) * radiance * NdotL;
+            }
+
+            vec3 applyClearcoatSheen(
+                vec3 baseLight,
+                vec3 N,
+                vec3 ccN,
+                vec3 V,
+                vec3 L,
+                vec3 radiance,
+                float clearcoat,
+                float ccRoughness,
+                vec3 sheenColor,
+                float sheenRoughness,
+                float sheenMax
+            ) {
+                vec3 layer = baseLight;
+                if (sheenMax > 0.001) {
+                    float sheenScale;
+                    vec3 sheenLight = evalSheenLight(N, V, L, radiance, sheenColor, sheenRoughness, sheenMax, sheenScale);
+                    layer = layer * sheenScale + sheenLight;
+                }
+                if (clearcoat > 0.001) {
+                    float ccF;
+                    vec3 ccLight = evalClearcoatLight(ccN, V, L, radiance, clearcoat, ccRoughness, ccF);
+                    layer = layer * (1.0 - ccF) + ccLight;
+                }
+                return layer;
+            }
+
+            vec3 evalPbrLightLayered(
+                vec3 N,
+                vec3 ccN,
+                vec3 V,
+                vec3 L,
+                vec3 radiance,
+                vec3 albedo,
+                float metallic,
+                float roughness,
+                vec3 F0,
+                float clearcoat,
+                float ccRoughness,
+                vec3 sheenColor,
+                float sheenRoughness,
+                float sheenMax
+            ) {
+                vec3 layer = evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, F0);
+                if (sheenMax > 0.001 || clearcoat > 0.001) {
+                    layer = applyClearcoatSheen(layer, N, ccN, V, L, radiance, clearcoat, ccRoughness, sheenColor, sheenRoughness, sheenMax);
+                }
+                return layer;
+            }
+
             ${spotProjectorCommonHelpersSnippet("            ")}
 
             ${spotProjectorDiffuseHelperSnippet("            ")}
 
-            ${spotProjectorPbrHelperSnippet("            ")}
+            ${spotProjectorPbrHelperSnippet("            ", includeClearcoatSheen = true)}
 
             void main() {
                 vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
@@ -3236,6 +3337,11 @@ object GlesShaderCatalog {
                             ao = mix(1.0, packedOcc, uOcclusionStrength);
                         }
                     }
+                    float clearcoat = (uLegacySpecularMode > 0.5) ? 0.0 : clamp(uClearCoatParams.x, 0.0, 1.0);
+                    float clearcoatRoughness = (uLegacySpecularMode > 0.5) ? 0.0 : clamp(uClearCoatParams.y, 0.04, 1.0);
+                    vec3 sheenColor = (uLegacySpecularMode > 0.5) ? vec3(0.0) : clamp(uSheenParams.rgb, vec3(0.0), vec3(1.0));
+                    float sheenRoughness = (uLegacySpecularMode > 0.5) ? 0.0 : clamp(uSheenParams.a, 0.07, 1.0);
+                    float sheenMax = max(sheenColor.r, max(sheenColor.g, sheenColor.b));
                     float pbrPremulScale = (uPremulAlpha > 0.5 && uToneMapEnabled <= 0.5) ? base.a : 1.0;
                     albedoLin *= pbrPremulScale;
                     emissive *= pbrPremulScale;
@@ -3243,7 +3349,23 @@ object GlesShaderCatalog {
                     if (uEmissiveMask > 0.5) {
                         emissive += albedoLin * tex.a;
                     }
-                    vec3 direct = evalPbrLightF0(n, viewDir, lDir, uLightColor * (2.2 * shadow), albedoLin, metallic, roughness, F0);
+                    vec3 sunRadiance = uLightColor * (2.2 * shadow);
+                    vec3 direct = evalPbrLightF0(n, viewDir, lDir, sunRadiance, albedoLin, metallic, roughness, F0);
+                    if (sheenMax > 0.001 || clearcoat > 0.001) {
+                        direct = applyClearcoatSheen(
+                            direct,
+                            n,
+                            geomN,
+                            viewDir,
+                            lDir,
+                            sunRadiance,
+                            clearcoat,
+                            clearcoatRoughness,
+                            sheenColor,
+                            sheenRoughness,
+                            sheenMax
+                        );
+                    }
                     for (int i = 0; i < $MAX_POINT_LIGHTS_ES3; i++) {
                         if (i >= uLightCount) break;
                         highp vec3 toLight = uLightPosRange[i].xyz - vWorldPos;
@@ -3252,17 +3374,67 @@ object GlesShaderCatalog {
                         if (d < radius) {
                             float att = evalPointLightAttenuation(d / radius, uLightColorInt[i].a);
                             vec3 pDir = toLight / max(d, 0.001);
-                            direct += evalPbrLightF0(n, viewDir, pDir, uLightColorInt[i].rgb * (att * 2.2), albedoLin, metallic, roughness, F0);
+                            direct += evalPbrLightLayered(
+                                n,
+                                geomN,
+                                viewDir,
+                                pDir,
+                                uLightColorInt[i].rgb * (att * 2.2),
+                                albedoLin,
+                                metallic,
+                                roughness,
+                                F0,
+                                clearcoat,
+                                clearcoatRoughness,
+                                sheenColor,
+                                sheenRoughness,
+                                sheenMax
+                            );
                         }
                     }
-                    direct += evalSpotProjectorsPbr(vWorldPos, n, viewDir, albedoLin, metallic, roughness, F0, ao);
+                    direct += evalSpotProjectorsPbr(
+                        vWorldPos,
+                        n,
+                        viewDir,
+                        albedoLin,
+                        metallic,
+                        roughness,
+                        F0,
+                        ao,
+                        geomN,
+                        clearcoat,
+                        clearcoatRoughness,
+                        sheenColor,
+                        sheenRoughness,
+                        sheenMax
+                    );
                     vec3 ambEnv = uAmbientColor * mix(0.68, 1.18, hemi) * ao;
                     float ndv = max(dot(n, viewDir), 0.0);
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                     ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                    ")}
                     ${GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("                    ")}
                     ${GlesSkyIblShaderSnippets.planarMirrorCompositeSnippet("                    ")}
-                    vec3 pbrLin = envDiff + envSpec + direct;
+                    vec3 envCombined = envDiff + envSpec;
+                    if (sheenMax > 0.001) {
+                        float sheenEnvE = sheenDirectionalAlbedo(ndv, sheenRoughness);
+                        float sheenEnvScale = clamp(1.0 - sheenMax * sheenEnvE, 0.0, 1.0);
+                        vec3 sheenIrr = (uIblParams.x > 0.5)
+                            ? (textureLod(uIblEnvMap, reflDir, mix(0.5, 1.0, sheenRoughness) * uIblMaxMip).rgb * iblScale * ao)
+                            : ambEnv;
+                        envCombined = envCombined * sheenEnvScale + sheenColor * sheenEnvE * sheenIrr;
+                    }
+                    if (clearcoat > 0.001) {
+                        float ccNdv = max(dot(geomN, viewDir), 0.0);
+                        float ccFenv = (0.04 + 0.96 * pow(1.0 - ccNdv, 5.0)) * clearcoat;
+                        vec3 ccReflDir = reflect(-viewDir, geomN);
+                        vec2 ccBrdf = texture(uBrdfLut, vec2(clamp(ccNdv, 0.0, 1.0), clearcoatRoughness)).rg;
+                        vec3 ccPrefiltered = textureLod(uIblEnvMap, ccReflDir, clearcoatRoughness * uIblMaxMip).rgb;
+                        vec3 ccEnvSpec = (uIblParams.x > 0.5)
+                            ? (ccPrefiltered * (0.04 * ccBrdf.x + ccBrdf.y) * clearcoat * iblScale * ao)
+                            : vec3(0.0);
+                        envCombined = envCombined * (1.0 - ccFenv) + ccEnvSpec;
+                    }
+                    vec3 pbrLin = envCombined + direct;
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {
                     gFogInscatterAlpha = 1.0;
@@ -3317,6 +3489,10 @@ class GlesProgram(
     var uIorLoc: Int = -1
         private set
     var uGltfSpecularLoc: Int = -1
+        private set
+    var uClearCoatParamsLoc: Int = -1
+        private set
+    var uSheenParamsLoc: Int = -1
         private set
     var uKhrBaseXformLoc: Int = -1
         private set
@@ -3422,6 +3598,8 @@ class GlesProgram(
         uOcclusionStrengthLoc = uniformLookup("uOcclusionStrength")
         uIorLoc = uniformLookup("uIor")
         uGltfSpecularLoc = uniformLookup("uGltfSpecular")
+        uClearCoatParamsLoc = uniformLookup("uClearCoatParams")
+        uSheenParamsLoc = uniformLookup("uSheenParams")
         uKhrBaseXformLoc = uniformLookup("uKhrBaseXform")
         uKhrBaseRotLoc = uniformLookup("uKhrBaseRot")
         uKhrNormalXformLoc = uniformLookup("uKhrNormalXform")
@@ -3491,6 +3669,8 @@ class GlesProgram(
         uOcclusionStrengthLoc = -1
         uIorLoc = -1
         uGltfSpecularLoc = -1
+        uClearCoatParamsLoc = -1
+        uSheenParamsLoc = -1
         uKhrBaseXformLoc = -1
         uKhrBaseRotLoc = -1
         uKhrNormalXformLoc = -1

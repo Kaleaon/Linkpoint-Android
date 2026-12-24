@@ -488,6 +488,7 @@ class AndroidAutoMessagingTest {
             notifyLocalChat = MutableStateFlow(true),
             notifyWorldAlerts = MutableStateFlow(true),
             poster = fakePoster,
+            ioDispatcher = Dispatchers.Unconfined,
         )
 
         val request = DirectReplyRequest(
@@ -595,6 +596,7 @@ class AndroidAutoMessagingTest {
                 timestampMs = 70_000L,
             ),
         )
+        runBlocking { host.backgroundNotifications.awaitPendingIpc() }
         val activeKey = BackgroundNotificationManager.privateImKey(peerId)
         val activeNotificationId = notificationManager.activeNotifications
             .firstOrNull { sbn ->
