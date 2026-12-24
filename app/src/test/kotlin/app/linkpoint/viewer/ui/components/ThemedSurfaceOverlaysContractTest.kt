@@ -509,12 +509,12 @@ class ThemedSurfaceOverlaysContractTest {
                 border = explicitOverride,
                 borderColor = tint,
             )
-            if (look.surfaceTreatment == SurfaceTreatment.FROSTED && overridePolicy.useShaderBackdrop) {
+            if (pack.look.card == CardStyle.FLAT) {
+                assertEquals(null, overridePolicy.surfaceBorder)
+            } else if (look.surfaceTreatment == SurfaceTreatment.FROSTED && overridePolicy.useShaderBackdrop) {
                 assertEquals(null, overridePolicy.surfaceBorder)
                 assertEquals(scheme.error, overridePolicy.frostedRimBorderColor)
                 assertEquals(2.dp, overridePolicy.frostedRimBorderWidth)
-            } else if (pack.look.card == CardStyle.FLAT) {
-                assertNull(overridePolicy.surfaceBorder)
             } else {
                 assertEquals(explicitOverride, overridePolicy.surfaceBorder)
             }
@@ -527,7 +527,7 @@ class ThemedSurfaceOverlaysContractTest {
                 borderColor = tint,
             )
             if (pack.look.card == CardStyle.FLAT) {
-                assertNull(fallbackOverridePolicy.surfaceBorder)
+                assertEquals(null, fallbackOverridePolicy.surfaceBorder)
                 val (_, optOutOverridePolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
