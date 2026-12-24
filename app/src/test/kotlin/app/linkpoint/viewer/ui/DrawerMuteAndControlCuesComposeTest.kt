@@ -275,6 +275,13 @@ class DrawerMuteAndControlCuesComposeTest {
                                 tonalFloating = true,
                                 testTagName = "test_bell_floating",
                             )
+                            NotificationBellButton(
+                                host = host,
+                                onClick = { bellClicks++ },
+                                tonalFloating = false,
+                                testTagName = "test_bell_opt_in",
+                                playInteractionSound = true,
+                            )
                         }
                     } else {
                         NotificationCenterDrawer(
@@ -289,13 +296,20 @@ class DrawerMuteAndControlCuesComposeTest {
 
         composeRule.waitForIdle()
 
-        // NotificationBellButton (both standard and tonalFloating variants) emit BUTTON_TAP.
+        // NotificationBellButton (both standard and tonalFloating variants) defaults to
+        // playInteractionSound = false so NotificationCenterDrawer owns DRAWER_OPEN without
+        // double-firing BUTTON_TAP; explicit playInteractionSound = true still emits BUTTON_TAP.
         val _ = composeRule.onNodeWithTag("test_bell_standard").performClick()
         val _ = composeRule.onNodeWithTag("test_bell_floating").performClick()
         composeRule.waitForIdle()
         assertEquals(1, bellClicks)
         assertEquals(1, floatingBellClicks)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        val _ = composeRule.onNodeWithTag("test_bell_opt_in").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, bellClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
 
         // Open NotificationCenterDrawer and clear initial DRAWER_OPEN cue.
         showDrawer = true
