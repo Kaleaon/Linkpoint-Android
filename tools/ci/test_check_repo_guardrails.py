@@ -5485,6 +5485,119 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("gradle configuration-cache: duplicate (key-version, scope)", rejected_result.stderr)
         self.assertIn("baseline-profile-refresh.yml", rejected_result.stderr)
 
+    def test_physical_device_lab_guardrails_pass_on_hardened_workflow(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected hardened physical-device-lab.yml to pass guardrails.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+
+    def test_physical_device_lab_guardrails_reject_missing_environment(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "    environment: physical-device-lab\n"
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("physical-device-lab.yml (job ftl-instrumentation): FTL dispatch job must target environment: physical-device-lab", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_relaxed_main_gate(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = (
+            "  ftl-instrumentation:\n"
+            "    name: Physical ARM64 Instrumentation Dispatch (FTL)\n"
+            "    needs: [build-instrumentation-apks]\n"
+            "    if: >-\n"
+            "      github.repository == 'Kaleaon/Linkpoint-Android' &&\n"
+            "      github.ref == 'refs/heads/main' &&\n"
+        )
+        replacement = (
+            "  ftl-instrumentation:\n"
+            "    name: Physical ARM64 Instrumentation Dispatch (FTL)\n"
+            "    needs: [build-instrumentation-apks]\n"
+            "    if: >-\n"
+            "      github.repository == 'Kaleaon/Linkpoint-Android' &&\n"
+            "      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') &&\n"
+        )
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must not allow workflow_dispatch to bypass refs/heads/main", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_checkout_and_gradlew_in_id_token_job(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "      - name: Download ARM64 instrumentation APKs\n"
+        injected = (
+            "      - name: Check out repository\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "      - name: Run gradle\n"
+            "        run: ./gradlew --version\n"
+            + needle
+        )
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, injected, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("id-token: write job must not run actions/checkout", result.stderr)
+        self.assertIn("id-token: write job must not invoke ./gradlew", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_missing_always_shred_step(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "      - name: Shred and remove temporary GCP OIDC credentials\n        if: always()\n"
+        replacement = "      - name: Shred and remove temporary GCP OIDC credentials\n        if: success()\n"
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must shred github-oidc-token.txt and gcp-wif-cred.json in an if: always() step", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_missing_input_validation(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = '          if [[ ! "${DEVICE_TIMEOUT}" =~ ^([1-9]|[1-3][0-9]|4[0-5])m$ ]]; then\n'
+        replacement = '          if false; then\n'
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must validate DEVICE_MODEL, DEVICE_OS_VERSION, and DEVICE_TIMEOUT before invoking gcloud", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_secrets_in_unprivileged_job(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "      - name: Stage ARM64 instrumentation APKs\n"
+        injected = (
+            "      - name: Probe secret\n"
+            "        env:\n"
+            "          LEAK: ${{ secrets.GCP_SERVICE_ACCOUNT }}\n"
+            "        run: echo ok\n"
+            + needle
+        )
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, injected, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unprivileged job must not reference secrets.*", result.stderr)
+
 
 class _SynchronizedTestResult:
     """Thread-safe proxy around a unittest.TestResult."""
