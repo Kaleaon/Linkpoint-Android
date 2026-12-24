@@ -245,15 +245,22 @@ internal fun GroupsChat(
                 return
             }
 
-            GroupSearchAndSortControls(
-                query = groupSearchQuery,
-                onQueryChange = chatNavigationState::setGroupSearchQuery,
-                sortMode = groupSortMode,
-                onSortModeChange = chatNavigationState::setGroupSortMode,
-                worldInput = host.worldInput,
-                testTagPrefix = "group_chat",
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                GroupSearchAndSortControls(
+                    query = groupSearchQuery,
+                    onQueryChange = chatNavigationState::setGroupSearchQuery,
+                    sortMode = groupSortMode,
+                    onSortModeChange = chatNavigationState::setGroupSortMode,
+                    worldInput = host.worldInput,
+                    testTagPrefix = "group_chat",
+                    modifier = Modifier
+                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
 
             if (displayedGroups.isEmpty()) {
                 Box(
