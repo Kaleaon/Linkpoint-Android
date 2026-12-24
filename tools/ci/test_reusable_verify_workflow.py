@@ -122,14 +122,6 @@ EXPECTED_CONFIG_CACHE_RESTORE_GATES = {
     "app-macrobenchmark": "github.event_name != 'pull_request'",
 }
 
-PR_CONFIG_CACHE_SAVING_JOBS = {
-    "lib-lint-debug",
-    "app-lint-debug",
-    "core-and-mockgrid",
-    "app-macrobenchmark",
-    "wear-test-and-lint",
-}
-
 EXPECTED_CONFIG_CACHE_SAVE_GATES = {
     "core-and-mockgrid": "steps.core-mockgrid-tests.outputs.save_config_cache == 'true'",
     "app-checks": "steps.app-checks.outputs.save_config_cache == 'true'",
@@ -651,24 +643,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     config_save_if,
                     f"{job_id}: config cache save must not gate on success()",
                 )
-                if job_id in PR_CONFIG_CACHE_SAVING_JOBS:
-                    self.assertNotIn(
-                        "github.event_name != 'pull_request'",
-                        config_save_if,
-                        f"{job_id}: config cache save must allow PR-branch saves",
-                    )
-                    if job_id == "app-lint-debug":
-                        self.assertIn(
-                            "github.event.pull_request.head.repo.full_name == github.repository",
-                            config_save_if,
-                            "app-lint-debug: config cache save must gate on same-repo pull requests",
-                        )
-                else:
-                    self.assertIn(
-                        "github.event_name != 'pull_request'",
-                        config_save_if,
-                        f"{job_id}: config cache save must skip pull_request events",
-                    )
+                self.assertIn(
+                    "github.event_name != 'pull_request'",
+                    config_save_if,
+                    f"{job_id}: config cache save must skip pull_request events",
+                )
+                self.assertNotIn(
+                    "github.event.pull_request.head.repo.full_name",
+                    config_save_if,
+                    f"{job_id}: config cache save must not gate on pull_request.head.repo.full_name",
+                )
                 self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
                 self.assertIn(
@@ -1207,7 +1191,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(lib_lint_job.get("needs"), ["detect-changes"])
         self.assertEqual(
             lib_lint_job.get("if"),
-            "github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'",
+            "needs.detect-changes.outputs.app == 'true'",
         )
         lib_lint_steps = lib_lint_job["steps"]
         lib_gradle_steps = [
@@ -1243,7 +1227,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(lint_job.get("needs"), ["detect-changes"])
         self.assertEqual(
             lint_job.get("if"),
-            "github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'",
+            "needs.detect-changes.outputs.app == 'true'",
         )
 
         lint_steps = lint_job["steps"]
