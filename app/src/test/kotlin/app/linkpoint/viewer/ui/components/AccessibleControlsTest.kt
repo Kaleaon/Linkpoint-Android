@@ -1234,6 +1234,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCaptureTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCameraTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
@@ -3716,6 +3717,71 @@ class AccessibleControlsTest {
                 "calls outside components/ThemedControls.kt, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
+        )
+    }
+
+    private fun findRawBasicTextFieldWithoutFocusRing(relPath: String, lines: List<String>): List<String> {
+        val codeLines = stripCommentsPreservingLineCount(lines)
+        val rawBasicTextFieldRegex = Regex("""(?<![A-Za-z0-9_])BasicTextField\s*\(""")
+        val focusRingRegex = Regex("""\blinkpointFocusRing(?:Indicator)?\s*\(""")
+        val interactionSourceRegex = Regex("""\binteractionSource\s*=""")
+        val fullCode = codeLines.joinToString("\n")
+        val hasFocusRingWiring = focusRingRegex.find(fullCode) != null && interactionSourceRegex.find(fullCode) != null
+        val violations = mutableListOf<String>()
+
+        for (idx in codeLines.indices) {
+            val codeLine = codeLines[idx]
+            var searchFrom = 0
+            while (searchFrom < codeLine.length) {
+                val match = rawBasicTextFieldRegex.find(codeLine, searchFrom) ?: break
+                searchFrom = match.range.last + 1
+                if (!hasFocusRingWiring) {
+                    violations += "$relPath:${idx + 1}: raw BasicTextField lacks linkpointFocusRing/interactionSource wiring; " +
+                        "use LinkpointInlineTextField or attach linkpointFocusRing"
+                }
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun allUiBasicTextFieldsAttachFocusRing() {
+        val approvedWrapperFiles = setOf("components/AccessibleControls.kt")
+        val violations = mutableListOf<String>()
+        for ((relPath, lines) in readUiKotlinFiles()) {
+            if (relPath in approvedWrapperFiles) continue
+            violations += findRawBasicTextFieldWithoutFocusRing(relPath, lines)
+        }
+
+        assertEquals(
+            "Expected 0 raw BasicTextField calls without linkpointFocusRing/interactionSource wiring " +
+                "outside components/AccessibleControls.kt, found:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    @Test
+    fun rawBasicTextFieldScannerRejectsMissingFocusRingAndAcceptsWiredOrWrapperCalls() {
+        val safeLines = listOf(
+            "// BasicTextField(value = \"\", onValueChange = {})",
+            "LinkpointInlineTextField(value = \"\", onValueChange = {}, fieldLabel = \"Query\")",
+            "val source = remember { MutableInteractionSource() }",
+            "ThemedSurface(modifier = Modifier.linkpointFocusRing(source)) {",
+            "    BasicTextField(value = \"\", onValueChange = {}, interactionSource = source)",
+            "}",
+        )
+        assertEquals(emptyList<String>(), findRawBasicTextFieldWithoutFocusRing("SafeInput.kt", safeLines))
+
+        val violatingLines = listOf(
+            "BasicTextField(value = query, onValueChange = onQueryChange)",
+        )
+        assertEquals(
+            listOf(
+                "UnsafeInput.kt:1: raw BasicTextField lacks linkpointFocusRing/interactionSource wiring; " +
+                    "use LinkpointInlineTextField or attach linkpointFocusRing",
+            ),
+            findRawBasicTextFieldWithoutFocusRing("UnsafeInput.kt", violatingLines),
         )
     }
 

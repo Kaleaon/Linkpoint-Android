@@ -22,9 +22,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -57,19 +55,36 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
+
+object SwissVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "SwissVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactLandscape640dpSwissRailDark",
+        "compactLandscape640dpSwissRailLight",
+        "compactPhone360dpSwissBottomSheetOverlayDark",
+        "compactPhone360dpSwissDialogOverlayLight",
+        "compactPhone360dpSwissLoginScreenLight",
+        "compactPhone360dpSwissMoreScreenDark",
+        "compactPhone360dpSwissNativeControlsLight",
+        "compactPhone360dpSwissNoticesScreenLight",
+        "compactPhone360dpSwissShellDark",
+        "compactPhone360dpSwissShellLight",
+        "tablet1024dpSwissWideRailDark",
+        "tablet1024dpSwissWideRailLight",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for Swiss Grid ([LayoutPacks.SWISS])
@@ -98,6 +113,9 @@ class SwissVisualSnapshotTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val testName = TestName()
 
     private val swissPack by lazy { LayoutPacks.SWISS }
     private val darkPalette by lazy { Palettes.ALL.first { !it.light } }
@@ -134,7 +152,12 @@ class SwissVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = SwissVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+        )
     }
 
     private fun captureDialogOrRootSnapshot(
@@ -142,12 +165,13 @@ class SwissVisualSnapshotTest {
         settleTimeMs: Long = 300L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
-        if (dialogs.isNotEmpty()) {
-            composeRule.onNode(isDialog()).captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
-        } else {
-            composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
-        }
+        val configName = SwissVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+            useDialogRootIfPresent = true,
+        )
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -675,13 +699,5 @@ class SwissVisualSnapshotTest {
             }
         }
         captureDialogOrRootSnapshot(settleTimeMs = 1000L)
-    }
-
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }
