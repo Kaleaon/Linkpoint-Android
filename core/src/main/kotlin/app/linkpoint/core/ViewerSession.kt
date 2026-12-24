@@ -15721,8 +15721,7 @@ class ViewerSession(
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
         val expectedDirGen = assetDiskCache?.dirGeneration()
-        val sep = if ('?' in cap) '&' else '?'
-        val url = "${cap}${sep}notecard_id=$assetId"
+        val url = viewerAssetUrl(cap, "notecard_id", assetId)
         val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
         if (!r.ok) {
             throw java.io.IOException("Could not download notecard (HTTP ${r.status}).")
@@ -32778,6 +32777,9 @@ class ViewerSession(
      */
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
         if (assetType == 7) return readNotecard(assetId).first
+        if (assetId == Messages.NULL_UUID) {
+            throw java.io.IOException("This asset has no readable asset ID.")
+        }
         if (assetType == FT_LANDMARK) {
             return String(fetchLandmarkAssetBytes(assetId, timeoutMs = 20_000), Charsets.UTF_8)
         }
@@ -32791,11 +32793,10 @@ class ViewerSession(
             cached
         } else {
             requireConnected()
-            val cap = _capabilities.value["ViewerAsset"]
+            val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
                 ?: throw java.io.IOException("This region does not advertise ViewerAsset")
             val expectedDirGen = assetDiskCache?.dirGeneration()
-            val sep = if ('?' in cap) '&' else '?'
-            val url = "${cap}${sep}$paramName=$assetId"
+            val url = viewerAssetUrl(cap, paramName, assetId)
             val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
             if (!r.ok) throw java.io.IOException("Asset download failed (HTTP ${r.status})")
             withContext(Dispatchers.IO) {
@@ -41042,6 +41043,27 @@ class ViewerSession(
 
         /** Shared disk cache key prefix for LSL script text assets (`lsltext_id_<uuid>`). */
         internal const val LSL_SCRIPT_CACHE_KEY_PREFIX = "lsltext_id_"
+
+        /**
+         * Build a `ViewerAsset` URL for [paramName]=[assetId], replacing any stale
+         * same-name query parameter already present in the capability URL instead of
+         * appending a duplicate the simulator might resolve to the stale value.
+         * Other query parameters and any fragment are preserved.
+         */
+        internal fun viewerAssetUrl(
+            cap: String,
+            paramName: String,
+            assetId: UUID,
+        ): String {
+            val fragment = cap.substringAfter('#', "")
+            val base = cap.substringBefore('#')
+            val path = base.substringBefore('?')
+            val kept = base.substringAfter('?', "")
+                .split('&')
+                .filter { it.isNotEmpty() && it.substringBefore('=') != paramName }
+            val query = (kept + "$paramName=$assetId").joinToString("&")
+            return if (fragment.isEmpty()) "$path?$query" else "$path?$query#$fragment"
+        }
 
         /** Resolution summary recorded when a script prompt expires upon leaving a region. */
         internal const val REGION_DEPARTURE_EXPIRY_SUMMARY = "Expired (left region)"
