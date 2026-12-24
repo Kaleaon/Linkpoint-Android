@@ -291,6 +291,7 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
@@ -1654,6 +1655,16 @@ class ViewerHost(
         batterySaverEnabledProvider = { batterySaverEnabled.value },
         appInForegroundProvider = { appInForeground.value },
     )
+    private val danceDeckController = ViewerHostDanceDeckController(
+        sessionProvider = { session },
+        hapticsController = hapticsController,
+        selfDisplayNameProvider = {
+            val selfId = session.selfId
+            selfId?.let { session.knownNames.value[it] }?.takeIf { it.isNotBlank() }
+                ?: session.selfName?.takeIf { it.isNotBlank() }
+                ?: "You"
+        },
+    )
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
     internal var chatTranslationControllerRef: ChatTranslationController? = null
@@ -1761,6 +1772,54 @@ class ViewerHost(
         eagerScan = false,
         externalStorageContributors = listOf(
             ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP,
+                purgePriority = -6,
+                bytesUsedProvider = {
+                    ViewportVideoRecorder.orphanClipBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    ViewportVideoRecorder.reclaimOrphanClipBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES,
+                purgePriority = -5,
+                bytesUsedProvider = {
+                    InboundShareStager.stagedBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    val activeUpload = pendingInboundUpload.value
+                    val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+                    val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+                    InboundShareStager.reclaimStaleBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                        keepFilePath = activeStagedPath,
+                        keepDirPath = activeBatchDir,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL,
+                purgePriority = -4,
+                bytesUsedProvider = {
+                    BulkUploadSpooler.spooledBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    BulkUploadSpooler.reclaimStaleBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                        keepDirPath = activeBulkUploadSpoolDirPath,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_UPDATE_APKS,
                 purgePriority = -3,
                 bytesUsedProvider = {
@@ -1816,6 +1875,7 @@ class ViewerHost(
                         ExternalStorageSnapshot(
                             sharedBytes = snapshot.sharedBytes,
                             perGridBytes = snapshot.perGridBytes,
+                            sharedReclaimableBytes = 0L,
                         )
                     }
                 },
@@ -1827,7 +1887,10 @@ class ViewerHost(
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
                 purgePriority = 1,
-                bytesUsedProvider = { chatTranslationControllerRef?.cachedStorageBytes() ?: 0L },
+                snapshotProvider = {
+                    chatTranslationControllerRef?.externalStorageSnapshot()
+                        ?: ExternalStorageSnapshot(sharedReclaimableBytes = 0L)
+                },
                 reclaimer = { bytesToFree ->
                     chatTranslationControllerRef?.reclaimUnusedLanguagePacksBlocking(bytesToFree) ?: PurgeResult()
                 },
@@ -2671,8 +2734,8 @@ class ViewerHost(
         hideLocation = parcelAudioHideLocation,
         trackJournalStore = trackJournalStore,
         autoReconnectActive = parcelAudioAutoReconnectActive,
-        musicBeatProcessor = hapticsController.parcelAudioBeatProcessor,
-        onMusicPlaybackInactive = hapticsController::onMusicPlaybackInactive,
+        musicBeatProcessor = danceDeckController.parcelAudioBeatProcessor,
+        onMusicPlaybackInactive = danceDeckController::onMusicPlaybackInactive,
         headsetPttStandbyActive = backgroundHeadsetPttStandbyActive,
         onMediaButtonEvent = ::dispatchBackgroundHeadsetPttMediaButton,
         mediaDomainFilter = mediaDomainFilterStore,
@@ -5261,6 +5324,10 @@ class ViewerHost(
     val musicBeatHapticsEnabled get() = hapticsController.musicBeatHapticsEnabled
     val musicBeatHapticsIntensity get() = hapticsController.musicBeatHapticsIntensity
     val worldHaptics: WorldHapticEngine get() = hapticsController.worldHaptics
+    val parcelBeatHub get() = danceDeckController.parcelBeatHub
+    val beatClock get() = danceDeckController.beatClock
+    val danceDeckState get() = danceDeckController.danceDeckState
+    val syncedGroupDanceState get() = danceDeckController.syncedGroupDanceState
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
@@ -6344,6 +6411,7 @@ class ViewerHost(
             }
         }
         hapticsController.attachObservers(scope, session, displayPowerMonitor)
+        danceDeckController.attachObservers(scope, session)
         scope.launch {
             displayPowerMonitor.externalDisplays.collect { displays ->
                 _externalPresentationState.update { current ->
@@ -9534,6 +9602,19 @@ class ViewerHost(
                             bypassGraceWindow = true,
                         )
                         val _ = uiSounds.reclaimCachedWavs(Long.MAX_VALUE)
+                        val activeUpload = pendingInboundUpload.value
+                        val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+                        val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+                        val _ = InboundShareStager.cleanupStaleFiles(
+                            cacheDir = app.cacheDir,
+                            keepFilePath = activeStagedPath,
+                            keepDirPath = activeBatchDir,
+                        )
+                        val _ = BulkUploadSpooler.cleanupStaleDirs(
+                            cacheDir = app.cacheDir,
+                            keepDirPath = activeBulkUploadSpoolDirPath,
+                        )
+                        val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
                         recentTeleportLocations.value = emptyList()
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
@@ -10273,6 +10354,7 @@ class ViewerHost(
 
     /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
     fun teleportToLocation(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 25f) {
+        if (session.state.value != ConnectionState.CONNECTED) return
         val target = regionName.trim()
         if (target.isEmpty()) return
         scope.launch {
@@ -15868,6 +15950,7 @@ class ViewerHost(
                 cacheDir = app.cacheDir,
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
+            val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         }
         if (aggressive) {
@@ -16122,16 +16205,22 @@ class ViewerHost(
     fun setHud2dClusterPosition(
         clusterId: Hud2dClusterId,
         position: Hud2dClusterPosition,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
     ) {
-        updateHudOverlayLayoutSettings { it.withClusterPosition(clusterId, position) }
+        updateHudOverlayLayoutSettings { it.withClusterPosition(clusterId, position, orientation) }
     }
 
-    fun clearHud2dClusterPosition(clusterId: Hud2dClusterId) {
-        updateHudOverlayLayoutSettings { it.withoutClusterPosition(clusterId) }
+    fun clearHud2dClusterPosition(
+        clusterId: Hud2dClusterId,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ) {
+        updateHudOverlayLayoutSettings { it.withoutClusterPosition(clusterId, orientation) }
     }
 
-    fun resetHud2dClusterPositions() {
-        updateHudOverlayLayoutSettings { it.withClearedClusterPositions() }
+    fun resetHud2dClusterPositions(
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ) {
+        updateHudOverlayLayoutSettings { it.withClearedClusterPositions(orientation) }
     }
 
     fun requestHud2dEditLayoutMode() {
@@ -17600,6 +17689,38 @@ class ViewerHost(
     }
 
     fun cycleAoStandNow() = stepAoSlotNow(AoStepDirection.NEXT)
+
+    // ---- Unified Beat Clock, Dance Deck & Synced Group Dance -----------------------------------
+
+    fun setDanceDeckVisible(visible: Boolean) = danceDeckController.setDanceDeckVisible(visible)
+
+    fun addDanceToDeck(item: InventoryItem) = danceDeckController.addDance(item)
+
+    fun removeDanceFromDeck(assetId: UUID) = danceDeckController.removeDance(assetId)
+
+    fun moveDanceInDeck(fromIndex: Int, toIndex: Int) = danceDeckController.moveDance(fromIndex, toIndex)
+
+    fun setDanceBarInterval(interval: app.linkpoint.core.tools.DanceBarInterval) = danceDeckController.setBarInterval(interval)
+
+    fun playDanceNow(assetId: UUID) = danceDeckController.playDanceNow(assetId)
+
+    fun toggleDanceDeckPlayback() = danceDeckController.togglePlayback()
+
+    fun setDanceDeckPlaying(playing: Boolean) = danceDeckController.setPlaying(playing)
+
+    fun tapDanceTempo() = danceDeckController.recordTapTempo()
+
+    fun clearManualDanceTempo() = danceDeckController.clearManualTempo()
+
+    fun startSyncedGroupDance() = danceDeckController.startSyncedGroupDance()
+
+    fun inviteNearbyToSyncedDance(peerId: UUID, peerName: String) = danceDeckController.inviteNearbyToSyncedDance(peerId, peerName)
+
+    fun acceptSyncedDanceInvite() = danceDeckController.acceptSyncedDanceInvite()
+
+    fun declineSyncedDanceInvite() = danceDeckController.declineSyncedDanceInvite()
+
+    fun leaveSyncedGroupDance() = danceDeckController.leaveSyncedGroupDance()
 
     /**
      * Fetches a ZHAO-II / Firestorm AO configuration notecard from inventory, loads its parent

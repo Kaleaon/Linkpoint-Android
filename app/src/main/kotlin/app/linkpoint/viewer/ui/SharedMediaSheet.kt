@@ -140,6 +140,7 @@ import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1970,13 +1971,16 @@ private fun TransportCircleButton(
     stateDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     ThemedClickableSurface(
         onClick = onClick,
         enabled = enabled,
         shape = LocalLinkpointLook.current.buttonShape,
-        color = if (enabled) cs.surfaceContainerHigh else cs.surfaceContainer,
-        contentColor = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.45f),
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = if (enabled) 1f else 0.4f)),
+        color = if (enabled) cs.surfaceContainerHigh else stateTokens.filledTonalIconButtonDisabledContainerColor,
+        contentColor = if (enabled) cs.onSurface else stateTokens.filledTonalIconButtonDisabledContentColor,
+        border = LocalLinkpointLook.current.borderStroke(
+            color = if (enabled) cs.outlineVariant else stateTokens.buttonOutlinedDisabledBorderColor,
+        ),
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .then(

@@ -56,6 +56,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -344,8 +346,9 @@ internal data class SoundRadarCaptionPillContrastColors(
 internal fun resolveSoundRadarCaptionPillContrastColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
+    look: ResolvedLook,
 ): SoundRadarCaptionPillContrastColors {
-    val fill = colorScheme.surface.copy(alpha = 0.90f)
+    val fill = colorScheme.hudOverlaySurface(look)
     val darkBackdrop = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
     val brightBackdrop = Color(red = 1f, green = 1f, blue = 1f, alpha = 1f)
     fun compositeOver(fg: Color, bg: Color): Color {
@@ -546,7 +549,7 @@ internal fun SoundRadarOverlayContent(
     }
     val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
     val aeroRingBase = remember(cs) { cs.surfaceContainerHigh.copy(alpha = 0.86f) }
-    val pillColors = remember(cs, lp) { resolveSoundRadarCaptionPillContrastColors(cs, lp) }
+    val pillColors = remember(cs, lp, look) { resolveSoundRadarCaptionPillContrastColors(cs, lp, look) }
     val pillFrameStyle = remember(pack, look, cs, lp, glassEnabled) {
         resolveViewportHoverTooltipFrameStyle(
             layout = pack,

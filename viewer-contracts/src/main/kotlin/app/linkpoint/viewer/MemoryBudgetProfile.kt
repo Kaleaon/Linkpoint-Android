@@ -61,6 +61,8 @@ data class MemoryBudgetProfile(
     val sharedTexturePoolBytes: Long,
     val sharedGeometryPoolBytes: Long,
     val sharedRiggedGeometryPoolBytes: Long,
+    val splitSpecularPackCacheBytes: Long = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES,
+    val splitSpecularPackCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES,
     // Off-heap direct native staging/scratch pools
     val textureStagingPoolBytes: Long,
     val textureStagingSlabBytes: Int,
@@ -68,6 +70,8 @@ data class MemoryBudgetProfile(
     val geometryScratchSlabBytes: Int,
     // GPU / unified-RAM texture, material & geometry caches
     val gpuTextureBudgetBytes: Long,
+    val gpuSplitSpecularCacheBytes: Long = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES,
+    val gpuSplitSpecularCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES,
     val gpuPrimCacheBytes: Long,
     val gpuPrimCacheEntries: Int,
     val gpuFoliageCacheBytes: Long,
@@ -89,7 +93,7 @@ data class MemoryBudgetProfile(
         get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
 
     /**
-     * Sum of all 17 independent JVM-heap-resident caches.
+     * Sum of all 18 independent JVM-heap-resident caches.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -111,7 +115,8 @@ data class MemoryBudgetProfile(
             mapTileCacheBytes +
             localTextureCacheBytes +
             sharedTexturePoolBytes +
-            sharedGeometryPoolBytes
+            sharedGeometryPoolBytes +
+            splitSpecularPackCacheBytes
 
     /** Sum of off-heap native direct-buffer staging pools. */
     val totalNativeStagingPoolBytes: Long
@@ -240,11 +245,15 @@ data class MemoryBudgetProfile(
                     sharedTexturePoolBytes = sharedTexBytes,
                     sharedGeometryPoolBytes = sharedGeomBytes,
                     sharedRiggedGeometryPoolBytes = sharedRiggedBytes,
+                    splitSpecularPackCacheBytes = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES,
+                    splitSpecularPackCacheEntries = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES,
                     textureStagingPoolBytes = RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_POOL_BYTES,
                     textureStagingSlabBytes = RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_SLAB_BYTES,
                     geometryScratchPoolBytes = RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
                     geometryScratchSlabBytes = RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES,
                     gpuTextureBudgetBytes = effVramMb * MIB,
+                    gpuSplitSpecularCacheBytes = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES,
+                    gpuSplitSpecularCacheEntries = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES,
                     gpuPrimCacheBytes = RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES,
                     gpuPrimCacheEntries = RenderMemoryBudget.DEFAULT_MAX_PRIM_ENTRIES,
                     gpuFoliageCacheBytes = RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_BYTES,
@@ -328,8 +337,12 @@ data class MemoryBudgetProfile(
 
             val vramScale = (effVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
             val minSharedFloorBytes = if (effectiveHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
-            val maxSharedTex = heapShare(17L, RenderMemoryBudget.DEFAULT_MAX_TEXTURE_POOL_BYTES)
-            val maxSharedGeom = heapShare(15L, RenderMemoryBudget.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
+            val maxSharedTex = heapShare(15L, RenderMemoryBudget.DEFAULT_MAX_TEXTURE_POOL_BYTES)
+            val maxSharedGeom = heapShare(14L, RenderMemoryBudget.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
+            val splitSpecularPackBytes = heapShare(3L, RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES)
+            val splitSpecularPackEntries = (RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES * heapRatio)
+                .toInt()
+                .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES)
             val sharedTexBytes = minOf(
                 maxSharedTex,
                 maxOf(minOf(minSharedFloorBytes, maxSharedTex), (maxSharedTex.toDouble() * vramScale).toLong()),
@@ -363,6 +376,12 @@ data class MemoryBudgetProfile(
             val gpuTextureBytes = (effVramMb * MIB * deviceRamRatio)
                 .toLong()
                 .coerceIn(32L * MIB, effVramMb * MIB)
+            val gpuSplitSpecularBytes = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES * unifiedScale)
+                .toLong()
+                .coerceIn(2L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES)
+            val gpuSplitSpecularEntries = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES * unifiedScale)
+                .toInt()
+                .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES)
             val gpuPrimBytes = (RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES * unifiedScale)
                 .toLong()
                 .coerceIn(2L * MIB, RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES)
@@ -432,11 +451,15 @@ data class MemoryBudgetProfile(
                 sharedTexturePoolBytes = sharedTexBytes,
                 sharedGeometryPoolBytes = sharedGeomBytes,
                 sharedRiggedGeometryPoolBytes = sharedRiggedBytes,
+                splitSpecularPackCacheBytes = splitSpecularPackBytes,
+                splitSpecularPackCacheEntries = splitSpecularPackEntries,
                 textureStagingPoolBytes = textureStagingBytes,
                 textureStagingSlabBytes = textureStagingSlabBytes,
                 geometryScratchPoolBytes = geometryScratchBytes,
                 geometryScratchSlabBytes = geometryScratchSlabBytes,
                 gpuTextureBudgetBytes = gpuTextureBytes,
+                gpuSplitSpecularCacheBytes = gpuSplitSpecularBytes,
+                gpuSplitSpecularCacheEntries = gpuSplitSpecularEntries,
                 gpuPrimCacheBytes = gpuPrimBytes,
                 gpuPrimCacheEntries = gpuPrimEntries,
                 gpuFoliageCacheBytes = gpuFoliageBytes,

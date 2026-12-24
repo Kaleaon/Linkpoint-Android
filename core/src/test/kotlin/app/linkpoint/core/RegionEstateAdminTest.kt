@@ -766,7 +766,7 @@ class RegionEstateAdminTest {
             val bakeMsg = Messages.parse(Msg.EstateOwnerMessage, bakeBody) as Incoming.EstateOwnerMessage
             assertEquals(listOf("bake"), bakeMsg.params)
 
-            // 4. ModifyRegion capability sends PBR terrain_materials LLSD payload
+            // 4. ModifyRegion capability sends PBR terrain material IDs and transforms LLSD payload
             session.setCapabilitiesForTest(mapOf("ModifyRegion" to "https://cap.test/modify-region"))
             assertTrue(session.hasModifyRegionCapability)
             val matIds = listOf(UUID.randomUUID(), null, UUID.randomUUID(), UUID.randomUUID())
@@ -776,25 +776,24 @@ class RegionEstateAdminTest {
                 TextureTransform(scaleU = 0.5f, scaleV = 0.5f),
                 TextureTransform(rotation = 0.75f),
             )
-            assertTrue(session.setTerrainPbrMaterials(matIds, transforms))
+            assertTrue(session.setRegionTerrainMaterials(matIds, transforms))
             assertEquals(1, postedCapBodies.size)
             val parsedCap = Llsd.parseXml(postedCapBodies.first().second.toByteArray()).asLlsdMap()!!
-            val materials = parsedCap["terrain_materials"].asLlsdList()!!
-            assertEquals(4, materials.size)
-            val firstMat = materials[0].asLlsdMap()!!
-            assertEquals(matIds[0], firstMat["asset_id"])
-            assertEquals(2.0, firstMat["scale_u"] as Double, 1e-6)
-            assertEquals(3.0, firstMat["scale_v"] as Double, 1e-6)
-            assertEquals(0.25, firstMat["offset_u"] as Double, 1e-6)
-            assertEquals(-0.5, firstMat["offset_v"] as Double, 1e-6)
-            assertEquals(1.5, firstMat["rotation"] as Double, 1e-6)
-            val secondMat = materials[1].asLlsdMap()!!
-            assertEquals(Messages.NULL_UUID, secondMat["asset_id"])
+            val sentIds = parsedCap["terrain_material_ids"].asLlsdList()!!
+            assertEquals(4, sentIds.size)
+            assertEquals(matIds[0], sentIds[0])
+            assertEquals(Messages.NULL_UUID, sentIds[1])
+            val sentTransforms = parsedCap["terrain_material_transforms"].asLlsdList()!!
+            assertEquals(4, sentTransforms.size)
+            val firstXf = sentTransforms[0].asLlsdMap()!!
+            assertEquals(listOf(2.0, 3.0), firstXf["scale"].asLlsdList())
+            assertEquals(listOf(0.25, -0.5), firstXf["offset"].asLlsdList())
+            assertEquals(1.5, firstXf["rotation"] as Double, 1e-6)
 
             // 5. Missing ModifyRegion capability falls back cleanly without throwing
             session.setCapabilitiesForTest(emptyMap())
             assertFalse(session.hasModifyRegionCapability)
-            assertFalse(session.setTerrainPbrMaterials(matIds, transforms))
+            assertFalse(session.setRegionTerrainMaterials(matIds, transforms))
 
             session.logout()
         } finally {
