@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -38,6 +40,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +67,33 @@ class LandscapeScrollAndSheetLayoutRobolectricTest {
         override val containerSize: IntSize,
     ) : WindowInfo {
         override val isWindowFocused: Boolean = true
+    }
+
+    @Test
+    fun compactViewportUsesMeasuredWindowWithStrictBreakpoints() {
+        val windowSize = mutableStateOf(IntSize(359, 600))
+        var compact: Pair<Boolean, Boolean>? = null
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f),
+                LocalWindowInfo provides LandscapeWindowInfo(windowSize.value),
+            ) {
+                val widthCompact = rememberIsUltraCompactWidth()
+                val viewportCompact = rememberIsCompactViewport()
+                SideEffect { compact = widthCompact to viewportCompact }
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(true to true, compact)
+            windowSize.value = IntSize(360, 599)
+        }
+        composeRule.runOnIdle {
+            assertEquals(false to true, compact)
+            windowSize.value = IntSize(360, 600)
+        }
+        composeRule.runOnIdle {
+            assertEquals(false to false, compact)
+        }
     }
 
     @Composable
