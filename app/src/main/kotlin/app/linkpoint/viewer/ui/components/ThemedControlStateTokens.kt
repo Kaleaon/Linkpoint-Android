@@ -988,11 +988,7 @@ internal fun resolveThemedButtonColors(
 ): ButtonColors {
     val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
     val glossHighlight = if (isGloss) {
-        if (ColorContrast.relativeLuminance(colorScheme.surface) > 0.35) {
-            colorScheme.surfaceContainerLowest
-        } else {
-            colorScheme.onSurface
-        }
+        ColorContrast.specularHighlightFor(colorScheme)
     } else {
         Color.Transparent
     }
@@ -1053,12 +1049,6 @@ private fun opaqueOverBackground(color: Color, backgroundOpaque: Color): Color =
     color.copy(alpha = 1f)
 }
 
-private fun glossHighlightFor(colorScheme: ColorScheme): Color = if (ColorContrast.relativeLuminance(colorScheme.surface) > 0.35) {
-    colorScheme.surfaceContainerLowest
-} else {
-    colorScheme.onSurface
-}
-
 /**
  * Calibrates caller-supplied [ButtonColors] so enabled colors are preserved on non-gloss themes,
  * [SurfaceTreatment.GLOSS] buttons maintain [ColorContrast.WCAG_AA_TEXT] readability via
@@ -1090,7 +1080,7 @@ internal fun calibrateThemedButtonColors(
         val glossBase = opaqueOverBackground(enabledContainer, cardSurfaceOpaque)
         ColorContrast.bestOnGlossedColor(
             base = glossBase,
-            highlight = glossHighlightFor(colorScheme),
+            highlight = ColorContrast.specularHighlightFor(colorScheme),
             preferred = rawEnabledContent,
             alternate = colorScheme.onSurface,
             minRatio = ColorContrast.WCAG_AA_TEXT,

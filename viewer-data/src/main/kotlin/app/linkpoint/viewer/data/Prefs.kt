@@ -1110,6 +1110,34 @@ class Prefs(
         return loadCustomGrids()
     }
 
+    fun updateCustomGrid(existingKey: String, updatedGrid: Grid): List<Grid> {
+        val cleanExistingKey = existingKey.trim().lowercase(Locale.US)
+        require(cleanExistingKey.isNotEmpty()) { "Custom grid key cannot be blank." }
+        require(cleanExistingKey !in Grid.PRESET_KEYS) { "Preset grids cannot be edited." }
+        val existing = loadCustomGrids()
+        val existingIndex = existing.indexOfFirst { it.key.trim().lowercase(Locale.US) == cleanExistingKey }
+        require(existingIndex >= 0) { "Custom grid not found: $existingKey" }
+        val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(updatedGrid.loginUrl) }.getOrDefault(updatedGrid.loginUrl)
+        val preservedKey = existing[existingIndex].key
+        val replacement = updatedGrid.copy(
+            key = preservedKey,
+            loginUrl = normalizedUrl,
+        )
+        val incomingScope = GridCacheKey.fromGrid(replacement)
+        val duplicateOther = existing.withIndex().any { (index, other) ->
+            index != existingIndex && (
+                (normalizedUrl.isNotEmpty() && other.loginUrl.equals(normalizedUrl, ignoreCase = true)) ||
+                    GridCacheKey.fromGrid(other) == incomingScope
+                )
+        }
+        require(!duplicateOther) { "Another custom grid already uses this login URI." }
+        val updated = existing.toMutableList().apply {
+            this[existingIndex] = replacement
+        }
+        saveCustomGrids(updated)
+        return loadCustomGrids()
+    }
+
     fun removeCustomGrid(key: String): List<Grid> {
         val rawTrimmed = key.trim()
         val cleanKey = rawTrimmed.lowercase(Locale.US)
@@ -1349,6 +1377,33 @@ class Prefs(
     ) = writeLovenseTrustedOwners(owners, gridScope)
 
     fun loadLovenseConfig(gridScope: String = activeGridCacheKey): app.linkpoint.core.tools.LovenseConfig = readLovenseConfig(gridScope)
+
+    /** Enable Firestorm/Linkpoint LSL Client Bridge auto-connect (default true). */
+    var lslBridgeEnabled: Boolean
+        get() = sp.getBoolean("lsl_bridge_enabled", true)
+        set(v) = sp.edit { putBoolean("lsl_bridge_enabled", v) }
+
+    /** Enable high-altitude Flight Assist boost above 200m up to 4096m (default false). */
+    var lslBridgeFlightAssistEnabled: Boolean
+        get() = sp.getBoolean("lsl_bridge_flight_assist_enabled", false)
+        set(v) = sp.edit { putBoolean("lsl_bridge_flight_assist_enabled", v) }
+
+    /** Enable anti-push MoveLock anchoring over the LSL bridge (default false). */
+    var lslBridgeMoveLockEnabled: Boolean
+        get() = sp.getBoolean("lsl_bridge_movelock_enabled", false)
+        set(v) = sp.edit { putBoolean("lsl_bridge_movelock_enabled", v) }
+
+    /** Temporarily release MoveLock while intentional directional movement occurs (default true). */
+    var lslBridgeMoveLockAutoRelease: Boolean
+        get() = sp.getBoolean("lsl_bridge_movelock_auto_release", true)
+        set(v) = sp.edit { putBoolean("lsl_bridge_movelock_auto_release", v) }
+
+    fun loadLslBridgeConfig(): app.linkpoint.core.tools.LslBridgeConfig = app.linkpoint.core.tools.LslBridgeConfig(
+        enabled = lslBridgeEnabled,
+        flightAssistEnabled = lslBridgeFlightAssistEnabled,
+        moveLockEnabled = lslBridgeMoveLockEnabled,
+        moveLockAutoRelease = lslBridgeMoveLockAutoRelease,
+    ).normalized()
 
     /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
     var vramBudgetMb: Int

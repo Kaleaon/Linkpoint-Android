@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.ColorContrast
@@ -11,12 +12,15 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlContentColor
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveThemedButtonGlossStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -455,6 +459,257 @@ class AeroGlossContrastContractTest {
 
         assertTrue(
             "Desktop Aero bar & taskbar control WCAG AA contrast failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun all171AeroPalettePairsPassWcagAaForRawCanonicalAndRuntimeResolvedTokens() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val targetKeys = listOf("aero", "aero_aurora", "aurora")
+        val rawFailures = mutableListOf<String>()
+        val runtimeFailures = mutableListOf<String>()
+        var rawChecked = 0
+        var runtimeChecked = 0
+
+        fun auditPaletteSet(
+            tag: String,
+            highlight: Color,
+            accent: Color,
+            surfaces: List<Pair<String, Color>>,
+            foregrounds: List<Triple<String, Color, Double>>,
+            containerPairs: List<Triple<String, Color, Color>>,
+            failures: MutableList<String>,
+        ): Int {
+            var checked = 0
+            for ((fgName, fgColor, minRatio) in foregrounds) {
+                for ((surfName, surfColor) in surfaces) {
+                    val surfLum = ColorContrast.relativeLuminance(surfColor)
+                    val upperSurface = ColorContrast.aeroGlossCompositedSurface(surfColor, highlight)
+                    val bottomSurface = ColorContrast.blend(
+                        surfColor,
+                        accent,
+                        ColorContrast.aeroGlossBottomPeak(surfLum),
+                    )
+                    for ((mode, bgColor) in listOf("base" to surfColor, "upper" to upperSurface, "bottom" to bottomSurface)) {
+                        checked += 1
+                        val ratio = ColorContrast.contrastRatio(fgColor, bgColor)
+                        if (ratio < minRatio) {
+                            failures += "$tag $fgName on $surfName.$mode: ${"%.2f".format(ratio)}:1 < $minRatio:1"
+                        }
+                    }
+                }
+            }
+            for ((pairName, fgColor, containerColor) in containerPairs) {
+                checked += 1
+                val containerLum = ColorContrast.relativeLuminance(containerColor)
+                val upperContainer = ColorContrast.aeroGlossCompositedSurface(containerColor, highlight)
+                val bottomContainer = ColorContrast.blend(
+                    containerColor,
+                    accent,
+                    ColorContrast.aeroGlossBottomPeak(containerLum),
+                )
+                for ((mode, bgColor) in listOf("base" to containerColor, "upper" to upperContainer, "bottom" to bottomContainer)) {
+                    val ratio = ColorContrast.contrastRatio(fgColor, bgColor)
+                    if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag $pairName.$mode: ${"%.2f".format(ratio)}:1 < 4.5:1"
+                    }
+                }
+            }
+            return checked
+        }
+
+        for (key in targetKeys) {
+            val palette = Palettes.byKey(key)
+            assertEquals("Expected canonical palette '$key'", key, palette.key)
+            fun rawColor(token: String): Color = Color(palette.c.getValue(token))
+
+            val rawInk = rawColor("ink")
+            val rawHighlight = if (palette.light) {
+                ColorContrast.blend(Color.White, rawInk, 0.18f)
+            } else {
+                ColorContrast.blend(rawInk, Color.White, 0.65f)
+            }
+            val rawSec = rawColor("sec")
+            rawChecked += auditPaletteSet(
+                tag = "raw:$key",
+                highlight = rawHighlight,
+                accent = rawSec,
+                surfaces = listOf(
+                    "bg" to rawColor("bg"),
+                    "surf" to rawColor("surf"),
+                    "surf2" to rawColor("surf2"),
+                ),
+                foregrounds = listOf(
+                    Triple("ink", rawInk, ColorContrast.WCAG_AA_TEXT),
+                    Triple("ink2", rawColor("ink2"), ColorContrast.WCAG_AA_TEXT),
+                    Triple("muted", rawColor("muted"), ColorContrast.WCAG_AA_TEXT),
+                    Triple("pri", rawColor("pri"), ColorContrast.WCAG_AA_TEXT),
+                    Triple("sec", rawSec, ColorContrast.WCAG_AA_TEXT),
+                    Triple("outv", rawColor("outv"), ColorContrast.WCAG_AA_CHROME),
+                ),
+                containerPairs = listOf(
+                    Triple("onpri/pri", rawColor("onpri"), rawColor("pri")),
+                    Triple("onsec/sec", rawColor("onsec"), rawSec),
+                    Triple("onpriC/priC", rawColor("onpriC"), rawColor("priC")),
+                ),
+                failures = rawFailures,
+            )
+
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack, cs)
+            val runtimeHighlight = ColorContrast.specularHighlightFor(cs, extra)
+            runtimeChecked += auditPaletteSet(
+                tag = "runtime:$key",
+                highlight = runtimeHighlight,
+                accent = cs.secondary,
+                surfaces = listOf(
+                    "bg" to cs.background,
+                    "surf" to cs.surface,
+                    "surf2" to cs.surfaceContainerHigh,
+                ),
+                foregrounds = listOf(
+                    Triple("onSurface", cs.onSurface, ColorContrast.WCAG_AA_TEXT),
+                    Triple("onSurfaceVariant", cs.onSurfaceVariant, ColorContrast.WCAG_AA_TEXT),
+                    Triple("mutedOnSurface", extra.mutedOnSurface, ColorContrast.WCAG_AA_TEXT),
+                    Triple("primary", cs.primary, ColorContrast.WCAG_AA_TEXT),
+                    Triple("secondary", cs.secondary, ColorContrast.WCAG_AA_TEXT),
+                    Triple("outlineVariant", cs.outlineVariant, ColorContrast.WCAG_AA_CHROME),
+                ),
+                containerPairs = listOf(
+                    Triple("onPrimary/primary", cs.onPrimary, cs.primary),
+                    Triple("onSecondary/secondary", cs.onSecondary, cs.secondary),
+                    Triple("onPrimaryContainer/primaryContainer", cs.onPrimaryContainer, cs.primaryContainer),
+                ),
+                failures = runtimeFailures,
+            )
+        }
+
+        assertEquals("Raw Aero contrast audit must cover all 171 pairs (3 palettes × 57 pairs)", 171, rawChecked)
+        assertEquals("Runtime Aero contrast audit must cover all 171 pairs (3 palettes × 57 pairs)", 171, runtimeChecked)
+        assertTrue(
+            "Raw canonical Aero WCAG AA contrast failures:\n" + rawFailures.joinToString("\n"),
+            rawFailures.isEmpty(),
+        )
+        assertTrue(
+            "Runtime-resolved Aero WCAG AA contrast failures:\n" + runtimeFailures.joinToString("\n"),
+            runtimeFailures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun buttonAndSurfaceGlossHelpersUnifySpecularHighlightAndClampTopEdgeAlpha() {
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val expectedHighlight = ColorContrast.specularHighlightFor(cs, extra)
+                val expectedSchemeHighlight = ColorContrast.specularHighlightFor(cs)
+                val tag = "${palette.key}×${pack.key}"
+
+                assertEquals(
+                    "$tag specularHighlightFor(cs, extra) must align with specularHighlightFor(cs)",
+                    expectedSchemeHighlight,
+                    expectedHighlight,
+                )
+
+                for (glossBase in listOf(look.primaryButtonContainer, look.tonalButtonContainer, cs.surfaceContainerHigh)) {
+                    val baseLum = ColorContrast.relativeLuminance(glossBase)
+                    val upperPeak = ColorContrast.aeroGlossUpperPeak(baseLum)
+
+                    val enabledGloss = resolveThemedButtonGlossStyle(
+                        glossBase = glossBase,
+                        colorScheme = cs,
+                        extra = extra,
+                        glassEnabled = true,
+                    )
+                    val disabledGloss = resolveThemedButtonGlossStyle(
+                        glossBase = glossBase,
+                        colorScheme = cs,
+                        extra = extra,
+                        glassEnabled = false,
+                    )
+
+                    assertEquals("$tag button gloss highlight (glass=true)", expectedHighlight, enabledGloss.highlightColor)
+                    assertEquals("$tag button gloss highlight (glass=false)", expectedHighlight, disabledGloss.highlightColor)
+                    assertEquals("$tag button sheenPeak (glass=true)", upperPeak, enabledGloss.sheenPeak, 0.0001f)
+                    assertEquals("$tag button sheenPeak (glass=false)", upperPeak * 0.75f, disabledGloss.sheenPeak, 0.0001f)
+                    assertEquals(
+                        "$tag button topEdgeAlpha must scale from aeroGlossUpperPeak (glass=true)",
+                        (upperPeak * 1.8f).coerceAtMost(ColorContrast.AERO_GLOSS_LIGHT_PEAK * 1.8f),
+                        enabledGloss.topEdgeAlpha,
+                        0.0001f,
+                    )
+                    assertEquals(
+                        "$tag button topEdgeAlpha must scale from aeroGlossUpperPeak (glass=false)",
+                        (upperPeak * 0.75f * 1.8f).coerceAtMost(ColorContrast.AERO_GLOSS_LIGHT_PEAK * 1.8f),
+                        disabledGloss.topEdgeAlpha,
+                        0.0001f,
+                    )
+                    assertTrue(
+                        "$tag topEdgeAlpha must stay below fixed 0.42f washout cap (got ${enabledGloss.topEdgeAlpha})",
+                        enabledGloss.topEdgeAlpha < 0.40f,
+                    )
+                    assertTrue(
+                        "$tag glass-disabled topEdgeAlpha must be strictly lower than glass-enabled",
+                        disabledGloss.topEdgeAlpha < enabledGloss.topEdgeAlpha,
+                    )
+                }
+
+                // Calibrated filled buttons must pass >= 4.5:1 against both base and specularHighlightFor glossed surface
+                for ((variant, container, preferredFg) in listOf(
+                    Triple(ThemedButtonVariant.PRIMARY, look.primaryButtonContainer, look.primaryButtonContent),
+                    Triple(ThemedButtonVariant.TONAL, look.tonalButtonContainer, look.tonalButtonContent),
+                )) {
+                    val calibrated = calibrateThemedButtonColors(
+                        colors = ButtonColors(
+                            containerColor = container,
+                            contentColor = preferredFg,
+                            disabledContainerColor = Color.Unspecified,
+                            disabledContentColor = Color.Unspecified,
+                        ),
+                        variant = variant,
+                        look = look,
+                        colorScheme = cs,
+                    )
+                    val glossed = ColorContrast.aeroGlossCompositedSurface(container, expectedSchemeHighlight)
+                    val glossedRatio = ColorContrast.contrastRatio(calibrated.contentColor, glossed)
+                    val baseRatio = ColorContrast.contrastRatio(calibrated.contentColor, container)
+                    if (glossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag calibrateThemedButtonColors($variant) vs glossed ${"%.2f".format(glossedRatio)}:1 < 4.5:1"
+                    }
+                    if (baseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag calibrateThemedButtonColors($variant) vs base ${"%.2f".format(baseRatio)}:1 < 4.5:1"
+                    }
+                }
+
+                // resolveThemedSurfaceStyle must match bestOnGlossedColor with ColorContrast.specularHighlightFor(cs)
+                for (role in ThemedSurfaceRole.entries) {
+                    val style = resolveThemedSurfaceStyle(look = look, colorScheme = cs, role = role)
+                    if (style.containerColor != Color.Transparent) {
+                        val baseBg = style.containerColor.copy(alpha = 1f)
+                        val expectedContent = ColorContrast.bestOnGlossedColor(
+                            base = baseBg,
+                            highlight = expectedSchemeHighlight,
+                            preferred = if (role == ThemedSurfaceRole.CARD) look.cardContentColor else cs.onSurface,
+                            alternate = cs.onBackground,
+                            minRatio = ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertEquals(
+                            "$tag resolveThemedSurfaceStyle($role) must evaluate gloss contrast with specularHighlightFor",
+                            expectedContent,
+                            style.contentColor,
+                        )
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Unified button/surface gloss highlight contract failures:\n" + failures.joinToString("\n"),
             failures.isEmpty(),
         )
     }

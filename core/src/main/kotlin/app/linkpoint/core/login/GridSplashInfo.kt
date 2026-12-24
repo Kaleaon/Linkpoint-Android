@@ -71,7 +71,7 @@ object GridInfoClient {
                         errorKind = GridLiveErrorKind.InfoHttp(r.status),
                     )
                 } else {
-                    parseOpenSimGridInfo(r.text, grid.label)
+                    parseOpenSimGridInfo(r.text, grid.label, allowCleartext = grid.allowCleartextCaps)
                 }
             }.getOrElse { e ->
                 GridLiveInfo(
@@ -115,7 +115,11 @@ object GridInfoClient {
     }
 
     /** Parse standard OpenSim `get_grid_info` XML response. */
-    fun parseOpenSimGridInfo(xml: String, fallbackName: String): GridLiveInfo {
+    fun parseOpenSimGridInfo(
+        xml: String,
+        fallbackName: String,
+        allowCleartext: Boolean = false,
+    ): GridLiveInfo {
         fun tag(name: String): String {
             val regex = Regex("<$name[^>]*>(.*?)</$name>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
             return regex.find(xml)?.groupValues?.getOrNull(1)?.trim().orEmpty()
@@ -126,11 +130,11 @@ object GridInfoClient {
             statusIndicator = "online",
             statusDescription = "OpenSim Grid Info reachable",
             statusKind = GridLiveStatusKind.OPENSIM_REACHABLE,
-            welcomeUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("welcome")),
-            economyUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("economy")),
-            helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("help")),
-            registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("register")),
-            passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("password")),
+            welcomeUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("welcome"), allowCleartext = allowCleartext),
+            economyUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("economy"), allowCleartext = allowCleartext),
+            helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("help"), allowCleartext = allowCleartext),
+            registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("register"), allowCleartext = allowCleartext),
+            passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(tag("password"), allowCleartext = allowCleartext),
         )
     }
 
