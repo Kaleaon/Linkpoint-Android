@@ -2309,19 +2309,22 @@ class OfflineBuildStudioRendererTest {
     }
 
     @Test
-    fun asyncAssetResolverSkipsSentinelMaterialMeshAndSculptIds() {
+    fun asyncAssetResolverSkipsSentinelMaterialMeshAndSculptIds() = runTest {
         // BoM/invisible sentinels name no material, mesh, or sculpt map:
         // peek must not consult project providers and collectPendingAssets
         // must not queue them for disk/cache resolution.
         val bom = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
         val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
         val realMatId = UUID.randomUUID()
+        val testDispatcher = StandardTestDispatcher(testScheduler)
         val resolver = BuildStudioAsyncAssetResolver(
             projectBaseMaterialProvider = { id ->
                 if (id == bom || id == invisible) GltfMaterial(metallicFactor = 0.9f) else null
             },
             projectMeshBytesProvider = { byteArrayOf(1, 2, 3) },
             projectSculptBytesProvider = { byteArrayOf(4, 5, 6) },
+            ioDispatcher = testDispatcher,
+            mainDispatcher = testDispatcher,
         )
         assertNull(resolver.peekBaseMaterial(bom))
         assertNull(resolver.peekBaseMaterial(invisible))

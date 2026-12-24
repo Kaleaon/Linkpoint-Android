@@ -1675,7 +1675,6 @@
     <string name="world_build_studio_alpha_mode_mask">Maschera alfa</string>
     <string name="world_build_studio_alpha_mode_none">Nessuna</string>
     <string name="world_build_studio_apply_shape_parameters">Applica parametri forma</string>
-    <string name="world_build_studio_apply_texture_color">Applica texture e colore</string>
     <string name="world_build_studio_apply_texture_material">Applica texture e materiale</string>
     <string name="world_build_studio_apply_transform">Applica trasformazione</string>
     <string name="world_build_studio_base_material_load_failed">Impossibile caricare la risorsa materiale base.</string>
@@ -1870,7 +1869,14 @@
     <string name="world_build_studio_grid_units_label">Unità (m)</string>
     <string name="world_build_studio_grid_units_range_error">Inserisci un valore tra 0,01 e 5,0</string>
     <string name="world_build_studio_hide_uuid">Nascondi UUID</string>
+    <string name="world_build_studio_hole_size_x">Dimensione foro X</string>
+    <string name="world_build_studio_hole_size_y">Dimensione foro Y</string>
     <string name="world_build_studio_hollow">Cavo</string>
+    <string name="world_build_studio_hollow_shape">Forma cavità</string>
+    <string name="world_build_studio_hollow_shape_circle">Cerchio</string>
+    <string name="world_build_studio_hollow_shape_default">Predefinito</string>
+    <string name="world_build_studio_hollow_shape_square">Quadrato</string>
+    <string name="world_build_studio_hollow_shape_triangle">Triangolo</string>
     <string name="world_build_studio_inspect">Ispeziona</string>
     <string name="world_build_studio_invalid_number_error">Numero non valido</string>
     <string name="world_build_studio_invalid_uuid_error">Inserisci un UUID valido di 36 caratteri o scegli dall\'Inventario.</string>
@@ -2087,9 +2093,11 @@
     <string name="world_build_studio_prev_part">Parte precedente</string>
     <string name="world_build_studio_price_l">Prezzo (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Scolpito</string>
     <string name="world_build_studio_profile_cut_begin">Inizio taglio profilo</string>
     <string name="world_build_studio_profile_cut_end">Fine taglio profilo</string>
     <string name="world_build_studio_quick_permissions">Permessi rapidi</string>
+    <string name="world_build_studio_radius_offset">Scostamento raggio</string>
     <string name="world_build_studio_read">Leggi</string>
     <string name="world_build_studio_region_pos_section">Posizione regione (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Posizione regione %1$s, %2$s, %3$s</string>
@@ -2097,6 +2105,7 @@
     <string name="world_build_studio_remove_from_object_title">Rimuovere dall\'oggetto?</string>
     <string name="world_build_studio_repeat_u">Ripeti U</string>
     <string name="world_build_studio_repeat_v">Ripeti V</string>
+    <string name="world_build_studio_revolutions">Giri</string>
     <string name="world_build_studio_rgb_channels">R %1$d  V %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>
     <string name="world_build_studio_rot_y">Rot. Y</string>
@@ -2182,6 +2191,18 @@
         <item quantity="many">%1$d script fermati in %2$s</item>
         <item quantity="other">%1$d script fermati in %2$s</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Applica parametri scolpiti</string>
+    <string name="world_build_studio_sculpt_invert">Inverti</string>
+    <string name="world_build_studio_sculpt_map_label">Texture mappa scolpita</string>
+    <string name="world_build_studio_sculpt_map_pick">Scegli texture</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Scegli texture mappa scolpita</string>
+    <string name="world_build_studio_sculpt_mirror">Specchia</string>
+    <string name="world_build_studio_sculpt_status_updated">Aggiornamento parametri scolpiti inviato</string>
+    <string name="world_build_studio_sculpt_stitching">Tipo di cucitura</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Cilindro</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Piano</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Sfera</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Toro</string>
     <string name="world_build_studio_select_movable_only_label">Seleziona solo oggetti spostabili</string>
     <string name="world_build_studio_select_movable_only_summary">Salta gli oggetti bloccati o non spostabili</string>
     <string name="world_build_studio_select_owned_only_label">Seleziona solo i miei oggetti</string>
@@ -2193,6 +2214,7 @@
         <item quantity="other">%1$d prim selezionati · Radice #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Imposta vendita</string>
+    <string name="world_build_studio_shape_mesh_read_only">Gli oggetti mesh caricati hanno una geometria di sola lettura e non possono essere modificati qui.</string>
     <string name="world_build_studio_shininess">Lucentezza</string>
     <string name="world_build_studio_shininess_high">Alta</string>
     <string name="world_build_studio_shininess_low">Bassa</string>
@@ -2213,6 +2235,7 @@
     <string name="world_build_studio_size_x">Dim. X</string>
     <string name="world_build_studio_size_y">Dim. Y</string>
     <string name="world_build_studio_size_z">Dim. Z</string>
+    <string name="world_build_studio_skew">Inclinazione</string>
     <string name="world_build_studio_specular_color">Colore speculare</string>
     <string name="world_build_studio_specular_map">Mappa speculare</string>
     <string name="world_build_studio_specular_uv">UV speculare</string>
@@ -2370,7 +2393,6 @@
     <string name="world_command_palette_category_routines">Routine</string>
     <string name="world_command_palette_category_settings">Impostazioni</string>
     <string name="world_command_palette_category_social">Social</string>
-    <string name="world_command_palette_chip_cd">Apri tavolozza comandi</string>
     <string name="world_command_palette_chip_label">Comandi</string>
     <string name="world_command_palette_clear_cd">Cancella ricerca</string>
     <string name="world_command_palette_confirm_title">Conferma richiesta: %1$s</string>
@@ -2991,7 +3013,7 @@
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Etichetta default: duplicata in switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Prevista \'{\' dopo switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Blocco switch non chiuso (\'}\' mancante)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Espressione switch(...) non chiusa</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Espressione switch(…) non chiusa</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">#elif imprevisto senza #if corrispondente</string>
     <string name="world_lsl_preproc_diag_unexpected_else">#else imprevisto senza #if corrispondente</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">#endif imprevisto senza #if corrispondente</string>

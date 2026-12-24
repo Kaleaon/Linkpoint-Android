@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.net
 
+import android.annotation.SuppressLint
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -134,6 +135,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
      * Default grids never touch this client.
      */
     internal val insecureTlsPolicyClient: OkHttpClient by lazy {
+        @SuppressLint("CustomX509TrustManager")
         val trustAll = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
             override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
@@ -151,6 +153,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
     @Volatile
     private var cachedPinnedTlsClient: Pair<String, OkHttpClient>? = null
 
+    @SuppressLint("CustomX509TrustManager")
     private fun pinnedTlsPolicyClientFor(rawFingerprint: String): OkHttpClient? {
         val normalized = EndpointPolicy.normalizeTlsFingerprint(rawFingerprint) ?: return null
         val cached = cachedPinnedTlsClient

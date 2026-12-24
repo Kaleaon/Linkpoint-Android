@@ -1596,7 +1596,7 @@
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_untracked">
         <item quantity="one">Снято отслеживание %1$d убранного прима из манифеста синхронизации.</item>
-        <item quantity="few">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
+        <item quantity="few">Снято отслеживание %1$d убранных прима из манифеста синхронизации.</item>
         <item quantity="many">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
         <item quantity="other">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
     </plurals>
@@ -1753,7 +1753,6 @@
     <string name="world_build_studio_alpha_mode_mask">Альфа-маска</string>
     <string name="world_build_studio_alpha_mode_none">Нет</string>
     <string name="world_build_studio_apply_shape_parameters">Применить параметры формы</string>
-    <string name="world_build_studio_apply_texture_color">Применить текстуру и цвет</string>
     <string name="world_build_studio_apply_texture_material">Применить текстуру и материал</string>
     <string name="world_build_studio_apply_transform">Применить трансформацию</string>
     <string name="world_build_studio_base_material_load_failed">Не удалось загрузить ресурс базового материала.</string>
@@ -1950,7 +1949,14 @@
     <string name="world_build_studio_grid_units_label">Единицы (м)</string>
     <string name="world_build_studio_grid_units_range_error">Введите значение от 0,01 до 5,0</string>
     <string name="world_build_studio_hide_uuid">Скрыть UUID</string>
+    <string name="world_build_studio_hole_size_x">Размер отверстия X</string>
+    <string name="world_build_studio_hole_size_y">Размер отверстия Y</string>
     <string name="world_build_studio_hollow">Полость</string>
+    <string name="world_build_studio_hollow_shape">Форма полости</string>
+    <string name="world_build_studio_hollow_shape_circle">Круг</string>
+    <string name="world_build_studio_hollow_shape_default">По умолчанию</string>
+    <string name="world_build_studio_hollow_shape_square">Квадрат</string>
+    <string name="world_build_studio_hollow_shape_triangle">Треугольник</string>
     <string name="world_build_studio_inspect">Осмотреть</string>
     <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
@@ -2168,9 +2174,11 @@
     <string name="world_build_studio_prev_part">Предыдущая часть</string>
     <string name="world_build_studio_price_l">Цена (L$)</string>
     <string name="world_build_studio_prim_number">Прим #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Скульпт</string>
     <string name="world_build_studio_profile_cut_begin">Начало среза профиля</string>
     <string name="world_build_studio_profile_cut_end">Конец среза профиля</string>
     <string name="world_build_studio_quick_permissions">Быстрые права</string>
+    <string name="world_build_studio_radius_offset">Смещение радиуса</string>
     <string name="world_build_studio_read">Читать</string>
     <string name="world_build_studio_region_pos_section">Позиция в регионе (м)</string>
     <string name="world_build_studio_region_pos_subtitle">Позиция в регионе %1$s, %2$s, %3$s</string>
@@ -2178,6 +2186,7 @@
     <string name="world_build_studio_remove_from_object_title">Удалить из объекта?</string>
     <string name="world_build_studio_repeat_u">Повтор U</string>
     <string name="world_build_studio_repeat_v">Повтор V</string>
+    <string name="world_build_studio_revolutions">Обороты</string>
     <string name="world_build_studio_rgb_channels">К %1$d  З %2$d  С %3$d</string>
     <string name="world_build_studio_rot_x">Повор. X</string>
     <string name="world_build_studio_rot_y">Повор. Y</string>
@@ -2271,6 +2280,18 @@
         <item quantity="many">Остановлены скрипты (%1$d) в %2$s</item>
         <item quantity="other">Остановлены скрипты (%1$d) в %2$s</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Применить параметры скульпта</string>
+    <string name="world_build_studio_sculpt_invert">Инвертировать</string>
+    <string name="world_build_studio_sculpt_map_label">Текстура карты скульпта</string>
+    <string name="world_build_studio_sculpt_map_pick">Выбрать текстуру</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Выбрать текстуру карты скульпта</string>
+    <string name="world_build_studio_sculpt_mirror">Отразить</string>
+    <string name="world_build_studio_sculpt_status_updated">Обновление параметров скульпта отправлено</string>
+    <string name="world_build_studio_sculpt_stitching">Тип сшивки</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Цилиндр</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Плоскость</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Сфера</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Тор</string>
     <string name="world_build_studio_select_movable_only_label">Выбирать только перемещаемые объекты</string>
     <string name="world_build_studio_select_movable_only_summary">Пропускать заблокированные и неперемещаемые объекты</string>
     <string name="world_build_studio_select_owned_only_label">Выбирать только мои объекты</string>
@@ -2283,6 +2304,7 @@
         <item quantity="other">Выбрано %1$d прима · Корень #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Настроить продажу</string>
+    <string name="world_build_studio_shape_mesh_read_only">Загруженные меш-объекты имеют геометрию формы только для чтения и не могут быть изменены здесь.</string>
     <string name="world_build_studio_shininess">Блеск</string>
     <string name="world_build_studio_shininess_high">Высокий</string>
     <string name="world_build_studio_shininess_low">Низкий</string>
@@ -2303,6 +2325,7 @@
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>
     <string name="world_build_studio_size_z">Размер Z</string>
+    <string name="world_build_studio_skew">Перекос</string>
     <string name="world_build_studio_specular_color">Цвет блика</string>
     <string name="world_build_studio_specular_map">Карта бликов</string>
     <string name="world_build_studio_specular_uv">UV бликов</string>
@@ -2461,7 +2484,6 @@
     <string name="world_command_palette_category_routines">Сценарии</string>
     <string name="world_command_palette_category_settings">Настройки</string>
     <string name="world_command_palette_category_social">Общение</string>
-    <string name="world_command_palette_chip_cd">Открыть палитру команд</string>
     <string name="world_command_palette_chip_label">Команды</string>
     <string name="world_command_palette_clear_cd">Очистить поиск</string>
     <string name="world_command_palette_confirm_title">Требуется подтверждение: %1$s</string>
@@ -3101,7 +3123,7 @@
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Повторяющаяся метка default: в switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Ожидалась \'{\' после switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Незавершённый блок switch (отсутствует \'}\')</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Незавершённое выражение switch(...)</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Незавершённое выражение switch(…)</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">Неожиданная директива #elif без соответствующего #if</string>
     <string name="world_lsl_preproc_diag_unexpected_else">Неожиданная директива #else без соответствующего #if</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">Неожиданная директива #endif без соответствующего #if</string>

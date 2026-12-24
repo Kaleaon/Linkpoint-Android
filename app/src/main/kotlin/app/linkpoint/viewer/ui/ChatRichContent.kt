@@ -403,7 +403,7 @@ internal fun indexMapBlocksByRegionName(
     if (mapBlocks.isEmpty()) return emptyMap()
     val indexed = LinkedHashMap<String, MapBlockInfo>(mapBlocks.size)
     for (block in mapBlocks.values) {
-        val normalized = block.name.trim().lowercase(Locale.ROOT)
+        val normalized = block.name.trim().lowercase(Locale.getDefault())
         if (normalized.isEmpty()) continue
         val existing = indexed[normalized]
         if (existing == null || (!MapTiles.isBlockOnline(existing) && MapTiles.isBlockOnline(block))) {
@@ -417,7 +417,7 @@ internal fun findLandmarkMapBlock(
     destination: SlurlDestination,
     mapBlocksByName: Map<String, MapBlockInfo>,
 ): MapBlockInfo? {
-    val normalized = destination.region.trim().lowercase(Locale.ROOT)
+    val normalized = destination.region.trim().lowercase(Locale.getDefault())
     if (normalized.isEmpty()) return null
     return mapBlocksByName[normalized]
 }

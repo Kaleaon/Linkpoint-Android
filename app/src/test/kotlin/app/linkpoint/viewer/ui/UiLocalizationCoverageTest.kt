@@ -597,7 +597,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt").readText()
+        val engineSrc = resolveAppFile("../viewer-contracts/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendContracts.kt").readText()
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))
@@ -1454,7 +1454,7 @@ class UiLocalizationCoverageTest {
     )
     private val uriStripRegex = Regex("""(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+""", RegexOption.IGNORE_CASE)
     private val exemptEnglishPhrasesRegex = Regex(
-        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b""",
+        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM|Firestorm LSL Bridge|Linkpoint LSL Bridge)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val embeddedEnglishRunRegex = Regex("""\b[A-Za-z]{2,}(?:[\s\-/]+[A-Za-z]{2,}){2,}\b""")
@@ -5076,11 +5076,15 @@ class UiLocalizationCoverageTest {
         )
         val knownMultiCountExemptions = setOf(
             "settings_outfits_appearance_xml_import_counts",
+            "world_build_rez_studio_plan_failed_missing_asset_payload",
+            "world_lsl_preproc_diag_output_size_limit_exceeded",
             "world_oxp_backup_cancelled_summary",
             "world_oxp_backup_completed_summary",
             "world_oxp_backup_completed_with_skips",
+            "world_oxp_backup_failed_downloads_detail",
             "world_oxp_backup_failed_summary",
             "world_oxp_backup_interrupted_summary",
+            "world_oxp_backup_limit_exceeded_summary",
             "world_oxp_backup_summary_counts",
             "world_oxp_import_cancelled_summary",
             "world_oxp_import_completed_linked",

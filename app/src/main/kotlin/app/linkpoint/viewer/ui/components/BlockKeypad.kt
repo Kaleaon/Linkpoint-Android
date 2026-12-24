@@ -34,7 +34,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.rememberEffectiveViewportWidthDp
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -1038,7 +1038,7 @@ private fun BlockKeypadPresetRow(
 ) {
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val screenWidth = rememberEffectiveViewportWidthDp()
     val gridSpacing = if (screenWidth < BLOCK_KEYPAD_NARROW_SCREEN_BREAKPOINT) {
         density.listSpacing.coerceAtMost(4.dp)
     } else {

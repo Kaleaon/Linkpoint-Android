@@ -857,13 +857,13 @@
     <string name="group_preferences_subtitle">Control notifications and profile listing for this group</string>
     <string name="group_preferences_title">Preferences</string>
     <string name="group_role_abilities_clear">Clear</string>
-    <string name="group_role_abilities_count">%1$d of %2$d enabled</string>
+    <string name="group_role_abilities_count" tools:ignore="PluralsCandidate">%1$d of %2$d enabled</string>
     <string name="group_role_abilities_enabled_only">Enabled only</string>
     <string name="group_role_abilities_heading">Abilities</string>
     <string name="group_role_abilities_no_matches">No abilities match your filter.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d more</string>
+    <string name="group_role_abilities_overflow_chip" tools:ignore="PluralsCandidate">+%1$d more</string>
     <string name="group_role_abilities_search_clear_cd">Clear ability search</string>
-    <string name="group_role_abilities_search_placeholder">Search %1$d abilities…</string>
+    <string name="group_role_abilities_search_placeholder" tools:ignore="PluralsCandidate">Search %1$d abilities…</string>
     <string name="group_role_abilities_select_all">Select all</string>
     <string name="group_role_action_delete">Delete</string>
     <string name="group_role_action_edit">Edit</string>
@@ -1903,20 +1903,20 @@
     <string name="outfits_hygiene_button_cd">Open Wardrobe Hygiene audit</string>
     <string name="outfits_hygiene_cancel">Cancel</string>
     <string name="outfits_hygiene_clean_badge">All clear</string>
-    <string name="outfits_hygiene_cleaned_broken">Removed %1$d broken links.</string>
-    <string name="outfits_hygiene_cleaned_combined">Removed %1$d broken links and deleted %2$d empty folders.</string>
-    <string name="outfits_hygiene_cleaned_empty">Deleted %1$d empty outfit folders.</string>
+    <string name="outfits_hygiene_cleaned_broken" tools:ignore="PluralsCandidate">Removed %1$d broken links.</string>
+    <string name="outfits_hygiene_cleaned_combined" tools:ignore="PluralsCandidate">Removed %1$d broken links and deleted %2$d empty folders.</string>
+    <string name="outfits_hygiene_cleaned_empty" tools:ignore="PluralsCandidate">Deleted %1$d empty outfit folders.</string>
     <string name="outfits_hygiene_cleaning">Cleaning wardrobe…</string>
     <string name="outfits_hygiene_cleanup_failed">Some wardrobe cleanup actions could not be completed.</string>
     <string name="outfits_hygiene_close_cd">Close Wardrobe Hygiene</string>
     <string name="outfits_hygiene_confirm_action">Clean Now</string>
-    <string name="outfits_hygiene_confirm_broken_body">Remove %1$d broken links from My Outfits? Active Current Outfit and Library links are never modified.</string>
-    <string name="outfits_hygiene_confirm_combined_body">Remove %1$d broken links and move %2$d empty outfit folders to Trash?</string>
-    <string name="outfits_hygiene_confirm_empty_body">Move %1$d empty outfit folders to Trash?</string>
+    <string name="outfits_hygiene_confirm_broken_body" tools:ignore="PluralsCandidate">Remove %1$d broken links from My Outfits? Active Current Outfit and Library links are never modified.</string>
+    <string name="outfits_hygiene_confirm_combined_body" tools:ignore="PluralsCandidate">Remove %1$d broken links and move %2$d empty outfit folders to Trash?</string>
+    <string name="outfits_hygiene_confirm_empty_body" tools:ignore="PluralsCandidate">Move %1$d empty outfit folders to Trash?</string>
     <string name="outfits_hygiene_confirm_title">Confirm Wardrobe Cleanup</string>
     <string name="outfits_hygiene_crawl_incomplete">Inventory sync is still in progress. Broken-link checks wait until all folders finish loading to prevent false positives.</string>
     <string name="outfits_hygiene_delete_empty_folders">Delete empty folders</string>
-    <string name="outfits_hygiene_duplicate_summary">%1$d matching items</string>
+    <string name="outfits_hygiene_duplicate_summary" tools:ignore="PluralsCandidate">%1$d matching items</string>
     <string name="outfits_hygiene_duplicates_row">Duplicates (%1$d)</string>
     <string name="outfits_hygiene_empty_category">No issues found in this category.</string>
     <string name="outfits_hygiene_empty_folders_row">Empty folders (%1$d)</string>

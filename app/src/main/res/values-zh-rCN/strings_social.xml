@@ -26,7 +26,6 @@
     <string name="alt_monitor_title">小号监控</string>
     <string name="alt_monitor_topbar_badge">小号 · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">打开小号监控</string>
-    <string name="alt_monitor_topbar_badge_unread">小号 · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="other">%1$d 条未读</item>
     </plurals>

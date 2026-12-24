@@ -531,7 +531,7 @@ internal fun AdaptiveCompactNavBar(
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
-    val frostedFadeMaskModifier = adaptiveNavBarFrostedFadeMaskModifier(
+    val frostedFadeMaskModifier = Modifier.adaptiveNavBarFrostedFadeMask(
         useFrostedMask = useFrostedMask,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
@@ -655,7 +655,7 @@ internal fun <T> AdaptiveCompactNavBar(
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
-    val frostedFadeMaskModifier = adaptiveNavBarFrostedFadeMaskModifier(
+    val frostedFadeMaskModifier = Modifier.adaptiveNavBarFrostedFadeMask(
         useFrostedMask = useFrostedMask,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
@@ -737,16 +737,16 @@ internal fun <T> AdaptiveCompactNavBar(
     }
 }
 
-private fun adaptiveNavBarFrostedFadeMaskModifier(
+private fun Modifier.adaptiveNavBarFrostedFadeMask(
     useFrostedMask: Boolean,
     showStart: Boolean,
     showEnd: Boolean,
     maskColor: Color,
     fadeWidth: Dp,
 ): Modifier {
-    if (!useFrostedMask || (!showStart && !showEnd)) return Modifier
+    if (!useFrostedMask || (!showStart && !showEnd)) return this
     val maskOpaqueColor = maskColor.copy(alpha = 1f)
-    return Modifier
+    return this
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()

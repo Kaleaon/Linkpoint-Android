@@ -515,20 +515,15 @@
     <string name="offline_build_shape_prism">Prism</string>
     <string name="offline_build_shape_sphere">Sphere</string>
     <string name="offline_build_shape_torus">Torus</string>
-    <string name="offline_build_studio_alpha">Alpha</string>
-    <string name="offline_build_studio_blank_texture">Blank</string>
-    <string name="offline_build_studio_clear_texture">Clear</string>
     <string name="offline_build_studio_create_prim">Create Prim</string>
     <string name="offline_build_studio_delete">Delete</string>
     <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
-    <string name="offline_build_studio_position_section">Position (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d prim · %2$d selected</item>
         <item quantity="other">%1$d prims · %2$d selected</item>
     </plurals>
     <string name="offline_build_studio_select_all">Select All</string>
     <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
-    <string name="offline_build_studio_texture_label">Texture: %1$s</string>
     <string name="offline_build_studio_title">Offline Build Studio</string>
     <string name="offline_build_studio_viewport_cd">Offline Build Studio 3D viewport</string>
     <string name="offline_build_studio_viewport_fallback_body">3D preview is paused or unavailable on this device. Numeric Object, Texture, and Align controls remain fully active.</string>

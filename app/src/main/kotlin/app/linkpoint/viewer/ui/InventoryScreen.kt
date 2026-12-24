@@ -952,7 +952,6 @@ fun InventoryScreen(
                 val snackMessage = ctx.getString(
                     R.string.inventory_undo_moved,
                     LocaleFormatters.isolateBidi(target.name),
-                    LocaleFormatters.isolateBidi(destName),
                 )
                 runReversibleMutation(
                     "move",

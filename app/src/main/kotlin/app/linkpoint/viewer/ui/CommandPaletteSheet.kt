@@ -126,11 +126,11 @@ internal data class CommandPaletteFeedback(
 @Composable
 internal fun WorldCommandPaletteSheet(
     host: ViewerHost,
-    startVoiceOnOpen: Boolean = false,
-    playTransitionSound: Boolean = true,
     onDismiss: () -> Unit,
     onDispatchShortcutAction: (String) -> Unit,
     modifier: Modifier = Modifier,
+    startVoiceOnOpen: Boolean = false,
+    playTransitionSound: Boolean = true,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -239,9 +239,6 @@ internal fun CommandPaletteSheetContent(
     recentIds: List<String>,
     canUndo: Boolean,
     dictationController: ChatVoiceDictationController?,
-    speechRecognitionAvailable: Boolean = true,
-    startVoiceOnOpen: Boolean = false,
-    onRequestVoiceListening: ((onGranted: () -> Unit) -> Unit)? = null,
     onExecuteTool: suspend (toolName: String, arguments: JsonObject) -> McpExecutionResult,
     onStartRoutine: (QuickRoutine) -> Unit,
     onDispatchShortcut: (String) -> Unit,
@@ -250,6 +247,9 @@ internal fun CommandPaletteSheetContent(
     onUndo: () -> Unit,
     onDismissSheet: () -> Unit,
     modifier: Modifier = Modifier,
+    speechRecognitionAvailable: Boolean = true,
+    startVoiceOnOpen: Boolean = false,
+    onRequestVoiceListening: ((onGranted: () -> Unit) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current

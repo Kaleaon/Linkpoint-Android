@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,8 +24,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
  */
 internal val COMPACT_VIEWPORT_HEIGHT_BREAKPOINT: Dp = 600.dp
 
+@SuppressLint("ConfigurationScreenWidthHeight")
 @Composable
-private fun rememberEffectiveViewportWidthDp(): Dp {
+internal fun rememberEffectiveViewportWidthDp(): Dp {
     val windowWidth = rememberWindowWidthDp()
     val configWidth = LocalConfiguration.current.screenWidthDp.dp
     return when {
@@ -34,6 +36,7 @@ private fun rememberEffectiveViewportWidthDp(): Dp {
     }
 }
 
+@SuppressLint("ConfigurationScreenWidthHeight")
 @Composable
 private fun rememberEffectiveViewportHeightDp(): Dp {
     val windowHeight = rememberWindowHeightDp()

@@ -1560,7 +1560,6 @@ fun AltAccountSwitcherDialog(
                                         is CompanionStartResult.LimitReached -> {
                                             biometricSwitchError = context.getString(
                                                 R.string.social_alt_monitor_limit_reached,
-                                                CompanionSessionManager.MAX_COMPANION_SESSIONS,
                                             )
                                         }
 

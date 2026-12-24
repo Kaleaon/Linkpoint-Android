@@ -1597,7 +1597,6 @@
     <string name="world_build_studio_alpha_mode_mask">Alpha-Maskierung</string>
     <string name="world_build_studio_alpha_mode_none">Keine</string>
     <string name="world_build_studio_apply_shape_parameters">Anwenden von Formparametern</string>
-    <string name="world_build_studio_apply_texture_color">Tragen Sie Textur und Farbe auf</string>
     <string name="world_build_studio_apply_texture_material">Textur &amp; Material anwenden</string>
     <string name="world_build_studio_apply_transform">Anwenden von Transform</string>
     <string name="world_build_studio_base_material_load_failed">Basismaterial-Asset konnte nicht geladen werden.</string>
@@ -1790,7 +1789,14 @@
     <string name="world_build_studio_grid_units_label">Einheiten (m)</string>
     <string name="world_build_studio_grid_units_range_error">Wert zwischen 0,01 und 5,0 eingeben</string>
     <string name="world_build_studio_hide_uuid">Verstecken UUID</string>
+    <string name="world_build_studio_hole_size_x">Lochgröße X</string>
+    <string name="world_build_studio_hole_size_y">Lochgröße Y</string>
     <string name="world_build_studio_hollow">Hohlraum</string>
+    <string name="world_build_studio_hollow_shape">Hohlraumform</string>
+    <string name="world_build_studio_hollow_shape_circle">Kreis</string>
+    <string name="world_build_studio_hollow_shape_default">Standard</string>
+    <string name="world_build_studio_hollow_shape_square">Quadrat</string>
+    <string name="world_build_studio_hollow_shape_triangle">Dreieck</string>
     <string name="world_build_studio_inspect">Inspizieren</string>
     <string name="world_build_studio_invalid_number_error">Ungültige Zahl</string>
     <string name="world_build_studio_invalid_uuid_error">Geben Sie einen gültigen 36-stelligen UUID ein oder wählen Sie aus dem Inventar.</string>
@@ -2006,9 +2012,11 @@
     <string name="world_build_studio_prev_part">Vorheriges Teil</string>
     <string name="world_build_studio_price_l">Preis (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Geformt (Sculpt)</string>
     <string name="world_build_studio_profile_cut_begin">Profilschnitt Beginn</string>
     <string name="world_build_studio_profile_cut_end">Profilschnitt Ende</string>
     <string name="world_build_studio_quick_permissions">Schnelle Berechtigungen</string>
+    <string name="world_build_studio_radius_offset">Radiusversatz</string>
     <string name="world_build_studio_read">Lesen</string>
     <string name="world_build_studio_region_pos_section">Regionsposition (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Regionsposition %1$s, %2$s, %3$s</string>
@@ -2016,6 +2024,7 @@
     <string name="world_build_studio_remove_from_object_title">Vom Objekt entfernen?</string>
     <string name="world_build_studio_repeat_u">Wiederholen U</string>
     <string name="world_build_studio_repeat_v">Wiederhol V</string>
+    <string name="world_build_studio_revolutions">Umdrehungen</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d (RGB)</string>
     <string name="world_build_studio_rot_x">Dreh. X</string>
     <string name="world_build_studio_rot_y">Dreh. Y</string>
@@ -2093,6 +2102,18 @@
         <item quantity="one">%1$d Skript in %2$s gestoppt</item>
         <item quantity="other">%1$d Skripte in %2$s gestoppt</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Sculpt-Parameter anwenden</string>
+    <string name="world_build_studio_sculpt_invert">Invertieren</string>
+    <string name="world_build_studio_sculpt_map_label">Sculpt-Map-Textur</string>
+    <string name="world_build_studio_sculpt_map_pick">Textur wählen</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Sculpt-Map-Textur wählen</string>
+    <string name="world_build_studio_sculpt_mirror">Spiegeln</string>
+    <string name="world_build_studio_sculpt_status_updated">Sculpt-Parameter-Aktualisierung gesendet</string>
+    <string name="world_build_studio_sculpt_stitching">Nahtart</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Zylinder</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Ebene</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Kugel</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Ring (Torus)</string>
     <string name="world_build_studio_select_movable_only_label">Nur bewegliche Objekte auswählen</string>
     <string name="world_build_studio_select_movable_only_summary">Gesperrte oder unbewegliche Objekte überspringen</string>
     <string name="world_build_studio_select_owned_only_label">Nur eigene Objekte auswählen</string>
@@ -2103,6 +2124,7 @@
         <item quantity="other">%1$d Prims ausgewählt · Wurzel #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Verkauf festlegen</string>
+    <string name="world_build_studio_shape_mesh_read_only">Hochgeladene Mesh-Objekte besitzen schreibgeschützte Formgeometrie und können hier nicht geändert werden.</string>
     <string name="world_build_studio_shininess">Glanz</string>
     <string name="world_build_studio_shininess_high">Hoch</string>
     <string name="world_build_studio_shininess_low">Niedrig</string>
@@ -2123,6 +2145,7 @@
     <string name="world_build_studio_size_x">Größe X</string>
     <string name="world_build_studio_size_y">Größe Y</string>
     <string name="world_build_studio_size_z">Größe Z</string>
+    <string name="world_build_studio_skew">Scherung</string>
     <string name="world_build_studio_specular_color">Glanzfarbe</string>
     <string name="world_build_studio_specular_map">Specular-Map</string>
     <string name="world_build_studio_specular_uv">Specular-UV</string>
@@ -2279,7 +2302,6 @@
     <string name="world_command_palette_category_routines">Routinen</string>
     <string name="world_command_palette_category_settings">Einstellungen</string>
     <string name="world_command_palette_category_social">Sozial</string>
-    <string name="world_command_palette_chip_cd">Befehlspalette öffnen</string>
     <string name="world_command_palette_chip_label">Befehle</string>
     <string name="world_command_palette_clear_cd">Suche löschen</string>
     <string name="world_command_palette_confirm_title">Bestätigung erforderlich: %1$s</string>
@@ -2881,7 +2903,7 @@
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Doppeltes default:-Label in switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">\'{\' nach switch(%1$s) erwartet</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Nicht abgeschlossener switch-Block (\'}\' fehlt)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Nicht abgeschlossener switch(...)-Ausdruck</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Nicht abgeschlossener switch(…)-Ausdruck</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">Unerwartetes #elif ohne passendes #if</string>
     <string name="world_lsl_preproc_diag_unexpected_else">Unerwartetes #else ohne passendes #if</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">Unerwartetes #endif ohne passendes #if</string>

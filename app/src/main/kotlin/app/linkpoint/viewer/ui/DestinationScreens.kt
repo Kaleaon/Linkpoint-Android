@@ -905,6 +905,8 @@ fun TransactionsScreen(
     }
 }
 
+private const val BUY_LINDEN_SYSTEM_CODE = "FIN-01-BUY"
+
 @Composable
 private fun LindeXBuyPackageDialog(
     onSelectPackage: (Int) -> Unit,
@@ -938,7 +940,7 @@ private fun LindeXBuyPackageDialog(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
-                text = "FIN-01-BUY",
+                text = BUY_LINDEN_SYSTEM_CODE,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = monoFont,
                     fontWeight = FontWeight.SemiBold,
