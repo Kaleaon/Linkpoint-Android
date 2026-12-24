@@ -5902,20 +5902,18 @@ class WorldRenderer(
                             cubemap.center.x.toDouble(), cubemap.center.y.toDouble(), cubemap.center.z.toDouble(),
                             cubemap.up.x.toDouble(), cubemap.up.y.toDouble(), cubemap.up.z.toDouble(),
                         )
-                        PlanarMirrorPassScope.renderPanoramaPass(
-                            unbindPlanarMirror = { unbindPlanarMirrorForNonMonoPass() },
+                        PlanarReflectionPassScope.renderPanoramaPass(
+                            unbindPlanarReflection = {
+                                unbindPlanarMirrorForNonMonoPass()
+                                unbindWaterPlanarReflectionForNonMonoPass()
+                            },
                             renderPanoramaView = {
-                                WaterPlanarReflectionPassScope.renderPanoramaPass(
-                                    unbindWaterPlanarReflection = { unbindWaterPlanarReflectionForNonMonoPass() },
-                                    renderPanoramaView = {
-                                        WaterRefractionPassScope.renderPanoramaPass(
-                                            unbindRefraction = {
-                                                bindWaterRefractionMap(null)
-                                                bindParticleSceneDepthMap(null)
-                                            },
-                                            renderPanoramaView = { renderer.render(view) },
-                                        )
+                                WaterRefractionPassScope.renderPanoramaPass(
+                                    unbindRefraction = {
+                                        bindWaterRefractionMap(null)
+                                        bindParticleSceneDepthMap(null)
                                     },
+                                    renderPanoramaView = { renderer.render(view) },
                                 )
                             },
                         )
@@ -6005,8 +6003,8 @@ class WorldRenderer(
                                 near = CAMERA_NEAR,
                             )
                         var runRightRefraction = false
-                        PlanarMirrorPassScope.renderStereoPass(
-                            unbindPlanarMirror = {
+                        PlanarReflectionPassScope.renderStereoPass(
+                            unbindPlanarReflection = {
                                 unbindPlanarMirrorForNonMonoPass()
                                 unbindWaterPlanarReflectionForNonMonoPass()
                             },
