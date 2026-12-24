@@ -76,6 +76,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
@@ -359,7 +360,7 @@ internal fun KeywordAlertsSettingsPanel(
                 .testTag("settings_keyword_alerts_preview_bubble"),
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
@@ -415,7 +416,7 @@ internal fun KeywordAlertsSettingsPanel(
                 onClick = ::requestTonePicker,
                 enabled = config.enabled,
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_keyword_alerts_choose_tone"),
@@ -436,7 +437,7 @@ internal fun KeywordAlertsSettingsPanel(
                 onClick = ::previewTone,
                 enabled = config.enabled && !isSilent,
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -456,7 +457,7 @@ internal fun KeywordAlertsSettingsPanel(
                 onClick = ::openChannelSettings,
                 enabled = config.enabled,
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_keyword_alerts_os_settings"),
@@ -665,7 +666,7 @@ internal fun NotificationsSettingsPanel(
                     .testTag("settings_notifications_blocked_banner"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
@@ -743,7 +744,7 @@ internal fun NotificationsSettingsPanel(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.settings_notifications_open_sound_button))
         }
         Column(
@@ -919,7 +920,7 @@ internal fun FriendPresenceAlertsSubsection(
                 text = stringResource(R.string.friend_presence_local_chat_preview),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             )
         }
     }
@@ -1105,7 +1106,7 @@ internal fun ConnectionSettingsPanel(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = badgeContentColor,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 )
             }
         }
@@ -1170,7 +1171,7 @@ internal fun ConnectionSettingsPanel(
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = alarmBadgeContentColor,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     )
                 }
             }
@@ -1252,7 +1253,7 @@ internal fun ConnectionSettingsPanel(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (dataSaverActive) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     )
                 }
             }

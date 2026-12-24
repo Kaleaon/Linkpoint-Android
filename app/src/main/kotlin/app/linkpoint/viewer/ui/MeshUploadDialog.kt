@@ -83,6 +83,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1971,13 +1972,15 @@ fun AssetUploadScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         val windowLayoutClass = LocalWindowLayoutClass.current
+        val splitSelection = LocalNonWorldSplitSelection.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val isWide = !windowLayoutClass.isCompactHeight && maxWidth >= 820.dp
+            val isWide =
+                windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection) && maxWidth >= 820.dp
             val isBulkMode = bulkController.queue.isNotEmpty()
             val currentFolderDisplayName = remember(initialFolderId, inventory) {
                 initialFolderId?.let { inventory.folders[it]?.name }
@@ -1990,6 +1993,7 @@ fun AssetUploadScreen(
                     stringResource(R.string.upload_panel_subtitle)
                 },
                 onClose = onClose,
+                applyReadingMeasure = !isWide,
                 headerActions = {
                     UploadStudioHeaderBalancePill(
                         connected = connState == ConnectionState.CONNECTED,
@@ -2260,7 +2264,10 @@ private fun UploadGridCapabilityPill(
             .testTag("upload_grid_capability_pill"),
     ) { colors ->
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
+                vertical = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2400,7 +2407,7 @@ private fun AssetUploadFilePickerControls(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.itemSpacing))
                 Text(
                     text = if (fileName.isBlank()) {
                         stringResource(R.string.upload_choose_file, kind.shortLabelLocalized())
@@ -2507,7 +2514,10 @@ private fun LocalTexturePromotionBanner(localName: String) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                    vertical = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2550,7 +2560,10 @@ private fun UploadStudioSharedSourceBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                    vertical = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

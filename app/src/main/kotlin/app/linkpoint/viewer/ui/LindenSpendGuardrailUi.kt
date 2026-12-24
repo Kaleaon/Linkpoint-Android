@@ -54,6 +54,7 @@ import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -108,7 +109,7 @@ internal fun SpendGuardrailBanner(
             .testTag(bannerTestTag),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
@@ -219,7 +220,7 @@ internal fun SpendGuardrailBanner(
                         color = contentColor,
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     ThemedSwitch(
                         checked = acknowledged,
                         onCheckedChange = null,
@@ -528,9 +529,9 @@ internal fun TransactionLedgerCard(
     ThemedCard(
         accentBarColor = accentColor,
         contentPadding = PaddingValues(
-            start = if (look.cardAccentBarWidth > 0.dp) 10.dp else 12.dp,
-            end = 12.dp,
-            top = 10.dp,
+            start = if (look.cardAccentBarWidth > 0.dp) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.screenPadding,
+            end = LocalLinkpointDensity.current.screenPadding,
+            top = LocalLinkpointDensity.current.rowVerticalPadding,
             bottom = 4.dp,
         ),
         modifier = modifier
@@ -705,7 +706,7 @@ internal fun TransactionsInsightsSection(
 
     ThemedCard(
         accentBarColor = if (isOverBudget) cs.error else null,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("transactions_insights_card"),
@@ -728,7 +729,7 @@ internal fun TransactionsInsightsSection(
                     text = stringResource(R.string.transactions_insights_title),
                     style = MaterialTheme.typography.titleSmall,
                     color = cs.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
@@ -751,7 +752,7 @@ internal fun TransactionsInsightsSection(
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                         )
                     }
                 }
