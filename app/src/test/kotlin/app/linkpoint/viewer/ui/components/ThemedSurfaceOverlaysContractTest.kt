@@ -15,11 +15,14 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -40,16 +43,21 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.QuickReplySendResult
 import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastKind
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -58,10 +66,14 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.M3ExpressiveShell
 import app.linkpoint.viewer.ui.MoreProfileCard
+import app.linkpoint.viewer.ui.NavDestination
 import app.linkpoint.viewer.ui.PrivacyShieldScreenshotBanner
 import app.linkpoint.viewer.ui.RegionRestartCountdownBadge
+import app.linkpoint.viewer.ui.ShellChromeState
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
+import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -2083,6 +2095,137 @@ class ThemedSurfaceOverlaysContractTest {
 
         composeRule.onNodeWithTag("orbital_dropdown_menu").assertIsDisplayed()
         composeRule.onNodeWithTag("orbital_dropdown_item").assertIsDisplayed()
+    }
+
+    @Test
+    fun m3ExpressiveParcelAudioBarSnackbarAndShellBodyHonorTonalAndShadowContracts() {
+        val palette = Palettes.byKey("material_design")
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, scheme, extra)
+
+        assertEquals(
+            "M3_EXPRESSIVE ParcelAudioBar tonal elevation must resolve to 0.dp",
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = look.shadowPolicy,
+                cardElevation = look.cardTonalElevation,
+                surfaceTreatment = look.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+        assertEquals(
+            "M3_EXPRESSIVE ParcelAudioBar shadow elevation must preserve 4.dp",
+            4.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = look.shadowPolicy,
+                cardElevation = look.cardElevation,
+                surfaceTreatment = look.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+
+        val snackbarStyle = resolveLinkpointSnackbarStyle(look, scheme)
+        assertEquals("M3_EXPRESSIVE snackbar tonalElevation must be 0.dp", 0.dp, snackbarStyle.tonalElevation)
+        assertTrue("M3_EXPRESSIVE snackbar shadow elevation must be >= 6.dp", snackbarStyle.elevation >= 6.dp)
+
+        var rootView: View? = null
+        var expectedBarBg = Color.Unspecified
+        var expectedSnackbarBg = Color.Unspecified
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = LayoutPacks.M3_EXPRESSIVE) {
+                expectedBarBg = MaterialTheme.colorScheme.surfaceContainerLow
+                expectedSnackbarBg = MaterialTheme.colorScheme.inverseSurface
+                val snackState = remember { SnackbarHostState() }
+                LaunchedEffect(Unit) {
+                    snackState.showSnackbar("Parcel updated")
+                }
+                val shellState = ShellChromeState(
+                    title = "Chat",
+                    subtitle = "Material 3 Expressive",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = snackState,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.CHAT,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                )
+                Column {
+                    ParcelAudioBarContent(
+                        audioState = ParcelAudioState(),
+                        audioSettings = AudioSettings(),
+                        compact = true,
+                        onPrimaryAction = {},
+                        onToggleMusicMute = {},
+                        onVolumeChange = {},
+                    )
+                    Box(modifier = Modifier.size(360.dp, 420.dp)) {
+                        M3ExpressiveShell(state = shellState) {
+                            Text("Body Content")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. ParcelAudioBar keeps exact surfaceContainerLow (0.dp tonal) while preserving non-zero shadowElevation
+        val audioBarNode = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed().fetchSemanticsNode()
+        val audioBarShadows = extractModifierShadowElevations(audioBarNode.layoutInfo.getModifierInfo().map { it.modifier })
+        assertTrue(
+            "M3_EXPRESSIVE ParcelAudioBar must preserve non-zero shadowElevation, got $audioBarShadows",
+            audioBarShadows.any { it > 0f },
+        )
+        val audioBarBitmap = captureNodeBitmap(checkNotNull(rootView), "parcel_audio_bar")
+        assertColorClose(
+            "M3_EXPRESSIVE ParcelAudioBar must render exact surfaceContainerLow without tonal tint",
+            expected = expectedBarBg,
+            actual = audioBarBitmap.pixelColor(2, 2),
+        )
+
+        // 2. LinkpointSnackbarHost keeps exact inverseSurface (0.dp tonal) while preserving non-zero shadowElevation
+        val snackbarNode = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed().fetchSemanticsNode()
+        val snackbarShadows = extractModifierShadowElevations(snackbarNode.layoutInfo.getModifierInfo().map { it.modifier })
+        assertTrue(
+            "M3_EXPRESSIVE LinkpointSnackbarHost must preserve non-zero shadowElevation, got $snackbarShadows",
+            snackbarShadows.any { it > 0f },
+        )
+        val snackbarBitmap = captureNodeBitmap(checkNotNull(rootView), "linkpoint_snackbar_surface")
+        assertColorClose(
+            "M3_EXPRESSIVE LinkpointSnackbarHost must render exact inverseSurface without tonal tint",
+            expected = expectedSnackbarBg,
+            actual = snackbarBitmap.pixelColor(snackbarBitmap.width / 2, 2),
+        )
+
+        // 3. M3ExpressiveShell body sheet zeroes shadowElevation so it does not inherit the 4.dp CARD drop shadow
+        val bodySheetNode = composeRule.onNodeWithTag("shell_m3_expressive_body_sheet").assertIsDisplayed().fetchSemanticsNode()
+        val bodySheetShadows = extractModifierShadowElevations(bodySheetNode.layoutInfo.getModifierInfo().map { it.modifier })
+        assertTrue(
+            "M3ExpressiveShell body sheet must resolve 0.dp shadowElevation, got $bodySheetShadows",
+            bodySheetShadows.all { it == 0f },
+        )
+    }
+
+    private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field ->
+                field.name == "shadowElevation" &&
+                    (field.type == Float::class.javaPrimitiveType || field.type == Float::class.javaObjectType)
+            }
+            ?.let { field ->
+                field.isAccessible = true
+                field.get(modifier) as? Float
+            }
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
