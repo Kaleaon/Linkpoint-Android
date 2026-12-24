@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -413,10 +412,10 @@ internal fun DesktopWindowGeometryPopover(
 
                 ThemedHorizontalDivider()
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
                         onClick = {

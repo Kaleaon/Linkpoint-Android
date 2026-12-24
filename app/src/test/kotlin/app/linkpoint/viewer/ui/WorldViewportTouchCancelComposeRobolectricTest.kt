@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
@@ -17,6 +18,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +36,7 @@ class WorldViewportTouchCancelComposeRobolectricTest {
 
     private class CancelRecordingRenderEngine : FakeWorldRenderEngine() {
         var cancelTouchCount = 0
+        var touchSuppressed = false
         override var onWorldPick: ((PickHit) -> Unit)? = null
         override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
         override var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)? = null
@@ -42,6 +45,10 @@ class WorldViewportTouchCancelComposeRobolectricTest {
 
         override fun cancelActiveTouchGestures() {
             cancelTouchCount++
+        }
+
+        override fun setViewportTouchSuppressed(suppressed: Boolean) {
+            touchSuppressed = suppressed
         }
     }
 
@@ -172,5 +179,72 @@ class WorldViewportTouchCancelComposeRobolectricTest {
             baselineCancels,
             fakeRenderer.cancelTouchCount,
         )
+    }
+
+    @Test
+    fun twoDHudEditModeSuppressesViewportTouchesAndResetsOnDoneZenAndDispose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPictureInPictureMode(false)
+        val fakeRenderer = CancelRecordingRenderEngine()
+        var mounted by mutableStateOf(true)
+        var zenMode by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (mounted) {
+                    val selection = remember { fakeRenderer to RenderBackendStatus() }
+                    WorldScreenHudTestHost(
+                        host = host,
+                        selection = selection,
+                        isActive = true,
+                        zenMode = zenMode,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertFalse("Viewport touches must not be suppressed in normal play", fakeRenderer.touchSuppressed)
+
+        // 1. Entering 2D HUD edit mode enables renderer viewport touch suppression.
+        composeRule.runOnUiThread {
+            host.requestHud2dEditLayoutMode()
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_hud_2d_edit_bar").assertIsDisplayed()
+        assertTrue("Entering 2D HUD edit mode must suppress renderer viewport touches", fakeRenderer.touchSuppressed)
+
+        // 2. Exiting via Done resets touch suppression to false.
+        val _ = composeRule.onNodeWithTag("world_hud_2d_edit_done").performClick()
+        composeRule.waitForIdle()
+        assertFalse("Exiting 2D HUD edit mode via Done must restore viewport touches", fakeRenderer.touchSuppressed)
+
+        // 3. Re-entering and switching to zen mode resets touch suppression to false.
+        composeRule.runOnUiThread {
+            host.requestHud2dEditLayoutMode()
+        }
+        composeRule.waitForIdle()
+        assertTrue(fakeRenderer.touchSuppressed)
+        composeRule.runOnUiThread {
+            zenMode = true
+        }
+        composeRule.waitForIdle()
+        assertFalse("Zen mode must reset viewport touch suppression", fakeRenderer.touchSuppressed)
+
+        // 4. Disposing the composable while 2D HUD edit mode is active resets touch suppression to false.
+        composeRule.runOnUiThread {
+            zenMode = false
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            host.requestHud2dEditLayoutMode()
+        }
+        composeRule.waitForIdle()
+        assertTrue(fakeRenderer.touchSuppressed)
+        composeRule.runOnUiThread {
+            mounted = false
+        }
+        composeRule.waitForIdle()
+        assertFalse("Disposing WorldViewportAndOverlayHost must reset viewport touch suppression", fakeRenderer.touchSuppressed)
     }
 }

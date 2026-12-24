@@ -1289,7 +1289,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("instrumentation", override["description"].lower())
         self.assertIn("macrobenchmark", override["description"].lower())
 
-        verify_with = publish["jobs"]["verify"]["with"]
+        verify_with = publish["jobs"]["verify-full"]["with"]
         self.assertEqual(
             verify_with["instrumentation_non_blocking"],
             "${{ github.event_name == 'workflow_dispatch' && "
@@ -1675,7 +1675,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:benchmarkNativeJ2k",
             ":app:benchmarkNativeTexcomp",
             ":app:benchmarkNativeVorbis",
-            ":app:benchmarkNativeVoiceApm",
             "--continue",
             "--dependency-verification=strict",
             "--max-workers=1",
