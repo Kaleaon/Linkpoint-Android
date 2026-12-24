@@ -2626,7 +2626,7 @@ private fun WorldChatTrailingActions(
                 )
             }
             if (onDictateLongClick != null) {
-                val dictateLongClickLabel = stringResource(R.string.world_command_palette_chip_cd)
+                val dictateLongClickLabel = stringResource(R.string.world_command_palette_title)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
