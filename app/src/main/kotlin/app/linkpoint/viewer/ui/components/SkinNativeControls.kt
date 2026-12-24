@@ -3081,6 +3081,55 @@ internal fun resolveSliderSegmentStartX(
     return (safeTrackW - safeSegW - ltrX).coerceAtLeast(0f)
 }
 
+internal data class RetroProgressBlockBounds(
+    val leftPx: Float,
+    val widthPx: Float,
+)
+
+internal fun resolveRetroLinearProgressBlockBounds(
+    insetPx: Float,
+    innerWidth: Float,
+    blockIndex: Int,
+    blockWidthPx: Float,
+    gapPx: Float,
+    isRtl: Boolean,
+): RetroProgressBlockBounds {
+    if (
+        !insetPx.isFinite() ||
+        !innerWidth.isFinite() ||
+        innerWidth <= 0f ||
+        !blockWidthPx.isFinite() ||
+        blockWidthPx <= 0f ||
+        !gapPx.isFinite() ||
+        blockIndex < 0
+    ) {
+        return RetroProgressBlockBounds(leftPx = 0f, widthPx = 0f)
+    }
+    val safeInset = insetPx.coerceAtLeast(0f)
+    val safeGap = gapPx.coerceAtLeast(0f)
+    val pitchPx = blockWidthPx + safeGap
+    val trackLeft = safeInset
+    val trackRight = safeInset + innerWidth
+    return if (!isRtl) {
+        val left = trackLeft + blockIndex * pitchPx
+        val clampedRight = (left + blockWidthPx).coerceAtMost(trackRight)
+        val width = (clampedRight - left).coerceAtLeast(0f)
+        RetroProgressBlockBounds(
+            leftPx = left.coerceIn(trackLeft, trackRight),
+            widthPx = width,
+        )
+    } else {
+        val right = trackRight - blockIndex * pitchPx
+        val clampedLeft = (right - blockWidthPx).coerceAtLeast(trackLeft)
+        val clampedRight = right.coerceAtMost(trackRight)
+        val width = (clampedRight - clampedLeft).coerceAtLeast(0f)
+        RetroProgressBlockBounds(
+            leftPx = clampedLeft.coerceIn(trackLeft, trackRight),
+            widthPx = width,
+        )
+    }
+}
+
 internal data class HairlineSliderTrackColors(
     val trackColor: Color,
     val activeTrackColor: Color,
@@ -3198,6 +3247,7 @@ internal fun SkinRetroLinearProgressIndicator(
             val gapPx = 2.dp.toPx()
             val pitchPx = blockWidthPx + gapPx
             val totalBlocks = ((innerWidth + gapPx) / pitchPx).toInt().coerceAtLeast(1)
+            val isRtl = layoutDirection == LayoutDirection.Rtl
 
             if (clampedProgress != null) {
                 val filledBlocks = if (clampedProgress <= 0f) {
@@ -3206,13 +3256,19 @@ internal fun SkinRetroLinearProgressIndicator(
                     (totalBlocks * clampedProgress).roundToInt().coerceIn(1, totalBlocks)
                 }
                 for (i in 0 until filledBlocks) {
-                    val left = insetPx + i * pitchPx
-                    val drawWidth = (insetPx + innerWidth - left).coerceAtMost(blockWidthPx)
-                    if (drawWidth > 0f) {
+                    val bounds = resolveRetroLinearProgressBlockBounds(
+                        insetPx = insetPx,
+                        innerWidth = innerWidth,
+                        blockIndex = i,
+                        blockWidthPx = blockWidthPx,
+                        gapPx = gapPx,
+                        isRtl = isRtl,
+                    )
+                    if (bounds.widthPx > 0f) {
                         drawRect(
                             color = color,
-                            topLeft = Offset(left, insetPx),
-                            size = Size(drawWidth, innerHeight),
+                            topLeft = Offset(bounds.leftPx, insetPx),
+                            size = Size(bounds.widthPx, innerHeight),
                         )
                     }
                 }
@@ -3227,13 +3283,19 @@ internal fun SkinRetroLinearProgressIndicator(
                 for (offset in 0 until marqueeBlocks) {
                     val idx = startIdx + offset
                     if (idx in 0 until totalBlocks) {
-                        val left = insetPx + idx * pitchPx
-                        val drawWidth = (insetPx + innerWidth - left).coerceAtMost(blockWidthPx)
-                        if (drawWidth > 0f) {
+                        val bounds = resolveRetroLinearProgressBlockBounds(
+                            insetPx = insetPx,
+                            innerWidth = innerWidth,
+                            blockIndex = idx,
+                            blockWidthPx = blockWidthPx,
+                            gapPx = gapPx,
+                            isRtl = isRtl,
+                        )
+                        if (bounds.widthPx > 0f) {
                             drawRect(
                                 color = color,
-                                topLeft = Offset(left, insetPx),
-                                size = Size(drawWidth, innerHeight),
+                                topLeft = Offset(bounds.leftPx, insetPx),
+                                size = Size(bounds.widthPx, innerHeight),
                             )
                         }
                     }
