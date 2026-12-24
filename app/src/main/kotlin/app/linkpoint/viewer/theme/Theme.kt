@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.theme
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.os.Build
 import android.view.View
 import android.view.ViewParent
@@ -10,6 +7,7 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
@@ -227,11 +225,23 @@ const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
 const val HUD_OVERLAY_SURFACE_ALPHA: Float = 0.95f
 
 /**
- * Returns a scene-safe translucent HUD backdrop fill ([ColorScheme.surfaceContainer] at
- * [HUD_OVERLAY_SURFACE_ALPHA]) that preserves >= 4.5:1 WCAG 2.1 AA text contrast over arbitrary
- * 3D viewports across all 128 canonical palette modes without distorting theme foreground tokens.
+ * Returns a look-aware, scene-safe HUD backdrop fill ([ColorScheme.surfaceContainer]) using
+ * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor.
+ * Resolves to opaque `1.0f` in Brutalist mode while preserving >= 4.5:1 WCAG 2.1 AA text
+ * contrast over arbitrary 3D viewports across all 128 canonical palette modes.
  */
-fun ColorScheme.hudOverlaySurface(): Color = surfaceContainer.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color = surfaceContainer.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA))
+
+/**
+ * Returns a look-aware HUD overlay border color using [ResolvedLook.hudOverlayBorderAlpha].
+ * Resolves to crisp opaque `1.0f` borders in Brutalist mode and token-driven translucent borders
+ * in other layout packs.
+ */
+fun ColorScheme.hudOverlayBorderColor(
+    look: ResolvedLook,
+    baseColor: Color = outlineVariant,
+    minAlpha: Float = look.hudOverlayBorderAlpha,
+): Color = baseColor.copy(alpha = look.hudOverlayBorderAlpha.coerceAtLeast(minAlpha))
 
 /**
  * Maximum translucent alpha permitted when tinting a surface with a `*Container` token.
@@ -1317,12 +1327,6 @@ fun buildLinkpointExtraColors(
     )
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
 private fun findDialogWindow(view: View): Window? {
     if (view is DialogWindowProvider) return view.window
     var current: ViewParent? = view.parent
@@ -1557,11 +1561,11 @@ fun LinkpointTheme(
     val typography = remember(layout.key, largeTypeEnabled) { LayoutPacks.typographyFor(layout, largeTypeEnabled) }
 
     val view = LocalView.current
+    val activity = LocalActivity.current
     val isInInspection = LocalInspectionMode.current
     val isLightUi = extra.isLight
     if (!isInInspection) {
-        DisposableEffect(view, isLightUi, uiMode) {
-            val activity = view.context.findActivity()
+        DisposableEffect(view, activity, isLightUi, uiMode) {
             if (activity != null) {
                 val barStyle = systemBarStyleFor(isLightUi)
                 if (activity is ComponentActivity) {

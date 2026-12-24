@@ -120,11 +120,18 @@ class MaterialWriter(
      * not true. The queue is cleared before the send either way — no retry, no
      * re-queue (the viewer's rule). True when there is nothing pending.
      */
-    suspend fun flush(): Boolean {
-        if (pending.isEmpty()) return true
+    suspend fun flush(): Boolean = flushAndReturnApplied() != null
+
+    /**
+     * Flush everything pending and return the drained [MaterialUpdate] batch when the server
+     * confirms `success == true`, or `null` when the cap is absent, the transport fails, or the
+     * reply does not confirm success. Returns an empty list when nothing is pending.
+     */
+    internal suspend fun flushAndReturnApplied(): List<MaterialUpdate>? {
+        if (pending.isEmpty()) return emptyList()
         val data = pending.toList()
         pending.clear()
-        val cap = capability() ?: return false
+        val cap = capability() ?: return null
         val r = runCatching {
             http.post(
                 cap,
@@ -134,9 +141,43 @@ class MaterialWriter(
                 60_000,
                 maxResponseBytes = 1 * 1024 * 1024,
             )
-        }.getOrNull() ?: return false
-        if (!r.ok) return false
-        val reply = runCatching { Llsd.parseXml(r.body).asLlsdMap() }.getOrNull() ?: return false
-        return reply["success"] as? Boolean ?: false
+        }.getOrNull() ?: return null
+        if (!r.ok) return null
+        val reply = runCatching { Llsd.parseXml(r.body).asLlsdMap() }.getOrNull() ?: return null
+        return if (reply["success"] as? Boolean == true) data else null
     }
+}
+
+/**
+ * Apply ordered `(side, assetId)` PBR material updates to an existing [SimObject.materialIds]
+ * list, padding intermediate faces with [Llsd.NIL_UUID] and trimming trailing [Llsd.NIL_UUID]
+ * entries so empty/cleared material lists match canonical simulator state.
+ */
+internal fun applyMaterialIdUpdates(
+    existing: List<UUID>,
+    faceUpdates: Iterable<Pair<Int, UUID>>,
+): List<UUID> {
+    var maxSide = existing.size - 1
+    var hasAny = false
+    for ((side, _) in faceUpdates) {
+        if (side >= 0) {
+            hasAny = true
+            if (side > maxSide) maxSide = side
+        }
+    }
+    if (!hasAny) return existing
+    val next = ArrayList<UUID>(maxSide + 1)
+    next.addAll(existing)
+    while (next.size <= maxSide) {
+        next.add(Llsd.NIL_UUID)
+    }
+    for ((side, assetId) in faceUpdates) {
+        if (side >= 0) {
+            next[side] = assetId
+        }
+    }
+    while (next.isNotEmpty() && next.last() == Llsd.NIL_UUID) {
+        val _ = next.removeAt(next.lastIndex)
+    }
+    return next
 }

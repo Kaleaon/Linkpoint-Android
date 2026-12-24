@@ -364,6 +364,7 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
     radarSurfaceColor: Color,
     cyberpunkRadarColors: CyberpunkRadarColors? = null,
     pipBoyTokens: PipBoyRuntimeContrastTokens? = null,
+    artDecoRadarColors: ArtDecoRadarColors? = null,
 ) {
     when (navChrome) {
         NavChrome.PIP_BOY -> {
@@ -486,6 +487,19 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
             shoutRadius = shoutRadius,
             primary = primary,
             reticleStroke = reticleStroke,
+        )
+
+        NavChrome.LEFT_RAIL -> drawArtDecoRadarPerimeter(
+            scopeCenter = scopeCenter,
+            shoutRadius = shoutRadius,
+            colors = artDecoRadarColors ?: resolveArtDecoRadarColors(
+                metallic = null,
+                primary = primary,
+                secondary = secondary,
+                tertiary = primary,
+                okColor = primary,
+                radarSurfaceColor = radarSurfaceColor,
+            ),
         )
 
         else -> Unit
