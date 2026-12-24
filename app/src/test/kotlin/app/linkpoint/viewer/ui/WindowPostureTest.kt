@@ -270,6 +270,25 @@ class WindowPostureTest {
     }
 
     @Test
+    fun splitCockpitMode_isDockedSplitCockpitExcludesNoneAndDesktopFloaters() {
+        val expectedDockedModes = setOf(
+            SplitCockpitMode.WIDE_HORIZONTAL,
+            SplitCockpitMode.PORTRAIT_STACKED,
+            SplitCockpitMode.TABLETOP,
+            SplitCockpitMode.BOOK,
+        )
+        assertFalse(SplitCockpitMode.NONE.isDockedSplitCockpit)
+        assertFalse(SplitCockpitMode.DESKTOP_FLOATERS.isDockedSplitCockpit)
+        for (mode in SplitCockpitMode.entries) {
+            assertEquals(
+                "Unexpected isDockedSplitCockpit value for $mode",
+                mode in expectedDockedModes,
+                mode.isDockedSplitCockpit,
+            )
+        }
+    }
+
+    @Test
     fun classifyLinkpointWindowClass_coversPhonesFoldablesTabletsAndPostures() {
         // Phone (360x800dp)
         val phone = classifyLinkpointWindowClass(widthDp = 360f, heightDp = 800f)

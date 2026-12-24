@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,16 +12,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -33,19 +43,27 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.VideoRecordingPolicy
+import app.linkpoint.core.voice.VoiceController
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -58,6 +76,19 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.world.CustomSnapshotSize
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.GyroCameraController
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.VideoAudioMode
+import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
+import app.linkpoint.viewer.xr.OpenXrSessionManager
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1104,6 +1135,281 @@ class DesktopFloatersHostTest {
         composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
         assertEquals("radar", resolveFocusedDesktopFloaterId(host.layoutState.value))
         composeRule.onNodeWithTag("desktop_floater_pill_radar_active").assertIsDisplayed()
+    }
+
+    @Test
+    fun desktopFloatersMode_keepsVoiceSheetOpenAndAvoidsDockedSplitRoutingForVoiceAreaSearchAndQuickMenu() {
+        val splitMode = resolveSplitCockpitMode(
+            availWidthDp = 1600f,
+            posture = WindowPostureState.FLAT,
+            availHeightDp = 900f,
+            desktopFloatersEnabled = true,
+        )
+        assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
+        val isSplitCockpitDocked = splitMode.isDockedSplitCockpit
+        assertFalse(
+            "DESKTOP_FLOATERS mode must not mark docked split cockpit active",
+            isSplitCockpitDocked,
+        )
+
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
+        val dockedPaneRequests = mutableListOf<SplitCockpitPane>()
+        val moreDestinations = mutableListOf<String>()
+        lateinit var worldState: WorldScreenState
+
+        val voiceStateField = VoiceController::class.java.getDeclaredField("_state").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val voiceStateFlow = voiceStateField.get(host.session.voice) as MutableStateFlow<VoiceSessionState>
+        voiceStateFlow.value = VoiceSessionState.FAILED
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    worldState = rememberDesktopTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                        isSplitCockpitDocked = isSplitCockpitDocked,
+                        onOpenDockedPane = { pane -> dockedPaneRequests += pane },
+                        onOpenMoreDestination = { dest -> moreDestinations += dest },
+                    )
+                    val metrics = remember { createDesktopTestWorldHudMetrics() }
+                    Box(Modifier.fillMaxSize()) {
+                        with(worldState) {
+                            WorldToolAndSessionEffects()
+                            WorldInputHandlerEffects()
+                            WorldHudTopEssentialsChips(metrics = metrics)
+                            WorldModalToolSheetHost(boxScope = this@Box, metrics = metrics)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // 1. VoiceCockpitPill mixer button opens VOICE_MIXER and VoiceControlsSheet stays open without docked routing.
+            val _ = composeRule.onNodeWithTag("voice_mixer_open").performClick()
+            composeRule.waitForIdle()
+            assertEquals(ActiveWorldTool.VOICE_MIXER, worldState.activeTool)
+            assertTrue("VoiceCockpitPill must not route to docked split pane", dockedPaneRequests.isEmpty())
+            val _ = composeRule.onNodeWithTag("voice_join_button").assertIsDisplayed()
+
+            // 2. Dismiss Voice sheet and trigger WorldAction.OPEN_QUICK_MENU via gamepad Start button.
+            composeRule.runOnIdle {
+                worldState.activeTool = ActiveWorldTool.NONE
+                host.worldInput.worldActive = true
+                host.worldInput.viewportFocused = true
+                host.worldInput.overlayOpen = false
+                host.worldInput.textInputFocused = false
+                val handled = host.worldInput.onKeyEvent(
+                    KeyEvent(
+                        0L,
+                        0L,
+                        KeyEvent.ACTION_DOWN,
+                        KeyEvent.KEYCODE_BUTTON_START,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        InputDevice.SOURCE_GAMEPAD,
+                    ),
+                )
+                assertTrue("Gamepad Start key must dispatch OPEN_QUICK_MENU", handled)
+            }
+            composeRule.waitForIdle()
+            assertEquals(ActiveWorldTool.TOOLS_MENU, worldState.activeTool)
+            assertTrue("OPEN_QUICK_MENU must not route to docked split pane", dockedPaneRequests.isEmpty())
+
+            // 3. Clicking HUD Area Search routes to MORE AREA_SEARCH instead of docked SplitCockpitPane.OBJECTS.
+            val _ = composeRule.onNodeWithTag("world_area_search_chip")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
+            assertEquals(listOf("AREA_SEARCH"), moreDestinations)
+            assertTrue("HUD Area Search must not route to docked split pane", dockedPaneRequests.isEmpty())
+        } finally {
+            voiceStateFlow.value = VoiceSessionState.IDLE
+        }
+    }
+
+    @Test
+    fun mainInDesktopFloatersMode_mountsDesktopFloatersHostWithoutDockedSplitCockpit() {
+        host.setDesktopFloatersEnabled(true)
+        val _ = host.requestAppNavigation(tab = "WORLD")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    Main(
+                        host = host,
+                        state = ConnectionState.CONNECTED,
+                        worldViewportOverride = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stub_world_viewport").assertIsDisplayed()
+        composeRule.onNodeWithTag("split_cockpit_pane").assertDoesNotExist()
+    }
+
+    @Composable
+    private fun rememberDesktopTestWorldScreenState(
+        app: LinkpointApp,
+        host: ViewerHost,
+        renderer: FakeWorldRenderEngine,
+        isSplitCockpitDocked: Boolean,
+        onOpenDockedPane: (SplitCockpitPane) -> Unit,
+        onOpenMoreDestination: (String) -> Unit,
+    ): WorldScreenState {
+        val owner = LocalLifecycleOwner.current
+        val density = LocalDensity.current
+        val focusManager = LocalFocusManager.current
+        val inputModeManager = LocalInputModeManager.current
+        val windowInfo = LocalWindowInfo.current
+        val scope = rememberCoroutineScope()
+        val hostWindowView = remember { View(app) }
+        val backPreviewState = rememberPredictiveBackPreviewState()
+        val status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+        )
+        val state = remember(renderer, host) {
+            WorldScreenState(
+                host = host,
+                renderer = renderer,
+                selection = renderer to status,
+                engineHolder = arrayOf(renderer),
+                composedRendererHolder = arrayOf(renderer),
+                ctx = app,
+                focusManager = focusManager,
+                hostWindowView = hostWindowView,
+                scope = scope,
+                isActiveFlow = MutableStateFlow(true),
+                xrManager = OpenXrSessionManager(context = app, displayRotationProvider = { 0 }),
+                gyroViewfinder = HandheldGyroViewfinderController(context = app, displayRotationProvider = { 0 }),
+                gyroController = GyroCameraController(context = app, displayRotationProvider = { 0 }),
+                decoupledYawState = DecoupledYawAccumulator(0f),
+                dragAndStylusState = WorldDragAndStylusState(),
+                worldBackPreviewState = backPreviewState,
+                selectedSnapshotFormatState = mutableStateOf(SnapshotFormat.JPEG),
+                selectedSnapshotResolutionState = mutableStateOf(SnapshotResolution.NATIVE),
+                compositionGuideModeState = mutableStateOf(CompositionGuideMode.OFF),
+                showAspectFrameMaskState = mutableStateOf(false),
+                customSnapshotSizeState = mutableStateOf(CustomSnapshotSize()),
+                phototoolsCaptureModeState = mutableStateOf(PhototoolsCaptureMode.PHOTO),
+                selectedVideoResolutionState = mutableStateOf(VideoResolution.HD_720P),
+                selectedVideoAudioModeState = mutableStateOf(VideoAudioMode.WORLD_AUDIO),
+                selectedReplayWindowSecondsState = mutableIntStateOf(VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS),
+                dockedDetentState = mutableStateOf(DockedViewportDetent.EXPANDED),
+                lastNonPeekDetentState = mutableStateOf(DockedViewportDetent.EXPANDED),
+                initialIsActive = true,
+                initialLifecycleResumed = true,
+            )
+        }
+        state.owner = owner
+        state.density = density
+        state.inputModeManager = inputModeManager
+        state.windowInfo = windowInfo
+        state.isSplitCockpitDocked = isSplitCockpitDocked
+        state.onOpenDockedPane = onOpenDockedPane
+        state.onOpenMoreDestination = onOpenMoreDestination
+        return state
+    }
+
+    private fun createDesktopTestWorldHudMetrics(): WorldHudLayoutMetrics {
+        val viewportWidth = 1280.dp
+        val viewportHeight = 800.dp
+        val bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT)
+        val dockedHostLayout = computeDockedToolHostLayout(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearance = 56.dp,
+        )
+        val minimapClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = viewportWidth,
+            viewportMaxHeightDp = viewportHeight,
+            hudTopClearance = 56.dp,
+            hudBottomClearance = 96.dp,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = false,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 96.dp,
+            measuredMovementPadHeight = 112.dp,
+            isNarrowActionStack = false,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = 112.dp,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = false,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+        )
+        return WorldHudLayoutMetrics(
+            maxWidth = viewportWidth,
+            maxHeight = viewportHeight,
+            isCompactPhone = false,
+            isCompactHeight = false,
+            isTabletViewport = true,
+            isNarrowActionStack = false,
+            isCompactMinimap = false,
+            isCompactChatBar = false,
+            viewportMaxHeight = viewportHeight,
+            joystickDiameter = 112.dp,
+            dpadButtonSize = 48.dp,
+            movementButtonSize = 48.dp,
+            movementSpacing = 6.dp,
+            topEssentialsChipMinHeight = 48.dp,
+            topEssentialsSpacing = 6.dp,
+            actionChipMinHeight = 48.dp,
+            actionSpacing = 6.dp,
+            chatBarMaxWidth = 420.dp,
+            chatBarMinHeight = 48.dp,
+            minimapScale = 1f,
+            bottomSlots = bottomSlots,
+            pick = null,
+            banner = null,
+            extraHudPadH = 0.dp,
+            extraHudPadTop = 0.dp,
+            extraHudPadBottom = 0.dp,
+            dockedViewportHostActive = false,
+            dockedHostLayout = dockedHostLayout,
+            dockedTrailingDrawerActive = false,
+            trailingDrawerClearance = 0.dp,
+            topStartAvailableWidth = 480.dp,
+            chatBarVisible = true,
+            hudBottomClearance = 96.dp,
+            bottomCenterClearance = 96.dp,
+            anyBottomSheetExpanded = false,
+            protectedTopEndBounds = HudRect(0f, 0f, 0f, 0f),
+            imeBottomInsetDp = 0.dp,
+            minimapClearance = minimapClearance,
+            resolved2dClusterPlacements = emptyMap(),
+        )
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
