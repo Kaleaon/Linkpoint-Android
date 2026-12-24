@@ -431,7 +431,7 @@ class LiveRegionsAndPanelFocusTest {
                 "linkpointPoliteStatus(mergeDescendants = true)",
                 "inventory_preview_status_pill",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/AccountMaturitySettingsPanel.kt" to listOf(
                 "ThemedInlineStatusText(",
                 "settings_maturity_syncing",
                 "settings_maturity_error",

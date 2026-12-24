@@ -337,7 +337,12 @@ class BackgroundAssetCacheEngine(
             // 2. Active `.anim` tracks driving this avatar's posture.
             if (appearance != null) {
                 for (animId in appearance.animations) {
-                    if (animId != FaceAppearance.NULL_ID && seenAnims.add(animId)) {
+                    if (
+                        animId != FaceAppearance.NULL_ID &&
+                        !AvatarTextureSlots.isInvisibleTexture(animId) &&
+                        !AvatarTextureSlots.isBomSentinel(animId) &&
+                        seenAnims.add(animId)
+                    ) {
                         hooks.requestAnim(animId)
                     }
                 }
@@ -347,7 +352,12 @@ class BackgroundAssetCacheEngine(
             val attachments = scene.bodyAttachmentsOf(avatar.localId)
             for (att in attachments) {
                 val sculpt = att.sculpt
-                if (sculpt != null && sculpt.assetId != FaceAppearance.NULL_ID) {
+                if (
+                    sculpt != null &&
+                    sculpt.assetId != FaceAppearance.NULL_ID &&
+                    !AvatarTextureSlots.isInvisibleTexture(sculpt.assetId) &&
+                    !AvatarTextureSlots.isBomSentinel(sculpt.assetId)
+                ) {
                     if (sculpt.kind == SculptKind.MESH) {
                         if (seenMeshes.add(sculpt.assetId)) hooks.requestMesh(sculpt.assetId)
                     } else {
@@ -357,7 +367,13 @@ class BackgroundAssetCacheEngine(
 
                 // Warm glTF 2.0 PBR materials + any already-parsed channel textures.
                 for (matId in att.materialIds) {
-                    if (matId == FaceAppearance.NULL_ID) continue
+                    if (
+                        matId == FaceAppearance.NULL_ID ||
+                        AvatarTextureSlots.isInvisibleTexture(matId) ||
+                        AvatarTextureSlots.isBomSentinel(matId)
+                    ) {
+                        continue
+                    }
                     if (seenMaterials.add(matId)) {
                         hooks.requestMaterial(matId)
                     }

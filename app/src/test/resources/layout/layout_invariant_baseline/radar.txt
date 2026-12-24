@@ -1,5 +1,1 @@
 radar|catalog_snapshot_foldable_book_font_scale_1.5x|collapsed_node|text='Friend'
-radar|flip_phone_sc3218_320dp_light|text_mid_word_wrap|text='East-North-East · Friend'
-radar|flip_phone_sc3218_320dp_shell_chrome_keypad|text_mid_word_wrap|text='East-North-East · Friend'
-radar|flip_phone_sc3218_320dp_shell_chrome|text_mid_word_wrap|text='East-North-East · Friend'
-radar|flip_phone_sc3218_320dp|text_mid_word_wrap|text='East-North-East · Friend'

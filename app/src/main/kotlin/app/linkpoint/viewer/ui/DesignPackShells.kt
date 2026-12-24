@@ -2440,9 +2440,12 @@ internal fun M3ExpressiveShell(
                         .background(topBarContainerColor)
                         .testTag("shell_m3_expressive_top_bar"),
                 ) {
+                    val collapseHeader = compactPolicy.collapseHeaderToSingleLine ||
+                        currentEffectiveFontScale() >= 1.5f ||
+                        state.isUltraCompactWidth
                     ShellHeaderRow(
                         state = state,
-                        titleStyle = if (compactPolicy.collapseHeaderToSingleLine) {
+                        titleStyle = if (collapseHeader) {
                             MaterialTheme.typography.titleMedium
                         } else {
                             MaterialTheme.typography.titleLarge
@@ -2453,7 +2456,7 @@ internal fun M3ExpressiveShell(
                         subtitleColor = cs.primary,
                         subtitleFontWeight = FontWeight.SemiBold,
                         minHeight = packGeometry.toolbarHeightDp.dp,
-                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
+                        collapseToSingleLine = collapseHeader,
                         modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
                     )
                 }
