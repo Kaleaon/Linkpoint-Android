@@ -163,6 +163,13 @@ class SharedTextureStreamer internal constructor(
 
     private fun currentEpoch(): Long = pool.currentTextureEpoch()
 
+    // Null and BoM sentinel ids never name a fetchable texture: every
+    // streamer path (reads, queueing, dispatch) fails closed for them,
+    // not just request/prefetch. Removal paths stay unguarded so a
+    // legacy poisoned track/queue entry can still be cleaned up.
+    private fun isNonFetchableId(id: UUID): Boolean =
+        id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
+
     /** Current bytes of unread decoded textures waiting in [readyForGpuQueue]. */
     val readyForGpuBytes: Long
         get() = synchronized(readyBytesLock) { _readyForGpuBytes }
@@ -170,7 +177,8 @@ class SharedTextureStreamer internal constructor(
     @Volatile
     var onTexturePooled: ((UUID, SharedTextureEntry) -> Unit)? = null
 
-    fun streamState(id: UUID): TextureStreamState? = tracks[id]?.status
+    fun streamState(id: UUID): TextureStreamState? =
+        if (isNonFetchableId(id)) null else tracks[id]?.status
 
     /**
      * Request a texture stream for a visible (or soon-to-be-drawn) object.
@@ -189,7 +197,7 @@ class SharedTextureStreamer internal constructor(
         usage: TextureUsage = TextureUsage.LINEAR_DATA,
         allowCompactRgb565: Boolean = true,
     ): SharedTextureEntry? {
-        if (id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)) return null
+        if (isNonFetchableId(id)) return null
         val safeTarget = targetMaxDimension.coerceIn(TextureFetcher.MIN_PRELOAD_MIP_DIM.coerceAtMost(fetcher.maxDimension), fetcher.maxDimension.coerceAtLeast(1))
         val safeDistSq = if (distanceSq.isFinite() && distanceSq >= 0f) distanceSq else 0f
         var currentPooled = pool.peekTexture(id)?.takeIf { it.data.usage == usage }
@@ -315,7 +323,7 @@ class SharedTextureStreamer internal constructor(
         priorityScore: Float = 0f,
         usageHint: PredictiveTextureUsageHint? = null,
     ): Boolean {
-        if (id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)) return false
+        if (isNonFetchableId(id)) return false
         if (pool.peekTexture(id) != null) return false
         val existing = tracks[id]
         var mergedUsageHint = usageHint
@@ -375,6 +383,11 @@ class SharedTextureStreamer internal constructor(
         while (dispatched < maxDispatches) {
             if (readyForGpuBytes >= maxReadyForGpuBytes) break
             val req = pendingQueue.pollNext() ?: break
+            if (isNonFetchableId(req.id)) {
+                val _ = tracks.remove(req.id)
+                val _ = activeIds.remove(req.id)
+                continue
+            }
             val isPrefetchTier = req.priorityTier >= PriorityTextureLoadQueue.TIER_PREVIEW_MIP
             if (isPrefetchTier && activeIds.size >= maxConcurrentPrefetchActive) {
                 pendingQueue.enqueue(
@@ -458,7 +471,7 @@ class SharedTextureStreamer internal constructor(
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
         usageHint: PredictiveTextureUsageHint? = null,
     ): Boolean {
-        if (id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)) return false
+        if (isNonFetchableId(id)) return false
         val entry = pool.peekTexture(id) ?: return false
         val effectiveHint = usageHint ?: tracks[id]?.usageHint
         return enqueueReadyForGpuBounded(
@@ -494,9 +507,11 @@ class SharedTextureStreamer internal constructor(
     }
 
     fun pollNextReadyForGpu(maxPriorityTier: Int = PriorityTextureLoadQueue.TIER_PREVIEW_MIP): PriorityTextureLoadQueue.Request? {
-        val req = readyForGpuQueue.pollNext(maxPriorityTier) ?: return null
-        untrackReadyBytes(req.id)
-        return req
+        while (true) {
+            val req = readyForGpuQueue.pollNext(maxPriorityTier) ?: return null
+            untrackReadyBytes(req.id)
+            if (!isNonFetchableId(req.id)) return req
+        }
     }
 
     fun requeueReadyForGpu(req: PriorityTextureLoadQueue.Request) {
@@ -566,7 +581,8 @@ class SharedTextureStreamer internal constructor(
         val _ = activeIds.remove(id)
     }
 
-    fun isVisibleTrack(id: UUID): Boolean = tracks[id]?.let { !it.isPrefetchOnly } ?: false
+    fun isVisibleTrack(id: UUID): Boolean =
+        !isNonFetchableId(id) && (tracks[id]?.let { !it.isPrefetchOnly } ?: false)
 
     fun peekReadyEntry(id: UUID): SharedTextureEntry? = pool.peekTexture(id)
 
@@ -581,6 +597,7 @@ class SharedTextureStreamer internal constructor(
         expectedEpoch: Long? = null,
         expectedData: TextureData? = null,
     ): Boolean {
+        if (isNonFetchableId(id)) return false
         if (expectedEpoch != null && expectedEpoch != currentEpoch()) return false
         val safeBytes = entryBytes.coerceAtLeast(0L)
         val evictedIds = ArrayList<UUID>()
@@ -624,7 +641,7 @@ class SharedTextureStreamer internal constructor(
         isPrefetch: Boolean,
         dispatchEpoch: Long,
     ) {
-        if (dispatchEpoch != currentEpoch()) return
+        if (dispatchEpoch != currentEpoch() || isNonFetchableId(req.id)) return
         val submitTrack = tracks[req.id]
         val submitTier = submitTrack?.priorityTier ?: req.priorityTier
         val submitDistSq = submitTrack?.distanceSq ?: req.distanceSq
@@ -710,7 +727,7 @@ class SharedTextureStreamer internal constructor(
     }
 
     private fun onStreamFailed(id: UUID, dispatchEpoch: Long) {
-        if (dispatchEpoch != currentEpoch()) return
+        if (dispatchEpoch != currentEpoch() || isNonFetchableId(id)) return
         val _ = activeIds.remove(id)
         tracks[id]?.status = TextureStreamState.FAILED
         val _ = failedCount.incrementAndGet()
