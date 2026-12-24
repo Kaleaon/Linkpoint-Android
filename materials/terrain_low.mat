@@ -22,7 +22,7 @@ material {
     shadingModel : lit,
     blending : opaque,
     postLightingBlending : transparent,
-    variantFilter : [ skinning, stereo, motionVectors ],
+    variantFilter : [ skinning, stereo, motionVectors, fog ],
     parameters : [
         { type : sampler2d, name : uComposition, precision : high },
         { type : sampler2dArray, name : uDetailArray },
@@ -131,6 +131,7 @@ material {
         { type : float,  name : uWaterFogDensity },
         { type : float,  name : uWaterFogKS },
         { type : float,  name : uWaterHeight },
+//!include pbr_aerial_fog_params.glsl
         // Tier-gated procedural underwater caustics (0 extra samplers, skipped when strength <= 0.001).
         { type : float,  name : uUnderwaterCausticsStrength, default : 0.0 },
         { type : float,  name : uUnderwaterCausticsTime, default : 0.0 },
@@ -673,7 +674,8 @@ fragment {
         vec3 fragPos = getWorldPosition();
         float exposure = getExposure();
         if (fragPos.z > materialParams.uWaterHeight) {
-            material.postLightingColor = vec4(postAdd * exposure, 0.0);
+//!include pbr_aerial_fog.glsl
+            material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);
         } else {
             vec3 eyePos = getWorldCameraPosition();
             vec3 view = normalize(fragPos - eyePos);
