@@ -19,7 +19,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -28,6 +30,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -739,20 +742,27 @@ class MacAquaChromeComposeRobolectricTest {
             val _ = hudNode.assertExists().assertIsDisplayed()
             val hudBounds = hudNode.getUnclippedBoundsInRoot()
 
-            val trafficLightsNode = composeRule.onNode(
+            composeRule.onNode(
                 hasTestTag("mac_aqua_traffic_lights") and hasAnyAncestor(hasTestTag("desktop_camera_hud")),
                 useUnmergedTree = true,
-            )
-            val _ = trafficLightsNode.assertExists().assertIsDisplayed()
-            val trafficBounds = trafficLightsNode.getUnclippedBoundsInRoot()
+            ).assertDoesNotExist()
 
             val closeNode = composeRule.onNodeWithTag("desktop_camera_hud_close")
             val _ = closeNode.assertExists().assertIsDisplayed()
             val closeBounds = closeNode.getUnclippedBoundsInRoot()
 
+            val _ = composeRule.onNode(
+                hasTestTag("desktop_camera_hud_close_orb") and hasAnyAncestor(hasTestTag("desktop_camera_hud")),
+                useUnmergedTree = true,
+            ).assertExists().assertIsDisplayed()
+
+            val titleNode = composeRule.onNodeWithTag("desktop_camera_hud_title")
+            val _ = titleNode.assertExists().assertIsDisplayed()
+            val titleBounds = titleNode.getUnclippedBoundsInRoot()
+
             assertTrue(
-                "MacAquaTrafficLights must be left-aligned before close button (glass=$effectsEnabled)",
-                trafficBounds.right <= closeBounds.left,
+                "Interactive Aqua close orb must be left-aligned before title (glass=$effectsEnabled)",
+                closeBounds.right <= titleBounds.left,
             )
             assertTrue(
                 "desktop_camera_hud_close width (${closeBounds.width}) must be >= 48.dp (glass=$effectsEnabled)",
@@ -765,6 +775,31 @@ class MacAquaChromeComposeRobolectricTest {
             assertTrue(
                 "desktop_camera_hud_close right edge (${closeBounds.right}) must fit within HUD (${hudBounds.right})",
                 closeBounds.right <= hudBounds.right + 1.dp,
+            )
+
+            val titleLayoutResults = mutableListOf<TextLayoutResult>()
+            val layoutAction = titleNode.fetchSemanticsNode().config
+                .getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue(
+                "Expected GetTextLayoutResult semantics action on desktop_camera_hud_title (glass=$effectsEnabled)",
+                layoutAction != null,
+            )
+            assertTrue(
+                "Expected TextLayoutResult to populate on desktop_camera_hud_title (glass=$effectsEnabled)",
+                layoutAction!!.invoke(titleLayoutResults),
+            )
+            assertTrue(
+                "Expected at least one TextLayoutResult on desktop_camera_hud_title (glass=$effectsEnabled)",
+                titleLayoutResults.isNotEmpty(),
+            )
+            val titleLayout = titleLayoutResults.first()
+            assertFalse(
+                "desktop_camera_hud_title must not overflow width at 1.0x font scale under MAC_AQUA (glass=$effectsEnabled)",
+                titleLayout.didOverflowWidth,
+            )
+            assertFalse(
+                "desktop_camera_hud_title must not have visual overflow or ellipsis at 1.0x font scale under MAC_AQUA (glass=$effectsEnabled)",
+                titleLayout.hasVisualOverflow,
             )
 
             val _ = closeNode.performClick()
