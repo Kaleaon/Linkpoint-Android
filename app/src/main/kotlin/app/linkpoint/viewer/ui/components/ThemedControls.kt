@@ -4318,7 +4318,7 @@ internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDrop
                 look.viewportOverlaySurface,
                 ColorContrast.WCAG_AA_CHROME,
             )
-            BorderStroke(1.dp, contrastBorderColor)
+            look.borderStroke(color = contrastBorderColor, width = look.lcars.hudSurfaceBorderWidth)
         } else {
             null
         }
