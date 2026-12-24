@@ -551,7 +551,7 @@ internal fun GroupsNoticesDigestSubView(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 ) {
                                     Text(
                                         text = LocaleFormatters.isolateBidi(item.groupName.ifBlank { "—" }),
