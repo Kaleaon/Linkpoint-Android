@@ -778,6 +778,10 @@ class ViewerSession(
 
     /** Alias of [agentPaused] for callers observing background pause state. */
     val isAgentPaused: StateFlow<Boolean> get() = _agentPaused
+    private val _pocketModeEnabled = MutableStateFlow(false)
+
+    /** True while Pocket 3D-Off mode is active, decoupling 3D throttle clamping from OS background state. */
+    val pocketModeEnabled: StateFlow<Boolean> = _pocketModeEnabled
     private val _powerProfile = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
@@ -2258,7 +2262,7 @@ class ViewerSession(
     }
     private val _experiencePermissions = MutableStateFlow<List<ExperiencePermissionPrompt>>(emptyList())
 
-    /** Pending Second Life Experience permission requests (`ExperiencePermissionRequest` via `EventQueueGet`). */
+    /** Pending Second Life Experience permission requests (UDP `ScriptQuestion` with `Experience.ExperienceID`). */
     val experiencePermissions: StateFlow<List<ExperiencePermissionPrompt>> = _experiencePermissions
     private val _agentExperiences = MutableStateFlow(AgentExperiencesState())
 
@@ -6051,6 +6055,78 @@ class ViewerSession(
         }
     }
 
+    private fun rejectLiveInventoryDelivery(
+        items: List<InventoryItem>,
+        callbackIds: List<Long>,
+        transactionId: UUID,
+    ) {
+        val syntheticIdsToRemove = LinkedHashSet<UUID>()
+        val failedDeferreds = ArrayList<CompletableDeferred<InventoryItem>>()
+        val hasTxId = transactionId != Messages.NULL_UUID
+        if (items.isEmpty()) {
+            if (hasTxId) {
+                for (pending in pendingCreations.toList()) {
+                    if (pending.transactionId == transactionId && pendingCreations.remove(pending)) {
+                        if (pending.syntheticItemId != Messages.NULL_UUID) {
+                            syntheticIdsToRemove += pending.syntheticItemId
+                        }
+                        pending.deferred?.let { failedDeferreds += it }
+                    }
+                }
+                for (pending in pendingInventoryUpdates.toList()) {
+                    if (pending.transactionId == transactionId && pendingInventoryUpdates.remove(pending)) {
+                        failedDeferreds += pending.deferred
+                    }
+                }
+            }
+        } else {
+            for ((index, item) in items.withIndex()) {
+                val cbId = callbackIds.getOrNull(index) ?: 0L
+                val matchedCreation = pendingCreations.firstOrNull { pending ->
+                    (cbId != 0L && pending.callbackId == cbId) ||
+                        (hasTxId && pending.transactionId == transactionId)
+                }
+                if (matchedCreation != null && pendingCreations.remove(matchedCreation)) {
+                    if (matchedCreation.syntheticItemId != Messages.NULL_UUID) {
+                        syntheticIdsToRemove += matchedCreation.syntheticItemId
+                    }
+                    matchedCreation.deferred?.let { failedDeferreds += it }
+                }
+                val matchedUpdate = pendingInventoryUpdates.firstOrNull { pending ->
+                    (cbId != 0L && pending.callbackId == cbId) ||
+                        (hasTxId && pending.transactionId == transactionId) ||
+                        (item.id == pending.itemId && item.assetId == pending.expectedAssetId)
+                }
+                if (matchedUpdate != null && pendingInventoryUpdates.remove(matchedUpdate)) {
+                    failedDeferreds += matchedUpdate.deferred
+                }
+            }
+        }
+        if (syntheticIdsToRemove.isNotEmpty()) {
+            updateInventoryState { st, index ->
+                var changed = false
+                for (itemId in syntheticIdsToRemove) {
+                    if (index.remove(itemId) != null) changed = true
+                }
+                val updatedItems = st.items.mapValues { (_, list) ->
+                    if (list.any { it.id in syntheticIdsToRemove }) {
+                        changed = true
+                        list.filterNot { it.id in syntheticIdsToRemove }
+                    } else {
+                        list
+                    }
+                }
+                if (changed) st.copy(items = updatedItems) else st
+            }
+        }
+        if (failedDeferreds.isNotEmpty()) {
+            val error = java.io.IOException("Simulator rejected inventory update")
+            for (deferred in failedDeferreds) {
+                val _ = deferred.completeExceptionally(error)
+            }
+        }
+    }
+
     private fun markInventoryFolderStale(vararg folderIds: UUID?) {
         val toInvalidate = folderIds.filterNotNull().filter { it != Messages.NULL_UUID }.toSet()
         if (toInvalidate.isEmpty()) return
@@ -8808,13 +8884,6 @@ class ViewerSession(
                 }
             }
 
-            "ExperiencePermissionRequest" -> {
-                val parsed = ExperienceProtocol.parseExperiencePermissionRequest(e.body, clock())
-                if (parsed != null) {
-                    onExperiencePermissionRequest(parsed)
-                }
-            }
-
             "ExperienceMessage" -> {
                 val notice = ExperienceProtocol.parseExperienceMessage(e.body)
                 if (notice != null) {
@@ -9130,6 +9199,22 @@ class ViewerSession(
 
             is Incoming.ScriptQuestion -> {
                 if (isMuted(m.taskId, m.objectName) || isMuted(null, m.objectOwner)) return
+                val experienceId = m.experienceId?.takeIf { it != Messages.NULL_UUID }
+                if (experienceId != null) {
+                    onExperiencePermissionRequest(
+                        ExperiencePermissionPrompt(
+                            experienceId = experienceId,
+                            objectId = m.taskId,
+                            objectName = m.objectName,
+                            ownerName = m.objectOwner,
+                            receivedAt = clock(),
+                            taskId = m.taskId,
+                            itemId = m.itemId,
+                            questions = m.questions,
+                        ),
+                    )
+                    return
+                }
                 val prompt = ScriptPermissionPrompt(
                     taskId = m.taskId,
                     itemId = m.itemId,
@@ -10277,23 +10362,31 @@ class ViewerSession(
             }
 
             is Incoming.UpdateCreateInventoryItem -> {
-                if (m.items.isNotEmpty()) {
-                    val newlyDeliveredIds = if (m.agentId == agentIdBacking) {
-                        recordIncomingOfferDelivery(
+                if (m.simApproved) {
+                    if (m.items.isNotEmpty()) {
+                        val newlyDeliveredIds = if (m.agentId == agentIdBacking) {
+                            recordIncomingOfferDelivery(
+                                folders = emptyList(),
+                                items = m.items,
+                                transactionId = m.transactionId,
+                            )
+                        } else {
+                            emptyList()
+                        }
+                        resolveLiveInventoryDelivery(
                             folders = emptyList(),
                             items = m.items,
+                            callbackIds = m.callbackIds,
                             transactionId = m.transactionId,
                         )
-                    } else {
-                        emptyList()
+                        trashPendingDeclinedOffers(newlyDeliveredIds, fromFetchedInventory = false)
                     }
-                    resolveLiveInventoryDelivery(
-                        folders = emptyList(),
+                } else {
+                    rejectLiveInventoryDelivery(
                         items = m.items,
                         callbackIds = m.callbackIds,
                         transactionId = m.transactionId,
                     )
-                    trashPendingDeclinedOffers(newlyDeliveredIds, fromFetchedInventory = false)
                 }
                 resolvePendingLinkRequests(m)
             }
@@ -12526,6 +12619,13 @@ class ViewerSession(
         system("Terraformed land (${action.label})")
     }
 
+    /** Request the simulator to undo the agent's last terrain brush stroke (`UndoLand`, Low 77). */
+    fun undoTerraform() {
+        requireConnected()
+        circuit!!.send(Messages.undoLand(agentId, sessionId))
+        system("Requested undo for last terrain edit")
+    }
+
     // ---- Inventory Folder & Item Management ----------------------------------------------------
 
     private val udpInventoryPacketSender = object : UdpInventoryPacketSender {
@@ -13005,6 +13105,15 @@ class ViewerSession(
                     }
                     text to SessionNoticeReason.WornItemCannotDelete(cleanName)
                 }
+
+                WornItemBlockedAction.SHARE -> {
+                    val text = if (cleanName != null) {
+                        "\"$cleanName\" is currently worn and cannot be shared without copy permission. Take off or detach it first."
+                    } else {
+                        "Worn no-copy items cannot be shared. Take off or detach the worn item first."
+                    }
+                    text to SessionNoticeReason.WornItemCannotShare(cleanName)
+                }
             }
             val _ = _notices.tryEmit(
                 ViewerNotice.Error(
@@ -13021,12 +13130,18 @@ class ViewerSession(
         action: WornItemBlockedAction,
     ) {
         val state = _inventory.value
-        val wornDescendant = state.firstWornDescendantItem(folder.id, activeWornItemIds(state))
+        val activeWorn = activeWornItemIds(state)
+        val wornDescendant = if (action == WornItemBlockedAction.SHARE) {
+            state.firstWornNoCopyDescendantItem(folder.id, activeWorn)
+        } else {
+            state.firstWornDescendantItem(folder.id, activeWorn)
+        }
         if (wornDescendant != null) {
             val verb = when (action) {
                 WornItemBlockedAction.TRASH -> "moved to Trash"
                 WornItemBlockedAction.DELETE -> "deleted"
                 WornItemBlockedAction.EMPTY -> "emptied"
+                WornItemBlockedAction.SHARE -> "shared"
             }
             val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be $verb. Take off or detach it first."
             val typedReason = SessionNoticeReason.AncestorContainsWornItem(
@@ -13697,6 +13812,9 @@ class ViewerSession(
         require(item.canOwnerTransfer) { "This item is not transferable." }
         require(!state.isItemInTrash(item)) { "Move this item out of Trash before sharing it." }
         require(!state.isItemInCurrentOutfit(item)) { "Items in Current Outfit cannot be shared directly." }
+        if (!item.canOwnerCopy) {
+            requireItemNotActivelyWorn(item.id, item, WornItemBlockedAction.SHARE)
+        }
         val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
         val offerSessionId = UUID.randomUUID()
         val bucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id)
@@ -13752,6 +13870,7 @@ class ViewerSession(
                 require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
             }
         }
+        requireFolderHasNoWornDescendant(folder, WornItemBlockedAction.SHARE)
         check(unloadedFolderIds.isEmpty()) {
             "Folder contents are not fully loaded yet. Load all subfolders before sharing."
         }
@@ -13810,7 +13929,7 @@ class ViewerSession(
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
         require(recipientId != agentId) { "Choose another resident to receive this folder." }
         requireRlvaCanShare(recipientId)
-        val _ = requireMutableFolder(folderId)
+        val folder = requireMutableFolder(folderId)
         val initialState = _inventory.value
         require(!initialState.isFolderInTrash(folderId)) {
             "Move this folder out of Trash before sharing it."
@@ -13821,6 +13940,7 @@ class ViewerSession(
                 require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
             }
         }
+        requireFolderHasNoWornDescendant(folder, WornItemBlockedAction.SHARE)
         val sharePins = LinkedHashSet<UUID>()
         return try {
             fetchInventorySubtreesInternal(listOf(folderId), sharePins)
@@ -15721,8 +15841,7 @@ class ViewerSession(
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
         val expectedDirGen = assetDiskCache?.dirGeneration()
-        val sep = if ('?' in cap) '&' else '?'
-        val url = "${cap}${sep}notecard_id=$assetId"
+        val url = viewerAssetUrl(cap, "notecard_id", assetId)
         val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 25_000)
         if (!r.ok) {
             throw java.io.IOException("Could not download notecard (HTTP ${r.status}).")
@@ -18989,16 +19108,18 @@ class ViewerSession(
     }
 
     private fun refreshExperienceCapabilities(caps: Map<String, String>) {
+        val hasGetExperiences = !caps["GetExperiences"].isNullOrBlank()
         val hasAgentExperiences = !caps["AgentExperiences"].isNullOrBlank()
-        val hasUpdateAgentExperiences = !caps["UpdateAgentExperiences"].isNullOrBlank()
+        val hasExperienceList = hasGetExperiences || hasAgentExperiences
+        val hasExperiencePreferences = !caps["ExperiencePreferences"].isNullOrBlank()
         val hasGetExperienceInfo = !caps["GetExperienceInfo"].isNullOrBlank()
         val hasRegionExperiences = !caps["RegionExperiences"].isNullOrBlank()
         val hasFindByName = !caps["FindExperienceByName"].isNullOrBlank()
-        val hasParcelExperienceSupport = hasRegionExperiences || hasGetExperienceInfo || hasAgentExperiences
+        val hasParcelExperienceSupport = hasRegionExperiences || hasGetExperienceInfo || hasExperienceList
         _agentExperiences.update {
             it.copy(
-                capabilitiesAvailable = hasAgentExperiences && hasUpdateAgentExperiences,
-                canManage = hasUpdateAgentExperiences,
+                capabilitiesAvailable = hasExperienceList || hasExperiencePreferences,
+                canManage = hasExperiencePreferences,
             )
         }
         _parcelExperiences.update {
@@ -22832,10 +22953,22 @@ class ViewerSession(
         val folder = _inventory.value.folders[effectiveBaseFolderId]
         val appliedAttachmentItems = mutableListOf<InventoryItem>()
         var appliedGestureItems: List<InventoryItem> = emptyList()
-        val baseOutfitFolderForCof = if (replace && folder != null && !_inventory.value.isLibraryFolder(folder.id)) {
-            folder
+        val currentInv = _inventory.value
+        val baseOutfitUpdate = if (replace) {
+            val validBaseFolder = folder?.takeUnless {
+                currentInv.isLibraryFolder(it.id) ||
+                    currentInv.isCurrentOutfitFolder(it.id) ||
+                    it.typeDefault == 14 ||
+                    it.id == currentInv.trashFolderId() ||
+                    currentInv.isFolderInTrash(it.id)
+            }
+            if (validBaseFolder != null) {
+                CofSyncCoordinator.BaseOutfitUpdate.Replace(validBaseFolder)
+            } else {
+                CofSyncCoordinator.BaseOutfitUpdate.Clear
+            }
         } else {
-            null
+            CofSyncCoordinator.BaseOutfitUpdate.Preserve
         }
         val optimisticCofAddIds = LinkedHashSet<UUID>()
         var cofLoaded = true
@@ -22972,7 +23105,7 @@ class ViewerSession(
                         val addOk = cofCoordinator.syncAddItems(
                             itemsToLink = effectiveWearableItems + appliedAttachmentItems + appliedGestureItems,
                             replacedItemIds = removedWearableIds,
-                            baseOutfitFolder = baseOutfitFolderForCof,
+                            baseOutfitUpdate = baseOutfitUpdate,
                             wearableOrderDescriptions = stackableOrderDescriptions,
                         )
                         removeOk && addOk
@@ -23473,7 +23606,18 @@ class ViewerSession(
             val restoredAttachmentItems = ArrayList<InventoryItem>()
             val optimisticCofAddIds = LinkedHashSet<UUID>()
             val baseOutfitFolderForCof = snapshot.baseOutfitFolderId?.let { id ->
-                inv.folders[id]?.takeUnless { inv.isLibraryFolder(it.id) || inv.isCurrentOutfitFolder(it.id) }
+                inv.folders[id]?.takeUnless {
+                    inv.isLibraryFolder(it.id) ||
+                        inv.isCurrentOutfitFolder(it.id) ||
+                        it.typeDefault == 14 ||
+                        it.id == inv.trashFolderId() ||
+                        inv.isFolderInTrash(it.id)
+                }
+            }
+            val baseOutfitUpdate = if (baseOutfitFolderForCof != null) {
+                CofSyncCoordinator.BaseOutfitUpdate.Replace(baseOutfitFolderForCof)
+            } else {
+                CofSyncCoordinator.BaseOutfitUpdate.Clear
             }
 
             val cofSyncOk = try {
@@ -23524,16 +23668,12 @@ class ViewerSession(
                             true
                         }
                         val itemsToLink = wearableItemsToLink + restoredAttachmentItems
-                        val addOk = if (itemsToLink.isNotEmpty() || baseOutfitFolderForCof != null) {
-                            cofCoordinator.syncAddItems(
-                                itemsToLink = itemsToLink,
-                                replacedItemIds = removeTargetIds,
-                                baseOutfitFolder = baseOutfitFolderForCof,
-                                wearableOrderDescriptions = stackableOrderDescriptions,
-                            )
-                        } else {
-                            true
-                        }
+                        val addOk = cofCoordinator.syncAddItems(
+                            itemsToLink = itemsToLink,
+                            replacedItemIds = removeTargetIds,
+                            baseOutfitUpdate = baseOutfitUpdate,
+                            wearableOrderDescriptions = stackableOrderDescriptions,
+                        )
                         removeOk && addOk
                     },
                     resolveStackableOrderAfterMutation = { committedStackableOrder },
@@ -28390,11 +28530,15 @@ class ViewerSession(
      * Answer an incoming Second Life Experience permission prompt (`ALLOW`, `IGNORE`, or `BLOCK`).
      *
      * - [ExperiencePermissionDecision.IGNORE] dismisses the prompt locally without a server write.
-     * - [ExperiencePermissionDecision.ALLOW] and [ExperiencePermissionDecision.BLOCK] POST the
-     *   Experience UUID to `UpdateAgentExperiences` in the `allowed` or `blocked` LLSD array,
-     *   obeying [endpointPolicy] and [Caps.MAX_CAPABILITY_RESPONSE_BYTES]. If the session is not
-     *   connected or the capability call fails, the prompt remains actionable in [experiencePermissions]
-     *   and a [Result.failure] is returned so the UI can display an inline error notice.
+     * - [ExperiencePermissionDecision.ALLOW] transmits UDP `ScriptAnswerYes` (Low 132) with the
+     *   requested permission bitmask so the simulator grants the Experience permission.
+     * - [ExperiencePermissionDecision.BLOCK] sends an `ExperiencePreferences` HTTP `PUT` request
+     *   blocking the Experience (obeying [endpointPolicy] and [Caps.MAX_CAPABILITY_RESPONSE_BYTES])
+     *   and transmits UDP `ScriptAnswerYes` (Low 132) with zero permissions.
+     *
+     * If the session is not connected or the capability call fails, the prompt remains actionable
+     * in [experiencePermissions] and a [Result.failure] is returned so the UI can display an inline
+     * error notice.
      */
     suspend fun answerExperiencePermission(
         prompt: ExperiencePermissionPrompt,
@@ -28420,37 +28564,51 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED) {
             return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
         }
-        val capUrl = _capabilities.value["UpdateAgentExperiences"]?.takeIf { it.isNotBlank() }
-            ?: return Result.failure(IllegalStateException("This grid does not advertise UpdateAgentExperiences."))
-        val payload = ExperienceProtocol.encodeUpdateAgentExperiencesPayload(prompt.experienceId, decision)
-            ?: return Result.success(Unit)
+        val activeCircuit = circuit
+            ?: return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
 
-        val response = try {
-            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
-            withContext(Dispatchers.IO) {
-                http.post(
-                    url = capUrl,
-                    body = payload,
-                    contentType = "application/llsd+xml",
-                    headers = mapOf("Accept" to "application/llsd+xml"),
-                    timeoutMs = 15_000,
-                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+        if (decision == ExperiencePermissionDecision.BLOCK) {
+            val capUrl = _capabilities.value["ExperiencePreferences"]?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(IllegalStateException("This grid does not advertise ExperiencePreferences."))
+            val payload = ExperienceProtocol.encodeExperiencePreferencesPutPayload(
+                prompt.experienceId,
+                AgentExperienceAction.BLOCK,
+            ) ?: return Result.failure(IllegalStateException("Failed to encode ExperiencePreferences payload."))
+
+            val response = try {
+                endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+                withContext(Dispatchers.IO) {
+                    http.put(
+                        url = capUrl,
+                        body = payload,
+                        contentType = "application/llsd+xml",
+                        headers = mapOf("Accept" to "application/llsd+xml"),
+                        timeoutMs = 15_000,
+                        maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to update Experience permissions."
+                return Result.failure(IllegalStateException(msg, e))
+            }
+
+            if (!response.ok) {
+                return Result.failure(
+                    HttpStatusException(
+                        response.status,
+                        "Experience permission update failed (HTTP ${response.status}).",
+                    ),
                 )
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to update Experience permissions."
-            return Result.failure(IllegalStateException(msg, e))
         }
 
-        if (!response.ok) {
-            return Result.failure(
-                HttpStatusException(
-                    response.status,
-                    "Experience permission update failed (HTTP ${response.status}).",
-                ),
-            )
+        val taskId = prompt.taskId ?: prompt.objectId
+        val itemId = prompt.itemId
+        if (taskId != null && itemId != null) {
+            val answerBits = if (decision == ExperiencePermissionDecision.ALLOW) prompt.questions else 0
+            activeCircuit.send(Messages.scriptAnswerYes(agentId, sessionId, taskId, itemId, answerBits))
         }
 
         _experiencePermissions.update { list -> list.filterNot { it.experienceId == prompt.experienceId } }
@@ -28486,16 +28644,19 @@ class ViewerSession(
 
     /**
      * Lazily fetches the resident's allowed and blocked Experience UUID lists from
-     * `AgentExperiences` and batch-enriches any uncached entries via `GetExperienceInfo`.
+     * `GetExperiences` (falling back to `AgentExperiences` if advertised) and batch-enriches any
+     * uncached entries via `GetExperienceInfo`.
      * Does not issue capability requests when [force] is `false` and the list is already loaded,
-     * or when the active grid does not advertise `AgentExperiences` / `UpdateAgentExperiences`.
+     * or when the active grid does not advertise `GetExperiences` / `AgentExperiences`.
      */
     suspend fun refreshAgentExperiences(force: Boolean = false): Result<Unit> = agentExperiencesMutex.withLock {
-        val caps = awaitSettledCapabilities(listOf("AgentExperiences", "UpdateAgentExperiences"))
+        val caps = awaitSettledCapabilities(listOf("GetExperiences", "AgentExperiences", "ExperiencePreferences"))
         val current = _agentExperiences.value
-        val agentCapUrl = caps["AgentExperiences"]?.takeIf { it.isNotBlank() }
-        val updateCapUrl = caps["UpdateAgentExperiences"]?.takeIf { it.isNotBlank() }
-        val hasCaps = agentCapUrl != null && updateCapUrl != null
+        val listCapUrl = caps["GetExperiences"]?.takeIf { it.isNotBlank() }
+            ?: caps["AgentExperiences"]?.takeIf { it.isNotBlank() }
+        val prefsCapUrl = caps["ExperiencePreferences"]?.takeIf { it.isNotBlank() }
+        val hasListCap = listCapUrl != null
+        val canManage = prefsCapUrl != null
 
         if (_state.value != ConnectionState.CONNECTED) {
             val err = "Session is reconnecting. Try again once connected."
@@ -28503,20 +28664,20 @@ class ViewerSession(
                 it.copy(
                     loading = false,
                     error = err,
-                    capabilitiesAvailable = hasCaps,
-                    canManage = updateCapUrl != null,
+                    capabilitiesAvailable = hasListCap || canManage,
+                    canManage = canManage,
                 )
             }
             return@withLock Result.failure(IllegalStateException(err))
         }
 
-        if (!hasCaps) {
+        if (!hasListCap) {
             _agentExperiences.update {
                 it.copy(
                     loading = false,
                     error = null,
-                    capabilitiesAvailable = false,
-                    canManage = false,
+                    capabilitiesAvailable = canManage,
+                    canManage = canManage,
                 )
             }
             return@withLock Result.success(Unit)
@@ -28532,15 +28693,15 @@ class ViewerSession(
                 loading = true,
                 error = null,
                 capabilitiesAvailable = true,
-                canManage = true,
+                canManage = canManage,
             )
         }
 
         val response = try {
-            endpointPolicy.validateUrl(agentCapUrl, allowUnresolvedHost = true)
+            endpointPolicy.validateUrl(listCapUrl, allowUnresolvedHost = true)
             withContext(Dispatchers.IO) {
                 http.get(
-                    url = agentCapUrl,
+                    url = listCapUrl,
                     headers = mapOf("Accept" to "application/llsd+xml"),
                     timeoutMs = 15_000,
                     maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
@@ -28564,7 +28725,7 @@ class ViewerSession(
         val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
         val lists = ExperienceProtocol.parseAgentExperiences(parsed)
         if (lists == null) {
-            val msg = "Simulator returned an unreadable AgentExperiences response."
+            val msg = "Simulator returned an unreadable GetExperiences response."
             _agentExperiences.update { it.copy(loading = false, error = msg) }
             return@withLock Result.failure(IllegalStateException(msg))
         }
@@ -28579,7 +28740,7 @@ class ViewerSession(
                     loaded = true,
                     error = null,
                     capabilitiesAvailable = true,
-                    canManage = true,
+                    canManage = canManage,
                 )
             }
         }
@@ -28590,8 +28751,9 @@ class ViewerSession(
 
     /**
      * Submits a management action (`ALLOW`, `BLOCK`, or `FORGET`) for [experienceId] to
-     * `UpdateAgentExperiences`. On HTTP 2xx, updates local allowed/blocked lists immediately and
-     * logs an audit line to nearby system chat. On failure, leaves existing lists untouched.
+     * `ExperiencePreferences` via HTTP `PUT` (`ALLOW`/`BLOCK`) or HTTP `DELETE` (`FORGET`).
+     * On HTTP 2xx, updates local allowed/blocked lists immediately and logs an audit line to
+     * nearby system chat. On failure, leaves existing lists untouched.
      */
     suspend fun updateAgentExperience(
         experienceId: UUID,
@@ -28600,21 +28762,35 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED) {
             return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
         }
-        val capUrl = _capabilities.value["UpdateAgentExperiences"]?.takeIf { it.isNotBlank() }
-            ?: return Result.failure(IllegalStateException("This grid does not advertise UpdateAgentExperiences."))
-        val payload = ExperienceProtocol.encodeUpdateAgentExperiencesPayload(experienceId, action)
+        val capUrl = _capabilities.value["ExperiencePreferences"]?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("This grid does not advertise ExperiencePreferences."))
 
         val response = try {
-            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
-            withContext(Dispatchers.IO) {
-                http.post(
-                    url = capUrl,
-                    body = payload,
-                    contentType = "application/llsd+xml",
-                    headers = mapOf("Accept" to "application/llsd+xml"),
-                    timeoutMs = 15_000,
-                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
-                )
+            if (action == AgentExperienceAction.FORGET) {
+                val deleteUrl = ExperienceProtocol.buildExperiencePreferencesDeleteUrl(capUrl, experienceId)
+                endpointPolicy.validateUrl(deleteUrl, allowUnresolvedHost = true)
+                withContext(Dispatchers.IO) {
+                    http.delete(
+                        url = deleteUrl,
+                        headers = mapOf("Accept" to "application/llsd+xml"),
+                        timeoutMs = 15_000,
+                        maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                    )
+                }
+            } else {
+                val payload = ExperienceProtocol.encodeExperiencePreferencesPutPayload(experienceId, action)
+                    ?: return Result.failure(IllegalStateException("Failed to encode ExperiencePreferences payload."))
+                endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+                withContext(Dispatchers.IO) {
+                    http.put(
+                        url = capUrl,
+                        body = payload,
+                        contentType = "application/llsd+xml",
+                        headers = mapOf("Accept" to "application/llsd+xml"),
+                        timeoutMs = 15_000,
+                        maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                    )
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -32778,6 +32954,9 @@ class ViewerSession(
      */
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
         if (assetType == 7) return readNotecard(assetId).first
+        if (assetId == Messages.NULL_UUID) {
+            throw java.io.IOException("This asset has no readable asset ID.")
+        }
         if (assetType == FT_LANDMARK) {
             return String(fetchLandmarkAssetBytes(assetId, timeoutMs = 20_000), Charsets.UTF_8)
         }
@@ -32791,11 +32970,10 @@ class ViewerSession(
             cached
         } else {
             requireConnected()
-            val cap = _capabilities.value["ViewerAsset"]
+            val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
                 ?: throw java.io.IOException("This region does not advertise ViewerAsset")
             val expectedDirGen = assetDiskCache?.dirGeneration()
-            val sep = if ('?' in cap) '&' else '?'
-            val url = "${cap}${sep}$paramName=$assetId"
+            val url = viewerAssetUrl(cap, paramName, assetId)
             val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
             if (!r.ok) throw java.io.IOException("Asset download failed (HTTP ${r.status})")
             withContext(Dispatchers.IO) {
@@ -33577,7 +33755,10 @@ class ViewerSession(
             ?: InventoryFolder(newFolderId, parentId, cleanName, 47, 0)
         var cofUpdated = false
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-            cofUpdated = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
+            cofUpdated = cofCoordinator.syncAddItems(
+                itemsToLink = emptyList(),
+                baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(savedFolder),
+            )
         }
         val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
         if (skippedBrokenNote != null) {
@@ -33835,7 +34016,10 @@ class ViewerSession(
         }
         if (activeBaseOutfitFolderId() != targetFolderId) {
             appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-                val _ = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = targetFolder)
+                val _ = cofCoordinator.syncAddItems(
+                    itemsToLink = emptyList(),
+                    baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(targetFolder),
+                )
             }
         }
         val totalLinked = desiredLinksByTarget.size
@@ -41043,6 +41227,27 @@ class ViewerSession(
         /** Shared disk cache key prefix for LSL script text assets (`lsltext_id_<uuid>`). */
         internal const val LSL_SCRIPT_CACHE_KEY_PREFIX = "lsltext_id_"
 
+        /**
+         * Build a `ViewerAsset` URL for [paramName]=[assetId], replacing any stale
+         * same-name query parameter already present in the capability URL instead of
+         * appending a duplicate the simulator might resolve to the stale value.
+         * Other query parameters and any fragment are preserved.
+         */
+        internal fun viewerAssetUrl(
+            cap: String,
+            paramName: String,
+            assetId: UUID,
+        ): String {
+            val fragment = cap.substringAfter('#', "")
+            val base = cap.substringBefore('#')
+            val path = base.substringBefore('?')
+            val kept = base.substringAfter('?', "")
+                .split('&')
+                .filter { it.isNotEmpty() && it.substringBefore('=') != paramName }
+            val query = (kept + "$paramName=$assetId").joinToString("&")
+            return if (fragment.isEmpty()) "$path?$query" else "$path?$query#$fragment"
+        }
+
         /** Resolution summary recorded when a script prompt expires upon leaving a region. */
         internal const val REGION_DEPARTURE_EXPIRY_SUMMARY = "Expired (left region)"
 
@@ -41290,13 +41495,51 @@ class ViewerSession(
 
     private fun updateAgentPaused(paused: Boolean) {
         val wasPaused = _agentPaused.value
-        val profile = BackgroundPowerProfile.forPausedState(paused)
+        val profile = BackgroundPowerProfile.forState(
+            agentPaused = paused,
+            pocketModeEnabled = _pocketModeEnabled.value,
+        )
         applyCircuitPingSilenceToAllCircuits(profile)
         _powerProfile.value = profile
         _agentPaused.value = paused
         if (wasPaused && !paused) {
             val _ = agentUpdateWake.trySend(Unit)
             val _ = watchdogWake.trySend(Unit)
+        }
+    }
+
+    /**
+     * Toggles Pocket 3D-Off mode independently of OS background state. When enabled, clears the
+     * renderer camera snapshot so [AgentUpdateCoordinator] runs headlessly with a `null` camera
+     * pose, switches [_powerProfile] to [BackgroundPowerProfile.POCKET_MODE] (lowered
+     * `AgentThrottle` and clamped `AgentUpdate.Far`), and pushes the updated throttle and
+     * `AgentUpdate` immediately when connected. Disabling while foregrounded restores full
+     * foreground `AgentThrottle` and `AgentUpdate.Far` without relogging.
+     */
+    fun setPocketModeEnabled(enabled: Boolean) {
+        val changed = synchronized(pauseLock) {
+            if (_pocketModeEnabled.value == enabled) {
+                false
+            } else {
+                _pocketModeEnabled.value = enabled
+                if (enabled) {
+                    agentUpdateCoordinator.clearCameraPose()
+                }
+                val profile = BackgroundPowerProfile.forState(
+                    agentPaused = _agentPaused.value,
+                    pocketModeEnabled = enabled,
+                )
+                applyCircuitPingSilenceToAllCircuits(profile)
+                _powerProfile.value = profile
+                if (!enabled && !_agentPaused.value) {
+                    val _ = agentUpdateWake.trySend(Unit)
+                }
+                true
+            }
+        }
+        if (changed && !tearingDown && _state.value == ConnectionState.CONNECTED) {
+            sendActiveThrottleToAllCircuits()
+            sendAgentUpdate()
         }
     }
 

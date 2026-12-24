@@ -734,6 +734,268 @@ class TryOnAndOutfitStateHardeningTest {
     }
 
     @Test
+    fun revertToTryOnSnapshotClearsOrRestoresBaseOutfitFolderLinkEvenWhenItemsToLinkIsEmpty() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val triedOnOutfitId = UUID.randomUUID()
+        val baselineOutfitId = UUID.randomUUID()
+        val trashedBaselineOutfitId = UUID.randomUUID()
+        val missingBaselineOutfitId = UUID.randomUUID()
+        val triedOnFolderLinkId = UUID.randomUUID()
+        val restoredBaselineFolderLinkId = UUID.randomUUID()
+
+        val deletedItemIds = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val createdBodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+        val aisHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    deletedItemIds += url.substringAfterLast('/')
+                    HttpResponse(200, ByteArray(0))
+                }
+
+                method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
+                    createdBodies += body?.toString(Charsets.UTF_8).orEmpty()
+                    HttpResponse(200, """{"item_id":"$restoredBaselineFolderLinkId"}""".toByteArray(Charsets.UTF_8))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val triedOnFolderLink = InventoryItem(
+            id = triedOnFolderLinkId,
+            parentId = cofId,
+            name = "Tried-On Outfit",
+            description = "",
+            assetType = ViewerSession.AT_LINK_FOLDER,
+            invType = 8,
+            assetId = triedOnOutfitId,
+        )
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(aisHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(
+                                InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                                InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                                InventoryFolder(triedOnOutfitId, myOutfitsId, "Tried-On Outfit", 47, 1),
+                                InventoryFolder(baselineOutfitId, myOutfitsId, "Saved Baseline", 47, 1),
+                                InventoryFolder(trashedBaselineOutfitId, trashId, "Trashed Baseline", 47, 1),
+                            ),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                    val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+
+                    // Helper to seed COF with only the tried-on AT_LINK_FOLDER (no item changes -> itemsToLink is empty).
+                    fun seedTriedOnFolderLink() {
+                        deletedItemIds.clear()
+                        createdBodies.clear()
+                        setInventory(
+                            session,
+                            session.inventory.value.copy(
+                                items = mapOf(cofId to listOf(triedOnFolderLink)),
+                                loaded = setOf(rootId, cofId, myOutfitsId, trashId),
+                            ),
+                        )
+                    }
+
+                    // 1) Custom baseline (baseOutfitFolderId == null): clears tried-on AT_LINK_FOLDER and activeBaseOutfitId.
+                    seedTriedOnFolderLink()
+                    val customBaseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = emptySet(),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = emptyMap(),
+                        attachmentsByItemId = emptyMap(),
+                    )
+                    val customResult = session.revertToTryOnSnapshotResult(customBaseline)
+                    assertNull("Custom baseline revert must succeed", customResult.failureMessage)
+                    assertTrue(customResult.isFullRevert)
+                    assertEquals(listOf(triedOnFolderLinkId.toString()), deletedItemIds.toList())
+                    assertTrue("Custom baseline revert must not create any AT_LINK_FOLDER", createdBodies.isEmpty())
+                    assertTrue(
+                        "COF must have zero AT_LINK_FOLDER entries after custom-baseline revert",
+                        session.inventory.value.items[cofId].orEmpty().none { it.assetType == ViewerSession.AT_LINK_FOLDER },
+                    )
+                    assertNull(session.activeBaseOutfitFolderId())
+                    val customSnap = session.outfitsInventorySnapshot.value
+                    assertNull("outfitsInventorySnapshot.activeBaseOutfitId must be null", customSnap.activeBaseOutfitId)
+                    assertNull("outfitsInventorySnapshot.activeOutfitTitle must be null", customSnap.activeOutfitTitle)
+
+                    // 2) Missing baseline folder: clears tried-on AT_LINK_FOLDER.
+                    seedTriedOnFolderLink()
+                    val missingBaseline = customBaseline.copy(baseOutfitFolderId = missingBaselineOutfitId)
+                    val missingResult = session.revertToTryOnSnapshotResult(missingBaseline)
+                    assertNull("Missing baseline folder revert must succeed", missingResult.failureMessage)
+                    assertEquals(listOf(triedOnFolderLinkId.toString()), deletedItemIds.toList())
+                    assertTrue(createdBodies.isEmpty())
+                    assertNull(session.outfitsInventorySnapshot.value.activeBaseOutfitId)
+
+                    // 3) Trashed baseline folder: clears tried-on AT_LINK_FOLDER.
+                    seedTriedOnFolderLink()
+                    val trashedBaseline = customBaseline.copy(baseOutfitFolderId = trashedBaselineOutfitId)
+                    val trashedResult = session.revertToTryOnSnapshotResult(trashedBaseline)
+                    assertNull("Trashed baseline folder revert must succeed", trashedResult.failureMessage)
+                    assertEquals(listOf(triedOnFolderLinkId.toString()), deletedItemIds.toList())
+                    assertTrue(createdBodies.isEmpty())
+                    assertNull(session.outfitsInventorySnapshot.value.activeBaseOutfitId)
+
+                    // 4) Valid baseline folder: replaces tried-on AT_LINK_FOLDER with baseline AT_LINK_FOLDER.
+                    seedTriedOnFolderLink()
+                    val validBaseline = customBaseline.copy(baseOutfitFolderId = baselineOutfitId)
+                    val validResult = session.revertToTryOnSnapshotResult(validBaseline)
+                    assertNull("Valid baseline folder revert must succeed", validResult.failureMessage)
+                    assertEquals(listOf(triedOnFolderLinkId.toString()), deletedItemIds.toList())
+                    assertEquals(1, createdBodies.size)
+                    assertTrue(
+                        "Created link must target baselineOutfitId",
+                        createdBodies.single().contains(baselineOutfitId.toString()),
+                    )
+                    assertEquals(baselineOutfitId, session.activeBaseOutfitFolderId())
+                    assertEquals(baselineOutfitId, session.outfitsInventorySnapshot.value.activeBaseOutfitId)
+                    assertEquals("Saved Baseline", session.outfitsInventorySnapshot.value.activeOutfitTitle)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotReportsFailureAndMarksCofStaleWhenFolderLinkDeleteFails() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val triedOnOutfitId = UUID.randomUUID()
+        val triedOnFolderLinkId = UUID.randomUUID()
+
+        val failingDeleteHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") ->
+                    HttpResponse(403, "Forbidden".toByteArray(Charsets.UTF_8))
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val triedOnFolderLink = InventoryItem(
+            id = triedOnFolderLinkId,
+            parentId = cofId,
+            name = "Tried-On Outfit",
+            description = "",
+            assetType = ViewerSession.AT_LINK_FOLDER,
+            invType = 8,
+            assetId = triedOnOutfitId,
+        )
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(failingDeleteHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(
+                                InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                                InventoryFolder(triedOnOutfitId, myOutfitsId, "Tried-On Outfit", 47, 1),
+                            ),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                    val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(cofId to listOf(triedOnFolderLink)),
+                            loaded = setOf(rootId, cofId, myOutfitsId),
+                        ),
+                    )
+
+                    val customBaseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = emptySet(),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = emptyMap(),
+                        attachmentsByItemId = emptyMap(),
+                    )
+                    val result = session.revertToTryOnSnapshotResult(customBaseline)
+                    assertNotNull(
+                        "Server failure deleting AT_LINK_FOLDER must populate failureMessage",
+                        result.failureMessage,
+                    )
+                    assertFalse("Failed AT_LINK_FOLDER delete must not report full revert", result.isFullRevert)
+                    assertFalse("COF must be marked stale on AT_LINK_FOLDER delete failure", cofId in session.inventory.value.loaded)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
     fun `outfitsInventorySnapshot increments linkTargetRevision when ancestor folder of linked outfit item moves into and out of Trash`() {
         runBlocking {
             val rootId = UUID.randomUUID()
