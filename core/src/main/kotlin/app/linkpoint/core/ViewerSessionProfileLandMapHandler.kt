@@ -2090,6 +2090,78 @@ internal class ViewerSessionProfileLandMapHandler(
         }
     }
 
+    /**
+     * Commit a legacy Blinn-Phong material update for [faceIndices] on [localId] via HTTP `PUT`
+     * to the region's `RenderMaterials` capability URL (preserved verbatim with its original
+     * `http://` or `https://` scheme).
+     *
+     * Rejects synthetic local-only texture UUIDs via
+     * [app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid], prevents concurrent
+     * overlapping commits via [ViewerSession.legacyMaterialEditInFlight], and updates or invalidates
+     * [legacyMaterialFetcher] cache entries on success.
+     */
+    suspend fun commitLegacyFaceMaterials(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: app.linkpoint.core.scene.LegacyMaterial?,
+        legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null,
+    ): Boolean {
+        with(session) {
+            if (material != null && app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+                return false
+            }
+            requireConnected()
+            val capUrl = _capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() } ?: return false
+            val validFaces = faceIndices.asSequence().filter { it >= 0 }.distinct().toList()
+            if (validFaces.isEmpty()) return false
+            if (legacyMaterialEditInFlight) return false
+            legacyMaterialEditInFlight = true
+            return try {
+                val previousMaterialIds = scene.get(localId)?.textures?.let { te ->
+                    validFaces.map { face -> te.face(face).materialId }
+                        .filter { it != app.linkpoint.core.scene.FaceAppearance.NULL_ID }
+                        .distinct()
+                }.orEmpty()
+                val body = app.linkpoint.core.scene.LegacyMaterialCodec.encodePutRequest(
+                    validFaces.map { face ->
+                        app.linkpoint.core.scene.LegacyMaterialPutEntry(
+                            localId = localId,
+                            face = face,
+                            material = material,
+                        )
+                    },
+                )
+                val resp = http.put(
+                    capUrl,
+                    body,
+                    "application/llsd+xml",
+                    mapOf("Accept" to "application/llsd+xml"),
+                    30_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+                if (!resp.ok) return false
+                if (legacyMaterialFetcher != null) {
+                    for (prevId in previousMaterialIds) {
+                        legacyMaterialFetcher.invalidate(prevId)
+                    }
+                    val decoded = runCatching {
+                        app.linkpoint.core.scene.LegacyMaterialCodec.decodeResponse(resp.body)
+                    }.getOrDefault(emptyMap())
+                    for ((id, mat) in decoded) {
+                        legacyMaterialFetcher.put(id, mat)
+                    }
+                }
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
+            } finally {
+                legacyMaterialEditInFlight = false
+            }
+        }
+    }
+
     fun sendInstantMessage(toId: UUID, text: String, peerName: String? = null) {
         with(session) {
             requireConnected()

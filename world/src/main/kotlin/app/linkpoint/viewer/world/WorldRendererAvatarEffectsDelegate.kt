@@ -185,7 +185,7 @@ internal class WorldRendererAvatarEffectsDelegate(
             for (face in decoded.faces) {
                 val app = o.textures?.face(face.faceIndex) ?: WHITE_APPEARANCE
                 val pbr = resolvePbr(o, face.faceIndex)
-                val legacyMat = resolveLegacyMaterial(app)
+                val legacyMat = resolveLegacyMaterial(o, face.faceIndex, app)
                 val faceTexId = if (app.hasTexture) app.textureId else null
                 val mediaId = o.mediaTextureIds.getOrNull(face.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                 val rawTexId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)

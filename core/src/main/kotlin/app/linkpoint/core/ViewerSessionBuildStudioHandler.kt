@@ -16,6 +16,7 @@ import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.model.ScriptLanguage
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.ExtendedMeshFlags
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
@@ -1364,7 +1365,12 @@ internal class ViewerSessionBuildStudioHandler(
      */
     suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray? {
         with(session) {
+            // The null UUID and Bakes on Mesh sentinels name no texture asset:
+            // never serve a poisoned disk entry or download ?texture_id= for
+            // one. The blank and built-in invisible textures stay fetchable --
+            // they are real texture assets a face can legitimately carry.
             if (textureId.mostSignificantBits == 0L && textureId.leastSignificantBits == 0L) return null
+            if (AvatarTextureSlots.isBomSentinel(textureId)) return null
             val cacheKey = textureAssetCacheKey(textureId)
             val rawTextureCache = textureDiskCache ?: assetDiskCache
             val cached = withContext(Dispatchers.IO) { rawTextureCache?.get(cacheKey) }
@@ -1404,10 +1410,15 @@ internal class ViewerSessionBuildStudioHandler(
      */
     suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray? {
         with(session) {
-            if (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) return null
             if (assetType == 0 || assetType == 12 || assetType == 15 || assetType == 18 || assetType == 19) {
                 return fetchRawTextureBytesForExport(assetId)
             }
+            // Non-texture export (sound/notecard/script/animation/material):
+            // the null UUID and the blank/invisible/BoM texture sentinels can
+            // never name such an asset, so refuse the full sentinel set before
+            // any disk-cache serve or ViewerAsset/UDP fetch, matching the
+            // notecard/landmark/LSL paths.
+            if (isSentinelTextAssetId(assetId)) return null
             val paramName = when (assetType) {
                 1, 17 -> "sound_id"
                 7 -> "notecard_id"

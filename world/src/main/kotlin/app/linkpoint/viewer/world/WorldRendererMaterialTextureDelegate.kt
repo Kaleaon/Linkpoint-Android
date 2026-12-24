@@ -108,7 +108,7 @@ internal class WorldRendererMaterialTextureDelegate(
             for ((i, app) in d.apps.withIndex()) {
                 val f = d.faces[i]
                 val pbr = resolvePbr(o, f)
-                val legacyMat = resolveLegacyMaterial(app)
+                val legacyMat = resolveLegacyMaterial(o, f.faceIndex, app)
                 val faceTexId = if (app?.hasTexture == true) app.textureId else null
                 val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                 val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)

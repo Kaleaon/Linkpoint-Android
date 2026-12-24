@@ -1521,6 +1521,7 @@ internal class ViewerSessionMediaVoiceHandler(
             voice.localAgentId = null
             materialWriter.clear()
             materialEditInFlight = false
+            legacyMaterialEditInFlight = false
             inFlightLibraryItemCopies.clear()
             inFlightLibraryFolderCopies.clear()
             inFlightLinkTargetFetches.clear()

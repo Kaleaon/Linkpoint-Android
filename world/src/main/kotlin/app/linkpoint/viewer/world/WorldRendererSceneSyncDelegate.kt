@@ -2659,7 +2659,7 @@ internal class WorldRendererSceneSyncDelegate(
             }
             val app = faceApp(o, f) ?: WHITE_APPEARANCE
             val resolved = pbr ?: resolvePbr(o, f)
-            val legacyMat = legacyMaterial ?: resolveLegacyMaterial(app)
+            val legacyMat = legacyMaterial ?: resolveLegacyMaterial(o, f.faceIndex, app)
             val mediaIdForFace = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val effectiveRawTexId = effectiveBaseColorTexture(
                 resolved,
@@ -3025,8 +3025,9 @@ internal class WorldRendererSceneSyncDelegate(
         }
     }
 
-    fun resolveLegacyMaterial(app: FaceAppearance?): LegacyMaterial? {
+    fun resolveLegacyMaterial(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? {
         with(host) {
+            session.scene.localLegacyMaterialsFor(o.localId)?.get(faceIndex)?.let { return it }
             val id = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
             val fetcher = legacyMaterialFetcher ?: return null
             fetcher.request(id)
@@ -3295,7 +3296,7 @@ internal class WorldRendererSceneSyncDelegate(
                     hasUnresolvedPbrMaterial = true
                 }
                 val legacyId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
-                val legacyMat = resolveLegacyMaterial(app)
+                val legacyMat = resolveLegacyMaterial(o, f.faceIndex, app)
                 if (legacyId != null && legacyMaterialFetcher != null && legacyMat == null) {
                     hasUnresolvedLegacyMaterial = true
                 }

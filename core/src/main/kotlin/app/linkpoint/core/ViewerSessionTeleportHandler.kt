@@ -45,6 +45,7 @@ internal class ViewerSessionTeleportHandler(
             cancelProfileWaits()
             materialWriter.clear()
             materialEditInFlight = false
+            legacyMaterialEditInFlight = false
             resetPresenceState()
             val baselineProfile = if (grid != null) {
                 resetVoiceForGrid(grid.key)

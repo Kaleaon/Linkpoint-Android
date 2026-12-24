@@ -2754,7 +2754,7 @@ class WorldRenderer(
         allowSecondaryMaps: Boolean = true,
         resolvedBase: ResolvedAvatarTexture? = null,
     ): Pair<MaterialInstance, String> = sceneSyncDelegate.instanceForWithLabel(o, f, tex, pbr, normalTex, mrTex, emissiveTex, hud, isBom, legacyMaterial, occlusionTex, specularTex, specularTextureOverride, specularRequiresSrgbOverride, specularKhrOverride, specularChannelMask, extendedPbrTextures, fallbackLuminanceBumpTex, priorityTier, distanceSq, allowSecondaryMaps, resolvedBase)
-    internal fun resolveLegacyMaterial(app: FaceAppearance?): LegacyMaterial? = sceneSyncDelegate.resolveLegacyMaterial(app)
+    internal fun resolveLegacyMaterial(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? = sceneSyncDelegate.resolveLegacyMaterial(o, faceIndex, app)
 
     /**
      * The resolved PBR values for one face (design §6, steps 3a–3b): the base material
