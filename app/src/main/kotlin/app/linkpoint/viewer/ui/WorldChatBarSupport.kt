@@ -88,7 +88,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
     val border = when {
         isFrostedGlassBarActive -> null
 
-        navChrome == NavChrome.STARGATE_COMMAND -> null
+        navChrome == NavChrome.STARGATE_COMMAND || navChrome == NavChrome.LEFT_RAIL -> null
 
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
 
@@ -173,12 +173,44 @@ internal fun resolveWorldChatBarTonalElevation(
     0.dp
 }
 
+internal fun resolveNearbyChatToastSpacing(
+    pack: LayoutPack,
+    look: ResolvedLook,
+): Dp = if (pack.navChrome == NavChrome.BRUTALIST) {
+    look.densityTokens.listSpacing
+} else {
+    6.dp
+}
+
+internal fun resolveNearbyChatToastSurfaceAlpha(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    ageFromNewest: Int,
+): Float {
+    val baseAlpha = when (ageFromNewest) {
+        0 -> 0.88f
+        1 -> 0.80f
+        else -> 0.72f
+    }
+    return when (pack.navChrome) {
+        NavChrome.BRUTALIST -> look.hudOverlaySurfaceAlpha
+        NavChrome.SKEUOMORPH -> (baseAlpha + 0.08f).coerceAtMost(0.96f)
+        else -> baseAlpha
+    }
+}
+
 internal fun resolveNearbyChatToastBorder(
     pack: LayoutPack,
     look: ResolvedLook,
     borderAlpha: Float,
 ): BorderStroke? = when (pack.navChrome) {
-    NavChrome.M3_EXPRESSIVE, NavChrome.STARGATE_COMMAND -> null
+    NavChrome.M3_EXPRESSIVE, NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL -> null
+
+    NavChrome.BRUTALIST ->
+        look.borderStroke(
+            color = look.controlBorder.copy(alpha = look.hudOverlayBorderAlpha),
+            width = look.controlBorderWidth,
+        )
 
     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)

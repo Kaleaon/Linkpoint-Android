@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w480dp-h900dp")
+@Config(qualifiers = "w480dp-h1400dp")
 class InventoryNavHistoryAndUndoUiTest {
 
     @get:Rule

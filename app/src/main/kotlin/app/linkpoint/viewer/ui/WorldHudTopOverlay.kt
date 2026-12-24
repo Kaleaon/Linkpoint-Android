@@ -68,6 +68,7 @@ private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.AO,
     ActiveWorldTool.RLVA_AUDIT,
     ActiveWorldTool.LOVENSE_CONTROL,
+    ActiveWorldTool.LSL_BRIDGE,
     ActiveWorldTool.AVATAR_HEALTH,
     ActiveWorldTool.GESTURES,
     ActiveWorldTool.ANIMATION_EXPLORER,
@@ -157,6 +158,26 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     minHeight = topEssentialsChipMinHeight,
                 )
             }
+            ThemedHudChip(
+                label = stringResource(R.string.world_command_palette_chip_label),
+                icon = LinkpointIcons.Action.Search,
+                checked = activeTool == ActiveWorldTool.COMMAND_PALETTE,
+                accent = cs.primary,
+                playInteractionSound = false,
+                onClick = {
+                    selectedPick = null
+                    camControlsExpanded = false
+                    commandPaletteStartVoice = false
+                    activeTool = if (activeTool == ActiveWorldTool.COMMAND_PALETTE) {
+                        ActiveWorldTool.NONE
+                    } else {
+                        ActiveWorldTool.COMMAND_PALETTE
+                    }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                    .testTag("world_command_palette_chip"),
+            )
             ThemedHudChip(
                 label = stringResource(R.string.world_hud_quick_chip),
                 icon = LinkpointIcons.System.Sliders,

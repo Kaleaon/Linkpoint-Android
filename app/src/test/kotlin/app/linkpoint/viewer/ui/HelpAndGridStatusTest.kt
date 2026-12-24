@@ -193,6 +193,46 @@ class HelpAndGridStatusTest {
     }
 
     @Test
+    fun helpAndSplashLinksPreserveCleartextOpenSimUrlsWhenAllowCleartextCapsEnabled() {
+        val openSimGrid = Grid(
+            key = "custom-opensim-http",
+            label = "OpenSim HTTP",
+            loginUrl = "http://opensim.example.org:8002/",
+            termsUrl = "http://opensim.example.org/terms",
+            registerUrl = "http://opensim.example.org/register",
+            passwordUrl = "http://opensim.example.org/password",
+            helpUrl = "http://opensim.example.org/help",
+            splashUrl = "http://opensim.example.org/welcome",
+            destinationsUrl = "http://opensim.example.org/destinations",
+            allowCleartextCaps = true,
+        )
+        val liveInfo = GridLiveInfo(
+            gridName = "OpenSim HTTP",
+            helpUrl = "http://live.opensim.example.org/help",
+            registerUrl = "http://live.opensim.example.org/register",
+            passwordUrl = "http://live.opensim.example.org/password",
+        )
+
+        val helpLinks = resolveHelpAndGridStatusLinks(grid = openSimGrid, liveInfo = liveInfo)
+        assertEquals("http://opensim.example.org/terms", helpLinks.termsUrl)
+        assertEquals("http://live.opensim.example.org/help", helpLinks.helpUrl)
+        assertEquals("http://live.opensim.example.org/register", helpLinks.registerUrl)
+        assertEquals("http://live.opensim.example.org/password", helpLinks.passwordUrl)
+
+        val splashLinks = resolveGridSplashEndpointLinks(grid = openSimGrid, info = liveInfo)
+        assertEquals("http://live.opensim.example.org/help", splashLinks.helpUrl)
+        assertEquals("http://live.opensim.example.org/register", splashLinks.registerUrl)
+        assertEquals("http://live.opensim.example.org/password", splashLinks.passwordUrl)
+
+        val userInfoLive = GridLiveInfo(
+            gridName = "OpenSim HTTP",
+            helpUrl = "http://user:pass@live.opensim.example.org/help",
+        )
+        val fallbackHelp = resolveHelpAndGridStatusLinks(grid = openSimGrid, liveInfo = userInfoLive)
+        assertEquals("http://opensim.example.org/help", fallbackHelp.helpUrl)
+    }
+
+    @Test
     fun helpAndGridStatusRouteSharedDetailsAndDiagnosticsCopyButtonAreWired() {
         val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
         val helpSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/HelpAndGridStatusScreen.kt")

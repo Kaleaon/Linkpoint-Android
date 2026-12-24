@@ -217,6 +217,7 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.LslBridgeStatusSnapshot
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.PoseStandController
@@ -2056,7 +2057,10 @@ class ViewerHost(
     val mapTileLoader: MapTileLoader = MapTileLoader(
         http = assetHttp,
         diskCacheProvider = caches::activeMapTileDiskCache,
-        maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
+        maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries,
+        maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
+        maxTileDimensionPx = mapTileMaxDimensionPx(deviceTier),
+        preferRgb565 = deviceTier == DeviceTier.CONSTRAINED,
     )
     val cacheOverview = MutableStateFlow(caches.initialOverview())
     internal val cacheOperationCoordinator = CacheOperationCoordinator(scope = scope)
@@ -2308,6 +2312,15 @@ class ViewerHost(
      */
     internal val poserCaptureTrimEvent: StateFlow<MemoryTrimEvent> = _poserCaptureTrimEvent.asStateFlow()
 
+    private val _snapshotPreviewTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open snapshot preview sheets can
+     * drop before-frame bitmaps on moderate/normal trim and release idle preview bitmaps on
+     * aggressive trim.
+     */
+    val snapshotPreviewTrimEvent: StateFlow<MemoryTrimEvent> = _snapshotPreviewTrimEvent.asStateFlow()
+
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
     internal var activeBulkUploadSpoolDirPath: String? = null
@@ -2410,7 +2423,7 @@ class ViewerHost(
         tier = textureMemoryTier,
         http = assetHttp,
         scope = scope,
-        capability = { session.capabilities.value["GetTexture"] },
+        capability = { resolveTextureCapability(session.capabilities.value) },
         maxDimension = prefs.maxTextureDimension,
         diskCache = caches.textures,
         maxDecodedCacheBytes = minOf(
@@ -2429,7 +2442,7 @@ class ViewerHost(
         tier = assetStreamingTier,
         http = assetHttp,
         scope = scope,
-        capability = { session.capabilities.value["GetTexture"] },
+        capability = { resolveTextureCapability(session.capabilities.value) },
         diskCache = caches.meshesAssets,
         maxCachedBytes = memoryBudgetProfile.sculptCacheBytes,
     )
@@ -2437,7 +2450,7 @@ class ViewerHost(
         tier = assetStreamingTier,
         http = assetHttp,
         scope = scope,
-        capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
+        capability = { resolveMeshCapability(session.capabilities.value) },
         diskCache = caches.meshesAssets,
         maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
         maxDecodedEntries = memoryBudgetProfile.meshDecodedCacheEntries,
@@ -3608,6 +3621,10 @@ class ViewerHost(
     /** Opt-in Lovense Standard API local bridge configuration — strictly OFF by default. */
     val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
     val lovenseStatus: StateFlow<LovenseStatusSnapshot> get() = session.lovenseStatus
+
+    /** Firestorm-compatible LSL Client Bridge configuration and live connection status. */
+    val lslBridgeConfig = MutableStateFlow(prefs.loadLslBridgeConfig())
+    val lslBridgeStatus: StateFlow<LslBridgeStatusSnapshot> get() = session.lslBridgeStatus
 
     /** Policy controlling which object owners may issue RLVa `@commands` — defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]. */
     val rlvaOwnerVerificationMode = MutableStateFlow(prefs.rlvaOwnerVerificationMode)
@@ -5476,6 +5493,8 @@ class ViewerHost(
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
     internal val canUndoQuickRoutineStateFlow = MutableStateFlow(false)
     val canUndoQuickRoutine: StateFlow<Boolean> = canUndoQuickRoutineStateFlow.asStateFlow()
+    internal val recentCommandPaletteIdsStateFlow = MutableStateFlow<List<String>>(emptyList())
+    val recentCommandPaletteIds: StateFlow<List<String>> = recentCommandPaletteIdsStateFlow.asStateFlow()
     internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines(prefs.activeGridCacheKey))
     val customRoutines: StateFlow<List<QuickRoutine>> = customRoutinesState.asStateFlow()
     internal val allRoutinesState = MutableStateFlow(
@@ -5968,6 +5987,7 @@ class ViewerHost(
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
         session.configureLovense(lovenseConfig.value)
+        session.configureLslBridge(lslBridgeConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
         ReactivePreloadingPolicy.bindPredictivePreloader(scope, effectivePredictivePreloading, predictivePreloader)
@@ -8415,7 +8435,11 @@ class ViewerHost(
                         gridKey = grid.key,
                     ),
                 )
-                val result = LoginClient.login(capabilityHttp, req)
+                val result = LoginClient.login(
+                    capabilityHttp,
+                    req,
+                    endpointPolicy = activeEndpointPolicy.get(),
+                )
                 if (remember) {
                     result.mfaHash?.let { prefs.saveMfaHash(grid.key, name, it) }
                 } else {
@@ -11937,6 +11961,36 @@ class ViewerHost(
         session.configureLovense(updated)
     }
 
+    fun setLslBridgeEnabled(enabled: Boolean) {
+        prefs.lslBridgeEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(enabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeFlightAssist(enabled: Boolean) {
+        prefs.lslBridgeFlightAssistEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(flightAssistEnabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeMoveLock(enabled: Boolean) {
+        prefs.lslBridgeMoveLockEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(moveLockEnabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeMoveLockAutoRelease(enabled: Boolean) {
+        prefs.lslBridgeMoveLockAutoRelease = enabled
+        val updated = lslBridgeConfig.value.copy(moveLockAutoRelease = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun reconnectLslBridge(): Boolean = session.reconnectLslBridge()
+
     fun updateLovenseEndpoint(
         host: String,
         httpPort: Int,
@@ -12056,6 +12110,13 @@ class ViewerHost(
         soundController.updateCacheLimits(profile.soundPcmCacheBytes)
         backgroundCache.updateCacheLimits(profile.backgroundPendingWriteBytes)
         streamingCache.updateCacheLimits(profile.coilMemoryCacheBytes)
+        mapTileLoader.updateCacheLimits(maxMemoryBytes = profile.mapTileCacheBytes)
+    }
+
+    private fun mapTileMaxDimensionPx(tier: DeviceTier): Int = if (tier == DeviceTier.CONSTRAINED) {
+        MapTileLoader.CONSTRAINED_MAX_TILE_DIMENSION_PX
+    } else {
+        MapTileLoader.DEFAULT_MAX_TILE_DIMENSION_PX
     }
 
     fun setVramBudgetMb(mb: Int) {
@@ -13924,6 +13985,13 @@ class ViewerHost(
         clientName: String = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
     ): McpExecutionResult = mcpController.executeLocalMcpTool(toolName, arguments, clientName)
 
+    suspend fun executeCommandPaletteTool(
+        toolName: String,
+        arguments: JsonObject = buildJsonObject {},
+    ): McpExecutionResult = mcpController.executeCommandPaletteTool(toolName, arguments)
+
+    fun recordRecentCommandPaletteId(commandId: String) = mcpController.recordRecentCommandPaletteId(commandId)
+
     fun startQuickRoutine(routine: QuickRoutine) = mcpController.startQuickRoutine(routine)
 
     fun stopQuickRoutine() = mcpController.stopQuickRoutine()
@@ -14451,6 +14519,12 @@ class ViewerHost(
             vramBudgetMb.value = resolvedVramMb
         }
         applyRenderMemoryBudget(resolvedVramMb)
+        mapTileLoader.updateCacheLimits(
+            maxMemoryEntries = nextDefaults.worldMapTileBitmapCacheEntries,
+            maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
+            maxTileDimensionPx = mapTileMaxDimensionPx(newTier),
+            preferRgb565 = newTier == DeviceTier.CONSTRAINED,
+        )
         val streamingTier = AssetStreamingTier.fromDeviceTier(newTier)
         sculpts.updateTierLimits(streamingTier)
         meshes.updateTierLimits(streamingTier)
@@ -14747,6 +14821,7 @@ class ViewerHost(
             customLabel,
             allowCleartextCaps = allowCleartextCaps,
             allowInsecureTls = allowInsecureTls,
+            endpointPolicy = probePolicy,
         )
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
@@ -14755,6 +14830,164 @@ class ViewerHost(
         }
         selectActiveGrid(grid.key)
         grid
+    }
+
+    suspend fun updateCustomGrid(
+        existingKey: String,
+        rawUri: String,
+        customLabel: String = "",
+        allowCleartextCaps: Boolean = false,
+        allowInsecureTls: Boolean = false,
+    ): Grid = withContext(Dispatchers.IO) {
+        val cleanKey = existingKey.trim().lowercase(Locale.US)
+        require(cleanKey.isNotEmpty()) { "Custom grid key cannot be blank." }
+        require(cleanKey !in Grid.PRESET_KEYS) { "Preset grids cannot be edited." }
+        val existingGrid = prefs.loadCustomGrids().firstOrNull {
+            it.key.trim().lowercase(Locale.US) == cleanKey
+        } ?: throw IllegalArgumentException("Custom grid not found: $existingKey")
+
+        val normalized = LoginClient.normalizeLoginUri(rawUri)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
+        val probePolicy = EndpointPolicy.forGrid(
+            allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
+        )
+        val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
+        val resolved = LoginClient.resolveCustomGrid(
+            probeHttp,
+            rawUri,
+            customLabel,
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
+        )
+        val sameLoginUrl = resolved.loginUrl.equals(existingGrid.loginUrl, ignoreCase = true)
+        val probedMetadataAvailable = resolved.gridInfoUrl.isNotEmpty()
+        val updatedGrid = existingGrid.copy(
+            label = resolved.label,
+            loginUrl = resolved.loginUrl,
+            splashUrl = if (probedMetadataAvailable) {
+                resolved.splashUrl
+            } else if (sameLoginUrl) {
+                existingGrid.splashUrl
+            } else {
+                ""
+            },
+            destinationsUrl = if (probedMetadataAvailable) {
+                resolved.destinationsUrl
+            } else if (sameLoginUrl) {
+                existingGrid.destinationsUrl
+            } else {
+                ""
+            },
+            gridInfoUrl = if (probedMetadataAvailable) {
+                resolved.gridInfoUrl
+            } else if (sameLoginUrl) {
+                existingGrid.gridInfoUrl
+            } else {
+                ""
+            },
+            registerUrl = if (probedMetadataAvailable) {
+                resolved.registerUrl
+            } else if (sameLoginUrl) {
+                existingGrid.registerUrl
+            } else {
+                ""
+            },
+            passwordUrl = if (probedMetadataAvailable) {
+                resolved.passwordUrl
+            } else if (sameLoginUrl) {
+                existingGrid.passwordUrl
+            } else {
+                ""
+            },
+            helpUrl = if (probedMetadataAvailable) {
+                resolved.helpUrl
+            } else if (sameLoginUrl) {
+                existingGrid.helpUrl
+            } else {
+                ""
+            },
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
+        )
+        val updatedList = prefs.updateCustomGrid(existingGrid.key, updatedGrid)
+        customGrids.value = updatedList
+        val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
+            _activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
+        if (isSelectedOrActive) {
+            if (!isLindenSessionActiveOrReconnecting()) {
+                retainedGrid = null
+            }
+            syncActiveGridSelection()
+        } else {
+            refreshActiveGrid()
+        }
+        updatedList.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey } ?: updatedGrid
+    }
+
+    suspend fun refreshCustomGrid(
+        existingKey: String,
+        rawUri: String? = null,
+        customLabel: String? = null,
+        allowCleartextCaps: Boolean? = null,
+        allowInsecureTls: Boolean? = null,
+    ): Grid = withContext(Dispatchers.IO) {
+        val cleanKey = existingKey.trim().lowercase(Locale.US)
+        require(cleanKey.isNotEmpty()) { "Custom grid key cannot be blank." }
+        require(cleanKey !in Grid.PRESET_KEYS) { "Preset grids cannot be edited." }
+        val existingGrid = prefs.loadCustomGrids().firstOrNull {
+            it.key.trim().lowercase(Locale.US) == cleanKey
+        } ?: throw IllegalArgumentException("Custom grid not found: $existingKey")
+
+        val effectiveUri = rawUri?.trim()?.takeIf { it.isNotEmpty() } ?: existingGrid.loginUrl
+        val effectiveLabel = customLabel ?: existingGrid.label
+        val effectiveCleartext = allowCleartextCaps ?: existingGrid.allowCleartextCaps
+        val effectiveInsecureTls = allowInsecureTls ?: existingGrid.allowInsecureTls
+
+        val normalized = LoginClient.normalizeLoginUri(effectiveUri)
+        val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = effectiveCleartext)
+        val probePolicy = EndpointPolicy.forGrid(
+            allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || effectiveCleartext,
+            allowCleartextCaps = effectiveCleartext,
+            allowInsecureTls = effectiveInsecureTls,
+        )
+        val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
+        val resolved = LoginClient.resolveCustomGrid(
+            probeHttp,
+            effectiveUri,
+            effectiveLabel,
+            allowCleartextCaps = effectiveCleartext,
+            allowInsecureTls = effectiveInsecureTls,
+        )
+        if (resolved.gridInfoUrl.isEmpty()) {
+            throw IllegalStateException("Could not fetch /get_grid_info from $normalized")
+        }
+        val refreshedGrid = existingGrid.copy(
+            label = resolved.label,
+            loginUrl = resolved.loginUrl,
+            splashUrl = resolved.splashUrl,
+            destinationsUrl = resolved.destinationsUrl,
+            gridInfoUrl = resolved.gridInfoUrl,
+            registerUrl = resolved.registerUrl,
+            passwordUrl = resolved.passwordUrl,
+            helpUrl = resolved.helpUrl,
+            allowCleartextCaps = effectiveCleartext,
+            allowInsecureTls = effectiveInsecureTls,
+        )
+        val updatedList = prefs.updateCustomGrid(existingGrid.key, refreshedGrid)
+        customGrids.value = updatedList
+        val isSelectedOrActive = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
+            _activeGrid.value.key.trim().lowercase(Locale.US) == cleanKey
+        if (isSelectedOrActive) {
+            if (!isLindenSessionActiveOrReconnecting()) {
+                retainedGrid = null
+            }
+            syncActiveGridSelection()
+        } else {
+            refreshActiveGrid()
+        }
+        updatedList.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey } ?: refreshedGrid
     }
 
     fun deleteCustomGrid(key: String) {
@@ -15559,6 +15792,10 @@ class ViewerHost(
             sequence = _poserCaptureTrimEvent.value.sequence + 1L,
             tier = tier,
         )
+        _snapshotPreviewTrimEvent.value = MemoryTrimEvent(
+            sequence = _snapshotPreviewTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _mapTileCacheTrimSignal.value += 1L
         _meshScanTrimSignal.value += 1L
         _hudLoupeTrimSignal.value += 1L
@@ -16246,6 +16483,7 @@ class ViewerHost(
             selfAvatar = selfAvatar,
             appearance = appearance,
             scene = session.scene,
+            legacyMaterialLookup = legacyMaterials::peek,
         ) ?: return false
         val ok = outfitLookbookStore.saveAppearanceSnapshot(accountScope, snapshot)
         if (ok) {
@@ -18605,6 +18843,18 @@ data class HudTapMacroExecutionResult(
     val message: String,
     val isRlvaBlocked: Boolean = false,
 )
+
+/**
+ * Resolves the texture/sculpt fetch capability URL from [caps], preferring `GetTexture` and
+ * falling back to `ViewerAsset` (matching `ViewerSession.kt` and SL Viewer `lltexturefetch.cpp`).
+ */
+internal fun resolveTextureCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveTextureCapability(caps)
+
+/**
+ * Resolves the mesh fetch capability URL from [caps], preferring `GetMesh2`, then `GetMesh`, and
+ * falling back to `ViewerAsset` (matching SL Viewer `llmeshrepository.cpp`).
+ */
+internal fun resolveMeshCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveMeshCapability(caps)
 
 /**
  * Only treat the URI router as connected once the session reaches [ConnectionState.CONNECTED] so

@@ -570,4 +570,55 @@ class LiquidGlassShaderContractTest {
         )
         assertEquals(expectedDirect, cachedDefault)
     }
+
+    @Test
+    fun resolveFrutigerAeroGlossWeightsClampsSpecularEnforcesOpaqueFallbackAndRimContrast() {
+        val darkBase = Color(0.08f, 0.10f, 0.14f, 0.84f)
+        val lightBase = Color(0.92f, 0.95f, 0.98f, 0.84f)
+        val accent = Color(0.18f, 0.56f, 0.88f, 1f)
+
+        val darkGlass = resolveFrutigerAeroGlossWeights(
+            base = darkBase,
+            accent = accent,
+            glassEnabled = true,
+        )
+        assertEquals(darkBase.alpha, darkGlass.effectiveBase.alpha, 0.0001f)
+        assertEquals(
+            ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(darkGlass.effectiveBase)),
+            darkGlass.upperPeak,
+            0.0001f,
+        )
+        assertEquals(
+            darkGlass.upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO,
+            darkGlass.upperFloor,
+            0.0001f,
+        )
+        assertEquals(
+            ColorContrast.aeroGlossBottomPeak(ColorContrast.relativeLuminance(darkGlass.effectiveBase)),
+            darkGlass.bottomPeak,
+            0.0001f,
+        )
+        assertTrue(
+            "Dark Aero outer rim must meet WCAG AA chrome contrast >= 3.0:1",
+            ColorContrast.contrastRatio(darkGlass.outerRimColor, darkBase.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+        )
+
+        val darkOpaque = resolveFrutigerAeroGlossWeights(
+            base = darkBase,
+            accent = accent,
+            glassEnabled = false,
+        )
+        assertEquals(1f, darkOpaque.effectiveBase.alpha, 0.0001f)
+
+        val lightOpaque = resolveFrutigerAeroGlossWeights(
+            base = lightBase,
+            accent = accent,
+            glassEnabled = false,
+        )
+        assertEquals(1f, lightOpaque.effectiveBase.alpha, 0.0001f)
+        assertTrue(
+            "Light Aero outer rim must meet WCAG AA chrome contrast >= 3.0:1",
+            ColorContrast.contrastRatio(lightOpaque.outerRimColor, lightBase.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+        )
+    }
 }
