@@ -470,6 +470,7 @@
     <string name="commerce_upload_notice_copied_uuid">Copied UUID %1$s to clipboard.</string>
     <string name="commerce_upload_notice_encoded_bvh">Encoded BVH → SL .anim v1.0 (%1$s, priority %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">Encoded to JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
+    <string name="commerce_upload_notice_memory_trimmed">Staged asset was cleared to free memory. Re-select the file to continue.</string>
     <string name="commerce_upload_notice_ogg_ready">Ogg Vorbis audio ready (%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="one">Packaged Multi-LOD LLMesh (%1$d high tri, %2$d hull verts).</item>

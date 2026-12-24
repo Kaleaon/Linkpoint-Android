@@ -490,6 +490,7 @@
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s скопирован в буфер обмена.</string>
     <string name="commerce_upload_notice_encoded_bvh">Закодировано BVH → SL .anim v1.0 (%1$s, приоритет %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">Закодировано в JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
+    <string name="commerce_upload_notice_memory_trimmed">Подготовленный ресурс очищен для освобождения памяти. Выберите файл снова, чтобы продолжить.</string>
     <string name="commerce_upload_notice_ogg_ready">Аудио Ogg Vorbis готово (%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="one">Собран многоуровневый LLMesh (%1$d треугольник, %2$d вершин оболочки).</item>
