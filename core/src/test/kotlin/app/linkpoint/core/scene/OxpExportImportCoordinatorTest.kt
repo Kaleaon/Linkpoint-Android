@@ -635,7 +635,7 @@ class OxpExportImportCoordinatorTest {
             decoded.assets.keys,
         )
         assertTrue(decoded.legacyMaterials.isEmpty())
-        assertTrue(decoded.linkset[0].pbrMaterialIds.all { it == Llsd.NIL_UUID })
+        assertEquals(List(sentinelMaterialIds.size) { Llsd.NIL_UUID }, decoded.linkset[0].pbrMaterialIds)
         assertEquals(FaceAppearance.NULL_ID, decoded.linkset[0].textures?.default?.materialId)
         assertEquals(FaceAppearance.BLANK_ID, decoded.linkset[0].textures?.face(1)?.textureId)
     }
@@ -2331,6 +2331,7 @@ class OxpExportImportCoordinatorTest {
         assertTrue(matId in decoded.assets)
         assertTrue(baseTexId in decoded.assets)
         assertFalse(normalTexId in decoded.assets)
+        assertEquals(listOf(matId), decoded.linkset.single().pbrMaterialIds)
 
         val importSession = FakeOxpImportSession(selfId = creatorId)
         val importCoordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
