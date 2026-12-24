@@ -475,8 +475,7 @@ class AvatarBoneStagingBufferTest {
     }
 
     @Test
-    fun reskinCpuFacesIntoReusesScratchBuffersAndMatchesUncompactedSkinningForAvatarBodyAndRiggedAttachments() {
-        val coordinator = SharedAvatarPoseCoordinator()
+    fun skinFacesCpuIntoReusesScratchBuffersAndMatchesUncompactedSkinningForAvatarBodyAndRiggedAttachments() {
         val skinScratch = MeshSkinner.CpuSkinScratch()
         var paletteScratch: FloatArray? = null
 
@@ -489,14 +488,13 @@ class AvatarBoneStagingBufferTest {
         val bodyUpdatedNrm = ArrayList<FloatArray>()
         var bodyBounds: FloatArray? = null
 
-        val ok1 = AvatarRenderer.reskinCpuFacesInto(
-            coordinator = coordinator,
+        val ok1 = AvatarRenderer.skinFacesCpuInto(
             skin = AvatarBodyMesh.SKIN,
             pose = pose1,
             cpuFaces = compactedBody.faces,
-            activeJointIndices = compactedBody.activeJointIndices,
             paletteScratch = paletteScratch,
             skinScratch = skinScratch,
+            activeJointIndices = compactedBody.activeJointIndices,
             onPaletteScratch = { paletteScratch = it },
             updateFace = { _, vertexCount, positions, normals, _, _, outBoundsMinMax ->
                 bodyUpdatedPos += positions.copyOf(vertexCount * 3)
@@ -504,7 +502,7 @@ class AvatarBoneStagingBufferTest {
                 computeMinMax(vertexCount, positions, outBoundsMinMax)
                 true
             },
-            onBoundsComputed = { minX, minY, minZ, maxX, maxY, maxZ ->
+            onUnionBounds = { minX, minY, minZ, maxX, maxY, maxZ ->
                 bodyBounds = floatArrayOf(minX, minY, minZ, maxX, maxY, maxZ)
             },
         )
@@ -527,14 +525,13 @@ class AvatarBoneStagingBufferTest {
         // Second pose update on AvatarBodyMesh must reuse every scratch array without reallocating.
         bodyUpdatedPos.clear()
         bodyUpdatedNrm.clear()
-        val ok2 = AvatarRenderer.reskinCpuFacesInto(
-            coordinator = coordinator,
+        val ok2 = AvatarRenderer.skinFacesCpuInto(
             skin = AvatarBodyMesh.SKIN,
             pose = pose2,
             cpuFaces = compactedBody.faces,
-            activeJointIndices = compactedBody.activeJointIndices,
             paletteScratch = paletteScratch,
             skinScratch = skinScratch,
+            activeJointIndices = compactedBody.activeJointIndices,
             onPaletteScratch = { paletteScratch = it },
             updateFace = { _, vertexCount, positions, normals, _, _, outBoundsMinMax ->
                 assertSame("positions scratch must be reused", posRef, positions)
@@ -544,7 +541,7 @@ class AvatarBoneStagingBufferTest {
                 computeMinMax(vertexCount, positions, outBoundsMinMax)
                 true
             },
-            onBoundsComputed = { _, _, _, _, _, _ -> },
+            onUnionBounds = { _, _, _, _, _, _ -> },
         )
         assertTrue(ok2)
         assertSame("paletteScratch must be reused", palRef, paletteScratch)
@@ -568,14 +565,13 @@ class AvatarBoneStagingBufferTest {
         )
         var attPos: FloatArray? = null
         var attNrm: FloatArray? = null
-        val okAtt = AvatarRenderer.reskinCpuFacesInto(
-            coordinator = coordinator,
+        val okAtt = AvatarRenderer.skinFacesCpuInto(
             skin = attachmentSkin,
             pose = pose2,
             cpuFaces = listOf(attachmentFace),
-            activeJointIndices = null,
             paletteScratch = paletteScratch,
             skinScratch = skinScratch,
+            activeJointIndices = null,
             onPaletteScratch = { paletteScratch = it },
             updateFace = { _, vertexCount, positions, normals, _, _, outBoundsMinMax ->
                 assertSame("positions scratch must be reused for smaller attachment", posRef, positions)
@@ -585,7 +581,7 @@ class AvatarBoneStagingBufferTest {
                 computeMinMax(vertexCount, positions, outBoundsMinMax)
                 true
             },
-            onBoundsComputed = { _, _, _, _, _, _ -> },
+            onUnionBounds = { _, _, _, _, _, _ -> },
         )
         assertTrue(okAtt)
         assertSame("paletteScratch must be reused for smaller attachment skin", palRef, paletteScratch)

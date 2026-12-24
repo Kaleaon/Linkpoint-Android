@@ -617,44 +617,6 @@ object StaticInstancingPolicy {
             stored[base + 9] == sz
     }
 
-    fun <T> anyMemberTransformInputChanged(
-        storedInputs: FloatArray,
-        items: List<T>,
-        posX: (T) -> Float,
-        posY: (T) -> Float,
-        posZ: (T) -> Float,
-        rotX: (T) -> Float,
-        rotY: (T) -> Float,
-        rotZ: (T) -> Float,
-        rotW: (T) -> Float,
-        scaleX: (T) -> Float,
-        scaleY: (T) -> Float,
-        scaleZ: (T) -> Float,
-    ): Boolean {
-        if (storedInputs.size < items.size * TRANSFORM_INPUT_STRIDE) return true
-        for (idx in items.indices) {
-            val item = items[idx]
-            if (!memberTransformInputMatches(
-                    stored = storedInputs,
-                    index = idx,
-                    px = posX(item),
-                    py = posY(item),
-                    pz = posZ(item),
-                    rx = rotX(item),
-                    ry = rotY(item),
-                    rz = rotZ(item),
-                    rw = rotW(item),
-                    sx = scaleX(item),
-                    sy = scaleY(item),
-                    sz = scaleZ(item),
-                )
-            ) {
-                return true
-            }
-        }
-        return false
-    }
-
     fun shouldRecomputeReusedBatchTransforms(
         anyMemberTransformChanged: Boolean,
         boundsDirty: Boolean,
@@ -778,13 +740,6 @@ data class StaticCandidateFingerprintPlan(
     val fingerprint: StaticCandidateInputFingerprint,
 )
 
-data class PreparedStaticCandidateFaceSummary(
-    val matSig: Int,
-    val shaderPaths: Array<String>,
-    val referencedTextures: Set<UUID>,
-    val eligibleForStaticInstancing: Boolean,
-)
-
 fun computeStaticCandidateFingerprintPlan(
     scale: Vec3,
     localHalfExtents: Vec3,
@@ -833,58 +788,6 @@ fun computeStaticCandidateFingerprintPlan(
             pbrMaterialVersion = pbrMaterialVersion,
             legacyMaterialVersion = legacyMaterialVersion,
         ),
-    )
-}
-
-fun prepareStaticCandidateFaceSummary(
-    obj: SimObject,
-    faceCount: Int,
-    allowSecondaryMaps: Boolean,
-): PreparedStaticCandidateFaceSummary {
-    val shaderPaths = Array(faceCount) { "prim_lit" }
-    val referencedTextures = HashSet<UUID>(faceCount)
-    var matSig = faceCount
-    val te = obj.textures
-    for (faceIdx in 0 until faceCount) {
-        val app = te?.face(faceIdx)
-        val faceTexId = if (app?.hasTexture == true) app.textureId else null
-        val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(faceTexId, hasOwnerAvatar = false)
-        val faceAlpha = app?.color?.getOrElse(3) { 1f } ?: 1f
-        val staticHidden = WorldRenderOptimization.shouldHideTransparentFace(
-            hud = false,
-            isInvisibleTexture = resolvedBase.isInvisible,
-            alpha = faceAlpha,
-            isBom = resolvedBase.isBom,
-            pbrAlphaMode = null,
-            textureFullyTransparent = false,
-            legacyAlphaMode = null,
-        )
-        val shaderLabel = if (staticHidden) {
-            "hidden"
-        } else {
-            val effectiveId = resolvedBase.textureId
-            if (effectiveId != null) {
-                val _ = referencedTextures.add(effectiveId)
-                matSig = matSig * 31 + effectiveId.hashCode()
-            }
-            if (allowSecondaryMaps) {
-                val legacyId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
-                val secondaryId = AvatarAppearanceResolver.resolveSecondaryTexture(legacyId, hasOwnerAvatar = false)
-                if (secondaryId != null) {
-                    val _ = referencedTextures.add(secondaryId)
-                    matSig = matSig * 31 + secondaryId.hashCode()
-                }
-            }
-            if (app?.fullbright == true) "prim_unlit" else "prim_lit"
-        }
-        shaderPaths[faceIdx] = shaderLabel
-        matSig = matSig * 31 + shaderLabel.hashCode()
-    }
-    return PreparedStaticCandidateFaceSummary(
-        matSig = matSig,
-        shaderPaths = shaderPaths,
-        referencedTextures = referencedTextures,
-        eligibleForStaticInstancing = StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(shaderPaths),
     )
 }
 
