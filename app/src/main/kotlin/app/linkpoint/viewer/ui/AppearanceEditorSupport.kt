@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -212,7 +213,11 @@ internal fun AppearanceTexturePickerDialog(
             }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                fillMaxWidth = false,
+            ) {
                 ThemedButton(
                     variant = ThemedButtonVariant.TEXT,
                     enabled = canEditTextures,

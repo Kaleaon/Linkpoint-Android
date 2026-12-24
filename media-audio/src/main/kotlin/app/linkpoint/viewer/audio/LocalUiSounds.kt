@@ -184,6 +184,7 @@ class LocalUiSounds constructor(
         val bypassDnd: Boolean,
         val nowMs: Long,
         val backgroundGeneration: Long,
+        val nonBypassGeneration: Long,
     )
 
     private data class PendingEffectPlay(
@@ -206,6 +207,18 @@ class LocalUiSounds constructor(
         val checkPolicyBeforePlay: Boolean,
         val nowMs: Long,
         val backgroundGeneration: Long,
+        val nonBypassGeneration: Long,
+    )
+
+    private class FocusReleaseEntry(
+        val job: Job,
+        val lease: UiAudioPolicyCoordinator.FocusLease,
+        val bypassDnd: Boolean,
+    )
+
+    private class CustomToneLoad(
+        val job: Job,
+        val bypassDnd: Boolean,
     )
 
     private class ActiveCustomTone(
@@ -222,10 +235,11 @@ class LocalUiSounds constructor(
     private var released = false
     private var inFlightPlays = 0
     private var backgroundGeneration = 0L
+    private var nonBypassGeneration = 0L
     private var activeInteractionProfile: UiAudioProfile? = null
     private var customToneSeq = 0L
     private var activeCustomTone: ActiveCustomTone? = null
-    private var customToneLoadJob: Job? = null
+    private var customToneLoad: CustomToneLoad? = null
 
     private val sampleIds = EnumMap<UiSoundEffect, Int>(UiSoundEffect::class.java)
     private val sampleToEffect = HashMap<Int, UiSoundEffect>()
@@ -240,7 +254,7 @@ class LocalUiSounds constructor(
     private val pendingInteractions = HashMap<CueCacheKey, Boolean>()
     private val lastPlayedMs = EnumMap<UiSoundCooldownBucket, Long>(UiSoundCooldownBucket::class.java)
     private val activeStreams = ArrayList<ActiveStream>(MAX_UI_STREAMS)
-    private val focusReleaseJobs = HashSet<Job>()
+    private val focusReleaseJobs = HashSet<FocusReleaseEntry>()
     private val cueCache = ConcurrentHashMap<CueCacheKey, ShortArray>()
     private val rateLimiter = UiInteractionRateLimiter()
     private val cacheIoLock = Any()
@@ -334,6 +348,7 @@ class LocalUiSounds constructor(
                     bypassDnd = bypassDnd,
                     nowMs = nowMs,
                     backgroundGeneration = backgroundGeneration,
+                    nonBypassGeneration = nonBypassGeneration,
                 )
             } else {
                 val prevPending = pendingEffects[effect]
@@ -369,6 +384,7 @@ class LocalUiSounds constructor(
         val nowMs = clockMs()
         val toneId: Long
         val bgGen: Long
+        val nonBypassGen: Long
         val priorTone: ActiveCustomTone?
         val priorLoadJob: Job?
         synchronized(lock) {
@@ -379,10 +395,11 @@ class LocalUiSounds constructor(
             customToneSeq++
             toneId = customToneSeq
             bgGen = backgroundGeneration
+            nonBypassGen = nonBypassGeneration
             priorTone = activeCustomTone
             activeCustomTone = null
-            priorLoadJob = customToneLoadJob
-            customToneLoadJob = null
+            priorLoadJob = customToneLoad?.job
+            customToneLoad = null
         }
 
         priorLoadJob?.cancel()
@@ -398,11 +415,16 @@ class LocalUiSounds constructor(
                 userInitiated = userInitiated,
                 bypassDnd = bypassDnd,
                 expectedBgGen = bgGen,
+                expectedNonBypassGen = nonBypassGen,
             )
         }
         val cancelImmediately = synchronized(lock) {
-            if (!released && customToneSeq == toneId && backgroundGeneration == bgGen) {
-                customToneLoadJob = job
+            if (!released &&
+                customToneSeq == toneId &&
+                backgroundGeneration == bgGen &&
+                (bypassDnd || nonBypassGeneration == nonBypassGen)
+            ) {
+                customToneLoad = CustomToneLoad(job = job, bypassDnd = bypassDnd)
                 false
             } else {
                 true
@@ -413,8 +435,8 @@ class LocalUiSounds constructor(
         } else {
             val _ = job.invokeOnCompletion {
                 synchronized(lock) {
-                    if (customToneLoadJob === job) {
-                        customToneLoadJob = null
+                    if (customToneLoad?.job === job) {
+                        customToneLoad = null
                     }
                 }
             }
@@ -422,8 +444,16 @@ class LocalUiSounds constructor(
         return !cancelImmediately
     }
 
-    private fun isCustomToneCurrent(toneId: Long, expectedBgGen: Long): Boolean = synchronized(lock) {
-        !released && customToneSeq == toneId && backgroundGeneration == expectedBgGen
+    private fun isCustomToneCurrent(
+        toneId: Long,
+        expectedBgGen: Long,
+        bypassDnd: Boolean,
+        expectedNonBypassGen: Long,
+    ): Boolean = synchronized(lock) {
+        !released &&
+            customToneSeq == toneId &&
+            backgroundGeneration == expectedBgGen &&
+            (bypassDnd || nonBypassGeneration == expectedNonBypassGen)
     }
 
     private fun playCustomToneAsync(
@@ -435,8 +465,9 @@ class LocalUiSounds constructor(
         userInitiated: Boolean,
         bypassDnd: Boolean,
         expectedBgGen: Long,
+        expectedNonBypassGen: Long,
     ) {
-        if (!isCustomToneCurrent(toneId, expectedBgGen)) return
+        if (!isCustomToneCurrent(toneId, expectedBgGen, bypassDnd, expectedNonBypassGen)) return
 
         val lease = if (policyCoordinator != null) {
             policyCoordinator.acquireFocusLease(effect, volume, userInitiated, bypassDnd = bypassDnd) ?: return
@@ -444,7 +475,7 @@ class LocalUiSounds constructor(
             null
         }
 
-        if (!isCustomToneCurrent(toneId, expectedBgGen)) {
+        if (!isCustomToneCurrent(toneId, expectedBgGen, bypassDnd, expectedNonBypassGen)) {
             lease?.let { policyCoordinator?.releaseFocusLease(it) }
             return
         }
@@ -452,7 +483,15 @@ class LocalUiSounds constructor(
         val player = runCatching { customTonePlayerFactory?.invoke() }.getOrNull()
         if (player == null) {
             lease?.let { policyCoordinator?.releaseFocusLease(it) }
-            fallbackToProceduralAfterCustomFailure(toneId, effect, cooldownBucket, userInitiated, bypassDnd, expectedBgGen)
+            fallbackToProceduralAfterCustomFailure(
+                toneId = toneId,
+                effect = effect,
+                cooldownBucket = cooldownBucket,
+                userInitiated = userInitiated,
+                bypassDnd = bypassDnd,
+                expectedBgGen = expectedBgGen,
+                expectedNonBypassGen = expectedNonBypassGen,
+            )
             return
         }
 
@@ -475,8 +514,16 @@ class LocalUiSounds constructor(
                 if (finished.compareAndSet(false, true)) {
                     val stopped = stopAndReleaseActiveCustomTone(expectedId = toneId)
                     releaseCustomToneUnlocked(active)
-                    if (stopped || isCustomToneCurrent(toneId, expectedBgGen)) {
-                        fallbackToProceduralAfterCustomFailure(toneId, effect, cooldownBucket, userInitiated, bypassDnd, expectedBgGen)
+                    if (stopped || isCustomToneCurrent(toneId, expectedBgGen, bypassDnd, expectedNonBypassGen)) {
+                        fallbackToProceduralAfterCustomFailure(
+                            toneId = toneId,
+                            effect = effect,
+                            cooldownBucket = cooldownBucket,
+                            userInitiated = userInitiated,
+                            bypassDnd = bypassDnd,
+                            expectedBgGen = expectedBgGen,
+                            expectedNonBypassGen = expectedNonBypassGen,
+                        )
                     }
                 }
                 true
@@ -484,7 +531,12 @@ class LocalUiSounds constructor(
             player.prepare(uri)
 
             val abort = synchronized(lock) {
-                if (finished.get() || released || customToneSeq != toneId || backgroundGeneration != expectedBgGen) {
+                if (finished.get() ||
+                    released ||
+                    customToneSeq != toneId ||
+                    backgroundGeneration != expectedBgGen ||
+                    (!bypassDnd && nonBypassGeneration != expectedNonBypassGen)
+                ) {
                     true
                 } else {
                     activeCustomTone = active
@@ -508,7 +560,15 @@ class LocalUiSounds constructor(
             val _ = stopAndReleaseActiveCustomTone(expectedId = toneId)
             releaseCustomToneUnlocked(active)
             if (finished.compareAndSet(false, true)) {
-                fallbackToProceduralAfterCustomFailure(toneId, effect, cooldownBucket, userInitiated, bypassDnd, expectedBgGen)
+                fallbackToProceduralAfterCustomFailure(
+                    toneId = toneId,
+                    effect = effect,
+                    cooldownBucket = cooldownBucket,
+                    userInitiated = userInitiated,
+                    bypassDnd = bypassDnd,
+                    expectedBgGen = expectedBgGen,
+                    expectedNonBypassGen = expectedNonBypassGen,
+                )
             }
             return
         }
@@ -518,7 +578,11 @@ class LocalUiSounds constructor(
             val _ = stopAndReleaseActiveCustomTone(expectedId = toneId)
         }
         val cancelTimeoutImmediately = synchronized(lock) {
-            if (activeCustomTone?.id == toneId && !released && backgroundGeneration == expectedBgGen) {
+            if (activeCustomTone?.id == toneId &&
+                !released &&
+                backgroundGeneration == expectedBgGen &&
+                (bypassDnd || nonBypassGeneration == expectedNonBypassGen)
+            ) {
                 active.timeoutJob = timeoutJob
                 false
             } else {
@@ -537,12 +601,18 @@ class LocalUiSounds constructor(
         userInitiated: Boolean,
         bypassDnd: Boolean,
         expectedBgGen: Long,
+        expectedNonBypassGen: Long,
     ) {
-        if (!isCustomToneCurrent(toneId, expectedBgGen)) return
+        if (!isCustomToneCurrent(toneId, expectedBgGen, bypassDnd, expectedNonBypassGen)) return
         val vol = resolveEffectVolume(effect, userInitiated)
         if (!isAllowedByPolicy(effect, vol, userInitiated, bypassDnd = bypassDnd)) return
         synchronized(lock) {
-            if (released || backgroundGeneration != expectedBgGen) return
+            if (released ||
+                backgroundGeneration != expectedBgGen ||
+                (!bypassDnd && nonBypassGeneration != expectedNonBypassGen)
+            ) {
+                return
+            }
             val _ = lastPlayedMs.remove(cooldownBucket)
         }
         val _ = playProcedural(
@@ -655,6 +725,7 @@ class LocalUiSounds constructor(
                         checkPolicyBeforePlay = false,
                         nowMs = nowMs,
                         backgroundGeneration = backgroundGeneration,
+                        nonBypassGeneration = nonBypassGeneration,
                     )
                 }
             } else {
@@ -714,20 +785,77 @@ class LocalUiSounds constructor(
         val coordinator = policyCoordinator ?: return
         if (coordinator.allowsActiveUiChime(bypassDnd = false)) return
         if (coordinator.allowsActiveUiChime(bypassDnd = true)) {
-            val allActiveBypassDnd = synchronized(lock) {
-                pruneExpiredStreamsLocked(clockMs())
-                val customTone = activeCustomTone
-                val hasBypassPlayback = (customTone != null && customTone.bypassDnd) ||
-                    activeStreams.any { it.bypassDnd } ||
-                    pendingEffects.values.any { it.bypassDnd }
-                val hasNonBypassPlayback = (customTone != null && !customTone.bypassDnd) ||
-                    activeStreams.any { !it.bypassDnd } ||
-                    pendingEffects.values.any { !it.bypassDnd }
-                hasBypassPlayback && !hasNonBypassPlayback
-            }
-            if (allActiveBypassDnd) return
+            stopNonBypassPlayback()
+            return
         }
         stop()
+    }
+
+    private fun stopNonBypassPlayback() {
+        val activePool: UiSoundPoolHandle?
+        val streamsToStop: List<Int>
+        val focusReleasesToCancel: List<FocusReleaseEntry>
+        val customToneToStop: ActiveCustomTone?
+        val customLoadToCancel: Job?
+        synchronized(lock) {
+            nonBypassGeneration++
+            activePool = pool
+
+            val stoppedStreams = ArrayList<Int>()
+            val streamIterator = activeStreams.iterator()
+            while (streamIterator.hasNext()) {
+                val stream = streamIterator.next()
+                if (!stream.bypassDnd) {
+                    val _ = stoppedStreams.add(stream.streamId)
+                    streamIterator.remove()
+                }
+            }
+            streamsToStop = stoppedStreams
+
+            val _ = pendingEffects.values.removeAll { !it.bypassDnd }
+            pendingInteractions.clear()
+
+            val removedFocusReleases = ArrayList<FocusReleaseEntry>()
+            val focusIterator = focusReleaseJobs.iterator()
+            while (focusIterator.hasNext()) {
+                val entry = focusIterator.next()
+                if (!entry.bypassDnd) {
+                    val _ = removedFocusReleases.add(entry)
+                    focusIterator.remove()
+                }
+            }
+            focusReleasesToCancel = removedFocusReleases
+
+            val currentTone = activeCustomTone
+            if (currentTone != null && !currentTone.bypassDnd) {
+                activeCustomTone = null
+                customToneToStop = currentTone
+            } else {
+                customToneToStop = null
+            }
+
+            val currentLoad = customToneLoad
+            if (currentLoad != null && !currentLoad.bypassDnd) {
+                customToneLoad = null
+                customLoadToCancel = currentLoad.job
+            } else {
+                customLoadToCancel = null
+            }
+        }
+
+        customLoadToCancel?.cancel()
+        customToneToStop?.let { tone ->
+            releaseCustomToneUnlocked(tone)
+        }
+        for (entry in focusReleasesToCancel) {
+            entry.job.cancel()
+            policyCoordinator?.releaseFocusLease(entry.lease)
+        }
+        if (activePool != null) {
+            for (streamId in streamsToStop) {
+                val _ = runCatching { activePool.stop(streamId) }
+            }
+        }
     }
 
     /**
@@ -763,12 +891,12 @@ class LocalUiSounds constructor(
             activeStreams.clear()
             pendingEffects.clear()
             pendingInteractions.clear()
-            jobsToCancel = focusReleaseJobs.toList()
+            jobsToCancel = focusReleaseJobs.map { it.job }
             focusReleaseJobs.clear()
             customToneToStop = activeCustomTone
             activeCustomTone = null
-            customLoadToCancel = customToneLoadJob
-            customToneLoadJob = null
+            customLoadToCancel = customToneLoad?.job
+            customToneLoad = null
         }
 
         customLoadToCancel?.cancel()
@@ -811,12 +939,12 @@ class LocalUiSounds constructor(
             pool = null
             streamsToStop = activeStreams.map { it.streamId }
             activeStreams.clear()
-            jobsToCancel = focusReleaseJobs.toList()
+            jobsToCancel = focusReleaseJobs.map { it.job }
             focusReleaseJobs.clear()
             customToneToStop = activeCustomTone
             activeCustomTone = null
-            customLoadToCancel = customToneLoadJob
-            customToneLoadJob = null
+            customLoadToCancel = customToneLoad?.job
+            customToneLoad = null
             sampleIds.clear()
             sampleToEffect.clear()
             interactionSampleIds.clear()
@@ -1267,6 +1395,7 @@ class LocalUiSounds constructor(
             bypassDnd = bypassDnd,
             nowMs = nowMs,
             backgroundGeneration = backgroundGeneration,
+            nonBypassGeneration = nonBypassGeneration,
         )
     }
 
@@ -1291,6 +1420,7 @@ class LocalUiSounds constructor(
             checkPolicyBeforePlay = true,
             nowMs = nowMs,
             backgroundGeneration = backgroundGeneration,
+            nonBypassGeneration = nonBypassGeneration,
         )
     }
 
@@ -1326,7 +1456,11 @@ class LocalUiSounds constructor(
             inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
             if (streamId <= 0) {
                 releaseLeaseNow = lease != null
-            } else if (released || dispatch.backgroundGeneration != backgroundGeneration) {
+            } else if (
+                released ||
+                dispatch.backgroundGeneration != backgroundGeneration ||
+                (!dispatch.bypassDnd && dispatch.nonBypassGeneration != nonBypassGeneration)
+            ) {
                 stopOrphanStream = true
                 releaseLeaseNow = lease != null
             } else {
@@ -1377,7 +1511,11 @@ class LocalUiSounds constructor(
         synchronized(lock) {
             inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
             if (streamId > 0) {
-                if (released || dispatch.backgroundGeneration != backgroundGeneration) {
+                if (
+                    released ||
+                    dispatch.backgroundGeneration != backgroundGeneration ||
+                    dispatch.nonBypassGeneration != nonBypassGeneration
+                ) {
                     stopOrphanStream = true
                 } else {
                     val _ = activeStreams.add(
@@ -1406,20 +1544,29 @@ class LocalUiSounds constructor(
                 policyCoordinator?.releaseFocusLease(lease)
             }
         }
+        val entry = FocusReleaseEntry(
+            job = releaseJob,
+            lease = lease,
+            bypassDnd = dispatch.bypassDnd,
+        )
         val cancelImmediately = synchronized(lock) {
-            if (released || dispatch.backgroundGeneration != backgroundGeneration) {
+            if (released ||
+                dispatch.backgroundGeneration != backgroundGeneration ||
+                (!dispatch.bypassDnd && dispatch.nonBypassGeneration != nonBypassGeneration)
+            ) {
                 true
             } else {
-                val _ = focusReleaseJobs.add(releaseJob)
+                val _ = focusReleaseJobs.add(entry)
                 false
             }
         }
         if (cancelImmediately) {
             releaseJob.cancel()
+            policyCoordinator?.releaseFocusLease(lease)
         } else {
             val _ = releaseJob.invokeOnCompletion {
                 synchronized(lock) {
-                    val _ = focusReleaseJobs.remove(releaseJob)
+                    val _ = focusReleaseJobs.remove(entry)
                 }
             }
         }

@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -750,6 +752,120 @@ class PhoneSheetHostsHardeningRobolectricTest {
         composeRule.waitForIdle()
 
         val bodyClosedBounds = composeRule.onNodeWithTag("landscape_docked_tool_body").getUnclippedBoundsInRoot()
+        assertTrue(
+            "WorldDockedViewportHostFrame body must clear 48dp nav bar when IME closes (bottom=${bodyClosedBounds.bottom})",
+            bodyClosedBounds.bottom in 310.dp..314.dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame body must restore full height when IME closes (height=${bodyClosedBounds.height})",
+            bodyClosedBounds.height >= 250.dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame body must clear side cutouts when IME closes (left=${bodyClosedBounds.left}, right=${bodyClosedBounds.right})",
+            bodyClosedBounds.left >= 22.dp && bodyClosedBounds.right <= 618.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun worldDockedViewportHostFrameStaysVisibleInsideSafeDrawingParentWithImeOpen() {
+        lateinit var hostView: View
+        var navInsetPx = 0
+        var imeInsetPx = 0
+        var cutoutPx = 0
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            navInsetPx = with(density) { 48.dp.roundToPx() }
+            imeInsetPx = with(density) { 200.dp.roundToPx() }
+            cutoutPx = with(density) { 24.dp.roundToPx() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .worldHudOverlayInsetPadding(PaddingValues(0.dp)),
+                ) {
+                    WorldDockedViewportHostFrame(
+                        dockedDetent = DockedViewportDetent.EXPANDED,
+                        viewportMaxHeight = maxHeight,
+                        effectiveDockMaxHeight = 306.dp,
+                        dockedTrailingDrawerActive = false,
+                        isDockedDragging = false,
+                        dockedDragDeltaPx = 0f,
+                        onDockedDragDeltaChange = {},
+                        onDockedDragStarted = {},
+                        onDockedDragEnded = {},
+                        onApplyDetent = {},
+                        onDismissDockedTool = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .testTag("safe_drawing_docked_tool_body"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // Production WorldViewportAndOverlayHost applies WindowInsets.safeDrawing via
+        // worldHudOverlayInsetPadding before measuring viewportMaxHeight = maxHeight.
+        // IME (200dp) + 3-button nav bar (48dp) + side cutouts (24dp) on a 360dp landscape viewport
+        // must not double-subtract insets and collapse the docked tool to 0dp.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                navBottom = navInsetPx,
+                cutoutLeft = cutoutPx,
+                cutoutRight = cutoutPx,
+                imeBottom = imeInsetPx,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val hostImeBounds = composeRule.onNodeWithTag("world_docked_tool_host").getUnclippedBoundsInRoot()
+        val handleImeBounds = composeRule.onNodeWithTag("world_docked_drag_handle").getUnclippedBoundsInRoot()
+        val bodyImeBounds = composeRule.onNodeWithTag("safe_drawing_docked_tool_body").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "WorldDockedViewportHostFrame must not overflow top of 360dp viewport inside safeDrawing parent (top=${hostImeBounds.top})",
+            hostImeBounds.top >= (-1).dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame drag handle must keep >= 48dp height inside safeDrawing parent (top=${handleImeBounds.top}, height=${handleImeBounds.height})",
+            handleImeBounds.top >= (-1).dp && handleImeBounds.height >= 48.dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame body must stay visible above 200dp IME without collapsing to 0dp (height=${bodyImeBounds.height})",
+            bodyImeBounds.height >= 108.dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame body must sit flush above 200dp IME (bottom=${bodyImeBounds.bottom})",
+            bodyImeBounds.bottom in 158.dp..162.dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame body must clear side cutouts while IME is open (left=${bodyImeBounds.left}, right=${bodyImeBounds.right})",
+            bodyImeBounds.left >= 22.dp && bodyImeBounds.right <= 618.dp,
+        )
+
+        // IME closed: clears 48dp nav bar and 24dp side cutouts and restores full 260dp body height.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                navBottom = navInsetPx,
+                cutoutLeft = cutoutPx,
+                cutoutRight = cutoutPx,
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val bodyClosedBounds = composeRule.onNodeWithTag("safe_drawing_docked_tool_body").getUnclippedBoundsInRoot()
         assertTrue(
             "WorldDockedViewportHostFrame body must clear 48dp nav bar when IME closes (bottom=${bodyClosedBounds.bottom})",
             bodyClosedBounds.bottom in 310.dp..314.dp,

@@ -13,6 +13,7 @@ import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import kotlin.math.abs
 
 internal data class GlesSunShadowPrograms(
@@ -66,9 +67,11 @@ internal data class GlesSoftwareRendererCapabilities(
 internal fun resolveGlesSoftwareRendererCapabilities(
     isSoftwareRenderer: Boolean,
     maxTextureSize: Int,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): GlesSoftwareRendererCapabilities {
     val safeMaxTex = maxTextureSize.coerceAtLeast(1)
     if (!isSoftwareRenderer) {
+        val allowTerrainPbrArrays = deviceTier != DeviceTier.CONSTRAINED
         return GlesSoftwareRendererCapabilities(
             allowGpuMipmapGeneration = true,
             allowShadowMaps = true,
@@ -77,7 +80,7 @@ internal fun resolveGlesSoftwareRendererCapabilities(
             maxTerrainArrayDimension = safeMaxTex,
             maxShaderCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET,
             maxTerrainChunksPerFrame = Int.MAX_VALUE,
-            allowTerrainPbrArrays = true,
+            allowTerrainPbrArrays = allowTerrainPbrArrays,
             allowEs3ShaderPipeline = true,
             allowEagerCoreShaderCompile = true,
             isSoftwareRenderer = false,
@@ -414,3 +417,82 @@ fun shouldDrawGlesGodRays(
         thermalThrottling = thermalThrottling,
     ) &&
     godRaysStrength > GLES_GOD_RAYS_MIN_STRENGTH
+
+/**
+ * Pure-Kotlin gate deciding whether OpenGL ES 3.0 4-array PBR terrain shading (`terrainEs3FragmentShader`)
+ * may be used. Disabled on ES 2.0, software renderers, and [DeviceTier.CONSTRAINED] hardware GPUs so
+ * constrained devices use the lightweight diffuse non-MRT terrain path matching Filament's `terrain_low`.
+ */
+internal fun shouldUseGlesEs3TerrainShader(
+    isEs3: Boolean,
+    allowTerrainPbrArrays: Boolean,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Boolean = isEs3 && allowTerrainPbrArrays && deviceTier != DeviceTier.CONSTRAINED
+
+/**
+ * Pure-Kotlin policy gate deciding whether layered PBR extensions (`KHR_materials_clearcoat` and
+ * `KHR_materials_sheen`) are permitted for the active [DeviceTier], power mode,
+ * [AdaptiveFrameGovernor.BudgetTier], and thermal state.
+ *
+ * On [DeviceTier.CONSTRAINED], clearcoat and sheen are stripped from `gles30_low` shaders at
+ * compile time and clamped to zero at material resolution and draw submission. On `STANDARD` and
+ * `HIGH_END`, clamping clearcoat and sheen uniforms to zero under battery saver,
+ * [AdaptiveFrameGovernor.BudgetTier.CONSERVE], or thermal throttling lets full ES 3.0 shaders skip
+ * layered PBR branches immediately without recompiling shaders.
+ */
+internal fun isGlesClearcoatSheenAllowed(
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    batterySaverEnabled: Boolean = false,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+    thermalThrottling: Boolean = false,
+): Boolean = deviceTier != DeviceTier.CONSTRAINED &&
+    !batterySaverEnabled &&
+    budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+    !thermalThrottling
+
+/**
+ * Pure-Kotlin draw-submission helper that clamps `uClearCoatParams` and `uSheenParams` to zero
+ * whenever [allowClearcoatSheen] is `false`, deduplicates uploads through [drawShadowState], and
+ * skips GL uniform writes whenever a uniform location is `-1` (such as on `gles30_low` or ES 2.0).
+ */
+internal inline fun uploadGlesClearcoatSheenUniforms(
+    drawShadowState: GlesDrawShadowState,
+    clearCoatLoc: Int,
+    sheenLoc: Int,
+    clearcoatFactor: Float,
+    clearcoatRoughnessFactor: Float,
+    sheenColorR: Float,
+    sheenColorG: Float,
+    sheenColorB: Float,
+    sheenRoughnessFactor: Float,
+    allowClearcoatSheen: Boolean,
+    uploadClearCoat: (loc: Int, factor: Float, roughness: Float) -> Unit,
+    uploadSheen: (loc: Int, r: Float, g: Float, b: Float, roughness: Float) -> Unit,
+) {
+    val effectiveClearcoatFactor = if (allowClearcoatSheen) clearcoatFactor else 0f
+    val effectiveClearcoatRoughness = if (allowClearcoatSheen) clearcoatRoughnessFactor else 0f
+    if (clearCoatLoc >= 0 &&
+        drawShadowState.shouldUploadClearCoatParams(
+            clearCoatLoc,
+            effectiveClearcoatFactor,
+            effectiveClearcoatRoughness,
+        )
+    ) {
+        uploadClearCoat(clearCoatLoc, effectiveClearcoatFactor, effectiveClearcoatRoughness)
+    }
+    val effectiveSheenR = if (allowClearcoatSheen) sheenColorR else 0f
+    val effectiveSheenG = if (allowClearcoatSheen) sheenColorG else 0f
+    val effectiveSheenB = if (allowClearcoatSheen) sheenColorB else 0f
+    val effectiveSheenRoughness = if (allowClearcoatSheen) sheenRoughnessFactor else 0f
+    if (sheenLoc >= 0 &&
+        drawShadowState.shouldUploadSheenParams(
+            sheenLoc,
+            effectiveSheenR,
+            effectiveSheenG,
+            effectiveSheenB,
+            effectiveSheenRoughness,
+        )
+    ) {
+        uploadSheen(sheenLoc, effectiveSheenR, effectiveSheenG, effectiveSheenB, effectiveSheenRoughness)
+    }
+}

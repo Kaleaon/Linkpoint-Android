@@ -1567,7 +1567,7 @@ fun OfflineGridScreen(
                         )
                     }
                     item(key = "offline_grid_iar") {
-                        OfflineGridIarPanel()
+                        OfflineGridIarPanel(localStatus = localStatus)
                     }
                     item(key = "offline_grid_pfs") {
                         OfflineGridPfsProjectPanel(
@@ -2075,7 +2075,10 @@ private fun OfflineGridAccountPanel(
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    ) {
                         ThemedButton(
                             enabled = resetPasswordInput.isNotBlank(),
                             onClick = {
