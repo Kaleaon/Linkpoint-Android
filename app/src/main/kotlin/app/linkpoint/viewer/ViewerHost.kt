@@ -7646,6 +7646,18 @@ class ViewerHost(
                 parcelAudioHideLocation.value = hideLoc
             }
         }
+        // Silently re-redact active background notification cards and summary when Privacy Shield activates.
+        val _ = scope.launch {
+            privacyShieldState
+                .map { it.isActive }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { active ->
+                    if (active) {
+                        backgroundNotifications.onPrivacyShieldStateChanged(true)
+                    }
+                }
+        }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
         scope.launch {
             kotlinx.coroutines.flow.combine(
@@ -18796,15 +18808,3 @@ internal fun resolveMeshCapability(caps: Map<String, String>): String? = app.lin
  * instead of invoking session requests that require an active connection.
  */
 internal fun isViewerUriRouterConnected(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED
-
-/**
- * Resolves the texture/sculpt fetch capability URL from [caps], preferring `GetTexture` and
- * falling back to `ViewerAsset` (matching `ViewerSession.kt` and SL Viewer `lltexturefetch.cpp`).
- */
-internal fun resolveTextureCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveTextureCapability(caps)
-
-/**
- * Resolves the mesh fetch capability URL from [caps], preferring `GetMesh2`, then `GetMesh`, and
- * falling back to `ViewerAsset` (matching SL Viewer `llmeshrepository.cpp`).
- */
-internal fun resolveMeshCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveMeshCapability(caps)

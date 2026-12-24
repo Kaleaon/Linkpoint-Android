@@ -396,6 +396,23 @@ internal data class UnreadSummarySnapshot(
 )
 
 /**
+ * Redacts an [UnreadSummarySnapshot] for Privacy Shield by replacing every inbox line with
+ * [redactedBody] and scrubbing any resident/group display name from [UnreadSummarySnapshot.deepLink]
+ * while preserving unread counts and routing metadata.
+ */
+internal fun redactSummarySnapshotForPrivacyShield(
+    snapshot: UnreadSummarySnapshot,
+    redactedBody: String,
+): UnreadSummarySnapshot = snapshot.copy(
+    inboxLines = snapshot.inboxLines.map { redactedBody },
+    deepLink = if (snapshot.deepLink.displayName != null) {
+        snapshot.deepLink.copy(displayName = null)
+    } else {
+        snapshot.deepLink
+    },
+)
+
+/**
  * Pure-Kotlin in-memory unread aggregator modeled on Lumiya's `UnreadNotificationManager`.
  *
  * Appends incoming messages without overwriting earlier unread lines, retains up to
@@ -1870,30 +1887,38 @@ internal class AndroidBackgroundNotificationPoster(
         val localized = LocalizedContextProvider.wrap(context)
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
 
-        val pendingIntent = buildContentIntent(snapshot.notificationId, snapshot.deepLink)
+        val effectiveSnapshot = if (isPrivacyShieldActive()) {
+            redactSummarySnapshotForPrivacyShield(
+                snapshot = snapshot,
+                redactedBody = localized.getString(R.string.privacy_shield_redacted_notification_body),
+            )
+        } else {
+            snapshot
+        }
+        val pendingIntent = buildContentIntent(effectiveSnapshot.notificationId, effectiveSnapshot.deepLink)
         val summaryTitle = localized.resources.getQuantityString(
             R.plurals.notif_unread_notifications_count,
-            snapshot.totalUnreadCount,
-            snapshot.totalUnreadCount,
+            effectiveSnapshot.totalUnreadCount,
+            effectiveSnapshot.totalUnreadCount,
         )
         val conversationSummary = localized.resources.getQuantityString(
             R.plurals.notif_conversations_count,
-            snapshot.conversationCount,
-            snapshot.conversationCount,
+            effectiveSnapshot.conversationCount,
+            effectiveSnapshot.conversationCount,
         )
         val style = NotificationCompat.InboxStyle()
             .setBigContentTitle(summaryTitle)
             .setSummaryText(conversationSummary)
-        for (line in snapshot.inboxLines) {
+        for (line in effectiveSnapshot.inboxLines) {
             style.addLine(line)
         }
 
-        val notification = NotificationCompat.Builder(localized, activeChannelId(snapshot.channel))
+        val notification = NotificationCompat.Builder(localized, activeChannelId(effectiveSnapshot.channel))
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(summaryTitle)
-            .setContentText(snapshot.inboxLines.firstOrNull() ?: summaryTitle)
+            .setContentText(effectiveSnapshot.inboxLines.firstOrNull() ?: summaryTitle)
             .setStyle(style)
-            .setNumber(snapshot.totalUnreadCount)
+            .setNumber(effectiveSnapshot.totalUnreadCount)
             .setGroup(BackgroundNotificationManager.GROUP_KEY_MESSAGES)
             .setGroupSummary(true)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
@@ -1901,7 +1926,7 @@ internal class AndroidBackgroundNotificationPoster(
             .setAutoCancel(true)
             .build()
 
-        safeNotify(nm, snapshot.notificationId, notification)
+        safeNotify(nm, effectiveSnapshot.notificationId, notification)
     }
 
     override fun cancel(notificationId: Int) {
@@ -2372,6 +2397,25 @@ class BackgroundNotificationManager internal constructor(
 
     /** Called when [MainActivity.onStart] brings Linkpoint back to the foreground. */
     fun onAppForegrounded() = foregroundCleanup.schedule()
+
+    /**
+     * Silently refreshes active background notifications and the grouped summary when Privacy
+     * Shield activates so any pre-shield plaintext cards in the Android shade are overwritten
+     * with redacted copies without re-alerting. When Privacy Shield turns off, already-redacted
+     * shade cards remain redacted instead of re-exposing prior plaintext.
+     */
+    fun onPrivacyShieldStateChanged(active: Boolean) {
+        if (!active) return
+        notificationIpcQueue.enqueue {
+            if (!isPrivacyShieldActive()) return@enqueue
+            val snapshots = store.activeConversations()
+            if (snapshots.isEmpty()) return@enqueue
+            for (snapshot in snapshots) {
+                poster.postConversation(snapshot, onlyAlertOnce = true)
+            }
+            syncSummary()
+        }
+    }
 
     /** Called on logout, disconnect, or account switch. Never cancels [ViewerService] ID `1`. */
     fun cancelAllBackgroundNotifications(clearPendingReplies: Boolean = true) {
@@ -3118,7 +3162,15 @@ class BackgroundNotificationManager internal constructor(
         if (summary == null) {
             poster.cancel(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID)
         } else {
-            poster.postSummary(summary)
+            val effectiveSummary = if (isPrivacyShieldActive()) {
+                redactSummarySnapshotForPrivacyShield(
+                    snapshot = summary,
+                    redactedBody = stringsProvider().redactedNotificationBody,
+                )
+            } else {
+                summary
+            }
+            poster.postSummary(effectiveSummary)
         }
     }
 

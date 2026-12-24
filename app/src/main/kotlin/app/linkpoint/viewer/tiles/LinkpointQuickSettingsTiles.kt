@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.tiles
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.drawable.Icon
@@ -12,6 +14,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.NotificationIdAllocator
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SessionPresenceSnapshot
@@ -304,6 +307,26 @@ class LinkpointAwayTileService : TileService() {
 }
 
 /**
+ * Cancels active Linkpoint shade notifications except foreground service notifications (including
+ * [NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID]) when Privacy Shield is enabled
+ * while [ViewerHost] is not initialized.
+ */
+internal fun cancelNonForegroundActiveNotifications(context: Context) {
+    val nm = context.getSystemService(NotificationManager::class.java) ?: return
+    val activeNotifications = runCatching { nm.activeNotifications }.getOrNull() ?: return
+    for (sbn in activeNotifications) {
+        val flags = sbn.notification?.flags ?: 0
+        if (
+            sbn.id == NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID ||
+            (flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
+        ) {
+            continue
+        }
+        val _ = runCatching { nm.cancel(sbn.tag, sbn.id) }
+    }
+}
+
+/**
  * Android Quick Settings tile for toggling Linkpoint's unified Privacy Shield from the system shade.
  */
 class LinkpointPrivacyShieldTileService : TileService() {
@@ -322,6 +345,9 @@ class LinkpointPrivacyShieldTileService : TileService() {
                 host.setPrivacyShieldManualEnabled(enabled)
             } else {
                 Prefs(this).privacyShieldManualEnabled = enabled
+                if (enabled) {
+                    cancelNonForegroundActiveNotifications(this)
+                }
             }
         }
         qsTile?.applyModel(this, mapPrivacyShieldTileState(updatedState))
