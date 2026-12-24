@@ -294,6 +294,12 @@ class ScreenSubViewRegistry(
                     shortLabelRes = R.string.social_group_tab_roles,
                     code = "02",
                 ),
+                SubViewEntry(
+                    id = "notices",
+                    labelRes = R.string.social_group_tab_notices,
+                    shortLabelRes = R.string.social_group_tab_notices,
+                    code = "03",
+                ),
             ),
             SCREEN_NOTICES to listOf(
                 SubViewEntry(
