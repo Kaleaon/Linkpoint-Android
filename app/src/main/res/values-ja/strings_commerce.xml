@@ -457,7 +457,6 @@
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s をクリップボードにコピーしました。</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH → SL .anim v1.0 へエンコードしました（%1$s、優先度 %2$d）。</string>
     <string name="commerce_upload_notice_encoded_j2c">JPEG2000 .j2c へエンコードしました（%1$d×%2$d、%3$s）。</string>
-    <string name="commerce_upload_notice_memory_trimmed">メモリを解放するため準備中のアセットをクリアしました。続行するにはファイルをもう一度選択してください。</string>
     <string name="commerce_upload_notice_ogg_ready">Ogg Vorbis 音声の準備ができました (%1$s)。</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="other">マルチLOD LLMeshをパッケージ化しました（高LOD %1$d三角、物理ハル %2$d頂点）。</item>

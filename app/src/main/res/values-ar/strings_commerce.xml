@@ -512,7 +512,6 @@
     <string name="commerce_upload_notice_copied_uuid">تم نسخ معرّف UUID %1$s إلى الحافظة.</string>
     <string name="commerce_upload_notice_encoded_bvh">تم ترميز BVH ← SL .anim v1.0 (%1$s، الأولوية %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">تم الترميز إلى JPEG2000 .j2c (%1$d×%2$d، %3$s).</string>
-    <string name="commerce_upload_notice_memory_trimmed">تم مسح الأصل المُعدّ لتحرير الذاكرة. أعد تحديد الملف للمتابعة.</string>
     <string name="commerce_upload_notice_ogg_ready">صوت Ogg Vorbis جاهز (%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="zero">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</item>
