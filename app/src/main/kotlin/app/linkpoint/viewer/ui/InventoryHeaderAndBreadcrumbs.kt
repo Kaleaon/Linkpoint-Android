@@ -809,7 +809,7 @@ internal fun ClassicInventoryStickyToolbar(
                 .testTag("inventory_sticky_toolbar"),
         ) {
             val isCompactToolbar = maxWidth < 460.dp
-            val isSingleRowFullToolbar = maxWidth >= 680.dp
+            val stackToolbarActions = !isCompactToolbar && maxWidth < 680.dp
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -955,7 +955,7 @@ internal fun ClassicInventoryStickyToolbar(
                             items = items,
                             triggerManualRefresh = triggerManualRefresh,
                         )
-                    } else if (isSingleRowFullToolbar) {
+                    } else if (!stackToolbarActions) {
                         InventoryHeaderToolbarActions(
                             uiState = uiState,
                             isLibraryTab = isLibraryTab,
@@ -975,13 +975,12 @@ internal fun ClassicInventoryStickyToolbar(
                         )
                     }
                 }
-                if (!isCompactToolbar && !isSingleRowFullToolbar) {
+                if (stackToolbarActions) {
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.End,
-                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         InventoryHeaderToolbarActions(
                             uiState = uiState,
