@@ -18,9 +18,9 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
-import androidx.core.net.toUri
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.AsyncBroadcastReceiverRunner
+import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
@@ -578,16 +578,12 @@ object VoiceCallNotifications {
     internal fun resolveIncomingRingtoneSoundUri(
         context: Context,
         toneUri: String?,
-    ): Uri? {
-        if (Prefs.isSilentNotificationTone(toneUri)) return null
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        }.getOrNull() ?: Settings.System.DEFAULT_RINGTONE_URI
-        val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return defaultUri
-        val parsed = runCatching { normalized.toUri() }.getOrNull() ?: return defaultUri
-        val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
-        return if (playable) parsed else defaultUri
-    }
+    ): Uri? = NotificationToneUriValidator.resolveSoundUri(
+        context = context,
+        toneUri = toneUri,
+        ringtoneType = RingtoneManager.TYPE_RINGTONE,
+        fallbackDefaultUri = Settings.System.DEFAULT_RINGTONE_URI,
+    )
 
     private fun createMissedCallChannel(
         localized: Context,
@@ -639,16 +635,12 @@ object VoiceCallNotifications {
     internal fun resolveMissedCallSoundUri(
         context: Context,
         toneUri: String?,
-    ): Uri? {
-        if (Prefs.isSilentNotificationTone(toneUri)) return null
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
-        val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return defaultUri
-        val parsed = runCatching { normalized.toUri() }.getOrNull() ?: return defaultUri
-        val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
-        return if (playable) parsed else defaultUri
-    }
+    ): Uri? = NotificationToneUriValidator.resolveSoundUri(
+        context = context,
+        toneUri = toneUri,
+        ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+        fallbackDefaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+    )
 
     fun canPostNotifications(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         context.checkSelfPermission(
