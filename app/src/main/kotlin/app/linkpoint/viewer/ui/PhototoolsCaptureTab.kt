@@ -16,6 +16,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
@@ -134,7 +135,7 @@ internal fun PhototoolsCaptureTabContent(
                 text = capabilityLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (offscreenPostEnabled) cs.primary else cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
             )
         }
     }
