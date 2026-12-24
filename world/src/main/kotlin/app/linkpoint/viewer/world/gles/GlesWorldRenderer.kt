@@ -24,6 +24,7 @@ import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.PrecipitationKind
+import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
@@ -102,6 +103,7 @@ import app.linkpoint.core.scene.StudioLight
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.effectiveBaseColorTexture
@@ -952,6 +954,7 @@ class GlesWorldRenderer(
     private var adaptiveExposureEv: Float = 0f
     private var lastSyncedBounceLightLevel: Int = -1
     private var lastSyncedAdaptiveExposureEnabled: Boolean = false
+    private var lastSyncedPhototoolsExposureOverride: Boolean = false
     private var lastWeatherShelterCheckNs = 0L
     private var cachedWeatherSheltered = false
     private val baseSunLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
@@ -2465,10 +2468,13 @@ class GlesWorldRenderer(
         )
         val currentBounceLevel = bounceLightLevel
         val currentAdaptiveExposure = adaptiveExposureEnabled
+        val currentLook = cinematicLook
+        val currentPhototoolsExposureOverride = CinematicLook.hasPhototoolsExposureOverride(currentLook)
         val envSynced =
             nowNanos - lastEnvSyncNanos > 500_000_000L ||
                 currentBounceLevel != lastSyncedBounceLightLevel ||
-                currentAdaptiveExposure != lastSyncedAdaptiveExposureEnabled
+                currentAdaptiveExposure != lastSyncedAdaptiveExposureEnabled ||
+                currentPhototoolsExposureOverride != lastSyncedPhototoolsExposureOverride
         if (envSynced) {
             val interiorDt = if (lastInteriorSyncNanos == 0L) {
                 1f
@@ -2479,6 +2485,7 @@ class GlesWorldRenderer(
             lastInteriorSyncNanos = nowNanos
             lastSyncedBounceLightLevel = currentBounceLevel
             lastSyncedAdaptiveExposureEnabled = currentAdaptiveExposure
+            lastSyncedPhototoolsExposureOverride = currentPhototoolsExposureOverride
             latestEnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
             envPasses?.updateEnvironment(latestEnvSample, waterHeight, camPos, lighting)
             lighting.lightColor.copyInto(baseSunLightColor, destinationOffset = 0, startIndex = 0, endIndex = 3)
@@ -2489,6 +2496,8 @@ class GlesWorldRenderer(
                 bounceLightLevel = currentBounceLevel,
                 adaptiveExposureEnabled = currentAdaptiveExposure,
                 dtSeconds = interiorDt,
+                sky = latestEnvSample.sky,
+                look = currentLook,
             )
         }
         val dynamicIblFlag = dynamicSkyIbl
@@ -4634,6 +4643,7 @@ class GlesWorldRenderer(
             look = lookSnap,
             comparison = cinematicLookComparison,
             liveSplitWipeAllowed = splitAvailability.available,
+            sky = latestEnvSample.sky,
         )
         val grade = resolvedGrade.activeGrade
         val effectiveFilter = resolveEffectiveGlesRenderFilter(renderDebugFilter, lookSnap.isolateSelfOnly, ownLocalId)
@@ -4941,6 +4951,9 @@ class GlesWorldRenderer(
             val activeAdaptiveExposure = adaptiveExposureEnabled
             val ssaoRequested = activeSsaoQuality != app.linkpoint.viewer.world.SsaoQuality.OFF
             val depthTexUnsupported = post?.isDepthTexUnsupported == true
+            val gradeToneMapperActive =
+                grade.toneMapper != ToneMapperCurve.NEUTRAL ||
+                    (resolvedGrade.splitWipeEnabled && resolvedGrade.referenceGrade?.let { it.toneMapper != ToneMapperCurve.NEUTRAL } == true)
             val postBloomProgram = resolveGlesOffscreenPostProgram(
                 lib = lib,
                 isEs3 = isEs3,
@@ -4952,6 +4965,8 @@ class GlesWorldRenderer(
                 ssrEnabled = activeSsrEnabled,
                 adaptiveExposureActive = activeAdaptiveExposure,
                 depthTexUnsupported = depthTexUnsupported,
+                toneMapperActive = gradeToneMapperActive,
+                adaptiveExposureEv = adaptiveExposureEv,
             )
             val wantOffscreenPost = postBloomProgram != null
             val wantBloom = wantOffscreenPost && aurora.bloomEnabled
@@ -5101,7 +5116,7 @@ class GlesWorldRenderer(
                     ssaoQuality = activeSsaoQuality,
                     ssrEnabled = activeSsrEnabled,
                     adaptiveExposureEnabled = activeAdaptiveExposure,
-                    adaptiveExposureEv = if (activeAdaptiveExposure) adaptiveExposureEv else 0f,
+                    adaptiveExposureEv = adaptiveExposureEv,
                     fovDegrees = fovDegrees,
                     aspect = aspect,
                     counters = frameCounters,
@@ -9003,23 +9018,31 @@ fun resolveEffectiveGlesCinematicGrade(
     look: CinematicLookSettings,
     comparison: CinematicLookComparisonState,
     liveSplitWipeAllowed: Boolean = true,
+    sky: Sky? = null,
 ): GlesResolvedCinematicGrade {
+    val resolveGrade: (CinematicLookSettings) -> ResolvedCinematicGrade = { settings ->
+        if (sky != null) {
+            CinematicLook.resolveForSky(settings, sky)
+        } else {
+            CinematicLook.resolve(settings)
+        }
+    }
     val safeComparison = comparison.sanitized()
     if (safeComparison.bypassActive) {
         val refLook = safeComparison.referenceLook ?: CinematicLookSettings.DEFAULT
         return GlesResolvedCinematicGrade(
-            activeGrade = CinematicLook.resolve(refLook),
+            activeGrade = resolveGrade(refLook),
             referenceGrade = null,
             splitWipeEnabled = false,
             splitRatio = safeComparison.splitRatio,
         )
     }
-    val activeGrade = CinematicLook.resolve(look)
+    val activeGrade = resolveGrade(look)
     if (liveSplitWipeAllowed && safeComparison.splitWipeEnabled) {
         val refLook = safeComparison.referenceLook ?: CinematicLookSettings.DEFAULT
         return GlesResolvedCinematicGrade(
             activeGrade = activeGrade,
-            referenceGrade = CinematicLook.resolve(refLook),
+            referenceGrade = resolveGrade(refLook),
             splitWipeEnabled = true,
             splitRatio = safeComparison.splitRatio,
         )
