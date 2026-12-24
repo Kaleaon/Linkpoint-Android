@@ -325,9 +325,10 @@ class BuildStudioAsyncAssetResolver(
     internal val residentSculptCount: Int
         get() = synchronized(lock) { resolvedSculpts.entries.size }
 
-    /** BoM/invisible sentinels (and NULL) name no material, mesh, or sculpt map. */
+    /** BoM/invisible/default-avatar sentinels (and NULL) name no material, mesh, or sculpt map. */
     private fun isSentinelAssetId(assetId: UUID): Boolean = assetId == FaceAppearance.NULL_ID ||
         AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        assetId == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(assetId)
 
     /**

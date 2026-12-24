@@ -5228,6 +5228,8 @@
     <string name="phototools_action_locked_rlva">Bloccato (RLVa)</string>
     <string name="phototools_action_my_environments">I miei ambienti</string>
     <string name="phototools_action_saving">Salvataggio…</string>
+    <string name="phototools_action_stage_avatars">Posiziona avatar</string>
+    <string name="phototools_action_stage_avatars_count">Posiziona avatar (%1$d)</string>
     <string name="phototools_action_stitching">Composizione…</string>
     <string name="phototools_action_upload_sl">Carica su SL</string>
     <string name="phototools_action_uploading">Caricamento…</string>
@@ -14724,6 +14726,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_pose_stand_stance_neutral_stand">In piedi</string>
     <string name="world_pose_stand_stance_t_pose">Posa a T</string>
     <string name="world_pose_stand_title">Supporto pose</string>
+    <string name="world_poser_align_face_target">Guarda bersaglio</string>
+    <string name="world_poser_align_match_height">Allinea altezza</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">%1$d osso posato localmente</item>
         <item quantity="many">%1$d ossa posate localmente</item>
@@ -14783,8 +14787,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Applicate %1$d articolazioni dall\'acquisizione posa (tocca Annulla per ripristinare).</item>
         <item quantity="other">Applicate %1$d articolazioni dall\'acquisizione posa (tocca Annulla per ripristinare).</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">Rimuovere \"%1$s\" dai preset di scena di gruppo salvati?</string>
+    <string name="world_poser_confirm_delete_group_preset_title">Eliminare preset di gruppo?</string>
     <string name="world_poser_confirm_delete_preset_message">Rimuove definitivamente il preset posa personalizzato \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Eliminare il preset posa?</string>
+    <string name="world_poser_delete_group_preset_cd">Elimina preset di gruppo %1$s</string>
     <string name="world_poser_delete_preset_cd">Elimina preset %1$s</string>
     <string name="world_poser_enable_local_title">Attiva poser locale</string>
     <string name="world_poser_export_anim_action">Esporta .anim</string>
@@ -14796,6 +14803,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">File .anim v1.0 validato esportato (%1$d articolazioni).</item>
         <item quantity="other">File .anim v1.0 validato esportato (%1$d articolazioni).</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">Applica i ruoli localmente a te e agli avatar vicini</string>
     <string name="world_poser_invalid_pose">Posa non valida</string>
     <string name="world_poser_joint_pitch">%1$s Beccheggio</string>
     <string name="world_poser_joint_roll">%1$s Rollio</string>
@@ -14809,6 +14817,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d ossa attive · Anteprima locale</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">Controlli articolazioni e preset dal vivo</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="one">%1$d avatar posizionato</item>
+        <item quantity="many">%1$d avatar posizionati</item>
+        <item quantity="other">%1$d avatar posizionati</item>
+    </plurals>
     <string name="world_poser_panel_title">Studio pose avatar</string>
     <string name="world_poser_publish_anim_action">Pubblica animazione</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -14857,13 +14870,30 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_publish_success">\"%1$s\" caricato nell\'inventario Animazioni.</string>
     <string name="world_poser_publish_success_playing">\"%1$s\" caricato in Animazioni e riproduzione avviata nel mondo.</string>
     <string name="world_poser_publish_uploading">Caricamento di .anim in Animazioni…</string>
+    <string name="world_poser_reset_all_avatars">Ripristina tutto</string>
+    <string name="world_poser_reset_all_avatars_undo">Tutte le pose e gli scostamenti degli avatar sono stati azzerati</string>
     <string name="world_poser_reset_all_undo">Tutte le ossa in posa dell\'avatar reimpostate</string>
     <string name="world_poser_reset_joint_chip">Ripristina articolazione</string>
+    <string name="world_poser_reset_target">Ripristina bersaglio</string>
     <string name="world_poser_save">Salva</string>
+    <string name="world_poser_save_group_preset_name">Nome preset di gruppo</string>
     <string name="world_poser_save_pose_name">Nome posa da salvare</string>
     <string name="world_poser_section_body_group_joint">Gruppo corporeo e articolazione</string>
+    <string name="world_poser_section_group_presets">Preset scena di gruppo</string>
     <string name="world_poser_section_publish_capture">Pubblica, esporta e acquisisci</string>
     <string name="world_poser_section_quick_presets">Preset pose rapide</string>
+    <string name="world_poser_section_spatial_alignment">Allineamento spaziale (Locale)</string>
+    <string name="world_poser_section_target_avatar">Avatar bersaglio</string>
+    <string name="world_poser_spatial_dec_cd">Riduci %1$s</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">Aumenta %1$s</string>
+    <string name="world_poser_spatial_offset_x">Scostamento X</string>
+    <string name="world_poser_spatial_offset_y">Scostamento Y</string>
+    <string name="world_poser_spatial_offset_yaw">Rotazione</string>
+    <string name="world_poser_spatial_offset_z">Altezza Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s (Semplificato)</string>
+    <string name="world_poser_target_jellydoll_notice">Questo avatar è attualmente semplificato (JellyDoll). L\'allineamento spaziale locale funziona comunque; aumenta la complessità o renderizzalo sempre per vedere le pose delle articolazioni.</string>
+    <string name="world_poser_target_self">Io (Proprio)</string>
     <string name="world_poser_timeline_add_keyframe">Aggiungi fotogramma chiave</string>
     <string name="world_poser_timeline_delete_keyframe">Elimina</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplica</string>
