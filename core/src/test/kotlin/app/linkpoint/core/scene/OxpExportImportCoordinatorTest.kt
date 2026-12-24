@@ -640,6 +640,7 @@ class OxpExportImportCoordinatorTest {
         assertEquals(FaceAppearance.BLANK_ID, decoded.linkset[0].textures?.face(1)?.textureId)
     }
 
+
     @Test
     fun `export task-fetches sentinel-asset contents and bundles them under item ids`() = runTest {
         val scene = SceneStore()

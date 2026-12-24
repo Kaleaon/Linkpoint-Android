@@ -177,19 +177,13 @@ class LslScriptEditorLogicTest {
             assertEquals(
                 LslScriptLoadMode.TASK_TRANSFER,
                 LslScriptEditorLogic.resolveLoadMode(
-                    isTaskScript = true,
-                    assetId = sentinel,
-                    isNewScript = false,
-                    readOnly = false,
+                    isTaskScript = true, assetId = sentinel, isNewScript = false, readOnly = false,
                 ),
             )
             assertEquals(
                 LslScriptLoadMode.MISSING_ASSET_ERROR,
                 LslScriptEditorLogic.resolveLoadMode(
-                    isTaskScript = false,
-                    assetId = sentinel,
-                    isNewScript = false,
-                    readOnly = false,
+                    isTaskScript = false, assetId = sentinel, isNewScript = false, readOnly = false,
                 ),
             )
         }

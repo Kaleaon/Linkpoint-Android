@@ -159,17 +159,19 @@ sealed interface OxpExportOutcome {
  * PBR or legacy material slot has no material there, so export must not
  * audit, resolve, or fetch it (matching the raw-export fetch refusal).
  */
-private fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
-    id == FaceAppearance.BLANK_ID ||
-    AvatarTextureSlots.isInvisibleTexture(id) ||
-    AvatarTextureSlots.isBomSentinel(id)
+private fun isSentinelMaterialId(id: UUID): Boolean =
+    id == FaceAppearance.NULL_ID ||
+        id == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(id) ||
+        AvatarTextureSlots.isBomSentinel(id)
 
 /**
  * True when [id] can never name a texture asset: the null UUID and Bakes on
  * Mesh sentinels. The blank and built-in invisible textures stay fetchable --
  * they are real texture assets a face can legitimately carry.
  */
-private fun isUnfetchableTextureId(id: UUID): Boolean = id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
+private fun isUnfetchableTextureId(id: UUID): Boolean =
+    id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
 
 /**
  * Minimal session contract required by [OxpExportCoordinator], backed by [ViewerSession] via
