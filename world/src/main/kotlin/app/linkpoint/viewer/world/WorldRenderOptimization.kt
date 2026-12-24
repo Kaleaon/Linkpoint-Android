@@ -2003,6 +2003,37 @@ object WorldRenderOptimization {
         isBlendShaderPath(appliedShaderPath)
 
     /**
+     * Returns whether [shaderPath] binds an instance backed by `Materials.primLit` or
+     * `Materials.primLitMask` (`prim_lit`, `prim_lit_mask`, `prim_lit_jelly`, `prim_lit_fallback`,
+     * or `uninitialized`).
+     */
+    fun isCoreLitShaderPath(shaderPath: String): Boolean = shaderPath == "prim_lit" ||
+        shaderPath == "prim_lit_mask" ||
+        shaderPath == "prim_lit_jelly" ||
+        shaderPath == "prim_lit_fallback" ||
+        shaderPath == "uninitialized"
+
+    /**
+     * Whether a face currently bound with [appliedShaderPath] at [appliedCoreLitGeneration] must
+     * bypass cached face-refresh skip checks and rebind against [currentCoreLitGeneration].
+     */
+    fun shouldRebindForCoreLitMaterialGenerationChange(
+        appliedCoreLitGeneration: Int,
+        currentCoreLitGeneration: Int,
+        appliedShaderPath: String,
+    ): Boolean = appliedCoreLitGeneration != currentCoreLitGeneration &&
+        isCoreLitShaderPath(appliedShaderPath)
+
+    /**
+     * Whether an offline renderer's drawn scene should be marked dirty to rebuild renderables
+     * against newly swapped core lit material bundles.
+     */
+    fun shouldMarkOfflineSceneDirtyForCoreLitSwap(
+        appliedCoreLitGeneration: Int,
+        currentCoreLitGeneration: Int,
+    ): Boolean = appliedCoreLitGeneration != currentCoreLitGeneration
+
+    /**
      * Compute Filament entity render priority and water reflection caster layer-mask values from
      * the entity's applied per-face shader paths. Mirror reflection probes keep their dedicated
      * mirror layer ownership (`waterLayerMaskValues == null`).

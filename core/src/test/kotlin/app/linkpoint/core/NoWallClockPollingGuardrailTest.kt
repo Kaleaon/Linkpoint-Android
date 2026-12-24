@@ -644,4 +644,108 @@ class NoWallClockPollingGuardrailTest {
             realDispatcherViolations.isEmpty(),
         )
     }
+
+    @Test
+    fun virtualTimeUdpScannerRejectsTestDispatcherMaintenanceInConnectFunctions() {
+        val badSample =
+            """
+            package app.linkpoint.core
+            class BadMaintenanceDispatcherTest {
+                fun runTestWithPausedMaintenance() = runTest {
+                    val scheduler = TestCoroutineScheduler()
+                    val dispatcher = UnconfinedTestDispatcher(scheduler)
+                    val session = createTestViewerSession(
+                        circuitFactory = { s, h, p ->
+                            Circuit(
+                                scope = s,
+                                remote = InetSocketAddress(h, p),
+                                maintenanceDispatcher = dispatcher,
+                            )
+                        },
+                    )
+                    withContext(Dispatchers.Default) {
+                        session.connect(login(sim))
+                    }
+                }
+                fun runBlockingWithDirectStandardTestDispatcher() = runBlocking {
+                    val scheduler = TestCoroutineScheduler()
+                    val session = createTestViewerSession(
+                        circuitFactory = { s, h, p ->
+                            Circuit(
+                                scope = s,
+                                remote = InetSocketAddress(h, p),
+                                maintenanceDispatcher = StandardTestDispatcher(scheduler),
+                            )
+                        },
+                    )
+                    session.connect(login(sim))
+                }
+            }
+            """.trimIndent()
+
+        val violations = WallClockPollingScanner.scanVirtualTimeUdpSource("BadMaintenanceDispatcherTest.kt", badSample)
+        assertEquals(
+            "Expected 2 maintenanceDispatcher violations (UnconfinedTestDispatcher variable + StandardTestDispatcher direct), got: $violations",
+            2,
+            violations.size,
+        )
+        assertTrue(violations.all { it.reason.contains("Circuit.maintenanceDispatcher") })
+    }
+
+    @Test
+    fun virtualTimeUdpScannerAllowsDirectCircuitUnitTestsAndRealMaintenanceDispatchers() {
+        val goodSample =
+            """
+            package app.linkpoint.core
+            class GoodMaintenanceDispatcherTest {
+                fun directCircuitUnitTestWithoutConnect() = runTest {
+                    val scheduler = TestCoroutineScheduler()
+                    val circuit = Circuit(
+                        scope = backgroundScope,
+                        remote = InetSocketAddress("127.0.0.1", 12000),
+                        maintenanceDispatcher = StandardTestDispatcher(scheduler),
+                    )
+                    circuit.start()
+                }
+                fun connectWithDefaultCircuitMaintenance() = runTest {
+                    val scheduler = TestCoroutineScheduler()
+                    val dispatcher = UnconfinedTestDispatcher(scheduler)
+                    val sessionScope = CoroutineScope(SupervisorJob() + dispatcher)
+                    val session = createTestViewerSession(
+                        scope = sessionScope,
+                        circuitFactory = { s, h, p ->
+                            Circuit(
+                                scope = s,
+                                remote = InetSocketAddress(h, p),
+                                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                            )
+                        },
+                    )
+                    withContext(Dispatchers.Default) {
+                        session.connect(login(sim))
+                    }
+                }
+                fun connectWithRealExecutorMaintenance() = runBlocking {
+                    val executor = Executors.newFixedThreadPool(2)
+                    val asyncDispatcher = executor.asCoroutineDispatcher()
+                    val session = createTestViewerSession(
+                        circuitFactory = { s, h, p ->
+                            Circuit(
+                                scope = s,
+                                remote = InetSocketAddress(h, p),
+                                maintenanceDispatcher = asyncDispatcher,
+                            )
+                        },
+                    )
+                    session.connect(login(sim))
+                }
+            }
+            """.trimIndent()
+
+        val violations = WallClockPollingScanner.scanVirtualTimeUdpSource("GoodMaintenanceDispatcherTest.kt", goodSample)
+        assertTrue(
+            "Direct Circuit unit tests without .connect() and real maintenance dispatchers must pass: $violations",
+            violations.isEmpty(),
+        )
+    }
 }
