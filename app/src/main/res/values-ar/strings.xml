@@ -974,7 +974,7 @@
     <string name="hop_itinerary_default_name">جولتي</string>
     <string name="hop_itinerary_delete_confirm_active_warning">%1$s هذه الجولة نشطة حالياً وسيتوقف تشغيلها.</string>
     <plurals name="hop_itinerary_delete_confirm_message">
-        <item quantity="zero">حذف «%1$s»؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="zero">حذف «%1$s» بدون محطات (%2$d)؟ يمكنك التراجع عن هذا فوراً.</item>
         <item quantity="one">حذف «%1$s» ومحطتها الواحدة (%2$d)؟ يمكنك التراجع عن هذا فوراً.</item>
         <item quantity="two">حذف «%1$s» ومحطتيها (%2$d)؟ يمكنك التراجع عن هذا فوراً.</item>
         <item quantity="few">حذف «%1$s» ومحطاتها الـ %2$d؟ يمكنك التراجع عن هذا فوراً.</item>
