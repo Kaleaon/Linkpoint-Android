@@ -550,6 +550,8 @@
     <string name="outfits_avatar_health_open_button">Открыть</string>
     <string name="outfits_remove_folder_failed_fallback">Не удалось снять %1$s</string>
     <string name="outfits_remove_folder_success_fallback">Снято: %1$s</string>
+    <string name="phototools_action_stage_avatars">Расставить аватаров</string>
+    <string name="phototools_action_stage_avatars_count">Расставить аватаров (%1$d)</string>
     <string name="phototools_camera_rail_default_name">Рельс %1$d (%2$d с)</string>
     <string name="phototools_clear_reference_a">Сбросить A</string>
     <string name="phototools_clear_reference_a_cd">Сбросить закреплённый эталон A</string>
@@ -1615,7 +1617,12 @@
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Создание прима «%1$s» было заблокировано сеансом клиента.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Создание остановлено до любой загрузки или прима: отсутствуют данные встроенных ресурсов: %1$d. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">Создание остановлено до любой загрузки или прима: отсутствует %1$d файл данных встроенного ресурса. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="few">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файла данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="many">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файлов данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+        <item quantity="other">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файла данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Превышено время ожидания ObjectUpdate от симулятора для «%1$s».</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Ошибка создания (%2$s). В мире уже создан %1$d прим.</item>
@@ -1753,7 +1760,6 @@
     <string name="world_build_studio_alpha_mode_mask">Альфа-маска</string>
     <string name="world_build_studio_alpha_mode_none">Нет</string>
     <string name="world_build_studio_apply_shape_parameters">Применить параметры формы</string>
-    <string name="world_build_studio_apply_texture_color">Применить текстуру и цвет</string>
     <string name="world_build_studio_apply_texture_material">Применить текстуру и материал</string>
     <string name="world_build_studio_apply_transform">Применить трансформацию</string>
     <string name="world_build_studio_base_material_load_failed">Не удалось загрузить ресурс базового материала.</string>
@@ -1950,7 +1956,14 @@
     <string name="world_build_studio_grid_units_label">Единицы (м)</string>
     <string name="world_build_studio_grid_units_range_error">Введите значение от 0,01 до 5,0</string>
     <string name="world_build_studio_hide_uuid">Скрыть UUID</string>
+    <string name="world_build_studio_hole_size_x">Размер отверстия X</string>
+    <string name="world_build_studio_hole_size_y">Размер отверстия Y</string>
     <string name="world_build_studio_hollow">Полость</string>
+    <string name="world_build_studio_hollow_shape">Форма полости</string>
+    <string name="world_build_studio_hollow_shape_circle">Круг</string>
+    <string name="world_build_studio_hollow_shape_default">По умолчанию</string>
+    <string name="world_build_studio_hollow_shape_square">Квадрат</string>
+    <string name="world_build_studio_hollow_shape_triangle">Треугольник</string>
     <string name="world_build_studio_inspect">Осмотреть</string>
     <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
@@ -2168,9 +2181,11 @@
     <string name="world_build_studio_prev_part">Предыдущая часть</string>
     <string name="world_build_studio_price_l">Цена (L$)</string>
     <string name="world_build_studio_prim_number">Прим #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Скульптурный</string>
     <string name="world_build_studio_profile_cut_begin">Начало среза профиля</string>
     <string name="world_build_studio_profile_cut_end">Конец среза профиля</string>
     <string name="world_build_studio_quick_permissions">Быстрые права</string>
+    <string name="world_build_studio_radius_offset">Смещение радиуса</string>
     <string name="world_build_studio_read">Читать</string>
     <string name="world_build_studio_region_pos_section">Позиция в регионе (м)</string>
     <string name="world_build_studio_region_pos_subtitle">Позиция в регионе %1$s, %2$s, %3$s</string>
@@ -2178,6 +2193,7 @@
     <string name="world_build_studio_remove_from_object_title">Удалить из объекта?</string>
     <string name="world_build_studio_repeat_u">Повтор U</string>
     <string name="world_build_studio_repeat_v">Повтор V</string>
+    <string name="world_build_studio_revolutions">Обороты</string>
     <string name="world_build_studio_rgb_channels">К %1$d  З %2$d  С %3$d</string>
     <string name="world_build_studio_rot_x">Повор. X</string>
     <string name="world_build_studio_rot_y">Повор. Y</string>
@@ -2271,6 +2287,18 @@
         <item quantity="many">Остановлены скрипты (%1$d) в %2$s</item>
         <item quantity="other">Остановлены скрипты (%1$d) в %2$s</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Применить параметры скульпта</string>
+    <string name="world_build_studio_sculpt_invert">Инвертировать</string>
+    <string name="world_build_studio_sculpt_map_label">Текстура карты скульпта</string>
+    <string name="world_build_studio_sculpt_map_pick">Выбрать текстуру</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Выбрать текстуру карты скульпта</string>
+    <string name="world_build_studio_sculpt_mirror">Отразить</string>
+    <string name="world_build_studio_sculpt_status_updated">Обновление параметров скульпта отправлено</string>
+    <string name="world_build_studio_sculpt_stitching">Тип сшивки</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Цилиндр</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Плоскость</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Сфера</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Тор</string>
     <string name="world_build_studio_select_movable_only_label">Выбирать только перемещаемые объекты</string>
     <string name="world_build_studio_select_movable_only_summary">Пропускать заблокированные и неперемещаемые объекты</string>
     <string name="world_build_studio_select_owned_only_label">Выбирать только мои объекты</string>
@@ -2283,6 +2311,7 @@
         <item quantity="other">Выбрано %1$d прима · Корень #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Настроить продажу</string>
+    <string name="world_build_studio_shape_mesh_read_only">Геометрия загруженных меш-объектов доступна только для чтения и не может быть изменена здесь.</string>
     <string name="world_build_studio_shininess">Блеск</string>
     <string name="world_build_studio_shininess_high">Высокий</string>
     <string name="world_build_studio_shininess_low">Низкий</string>
@@ -2303,6 +2332,7 @@
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>
     <string name="world_build_studio_size_z">Размер Z</string>
+    <string name="world_build_studio_skew">Скос</string>
     <string name="world_build_studio_specular_color">Цвет блика</string>
     <string name="world_build_studio_specular_map">Карта бликов</string>
     <string name="world_build_studio_specular_uv">UV бликов</string>
@@ -2461,7 +2491,6 @@
     <string name="world_command_palette_category_routines">Сценарии</string>
     <string name="world_command_palette_category_settings">Настройки</string>
     <string name="world_command_palette_category_social">Общение</string>
-    <string name="world_command_palette_chip_cd">Открыть палитру команд</string>
     <string name="world_command_palette_chip_label">Команды</string>
     <string name="world_command_palette_clear_cd">Очистить поиск</string>
     <string name="world_command_palette_confirm_title">Требуется подтверждение: %1$s</string>
@@ -2470,7 +2499,12 @@
     <string name="world_command_palette_kill_switch_banner">Аварийный выключатель активен. Выполнение команд отключено до повторного включения в Центре управления агентами.</string>
     <string name="world_command_palette_listening">Слушаю… произнесите команду</string>
     <string name="world_command_palette_listening_muted_voice">Слушаю… пространственный голос временно отключён</string>
-    <string name="world_command_palette_matches_announcement">Совпадений: %1$d. Лучшее: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d совпадение. Лучшее: %2$s</item>
+        <item quantity="few">%1$d совпадения. Лучшее: %2$s</item>
+        <item quantity="many">%1$d совпадений. Лучшее: %2$s</item>
+        <item quantity="other">%1$d совпадения. Лучшее: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Нет подходящих команд</string>
     <string name="world_command_palette_routine_started">Сценарий запущен: %1$s</string>
     <string name="world_command_palette_run">Выполнить</string>
@@ -3647,7 +3681,19 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Неподдерживаемый тип ресурса для экспорта .oxp</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Экспорт остановлен: %1$s превышает лимит %2$d МБ на один ресурс для этого устройства.</string>
     <string name="world_oxp_backup_export_button">Экспорт .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">Не удалось загрузить %1$d ресурсов и %2$d элементов содержимого.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">Не удалось загрузить %1$d ресурс</item>
+        <item quantity="few">Не удалось загрузить %1$d ресурса</item>
+        <item quantity="many">Не удалось загрузить %1$d ресурсов</item>
+        <item quantity="other">Не удалось загрузить %1$d ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">не удалось загрузить %1$d элемент содержимого</item>
+        <item quantity="few">не удалось загрузить %1$d элемента содержимого</item>
+        <item quantity="many">не удалось загрузить %1$d элементов содержимого</item>
+        <item quantity="other">не удалось загрузить %1$d элемента содержимого</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Включить разрешённые скрипты, заметки, звуки и анимации</string>
     <string name="world_oxp_backup_include_contents_title">Включить содержимое объекта</string>
@@ -4009,6 +4055,8 @@
     <string name="world_pose_stand_stance_neutral_stand">Стоять</string>
     <string name="world_pose_stand_stance_t_pose">Т-поза</string>
     <string name="world_pose_stand_title">Стойка поз</string>
+    <string name="world_poser_align_face_target">Повернуть к цели</string>
+    <string name="world_poser_align_match_height">Выровнять высоту</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">Локально настроена кость: %1$d</item>
         <item quantity="few">Локально настроено кости: %1$d</item>
@@ -4074,8 +4122,11 @@
         <item quantity="many">Применено %1$d суставов из захвата позы (нажмите Отменить для возврата).</item>
         <item quantity="other">Применено %1$d суставов из захвата позы (нажмите Отменить для возврата).</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">Удалить «%1$s» из сохранённых групповых сцен?</string>
+    <string name="world_poser_confirm_delete_group_preset_title">Удалить групповой пресет?</string>
     <string name="world_poser_confirm_delete_preset_message">Безвозвратно удаляет сохранённый пресет позы «%1$s».</string>
     <string name="world_poser_confirm_delete_preset_title">Удалить пресет позы?</string>
+    <string name="world_poser_delete_group_preset_cd">Удалить групповой пресет %1$s</string>
     <string name="world_poser_delete_preset_cd">Удалить заготовку %1$s</string>
     <string name="world_poser_enable_local_title">Включить локальный позер</string>
     <string name="world_poser_export_anim_action">Экспорт .anim</string>
@@ -4088,6 +4139,7 @@
         <item quantity="many">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
         <item quantity="other">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">Локально применяет роли к вам и ближайшим аватарам</string>
     <string name="world_poser_invalid_pose">Недопустимая поза</string>
     <string name="world_poser_joint_pitch">%1$s Тангаж</string>
     <string name="world_poser_joint_roll">%1$s Крен</string>
@@ -4102,6 +4154,12 @@
         <item quantity="other">Активно костей: %1$d · Локальный предпросмотр</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">Настройка суставов и пресеты в реальном времени</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="one">Расставлен %1$d аватар</item>
+        <item quantity="few">Расставлены %1$d аватара</item>
+        <item quantity="many">Расставлено %1$d аватаров</item>
+        <item quantity="other">Расставлено %1$d аватаров</item>
+    </plurals>
     <string name="world_poser_panel_title">Студия поз аватара</string>
     <string name="world_poser_publish_anim_action">Опубликовать анимацию</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -4151,13 +4209,30 @@
     <string name="world_poser_publish_success">\"%1$s\" загружено в инвентарь Анимации.</string>
     <string name="world_poser_publish_success_playing">\"%1$s\" загружено в Анимации, воспроизведение в мире запущено.</string>
     <string name="world_poser_publish_uploading">Загрузка .anim в Анимации…</string>
+    <string name="world_poser_reset_all_avatars">Сбросить всех</string>
+    <string name="world_poser_reset_all_avatars_undo">Все позы и смещения расставленных аватаров сброшены</string>
     <string name="world_poser_reset_all_undo">Все кости позы аватара сброшены</string>
     <string name="world_poser_reset_joint_chip">Сбросить сустав</string>
+    <string name="world_poser_reset_target">Сбросить цель</string>
     <string name="world_poser_save">Сохранить</string>
+    <string name="world_poser_save_group_preset_name">Название группового пресета</string>
     <string name="world_poser_save_pose_name">Название позы</string>
     <string name="world_poser_section_body_group_joint">Группа тела и сустав</string>
+    <string name="world_poser_section_group_presets">Пресеты групповых сцен</string>
     <string name="world_poser_section_publish_capture">Публикация, экспорт и захват</string>
     <string name="world_poser_section_quick_presets">Быстрые заготовки поз</string>
+    <string name="world_poser_section_spatial_alignment">Пространственное выравнивание (локально)</string>
+    <string name="world_poser_section_target_avatar">Целевой аватар</string>
+    <string name="world_poser_spatial_dec_cd">Уменьшить %1$s</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">Увеличить %1$s</string>
+    <string name="world_poser_spatial_offset_x">Смещение X</string>
+    <string name="world_poser_spatial_offset_y">Смещение Y</string>
+    <string name="world_poser_spatial_offset_yaw">Поворот</string>
+    <string name="world_poser_spatial_offset_z">Высота Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s (Упрощён)</string>
+    <string name="world_poser_target_jellydoll_notice">Этот аватар сейчас упрощён (JellyDoll). Локальное смещение работает, но для просмотра поз суставов увеличьте лимит сложности или включите постоянную отрисовку.</string>
+    <string name="world_poser_target_self">Я (свой)</string>
     <string name="world_poser_timeline_add_keyframe">Добавить ключевой кадр</string>
     <string name="world_poser_timeline_delete_keyframe">Удалить</string>
     <string name="world_poser_timeline_duplicate_keyframe">Дублировать</string>

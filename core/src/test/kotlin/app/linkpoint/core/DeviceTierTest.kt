@@ -1236,4 +1236,46 @@ class DeviceTierTest {
         assertFalse(standard.legacyBakeStrictDecodeBound)
         assertFalse(highEnd.legacyBakeStrictDecodeBound)
     }
+
+    @Test
+    fun `maxCompanionSessions is 1 on CONSTRAINED and 2 on STANDARD and HIGH_END`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(1, constrained.maxCompanionSessions)
+        assertEquals(2, standard.maxCompanionSessions)
+        assertEquals(2, highEnd.maxCompanionSessions)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_COMPANION_SESSIONS, constrained.maxCompanionSessions)
+        assertEquals(DeviceTierDefaults.STANDARD_MAX_COMPANION_SESSIONS, standard.maxCompanionSessions)
+        assertEquals(DeviceTierDefaults.HIGH_END_MAX_COMPANION_SESSIONS, highEnd.maxCompanionSessions)
+    }
+
+    @Test
+    fun `single-asset upload ingestion caps scale conservatively on constrained tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(50L * 1024L * 1024L, standard.uploadMaxMeshBytes)
+        assertEquals(20L * 1024L * 1024L, standard.uploadMaxImageBytes)
+        assertEquals(10L * 1024L * 1024L, standard.uploadMaxAnimationBytes)
+        assertEquals(20L * 1024L * 1024L, standard.uploadMaxSoundBytes)
+        assertEquals(2L * 1024L * 1024L, standard.uploadMaxMaterialBytes)
+        assertEquals(2L * 1024L * 1024L, standard.uploadMaxTextBytes)
+
+        assertEquals(standard.uploadMaxMeshBytes, highEnd.uploadMaxMeshBytes)
+        assertEquals(standard.uploadMaxImageBytes, highEnd.uploadMaxImageBytes)
+        assertEquals(standard.uploadMaxAnimationBytes, highEnd.uploadMaxAnimationBytes)
+        assertEquals(standard.uploadMaxSoundBytes, highEnd.uploadMaxSoundBytes)
+        assertEquals(standard.uploadMaxMaterialBytes, highEnd.uploadMaxMaterialBytes)
+        assertEquals(standard.uploadMaxTextBytes, highEnd.uploadMaxTextBytes)
+
+        assertTrue(constrained.uploadMaxMeshBytes in 1L until standard.uploadMaxMeshBytes)
+        assertTrue(constrained.uploadMaxImageBytes in 1L until standard.uploadMaxImageBytes)
+        assertTrue(constrained.uploadMaxAnimationBytes in 1L until standard.uploadMaxAnimationBytes)
+        assertTrue(constrained.uploadMaxSoundBytes in 1L until standard.uploadMaxSoundBytes)
+        assertTrue(constrained.uploadMaxMaterialBytes in 1L until standard.uploadMaxMaterialBytes)
+        assertTrue(constrained.uploadMaxTextBytes in 1L until standard.uploadMaxTextBytes)
+    }
 }

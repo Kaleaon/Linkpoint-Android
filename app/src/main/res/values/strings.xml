@@ -865,7 +865,10 @@
     <string name="group_role_abilities_no_matches">No abilities match your filter.</string>
     <string name="group_role_abilities_overflow_chip">+%1$d more</string>
     <string name="group_role_abilities_search_clear_cd">Clear ability search</string>
-    <string name="group_role_abilities_search_placeholder">Search %1$d abilities…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Search %1$d ability…</item>
+        <item quantity="other">Search %1$d abilities…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Select all</string>
     <string name="group_role_action_delete">Delete</string>
     <string name="group_role_action_edit">Edit</string>
