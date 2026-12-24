@@ -195,6 +195,7 @@
     <string name="core_notice_ancestor_contains_worn_item">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être vidé. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être partagé. Retirez-le ou détachez-le d\'abord.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">%1$d lien rompu ignoré dans la tenue.</item>
         <item quantity="many">%1$d liens rompus ignorés dans la tenue.</item>
@@ -421,6 +422,8 @@
     <string name="core_notice_wearables_syncing">Les vêtements sont encore en cours de synchronisation avec le serveur. Réessayez dans un instant.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s est actuellement porté et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Les éléments portés ne peuvent pas être supprimés. Retirez-les ou détachez-les d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_share">%1$s est actuellement porté et ne peut pas être partagé sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_share_generic">Les objets portés non copiables ne peuvent pas être partagés. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s est actuellement porté et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Les éléments portés ne peuvent pas être mis à la corbeille. Retirez-les ou détachez-les d\'abord.</string>
     <string name="core_recovery_attempts_progress">Tentative %1$d sur %2$d</string>
@@ -1367,6 +1370,7 @@
     <string name="inventory_share_blocked_current_outfit_item">Les objets de la Tenue actuelle ne peuvent pas être partagés directement.</string>
     <string name="inventory_share_blocked_folder_contains_links">Les dossiers contenant des liens d\'inventaire ne peuvent pas être partagés directement.</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">Les dossiers contenant des objets non transférables ne peuvent pas être partagés.</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">Les dossiers contenant des objets portés non copiables ne peuvent pas être partagés. Retirez ou détachez d\'abord les objets portés.</string>
     <string name="inventory_share_blocked_folder_generic">Ce dossier ne peut pas être partagé.</string>
     <string name="inventory_share_blocked_item_generic">Cet objet ne peut pas être partagé.</string>
     <string name="inventory_share_blocked_library_folder">Les dossiers de la Bibliothèque ne peuvent pas être partagés directement.</string>
@@ -1378,6 +1382,7 @@
     <string name="inventory_share_blocked_trash_folder">Sortez ce dossier de la Corbeille avant de le partager.</string>
     <string name="inventory_share_blocked_trash_item">Sortez cet objet de la Corbeille avant de le partager.</string>
     <string name="inventory_share_blocked_user_protected_folder">Les dossiers protégés ne peuvent pas être partagés. Retirez d\'abord la protection du dossier.</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">Cet objet non copiable est actuellement porté. Retirez-le ou détachez-le avant de le partager.</string>
     <string name="inventory_share_clear_search_cd">Effacer la recherche</string>
     <string name="inventory_share_dialog_title">Partager \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Rechercher dans l\'annuaire par nom ou UUID…</string>

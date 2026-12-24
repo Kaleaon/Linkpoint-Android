@@ -230,6 +230,7 @@
     <string name="core_notice_ancestor_contains_worn_item">Folder %1$s contains worn item %2$s and cannot be moved to Trash. Take off or detach it first.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Folder %1$s contains worn item %2$s and cannot be deleted. Take off or detach it first.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Folder %1$s contains worn item %2$s and cannot be emptied. Take off or detach it first.</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">Folder %1$s contains worn no-copy item %2$s and cannot be shared. Take off or detach it first.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Skipped %1$d broken link in outfit.</item>
         <item quantity="other">Skipped %1$d broken links in outfit.</item>
@@ -447,6 +448,8 @@
     <string name="core_notice_wearables_syncing">Wearables are still syncing from the server. Try again in a moment.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s is currently worn and cannot be deleted. Take off or detach it first.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Worn items cannot be deleted. Take off or detach the worn item first.</string>
+    <string name="core_notice_worn_item_cannot_share">%1$s is currently worn and cannot be shared without copy permission. Take off or detach it first.</string>
+    <string name="core_notice_worn_item_cannot_share_generic">Worn no-copy items cannot be shared. Take off or detach the worn item first.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s is currently worn and cannot be moved to Trash. Take off or detach it first.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Worn items cannot be moved to Trash. Take off or detach the worn item first.</string>
     <string name="core_recovery_attempts_progress">Attempt %1$d of %2$d</string>
@@ -1363,6 +1366,7 @@
     <string name="inventory_share_blocked_current_outfit_item">Items in Current Outfit cannot be shared directly.</string>
     <string name="inventory_share_blocked_folder_contains_links">Folders containing inventory links cannot be shared directly.</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">Folders containing non-transferable items cannot be shared.</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">Folders containing actively worn no-copy items cannot be shared. Take off or detach worn items first.</string>
     <string name="inventory_share_blocked_folder_generic">This folder cannot be shared.</string>
     <string name="inventory_share_blocked_item_generic">This item cannot be shared.</string>
     <string name="inventory_share_blocked_library_folder">Library folders cannot be shared directly.</string>
@@ -1374,6 +1378,7 @@
     <string name="inventory_share_blocked_trash_folder">Move this folder out of Trash before sharing it.</string>
     <string name="inventory_share_blocked_trash_item">Move this item out of Trash before sharing it.</string>
     <string name="inventory_share_blocked_user_protected_folder">Protected folders cannot be shared. Unprotect the folder first.</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">This no-copy item is currently worn. Take it off or detach it before sharing.</string>
     <string name="inventory_share_clear_search_cd">Clear search</string>
     <string name="inventory_share_dialog_title">Share \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Search directory by name or UUID…</string>

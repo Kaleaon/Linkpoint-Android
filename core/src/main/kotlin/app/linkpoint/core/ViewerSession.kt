@@ -13009,6 +13009,15 @@ class ViewerSession(
                     }
                     text to SessionNoticeReason.WornItemCannotDelete(cleanName)
                 }
+
+                WornItemBlockedAction.SHARE -> {
+                    val text = if (cleanName != null) {
+                        "\"$cleanName\" is currently worn and cannot be shared without copy permission. Take off or detach it first."
+                    } else {
+                        "Worn no-copy items cannot be shared. Take off or detach the worn item first."
+                    }
+                    text to SessionNoticeReason.WornItemCannotShare(cleanName)
+                }
             }
             val _ = _notices.tryEmit(
                 ViewerNotice.Error(
@@ -13025,12 +13034,18 @@ class ViewerSession(
         action: WornItemBlockedAction,
     ) {
         val state = _inventory.value
-        val wornDescendant = state.firstWornDescendantItem(folder.id, activeWornItemIds(state))
+        val activeWorn = activeWornItemIds(state)
+        val wornDescendant = if (action == WornItemBlockedAction.SHARE) {
+            state.firstWornNoCopyDescendantItem(folder.id, activeWorn)
+        } else {
+            state.firstWornDescendantItem(folder.id, activeWorn)
+        }
         if (wornDescendant != null) {
             val verb = when (action) {
                 WornItemBlockedAction.TRASH -> "moved to Trash"
                 WornItemBlockedAction.DELETE -> "deleted"
                 WornItemBlockedAction.EMPTY -> "emptied"
+                WornItemBlockedAction.SHARE -> "shared"
             }
             val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be $verb. Take off or detach it first."
             val typedReason = SessionNoticeReason.AncestorContainsWornItem(
@@ -13701,6 +13716,9 @@ class ViewerSession(
         require(item.canOwnerTransfer) { "This item is not transferable." }
         require(!state.isItemInTrash(item)) { "Move this item out of Trash before sharing it." }
         require(!state.isItemInCurrentOutfit(item)) { "Items in Current Outfit cannot be shared directly." }
+        if (!item.canOwnerCopy) {
+            requireItemNotActivelyWorn(item.id, item, WornItemBlockedAction.SHARE)
+        }
         val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
         val offerSessionId = UUID.randomUUID()
         val bucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id)
@@ -13756,6 +13774,7 @@ class ViewerSession(
                 require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
             }
         }
+        requireFolderHasNoWornDescendant(folder, WornItemBlockedAction.SHARE)
         check(unloadedFolderIds.isEmpty()) {
             "Folder contents are not fully loaded yet. Load all subfolders before sharing."
         }
@@ -13814,7 +13833,7 @@ class ViewerSession(
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
         require(recipientId != agentId) { "Choose another resident to receive this folder." }
         requireRlvaCanShare(recipientId)
-        val _ = requireMutableFolder(folderId)
+        val folder = requireMutableFolder(folderId)
         val initialState = _inventory.value
         require(!initialState.isFolderInTrash(folderId)) {
             "Move this folder out of Trash before sharing it."
@@ -13825,6 +13844,7 @@ class ViewerSession(
                 require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
             }
         }
+        requireFolderHasNoWornDescendant(folder, WornItemBlockedAction.SHARE)
         val sharePins = LinkedHashSet<UUID>()
         return try {
             fetchInventorySubtreesInternal(listOf(folderId), sharePins)
