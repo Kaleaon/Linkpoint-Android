@@ -33359,6 +33359,7 @@ class ViewerSession(
                     running = false,
                     errors = preproc.errors.map { it.formatForCompilerBanner() },
                     newAssetId = null,
+                    preprocessorDiagnostics = preproc.errors,
                 )
             }
             preproc.encodedOutput
@@ -33520,6 +33521,7 @@ class ViewerSession(
                     running = false,
                     errors = preproc.errors.map { it.formatForCompilerBanner() },
                     newAssetId = null,
+                    preprocessorDiagnostics = preproc.errors,
                 )
             }
             preproc.encodedOutput
