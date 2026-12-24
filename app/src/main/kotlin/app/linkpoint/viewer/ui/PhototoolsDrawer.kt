@@ -18,14 +18,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
@@ -2128,7 +2126,7 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
                     R.string.phototools_action_freeze_frame
                 },
             ),
-            icon = Icons.Filled.AcUnit,
+            icon = LinkpointIcons.Action.ScrollFreeze,
             checked = freezeFrameEnabled,
             accent = cs.secondary,
             enabled = !recordingOrBusy,
@@ -2171,7 +2169,7 @@ private fun PhototoolsVideoCaptureBarRow(
         if (activeVideoState.isReplayArmed) {
             ThemedHudChip(
                 label = stringResource(R.string.phototools_video_replay_armed),
-                icon = Icons.Filled.History,
+                icon = LinkpointIcons.Nav.History,
                 checked = true,
                 enabled = videoRecordingSupported && !activeVideoState.isBusy,
                 accent = cs.tertiary,
@@ -2244,7 +2242,7 @@ private fun PhototoolsVideoCaptureBarRow(
             }
             ThemedHudChip(
                 label = stringResource(R.string.phototools_video_replay_arm),
-                icon = Icons.Filled.History,
+                icon = LinkpointIcons.Nav.History,
                 checked = false,
                 enabled = videoRecordingSupported && !activeVideoState.isBusy && !activeVideoState.isRecording,
                 accent = cs.tertiary,

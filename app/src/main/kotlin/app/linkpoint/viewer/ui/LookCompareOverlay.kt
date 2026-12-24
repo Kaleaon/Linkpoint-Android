@@ -79,6 +79,7 @@ import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -87,6 +88,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -241,6 +243,7 @@ private fun PressAndHoldCompareChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val stateTokens = rememberThemedControlStateTokens()
     val shape = look.chipShape
     val label = stringResource(R.string.phototools_compare_hold)
     val cd = stringResource(R.string.phototools_compare_hold_cd)
@@ -257,16 +260,20 @@ private fun PressAndHoldCompareChip(
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
 
     val bgColor = when {
-        !enabled -> cs.surfaceContainerHigh.copy(alpha = 0.5f)
+        !enabled -> stateTokens.hudDisabledContainerColor
         active -> cs.primaryContainer
         else -> cs.surfaceContainerHigh
     }
     val fgColor = when {
-        !enabled -> cs.onSurfaceVariant.copy(alpha = 0.5f)
+        !enabled -> stateTokens.hudDisabledContentColor
         active -> cs.onPrimaryContainer
         else -> cs.onSurface
     }
-    val borderColor = if (active && enabled) cs.primary else cs.outlineVariant.copy(alpha = 0.7f)
+    val borderColor = when {
+        !enabled -> stateTokens.hudDisabledBorderColor
+        active -> cs.primary
+        else -> cs.outlineVariant.copy(alpha = 0.7f)
+    }
 
     ThemedSurface(
         modifier = modifier
@@ -535,7 +542,7 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(2.dp)
                 .absoluteOffset { IntOffset(splitXPx - lineHalfWidthPx, 0) }
-                .background(cs.inverseOnSurface.copy(alpha = 0.92f)),
+                .background(cs.inverseOnSurface.copy(alpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else 0.92f)),
         )
 
         // Dedicated 48dp touch strip centered on the split line so drags move the seam
@@ -620,7 +627,7 @@ private fun SplitBadgePill(
     ThemedSurface(
         modifier = modifier,
         shape = look.badgeShape,
-        containerColor = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha),
+        containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
         borderColor = cs.hudOverlayBorderColor(look),
     ) {
