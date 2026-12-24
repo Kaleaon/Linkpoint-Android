@@ -2857,6 +2857,13 @@ object Messages {
         true,
     )
 
+    /** Undo the agent's most recent terrain brush stroke (`UndoLand`, Low 77, NotTrusted, Unencoded). */
+    fun undoLand(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
+        Msg.UndoLand,
+        agentData(agentId, sessionId).toByteArray(),
+        true,
+    )
+
     // ---- Inventory Folder & Item Management ----
 
     fun createInventoryFolder(agentId: UUID, sessionId: UUID, folderId: UUID, parentId: UUID, name: String, type: Int = -1) = Outgoing(
