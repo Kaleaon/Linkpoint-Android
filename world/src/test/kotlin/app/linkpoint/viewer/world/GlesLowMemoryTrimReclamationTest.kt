@@ -364,4 +364,44 @@ class GlesLowMemoryTrimReclamationTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun memoryTrimAndRegionChangeEvictionClearSplitSpecularCache() {
+        val trimEvents = mutableListOf<String>()
+        runGlesMemoryTrim(
+            tier = MemoryTrimTier.MODERATE,
+            protectActiveFrame = true,
+            trimTextures = { _, _ -> trimEvents += "trimTextures" },
+            clearSplitSpecularCache = { trimEvents += "clearSplitSpecularCache" },
+            trimAndSweepGeometry = { trimEvents += "trimAndSweepGeometry" },
+            releaseParticleBuffers = { trimEvents += "releaseParticleBuffers" },
+            releaseWeatherBuffers = { trimEvents += "releaseWeatherBuffers" },
+            releaseTerrainStagingBuffers = { trimEvents += "releaseTerrainStagingBuffers" },
+            releaseGeometryScratchBuffers = { trimEvents += "releaseGeometryScratchBuffers" },
+            clearSculptFaceCache = { trimEvents += "clearSculptFaceCache" },
+            releasePostTargets = { trimEvents += "releasePostTargets" },
+            releaseShadowTargets = { trimEvents += "releaseShadowTargets" },
+        )
+        assertTrue("Memory trim must invoke clearSplitSpecularCache", "clearSplitSpecularCache" in trimEvents)
+        assertTrue(
+            "clearSplitSpecularCache must run immediately after trimTextures",
+            trimEvents.indexOf("trimTextures") + 1 == trimEvents.indexOf("clearSplitSpecularCache"),
+        )
+
+        val regionEvents = mutableListOf<String>()
+        runGlesRegionChangeCacheEviction(
+            trimAndSweepGeometry = { regionEvents += "trimAndSweepGeometry" },
+            clearSculptFaceCache = { regionEvents += "clearSculptFaceCache" },
+            evictInactiveTextures = { regionEvents += "evictInactiveTextures" },
+            clearSplitSpecularCache = { regionEvents += "clearSplitSpecularCache" },
+            releaseParticleBuffers = { regionEvents += "releaseParticleBuffers" },
+            releaseWeatherBuffers = { regionEvents += "releaseWeatherBuffers" },
+            releaseGeometryScratchBuffers = { regionEvents += "releaseGeometryScratchBuffers" },
+        )
+        assertTrue("Region-change eviction must invoke clearSplitSpecularCache", "clearSplitSpecularCache" in regionEvents)
+        assertTrue(
+            "clearSplitSpecularCache must run immediately after evictInactiveTextures",
+            regionEvents.indexOf("evictInactiveTextures") + 1 == regionEvents.indexOf("clearSplitSpecularCache"),
+        )
+    }
 }
