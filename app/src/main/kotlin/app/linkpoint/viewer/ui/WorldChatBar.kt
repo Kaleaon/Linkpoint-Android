@@ -128,7 +128,6 @@ import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -1968,11 +1967,6 @@ fun WorldChatBar(
                 Modifier.fillMaxWidth()
             }
 
-            NavChrome.WINAMP_CLASSIC ->
-                Modifier
-                    .fillMaxWidth()
-                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
-
             NavChrome.TOP_PIVOT ->
                 Modifier
                     .fillMaxWidth()
@@ -1986,11 +1980,6 @@ fun WorldChatBar(
                         raised = true,
                         drawRim = false,
                     )
-
-            NavChrome.MAC_AQUA ->
-                Modifier
-                    .fillMaxWidth()
-                    .macAquaGel(tint = cs.surfaceContainerHigh, cornerRadius = pack.cornerSmall.coerceAtLeast(10.dp))
 
             NavChrome.PIP_BOY ->
                 Modifier
@@ -2052,7 +2041,6 @@ fun WorldChatBar(
             tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
             shadowElevation = when (pack.navChrome) {
                 NavChrome.SKEUOMORPH -> look.cardElevation
-                NavChrome.MAC_AQUA -> 0.dp
                 else -> null
             },
             applySurfaceTreatment = chatBarSurfaceConfig.applySurfaceTreatment,
@@ -2563,7 +2551,7 @@ private fun WorldChatTrailingActions(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
-                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .clip(LocalLinkpointLook.current.buttonShape)
                         .combinedClickable(
                             role = Role.Button,
                             onClick = onDictateClick,

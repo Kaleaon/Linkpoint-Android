@@ -65,6 +65,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -552,10 +553,10 @@ fun OutfitLookbookSheet(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+        ThemedFlowActionRow(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.world_outfit_lookbook_filter_all, outfitFolders.size),

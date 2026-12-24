@@ -212,6 +212,7 @@ class LocalGridServer(
     private val capabilityOwners = ConcurrentHashMap<String, Account>()
     private val loginFailures = ConcurrentHashMap<String, AuthFailureBucket>()
     private val libraryInventory = AccountInventory(LIBRARY_OWNER_ID, LIBRARY_ROOT_ID, isLibrary = true)
+    private val importedAssets = ConcurrentHashMap<UUID, ByteArray>()
     private val sceneLock = Any()
 
     @Volatile private var sceneObjects: List<LocalScenePrim> = DEFAULT_SCENE_PRIMS
@@ -369,6 +370,150 @@ class LocalGridServer(
             replaceSceneObjects(result.prims)
         }
         return result
+    }
+
+    /**
+     * Parses and imports an OpenSim `.iar` inventory archive stream into [LocalGridServer]'s
+     * library and active resident inventories, storing bundled assets offline.
+     */
+    fun importIar(
+        input: InputStream,
+        selectedFolderIds: Set<UUID>? = null,
+        limits: IarReadLimits = IarReadLimits(),
+    ): IarImportSummary {
+        val parsed = LocalGridIarCodec.inspectIar(input, limits)
+        return importParsedIar(parsed, selectedFolderIds = selectedFolderIds)
+    }
+
+    /**
+     * Imports a previously inspected [IarInspectResult] (optionally filtered to [selectedFolderIds]
+     * and their descendants) into [LocalGridServer]'s inventory and local asset store.
+     */
+    fun importParsedIar(
+        parsed: IarInspectResult,
+        selectedFolderIds: Set<UUID>? = null,
+    ): IarImportSummary {
+        val includedFolderIds = resolveIncludedIarFolderIds(parsed, selectedFolderIds)
+        val selectedFolders = parsed.folders.filter { it.id in includedFolderIds }
+        val selectedItems = parsed.items.filter { item ->
+            if (selectedFolderIds == null) {
+                true
+            } else {
+                item.parentFolderId in includedFolderIds
+            }
+        }
+        val referencedAssetIds = selectedItems.mapNotNull { it.assetId }.toSet()
+        val assetsToImport = if (selectedFolderIds == null) {
+            parsed.assets
+        } else {
+            parsed.assets.filterKeys { it in referencedAssetIds }
+        }
+        for ((assetId, asset) in assetsToImport) {
+            importedAssets[assetId] = asset.data.copyOf()
+        }
+
+        val libraryImportRoot = mergeIarIntoInventory(
+            inv = libraryInventory,
+            ownerId = LIBRARY_OWNER_ID,
+            inventoryRootId = LIBRARY_ROOT_ID,
+            parsed = parsed,
+            folders = selectedFolders,
+            items = selectedItems,
+            includedFolderIds = includedFolderIds,
+        )
+        for (account in accountByName.values) {
+            val _ = mergeIarIntoInventory(
+                inv = account.inventory,
+                ownerId = account.id,
+                inventoryRootId = account.root,
+                parsed = parsed,
+                folders = selectedFolders,
+                items = selectedItems,
+                includedFolderIds = includedFolderIds,
+            )
+        }
+
+        return IarImportSummary(
+            importedFolderCount = selectedFolders.size,
+            importedItemCount = selectedItems.size,
+            importedAssetCount = assetsToImport.size,
+            targetRootFolderId = libraryImportRoot,
+        )
+    }
+
+    /** Returns a copy of raw asset bytes previously imported from an `.iar` archive, if present. */
+    fun importedAssetBytes(assetId: UUID): ByteArray? = importedAssets[assetId]?.copyOf()
+
+    /** Returns a snapshot of folders currently hosted in the local grid's shared library inventory. */
+    fun libraryFoldersSnapshot(): List<InventoryFolder> = synchronized(libraryInventory.lock) {
+        libraryInventory.folders.values.toList()
+    }
+
+    /** Returns a snapshot of items currently hosted in the local grid's shared library inventory. */
+    fun libraryItemsSnapshot(): List<InventoryItem> = synchronized(libraryInventory.lock) {
+        libraryInventory.items.values.toList()
+    }
+
+    private fun resolveIncludedIarFolderIds(
+        parsed: IarInspectResult,
+        selectedFolderIds: Set<UUID>?,
+    ): Set<UUID> {
+        if (selectedFolderIds == null) {
+            return parsed.folders.mapTo(LinkedHashSet()) { it.id }
+        }
+        val childrenByParent = parsed.folders.groupBy { it.parentId }
+        val result = LinkedHashSet<UUID>()
+        val queue = ArrayDeque<UUID>()
+        for (id in selectedFolderIds) {
+            if (parsed.folders.any { it.id == id }) {
+                queue.add(id)
+            }
+        }
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (result.add(current)) {
+                childrenByParent[current].orEmpty().forEach { child -> queue.add(child.id) }
+            }
+        }
+        return result
+    }
+
+    private fun mergeIarIntoInventory(
+        inv: AccountInventory,
+        ownerId: UUID,
+        inventoryRootId: UUID,
+        parsed: IarInspectResult,
+        folders: List<IarArchiveFolder>,
+        items: List<IarArchiveItem>,
+        includedFolderIds: Set<UUID>,
+    ): UUID {
+        val importRootId = UUID.nameUUIDFromBytes("$inventoryRootId:Imported IAR".toByteArray(Charsets.UTF_8))
+        synchronized(inv.lock) {
+            if (importRootId !in inv.folders) {
+                inv.folders[importRootId] = InventoryFolder(
+                    id = importRootId,
+                    parentId = inventoryRootId,
+                    name = "Imported IAR",
+                    typeDefault = -1,
+                    version = 1,
+                )
+            }
+            for (folder in folders) {
+                val parentId = when {
+                    folder.parentId == null || folder.parentId == parsed.rootFolderId -> importRootId
+                    folder.parentId in includedFolderIds -> folder.parentId
+                    else -> importRootId
+                }
+                inv.folders[folder.id] = LocalGridIarCodec.toInventoryFolder(folder, parentOverride = parentId)
+            }
+            for (item in items) {
+                val targetFolderId = if (item.parentFolderId in inv.folders) item.parentFolderId else importRootId
+                inv.items[item.id] = LocalGridIarCodec.toInventoryItem(item, ownerId = ownerId).copy(
+                    parentId = targetFolderId,
+                )
+            }
+        }
+        return importRootId
     }
 
     /**
@@ -1011,7 +1156,7 @@ class LocalGridServer(
     }
 
     private fun serveUdp() {
-        val packetBuffer = ByteArray(65_507)
+        val packetBuffer = ByteArray(MAX_UDP_DATAGRAM_BYTES)
         while (running) {
             val datagram = DatagramPacket(packetBuffer, packetBuffer.size)
             try {
@@ -1529,28 +1674,14 @@ class LocalGridServer(
 
         synchronized(peer) {
             if (!turning && (!peer.hasPacketYaw || abs(Messages.wrapAngle(packetYaw - peer.lastPacketYaw)) > 1e-4f)) {
-                val seatedId = peer.physics.seatedOnLocalId
-                if (seatedId != 0L) {
-                    val prim = sceneColliders.firstOrNull { it.localId == seatedId }
-                    if (prim != null) {
-                        if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
-                            peer.yawDirty = true
-                        }
-                        peer.physics = peer.physics.copy(
-                            yaw = packetYaw,
-                            sitLocalRotation = LocalSimPhysics.sitLocalRotationFor(prim.rotation, packetYaw),
-                        )
-                        peer.lastPacketYaw = packetYaw
-                        peer.hasPacketYaw = true
-                    }
-                } else {
+                if (!peer.physics.isSeated) {
                     if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
                         peer.yawDirty = true
                     }
                     peer.physics = peer.physics.copy(yaw = packetYaw)
-                    peer.lastPacketYaw = packetYaw
-                    peer.hasPacketYaw = true
                 }
+                peer.lastPacketYaw = packetYaw
+                peer.hasPacketYaw = true
             }
             // Preserve one-shot SIT_ON_GROUND / STAND_UP bits until the next physics tick consumes them.
             val pendingOneShots = peer.input.controlFlags and (AgentControl.STAND_UP or AgentControl.SIT_ON_GROUND)
@@ -1970,21 +2101,38 @@ class LocalGridServer(
         val halfH = LocalSimPhysics.STANDING_HALF_HEIGHT
         val radius = LocalSimPhysics.AVATAR_RADIUS
         val clearance = 0.05f
-        val blocking = colliders.firstOrNull { c ->
-            (clampedX + radius) > c.minX &&
-                (clampedX - radius) < c.maxX &&
-                (clampedY + radius) > c.minY &&
-                (clampedY - radius) < c.maxY &&
-                (clampedZ + halfH) > c.minZ &&
-                (clampedZ - halfH) < c.maxZ
-        }
+        val blocking = LocalSimPhysics.firstIntersectingCollider(clampedX, clampedY, clampedZ, halfH, colliders)
         if (blocking != null) {
-            val candidates = listOf(
+            val candidates = ArrayList<FloatArray>(6)
+            val mtv = blocking.horizontalMtv(clampedX, clampedY, clampedX, clampedY, clampedZ, halfH)
+            if (mtv != null) {
+                val mtvLen = hypot(mtv.x, mtv.y)
+                if (mtvLen > 1e-6f) {
+                    val pushScale = (mtvLen + clearance) / mtvLen
+                    candidates.add(
+                        floatArrayOf(
+                            (clampedX + mtv.x * pushScale).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX),
+                            (clampedY + mtv.y * pushScale).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX),
+                            clampedZ,
+                        ),
+                    )
+                }
+            }
+            val blockingTop = blocking.footprintSurfaceBounds(clampedX, clampedY)?.highestTopZ ?: blocking.maxZ
+            candidates.add(
                 floatArrayOf((blocking.minX - radius - clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedY, clampedZ),
+            )
+            candidates.add(
                 floatArrayOf((blocking.maxX + radius + clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedY, clampedZ),
+            )
+            candidates.add(
                 floatArrayOf(clampedX, (blocking.minY - radius - clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedZ),
+            )
+            candidates.add(
                 floatArrayOf(clampedX, (blocking.maxY + radius + clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedZ),
-                floatArrayOf(clampedX, clampedY, (blocking.maxZ + halfH).coerceIn(minZ, LocalSimPhysics.MAX_ALTITUDE)),
+            )
+            candidates.add(
+                floatArrayOf(clampedX, clampedY, (blockingTop + halfH).coerceIn(minZ, LocalSimPhysics.MAX_ALTITUDE)),
             )
             val best = candidates
                 .filter { !LocalSimPhysics.intersectsAnyCollider(it[0], it[1], it[2], halfH, colliders) }
@@ -1998,14 +2146,7 @@ class LocalGridServer(
         }
 
         // Fallback for clustered colliders: rise above the highest horizontally overlapping collider.
-        var highestTop = TERRAIN_HEIGHT
-        for (c in colliders) {
-            if ((clampedX + radius) > c.minX && (clampedX - radius) < c.maxX &&
-                (clampedY + radius) > c.minY && (clampedY - radius) < c.maxY
-            ) {
-                highestTop = maxOf(highestTop, c.maxZ)
-            }
-        }
+        val highestTop = LocalSimPhysics.highestTopSurface(clampedX, clampedY, TERRAIN_HEIGHT, colliders)
         val raisedZ = (highestTop + halfH).coerceIn(minZ, LocalSimPhysics.MAX_ALTITUDE)
         if (!LocalSimPhysics.intersectsAnyCollider(clampedX, clampedY, raisedZ, halfH, colliders)) {
             return floatArrayOf(clampedX, clampedY, raisedZ)
@@ -2025,17 +2166,15 @@ class LocalGridServer(
         val x = landing[0]
         val y = landing[1]
         val z = landing[2]
-        var supportHeight = TERRAIN_HEIGHT
-        val feetZ = z - LocalSimPhysics.STANDING_HALF_HEIGHT
-        for (c in colliders) {
-            val overlapsHorizontal = (x + LocalSimPhysics.AVATAR_RADIUS) > c.minX &&
-                (x - LocalSimPhysics.AVATAR_RADIUS) < c.maxX &&
-                (y + LocalSimPhysics.AVATAR_RADIUS) > c.minY &&
-                (y - LocalSimPhysics.AVATAR_RADIUS) < c.maxY
-            if (overlapsHorizontal && feetZ >= c.maxZ - 0.05f) {
-                supportHeight = maxOf(supportHeight, c.maxZ)
-            }
-        }
+        val supportHeight = LocalSimPhysics.computeSupportHeight(
+            x = x,
+            y = y,
+            currentZ = z,
+            currentHalfH = LocalSimPhysics.STANDING_HALF_HEIGHT,
+            terrainHeight = TERRAIN_HEIGHT,
+            colliders = colliders,
+            allowRampStepUp = false,
+        )
         val grounded = z <= supportHeight + LocalSimPhysics.STANDING_HALF_HEIGHT + 0.01f
         val lookHorizSq = lookAt[0] * lookAt[0] + lookAt[1] * lookAt[1]
         val parsedYaw = if (lookHorizSq > 1e-6f) Messages.wrapAngle(atan2(lookAt[1], lookAt[0])) else null
@@ -2320,6 +2459,7 @@ class LocalGridServer(
         const val MAX_HTTP_QUEUE_CAPACITY = 32
         const val DEFAULT_MAX_BODY_BYTES = 1 * 1024 * 1024
         const val DEFAULT_UDP_SOCKET_BUFFER_BYTES = 1 * 1024 * 1024
+        const val MAX_UDP_DATAGRAM_BYTES = 4_096
         const val MAX_LOGIN_FAILURES = 5
         const val LOGIN_LOCKOUT_MS = 60_000L
         private const val DEFAULT_HTTP_WORKER_KEEP_ALIVE_SECONDS = 30L

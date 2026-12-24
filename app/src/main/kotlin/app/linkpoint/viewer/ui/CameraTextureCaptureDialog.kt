@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Colorize
-import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.Icon
@@ -1578,7 +1577,7 @@ internal fun CameraColorEyedropperDialog(
                                 .testTag("camera_eyedropper_torch_btn"),
                         ) {
                             Icon(
-                                imageVector = if (torchEnabled) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                                imageVector = if (torchEnabled) Icons.Filled.FlashOn else LinkpointIcons.Status.ScriptsDisabled,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )

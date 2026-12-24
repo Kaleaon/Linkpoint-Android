@@ -23,6 +23,44 @@ class GlesShaderCatalogTestFixturesTest {
     }
 
     @Test
+    fun `ES 3 opaque shaders emit layout location 0 color and location 1 material mask while ES 2 stays single-output`() {
+        val opaqueMrtPrograms = listOf(
+            GlesShaderProgramId.TERRAIN,
+            GlesShaderProgramId.PRIM_LIT,
+            GlesShaderProgramId.RIGGED_MESH,
+        )
+        for (id in opaqueMrtPrograms) {
+            val es3Fs = GlesShaderCatalog.shaderPair(id, useEs3 = true).fragmentSource
+            assertTrue(
+                "$id ES 3.0 fragment shader must declare layout(location = 0) out vec4 fragColor",
+                es3Fs.contains("layout(location = 0) out vec4 fragColor;"),
+            )
+            assertTrue(
+                "$id ES 3.0 fragment shader must declare layout(location = 1) out vec2 fragMaterial",
+                es3Fs.contains("layout(location = 1) out vec2 fragMaterial;"),
+            )
+            assertTrue(
+                "$id ES 3.0 fragment shader must write (roughness, metallic) to fragMaterial",
+                es3Fs.contains("fragMaterial = vec2("),
+            )
+
+            val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
+            assertFalse(
+                "$id ES 2.0 fragment shader must remain single-output without layout(location = 1)",
+                es2Fs.contains("layout(location = 1)"),
+            )
+            assertFalse(
+                "$id ES 2.0 fragment shader must not reference fragMaterial",
+                es2Fs.contains("fragMaterial"),
+            )
+            assertTrue(
+                "$id ES 2.0 fragment shader must write gl_FragColor",
+                es2Fs.contains("gl_FragColor"),
+            )
+        }
+    }
+
+    @Test
     fun `facade resolves non-empty base uniforms and valid es3 uniforms for every program`() {
         for (id in GlesShaderProgramId.entries) {
             val base = GlesShaderCatalogTestFixtures.requiredUniforms(id)

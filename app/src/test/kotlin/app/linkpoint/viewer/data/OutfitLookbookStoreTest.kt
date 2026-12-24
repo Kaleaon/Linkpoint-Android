@@ -24,6 +24,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
 class OutfitLookbookStoreTest {
@@ -876,5 +880,126 @@ class OutfitLookbookStoreTest {
         assertEquals(extractedColors, offline.dominantColors)
         assertEquals(2, offline.wearCount)
         assertEquals(1_750_000_100_000L, offline.lastWornAtMs)
+    }
+
+    private fun makeAppearanceSnapshot(folderId: UUID, gridKey: String): OutfitAppearanceSnapshot = OutfitAppearanceSnapshot(
+        folderId = folderId,
+        gridKey = gridKey,
+        capturedAtMs = 1_700_000_000_000L,
+        avatarId = UUID.randomUUID(),
+        avatarScale = SnapshotVec3(0.45f, 0.6f, 1.8f),
+        hoverHeight = SnapshotVec3(0f, 0f, 0f),
+        visualParams = byteArrayOf(1, 2, 3),
+    )
+
+    @Test
+    fun staleWriteEpochsRejectAppearanceSnapshotsAndMetadataSyncAfterClears() {
+        val agniScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Epoch Alice")
+        val aditiScope = prefs.canonicalAccountScope(Grid.ADITI.key, "Epoch Bob")
+        val outfitId = UUID.randomUUID()
+        val metadata = listOf(
+            CachedOutfitMetadata(
+                folderId = outfitId,
+                name = "Stale Look",
+                itemCount = 4,
+                tags = listOf(OutfitTag(OutfitTagFacet.STYLE, "Casual")),
+            ),
+        )
+        val agniSnapshot = makeAppearanceSnapshot(outfitId, Grid.AGNI.key)
+        val aditiSnapshot = makeAppearanceSnapshot(outfitId, Grid.ADITI.key)
+
+        // 1. clearAccount invalidates captured epoch
+        val accountEpoch = store.currentWriteEpoch(agniScope)
+        val _ = store.clearAccount(agniScope)
+        assertFalse(store.saveAppearanceSnapshot(agniScope, agniSnapshot, expectedEpoch = accountEpoch))
+        assertNull(store.syncOutfitMetadataPreservingTagsOrNull(agniScope, metadata, expectedEpoch = accountEpoch))
+        assertTrue(store.syncOutfitMetadataPreservingTags(agniScope, metadata, expectedEpoch = accountEpoch).isEmpty())
+        assertFalse(store.hasAppearanceSnapshot(agniScope, outfitId))
+        assertTrue(store.loadOutfitMetadata(agniScope).isEmpty())
+        assertFalse(store.accountDirectory(agniScope).exists())
+
+        // 2. clearGrid invalidates captured epoch for accounts on that grid only
+        val gridEpoch = store.currentWriteEpoch(agniScope)
+        val otherGridEpoch = store.currentWriteEpoch(aditiScope)
+        val _ = store.clearGrid(Grid.AGNI.key)
+        assertFalse(store.saveAppearanceSnapshot(agniScope, agniSnapshot, expectedEpoch = gridEpoch))
+        assertNull(store.syncOutfitMetadataPreservingTagsOrNull(agniScope, metadata, expectedEpoch = gridEpoch))
+        assertFalse(store.hasAppearanceSnapshot(agniScope, outfitId))
+        assertTrue(store.loadOutfitMetadata(agniScope).isEmpty())
+        assertTrue(store.saveAppearanceSnapshot(aditiScope, aditiSnapshot, expectedEpoch = otherGridEpoch))
+        assertTrue(store.hasAppearanceSnapshot(aditiScope, outfitId))
+
+        // 3. clearAllGrids invalidates captured epoch across all grids
+        val globalEpoch = store.currentWriteEpoch(aditiScope)
+        val _ = store.clearAllGrids()
+        assertFalse(store.saveAppearanceSnapshot(aditiScope, aditiSnapshot, expectedEpoch = globalEpoch))
+        assertNull(store.syncOutfitMetadataPreservingTagsOrNull(aditiScope, metadata, expectedEpoch = globalEpoch))
+        assertFalse(store.hasAppearanceSnapshot(aditiScope, outfitId))
+        assertTrue(store.loadOutfitMetadata(aditiScope).isEmpty())
+
+        // 4. Fresh epoch captured after clear succeeds normally
+        val freshEpoch = store.currentWriteEpoch(aditiScope)
+        assertTrue(store.saveAppearanceSnapshot(aditiScope, aditiSnapshot, expectedEpoch = freshEpoch))
+        val synced = store.syncOutfitMetadataPreservingTagsOrNull(aditiScope, metadata, expectedEpoch = freshEpoch)
+        assertNotNull(synced)
+        assertEquals("Stale Look", synced!!.single().name)
+        assertTrue(store.hasAppearanceSnapshot(aditiScope, outfitId))
+        assertEquals(1, store.loadOutfitMetadata(aditiScope).size)
+    }
+
+    @Test
+    fun matchesGridRecognizesCanonicalAndDirectScopes() {
+        val agniScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Match Alice")
+        val aditiScope = prefs.canonicalAccountScope(Grid.ADITI.key, "Match Alice")
+
+        assertTrue(OutfitLookbookStore.matchesGrid(agniScope, Grid.AGNI.key))
+        assertFalse(OutfitLookbookStore.matchesGrid(agniScope, Grid.ADITI.key))
+        assertTrue(OutfitLookbookStore.matchesGrid(aditiScope, Grid.ADITI.key))
+        assertTrue(OutfitLookbookStore.matchesGrid("default", "default"))
+        assertFalse(OutfitLookbookStore.matchesGrid("", Grid.AGNI.key))
+        assertFalse(OutfitLookbookStore.matchesGrid(agniScope, ""))
+    }
+
+    @Test
+    fun concurrentClearAccountAndStaleLookbookWritesNeverRecreateDeletedEntries() {
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val scope = prefs.canonicalAccountScope(Grid.AGNI.key, "Concurrent Alice")
+            val outfitId = UUID.randomUUID()
+            val snapshot = makeAppearanceSnapshot(outfitId, Grid.AGNI.key)
+            val metadata = listOf(CachedOutfitMetadata(folderId = outfitId, name = "Race Look", itemCount = 3))
+
+            repeat(25) {
+                assertTrue(store.saveAppearanceSnapshot(scope, snapshot))
+                val _ = store.syncOutfitMetadataPreservingTags(scope, metadata)
+                val staleEpoch = store.currentWriteEpoch(scope)
+
+                val clearedLatch = CountDownLatch(1)
+                val snapshotWrote = AtomicBoolean(true)
+                val metadataWrote = AtomicBoolean(true)
+
+                val f1 = executor.submit {
+                    assertTrue(clearedLatch.await(5, TimeUnit.SECONDS))
+                    snapshotWrote.set(store.saveAppearanceSnapshot(scope, snapshot, expectedEpoch = staleEpoch))
+                }
+                val f2 = executor.submit {
+                    assertTrue(clearedLatch.await(5, TimeUnit.SECONDS))
+                    metadataWrote.set(store.syncOutfitMetadataPreservingTagsOrNull(scope, metadata, expectedEpoch = staleEpoch) != null)
+                }
+
+                val _ = store.clearAccount(scope)
+                clearedLatch.countDown()
+
+                val _ = f1.get(5, TimeUnit.SECONDS)
+                val _ = f2.get(5, TimeUnit.SECONDS)
+
+                assertFalse("Stale snapshot write must be rejected after clearAccount", snapshotWrote.get())
+                assertFalse("Stale metadata sync must be rejected after clearAccount", metadataWrote.get())
+                assertFalse("Deleted account directory must not be recreated", store.accountDirectory(scope).exists())
+                assertTrue("Deleted metadata prefs must not be recreated", store.loadOutfitMetadata(scope).isEmpty())
+            }
+        } finally {
+            val _ = executor.shutdownNow()
+        }
     }
 }
