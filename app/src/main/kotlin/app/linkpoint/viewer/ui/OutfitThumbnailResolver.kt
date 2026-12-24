@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitThumbnailProvenance
@@ -16,7 +17,8 @@ import java.util.UUID
  * [ChangeThumbnailSheet].
  *
  * Resolution rules:
- * 1. When [remoteTextureId] is non-null (and non-nil):
+ * 1. When [remoteTextureId] is non-null, non-nil, and not a BoM sentinel
+ *    (`IMG_USE_BAKED_*` names no thumbnail texture; blank/invisible stay real):
  *    - If the sidecar marks a [OutfitThumbnailProvenance.LocalOverride] matching [remoteTextureId],
  *      returns the local WebP bitmap without triggering a remote texture fetch.
  *    - If the sidecar marks a [OutfitThumbnailProvenance.Synced] cache matching [remoteTextureId],
@@ -24,7 +26,7 @@ import java.util.UUID
  *    - Otherwise fetches [remoteTextureId] via [fetchRemoteTexture], saves it as
  *      [OutfitThumbnailProvenance.Synced], and returns it (falling back to any existing disk cache
  *      when offline / unavailable).
- * 2. When [remoteTextureId] is null (or nil):
+ * 2. When [remoteTextureId] is null, nil, or a BoM sentinel:
  *    - If the sidecar marks a [OutfitThumbnailProvenance.Synced] cache, deletes the stale WebP and
  *      sidecar from disk and returns `null` so the fallback icon renders.
  *    - If the sidecar marks a [OutfitThumbnailProvenance.LocalOverride] or is absent (legacy
@@ -65,7 +67,9 @@ internal suspend fun resolveOutfitThumbnailBitmap(
         }
     }
 
-    val normalizedRemoteId = remoteTextureId?.takeUnless { it == Messages.NULL_UUID }
+    val normalizedRemoteId = remoteTextureId?.takeUnless {
+        it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
+    }
     val provenance = withContext(ioDispatcher) {
         store.loadThumbnailProvenance(accountScope, folderId)
     }
