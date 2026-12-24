@@ -400,9 +400,9 @@ internal fun RadarShapeLegend(
     val cs = MaterialTheme.colorScheme
     val radarLegendCd = stringResource(R.string.social_radar_legend_cd)
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    val itemSpacing = if (compact) densityTokens.listSpacing else densityTokens.sectionSpacing
-    val iconLabelSpacing = if (compact) minOf(densityTokens.listSpacing, 4.dp) else densityTokens.listSpacing
-    val rowVerticalSpacing = if (compact) minOf(densityTokens.listSpacing, 4.dp) else densityTokens.listSpacing
+    val itemSpacing = if (compact) densityTokens.compactSpacing else densityTokens.sectionSpacing
+    val iconLabelSpacing = if (compact) densityTokens.microSpacing else densityTokens.listSpacing
+    val rowVerticalSpacing = if (compact) densityTokens.microSpacing else densityTokens.listSpacing
     FlowRow(
         modifier = modifier
             .fillMaxWidth()
@@ -473,7 +473,7 @@ internal fun RadarRingLegendRow(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Canvas(modifier = Modifier.size(8.dp)) {
             drawCircle(
