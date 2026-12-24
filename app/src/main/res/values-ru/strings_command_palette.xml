@@ -218,7 +218,7 @@
     <string name="cmd_palette_tool_send_local_chat_desc">Отправляет сообщение, шёпот или крик в локальный чат (с учётом RLVa).</string>
     <string name="cmd_palette_tool_send_local_chat_synonyms">чат, сказать, шептать, кричать, локальный</string>
     <string name="cmd_palette_tool_send_local_chat_title">Отправить в локальный чат</string>
-    <string name="cmd_palette_tool_send_social_message_desc">Отправляет личное сообщение, сообщение в группу или меняет статус (в сети/отошёл/занят).</string>
+    <string name="cmd_palette_tool_send_social_message_desc">Отправляет личное или групповое сообщение либо меняет статус (в сети/отошёл/занят).</string>
     <string name="cmd_palette_tool_send_social_message_synonyms">лс, сообщение, групповой чат, статус, отошёл, занят, в сети</string>
     <string name="cmd_palette_tool_send_social_message_title">Отправить ЛС, в группу или сменить статус</string>
     <string name="cmd_palette_tool_set_camera_preset_desc">Переключает 3D-камеру: сзади, от плеча, спереди, слева, справа, сверху или сброс.</string>
@@ -242,7 +242,7 @@
     <string name="cmd_palette_tool_teleport_history_action_desc">Показывает историю телепортов или переходит назад, вперёд или домой.</string>
     <string name="cmd_palette_tool_teleport_history_action_synonyms">дом, домой, назад, вперёд, история, недавние</string>
     <string name="cmd_palette_tool_teleport_history_action_title">Навигация по истории телепортов</string>
-    <string name="cmd_palette_tool_teleport_to_slurl_desc">Запрашивает телепорт в указанный регион или по SLURL (с учётом ограничений RLVa).</string>
+    <string name="cmd_palette_tool_teleport_to_slurl_desc">Запрашивает телепорт в указанный регион или по SLURL secondlife:// / hop:// (с учётом ограничений RLVa).</string>
     <string name="cmd_palette_tool_teleport_to_slurl_synonyms">тп, телепорт, телепортироваться, регион, перейти</string>
     <string name="cmd_palette_tool_teleport_to_slurl_title">Телепорт по SLURL / в регион</string>
     <string name="cmd_palette_tool_trigger_bug_report_desc">Отправляет отчёт об ошибке через встроенную форму с текущими диагностическими данными.</string>

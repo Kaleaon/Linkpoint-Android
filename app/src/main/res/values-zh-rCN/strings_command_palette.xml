@@ -8,8 +8,8 @@
     <string name="cmd_palette_extract_aliases_weather_rain">小雨, 下雨</string>
     <string name="cmd_palette_extract_aliases_weather_storm">暴风雨, 打雷</string>
     <string name="cmd_palette_extract_prefixes_get_inventory_summary">搜索物品栏, 查找物品, 物品栏, 搜索</string>
-    <string name="cmd_palette_extract_prefixes_search_scene_objects">搜索物体, 查找物体, 物体, 搜索</string>
-    <string name="cmd_palette_extract_prefixes_send_local_chat">发送本地聊天, 本地聊天, 低语, 喊话, 说, 发言</string>
+    <string name="cmd_palette_extract_prefixes_search_scene_objects">搜索物体, 查找物体, 搜索, 物体</string>
+    <string name="cmd_palette_extract_prefixes_send_local_chat">发送本地聊天, 低语, 本地聊天, 喊话, 说, 发言</string>
     <string name="cmd_palette_extract_prefixes_teleport_to_slurl">传送到, 传送至, 前往, 传送</string>
     <string name="cmd_palette_extract_prefixes_wear_or_detach_inventory">卸下物品, 穿上服装, 穿戴物品, 卸下, 脱下, 穿戴, 穿上, 服装</string>
     <string name="cmd_palette_routine_battery_saver_synonyms">省电, 电池, 低画质, 节能</string>

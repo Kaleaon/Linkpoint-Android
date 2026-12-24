@@ -8,14 +8,14 @@
     <string name="cmd_palette_extract_aliases_weather_rain">رذاذ, أمطار</string>
     <string name="cmd_palette_extract_aliases_weather_storm">رعد, عاصفة رعدية</string>
     <string name="cmd_palette_extract_prefixes_get_inventory_summary">بحث المخزون, ابحث في المخزون, مخزون, بحث</string>
-    <string name="cmd_palette_extract_prefixes_search_scene_objects">ابحث عن كائن, بحث كائنات, كائنات, بحث</string>
+    <string name="cmd_palette_extract_prefixes_search_scene_objects">ابحث عن كائن, بحث كائنات, بحث, كائنات</string>
     <string name="cmd_palette_extract_prefixes_send_local_chat">دردشة محلية, همس, صياح, قل, دردشة</string>
     <string name="cmd_palette_extract_prefixes_teleport_to_slurl">انتقل إلى, انتقال إلى, اذهب إلى, انتقال</string>
     <string name="cmd_palette_extract_prefixes_wear_or_detach_inventory">إزالة عنصر, ارتداء زي, ارتداء عنصر, إزالة, خلع, ارتداء, زي</string>
     <string name="cmd_palette_routine_battery_saver_synonyms">بطارية, توفير الطاقة, رسوميات منخفضة, اقتصادي</string>
     <string name="cmd_palette_routine_club_arrival_synonyms">نادي, حفلة, رقص, ليل, موسيقى, نيون</string>
     <string name="cmd_palette_routine_commute_mode_synonyms">تنقل, قيادة, قراءة صوتية, صوت</string>
-    <string name="cmd_palette_routine_generic_synonyms">روتين, روتين سريع, أتمتة</string>
+    <string name="cmd_palette_routine_generic_synonyms">روتين, أتمتة, روتين سريع</string>
     <string name="cmd_palette_routine_photo_studio_synonyms">صورة, تصوير, استوديو, بورتريه, كاميرا, سينمائي</string>
     <string name="cmd_palette_routine_privacy_shield_synonyms">خصوصية, درع, بث, إخفاء, قناع, رصيد</string>
     <string name="cmd_palette_routine_safety_check_synonyms">أمان, سلامة, فحص, رادار, توقف</string>
@@ -242,7 +242,7 @@
     <string name="cmd_palette_tool_teleport_history_action_desc">عرض سجل الانتقالات الأخيرة أو العودة للخلف أو للأمام أو إلى المنزل.</string>
     <string name="cmd_palette_tool_teleport_history_action_synonyms">منزل, بيت, عودة, للخلف, للأمام, سجل الانتقال</string>
     <string name="cmd_palette_tool_teleport_history_action_title">التنقل في سجل الانتقال</string>
-    <string name="cmd_palette_tool_teleport_to_slurl_desc">طلب انتقال فوري إلى اسم منطقة أو رابط SLURL مع احترام قيود RLVa النشطة.</string>
+    <string name="cmd_palette_tool_teleport_to_slurl_desc">طلب انتقال فوري إلى اسم منطقة أو رابط SLURL (secondlife:// / hop://) مع احترام قيود RLVa النشطة.</string>
     <string name="cmd_palette_tool_teleport_to_slurl_synonyms">انتقال, تليبورت, منطقة, اذهب إلى, سفر</string>
     <string name="cmd_palette_tool_teleport_to_slurl_title">الانتقال إلى SLURL أو منطقة</string>
     <string name="cmd_palette_tool_trigger_bug_report_desc">إرسال بلاغ خطأ عبر نظام التطبيق مع إرفاق بيانات التشخيص الحالية.</string>

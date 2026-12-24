@@ -30,7 +30,7 @@
     <string name="cmd_palette_shortcut_open_gestures_synonyms">제스처, 이모트, 애니메이션</string>
     <string name="cmd_palette_shortcut_open_gestures_title">제스처</string>
     <string name="cmd_palette_shortcut_open_groups_desc">Second Life 그룹과 그룹 채팅을 엽니다.</string>
-    <string name="cmd_palette_shortcut_open_groups_synonyms">그룹, 그룹 채팅, 공지, 태그</string>
+    <string name="cmd_palette_shortcut_open_groups_synonyms">그룹, 공지, 그룹 채팅, 태그</string>
     <string name="cmd_palette_shortcut_open_groups_title">그룹</string>
     <string name="cmd_palette_shortcut_open_inventory_desc">Second Life 인벤토리 폴더와 아이템을 엽니다.</string>
     <string name="cmd_palette_shortcut_open_inventory_synonyms">인벤토리, 보관함, 아이템, 폴더</string>

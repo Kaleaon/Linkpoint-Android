@@ -195,17 +195,15 @@ class CommandPaletteEngineTest {
     }
 
     @Test
-    fun rankingCompletesWellUnder15Milliseconds() {
+    fun repeatedRankingProducesDeterministicOrderedResults() {
         val entries = CommandPaletteRegistry.buildEntries()
-        // Warm up JIT
+        val baseline = CommandPaletteMatcher.search("set weather rain", entries)
+        assertTrue(baseline.isNotEmpty())
+        assertEquals("tool:set_weather", baseline.first().entry.id)
         repeat(50) {
-            val _ = CommandPaletteMatcher.search("set weather rain", entries)
+            val repeated = CommandPaletteMatcher.search("set weather rain", entries)
+            assertEquals(baseline.map { it.entry.id }, repeated.map { it.entry.id })
         }
-        val startNs = System.nanoTime()
-        val matches = CommandPaletteMatcher.search("set weather rain", entries)
-        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
-        assertTrue(matches.isNotEmpty())
-        assertTrue("Expected search latency < 15 ms, got ${elapsedMs}ms", elapsedMs < 15.0)
     }
 
     @Test

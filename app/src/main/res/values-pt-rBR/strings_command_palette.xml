@@ -15,7 +15,7 @@
     <string name="cmd_palette_routine_battery_saver_synonyms">bateria, energia, economia, gráficos baixos, eco</string>
     <string name="cmd_palette_routine_club_arrival_synonyms">clube, festa, dança, noite, música, neon</string>
     <string name="cmd_palette_routine_commute_mode_synonyms">trajeto, dirigir, condução, leitura falada, áudio</string>
-    <string name="cmd_palette_routine_generic_synonyms">rotina, rotina rápida, automação</string>
+    <string name="cmd_palette_routine_generic_synonyms">rotina, automação, rotina rápida</string>
     <string name="cmd_palette_routine_photo_studio_synonyms">foto, estúdio, retrato, câmera, cinematográfico</string>
     <string name="cmd_palette_routine_privacy_shield_synonyms">privacidade, escudo, transmissão, ocultar, mascarar, saldo</string>
     <string name="cmd_palette_routine_safety_check_synonyms">segurança, verificação, escanear, radar, parar</string>
@@ -183,7 +183,7 @@
     <string name="cmd_palette_tool_get_nearby_avatars_synonyms">radar, próximos, perto, avatares, pessoas, quem está aqui</string>
     <string name="cmd_palette_tool_get_nearby_avatars_title">Radar de avatares próximos</string>
     <string name="cmd_palette_tool_get_recent_chat_desc">Lê as mensagens mais recentes do histórico de chat ao vivo.</string>
-    <string name="cmd_palette_tool_get_recent_chat_synonyms">histórico de chat, chat recente, transcrição, mensagens</string>
+    <string name="cmd_palette_tool_get_recent_chat_synonyms">histórico de chat, transcrição, chat recente, mensagens</string>
     <string name="cmd_palette_tool_get_recent_chat_title">Chat local e IMs recentes</string>
     <string name="cmd_palette_tool_get_social_summary_desc">Exibe um resumo de amigos, grupos, presença, não lidas e ofertas pendentes.</string>
     <string name="cmd_palette_tool_get_social_summary_synonyms">amigos, grupos, social, não lidas, ofertas</string>
@@ -251,7 +251,7 @@
     <string name="cmd_palette_tool_trigger_hud_macro_desc">Reproduz uma macro salva de toque em HUD 3D respeitando as restrições RLVa.</string>
     <string name="cmd_palette_tool_trigger_hud_macro_synonyms">hud, macro, toque, hud vestido</string>
     <string name="cmd_palette_tool_trigger_hud_macro_title">Acionar macro de toque HUD</string>
-    <string name="cmd_palette_tool_ui_interact_desc">Controla a interface diretamente com toque, toque longo, deslizar, rolar, texto ou voltar.</string>
+    <string name="cmd_palette_tool_ui_interact_desc">Controla a interface diretamente com toque simples, pressão longa, deslizar, rolar, texto ou voltar.</string>
     <string name="cmd_palette_tool_ui_interact_synonyms">interagir, tocar, deslizar, rolar, automação</string>
     <string name="cmd_palette_tool_ui_interact_title">Interagir com a interface do app</string>
     <string name="cmd_palette_tool_voice_media_control_desc">Silencia microfone, alterna alto-falante ou mudo geral, desliga a voz ou controla PTT.</string>

@@ -15,7 +15,7 @@
     <string name="cmd_palette_routine_battery_saver_synonyms">batería, energía, ahorro, gráficos bajos, eco</string>
     <string name="cmd_palette_routine_club_arrival_synonyms">club, fiesta, baile, noche, música, neón</string>
     <string name="cmd_palette_routine_commute_mode_synonyms">trayecto, conducir, conducción, lectura en voz alta, audio</string>
-    <string name="cmd_palette_routine_generic_synonyms">rutina, rutina rápida, automatización</string>
+    <string name="cmd_palette_routine_generic_synonyms">rutina, automatización, rutina rápida</string>
     <string name="cmd_palette_routine_photo_studio_synonyms">foto, estudio, atardecer, retrato, cámara, cinematográfico</string>
     <string name="cmd_palette_routine_privacy_shield_synonyms">privacidad, escudo, transmitir, ocultar, enmascarar, saldo</string>
     <string name="cmd_palette_routine_safety_check_synonyms">seguridad, comprobar, escanear, radar, detener</string>
@@ -27,7 +27,7 @@
     <string name="cmd_palette_shortcut_open_friends_synonyms">amigos, contactos, personas, im, en línea</string>
     <string name="cmd_palette_shortcut_open_friends_title">Amigos</string>
     <string name="cmd_palette_shortcut_open_gestures_desc">Activa gestos del avatar y animaciones de chat.</string>
-    <string name="cmd_palette_shortcut_open_gestures_synonyms">gestos, gestos de chat, animaciones, emotes</string>
+    <string name="cmd_palette_shortcut_open_gestures_synonyms">gestos, animaciones, gestos de chat, emotes</string>
     <string name="cmd_palette_shortcut_open_gestures_title">Gestos</string>
     <string name="cmd_palette_shortcut_open_groups_desc">Abre tus grupos de Second Life y el chat grupal.</string>
     <string name="cmd_palette_shortcut_open_groups_synonyms">grupos, chat grupal, avisos, etiquetas</string>
@@ -183,7 +183,7 @@
     <string name="cmd_palette_tool_get_nearby_avatars_synonyms">radar, cercanos, avatares, personas, quién está aquí</string>
     <string name="cmd_palette_tool_get_nearby_avatars_title">Radar de avatares cercanos</string>
     <string name="cmd_palette_tool_get_recent_chat_desc">Lee los últimos mensajes del historial de chat en vivo.</string>
-    <string name="cmd_palette_tool_get_recent_chat_synonyms">historial de chat, chat reciente, transcripción, mensajes</string>
+    <string name="cmd_palette_tool_get_recent_chat_synonyms">historial de chat, transcripción, chat reciente, mensajes</string>
     <string name="cmd_palette_tool_get_recent_chat_title">Chat local y mensajes recientes</string>
     <string name="cmd_palette_tool_get_social_summary_desc">Consulta un resumen de amigos, grupos, presencia, mensajes no leídos y ofertas pendientes.</string>
     <string name="cmd_palette_tool_get_social_summary_synonyms">amigos, grupos, social, no leídos, ofertas</string>

@@ -234,6 +234,7 @@ string:upload_bulk_detail_sound_ogg
 string:upload_bulk_detail_sound_ogg_duration
 string:upload_bulk_detail_text_lsl
 string:upload_bulk_detail_text_slua
+string:sketchpad_brush_size_value
 [values-es]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -371,6 +372,7 @@ string:commerce_upload_ogg_transcoded_output
 string:commerce_upload_stage_error
 plurals:commerce_upload_materials_count[one]
 string:world_command_palette_category_social
+string:world_target_picker_type_avatar
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 [values-pt-rBR]
 string:settings_theme_combo_cyberpunk_vaporwave_label
@@ -544,6 +546,7 @@ plurals:commerce_upload_faces_count[many]
 plurals:commerce_upload_faces_count[other]
 plurals:commerce_upload_materials_count[one]
 string:world_command_palette_category_social
+string:world_target_picker_type_avatar
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:cmd_palette_slot_wear_or_detach_inventory_query_label
 [values-fr]
@@ -830,6 +833,10 @@ plurals:commerce_upload_faces_count[other]
 string:world_command_palette_category_navigation
 string:world_command_palette_category_routines
 string:world_command_palette_category_social
+string:custom_grid_info_destinations_label
+string:inventory_filter_section_date
+string:social_voice_captions_layout_spatial
+string:world_target_picker_type_avatar
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 string:cmd_palette_slot_control_movement_action_label
 string:cmd_palette_slot_send_local_chat_message_label
@@ -1245,6 +1252,7 @@ string:commerce_upload_ogg_transcoded_output
 string:commerce_upload_stat_format
 plurals:commerce_upload_materials_count[one]
 string:world_command_palette_category_navigation
+string:world_target_picker_type_avatar
 string:cmd_palette_slot_apply_avatar_pose_preset_label
 [values-it]
 string:settings_theme_combo_cyberpunk_vaporwave_label
@@ -1581,6 +1589,7 @@ string:commerce_upload_audio_channels_mono
 string:commerce_upload_audio_channels_stereo
 string:commerce_upload_ogg_transcoded_output
 string:world_command_palette_category_social
+string:world_target_picker_type_avatar
 [values-ru]
 string:settings_controller_action_short_toggle_mouselook
 string:settings_controller_button_r1_sl_hint

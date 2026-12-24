@@ -13,6 +13,7 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsCategory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -219,6 +220,7 @@ class RadarAlertRoutingTest {
             notifyLocalChat = MutableStateFlow(false),
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
+            ioDispatcher = Dispatchers.Unconfined,
             notifyRadarAlerts = notifyRadar,
         )
 

@@ -174,7 +174,7 @@
     <string name="cmd_palette_tool_get_diagnostics_bundle_synonyms">diagnosepaket, supportpaket, protokolle, logs</string>
     <string name="cmd_palette_tool_get_diagnostics_bundle_title">Diagnosepaket</string>
     <string name="cmd_palette_tool_get_inventory_summary_desc">Zeigt oberste Inventarordner an oder durchsucht geladene Objekte nach Namen.</string>
-    <string name="cmd_palette_tool_get_inventory_summary_synonyms">inventar, inventar suchen, artikel finden, ordner, gegenstände</string>
+    <string name="cmd_palette_tool_get_inventory_summary_synonyms">inventar, ordner, inventar suchen, artikel finden, gegenstände</string>
     <string name="cmd_palette_tool_get_inventory_summary_title">Inventar-Übersicht</string>
     <string name="cmd_palette_tool_get_mcp_status_desc">Zeigt MCP-Serverstatus, Transportbereich, Berechtigungsprofil, Not-Aus und offene Freigaben.</string>
     <string name="cmd_palette_tool_get_mcp_status_synonyms">mcp-status, richtlinie, berechtigungen, not-aus, freigaben</string>
@@ -210,7 +210,7 @@
     <string name="cmd_palette_tool_run_app_test_suite_synonyms">test, qa, testsuite, prüfung, diagnose</string>
     <string name="cmd_palette_tool_run_app_test_suite_title">In-App-Testsuite ausführen</string>
     <string name="cmd_palette_tool_search_scene_objects_desc">Durchsucht geladene Regionsobjekte nach Namen und optionalem Entfernungsradius.</string>
-    <string name="cmd_palette_tool_search_scene_objects_synonyms">objekte, objekte suchen, objekt finden, szene, prims</string>
+    <string name="cmd_palette_tool_search_scene_objects_synonyms">objekte, szene, objekte suchen, objekt finden, prims</string>
     <string name="cmd_palette_tool_search_scene_objects_title">Szenenobjekte suchen</string>
     <string name="cmd_palette_tool_select_ao_set_desc">Wechselt das aktive clientseitige Animation-Overrider-(AO)-Set und schaltet es ein oder aus.</string>
     <string name="cmd_palette_tool_select_ao_set_synonyms">ao, animation overrider, animationen, gangart</string>
@@ -242,7 +242,7 @@
     <string name="cmd_palette_tool_teleport_history_action_desc">Zeigt den letzten Teleport-Verlauf oder navigiert zurück, vorwärts oder nach Hause.</string>
     <string name="cmd_palette_tool_teleport_history_action_synonyms">zuhause, heim, zurück, vorwärts, verlauf, teleport-verlauf</string>
     <string name="cmd_palette_tool_teleport_history_action_title">Teleport-Verlauf-Navigation</string>
-    <string name="cmd_palette_tool_teleport_to_slurl_desc">Fordert einen Teleport zu einer Region oder SLURL an (beachtet aktive RLVa-Sperren).</string>
+    <string name="cmd_palette_tool_teleport_to_slurl_desc">Fordert einen Teleport zu einer Region oder SLURL (secondlife:// / hop://) an (beachtet aktive RLVa-Sperren).</string>
     <string name="cmd_palette_tool_teleport_to_slurl_synonyms">tp, teleport, teleportieren, slurl, region, reisen</string>
     <string name="cmd_palette_tool_teleport_to_slurl_title">Zu SLURL / Region teleportieren</string>
     <string name="cmd_palette_tool_trigger_bug_report_desc">Erstellt einen Fehlerbericht über die In-App-Funktion inklusive aktueller Diagnosedaten.</string>

@@ -17,7 +17,7 @@
     <string name="cmd_palette_routine_commute_mode_synonyms">通勤, 移動, 運転, 音声読み上げ, オーディオ</string>
     <string name="cmd_palette_routine_generic_synonyms">ルーティン, クイックルーティン, 自動化</string>
     <string name="cmd_palette_routine_photo_studio_synonyms">写真, スタジオ, ポートレート, カメラ, 撮影, シネマティック</string>
-    <string name="cmd_palette_routine_privacy_shield_synonyms">プライバシー, シールド, 配信, 隠す, マスク, 残高</string>
+    <string name="cmd_palette_routine_privacy_shield_synonyms">プライバシー, 配信, シールド, 隠す, マスク, 残高</string>
     <string name="cmd_palette_routine_safety_check_synonyms">安全, セーフティ, チェック, スキャン, レーダー</string>
     <string name="cmd_palette_routine_stealth_away_synonyms">ステルス, 離席, 退席, 取り込み中</string>
     <string name="cmd_palette_shortcut_open_appearance_desc">Linkpointのビジュアルテーマとレイアウトパックをカスタマイズします。</string>
@@ -30,7 +30,7 @@
     <string name="cmd_palette_shortcut_open_gestures_synonyms">ジェスチャー, エモート, アニメーション</string>
     <string name="cmd_palette_shortcut_open_gestures_title">ジェスチャー</string>
     <string name="cmd_palette_shortcut_open_groups_desc">Second Lifeのグループとグループチャットを開きます。</string>
-    <string name="cmd_palette_shortcut_open_groups_synonyms">グループ, グループチャット, お知らせ, タグ</string>
+    <string name="cmd_palette_shortcut_open_groups_synonyms">グループ, お知らせ, グループチャット, タグ</string>
     <string name="cmd_palette_shortcut_open_groups_title">グループ</string>
     <string name="cmd_palette_shortcut_open_inventory_desc">Second Lifeのインベントリフォルダとアイテムを開きます。</string>
     <string name="cmd_palette_shortcut_open_inventory_synonyms">インベントリ, 持ち物, アイテム, フォルダ</string>
@@ -150,7 +150,7 @@
     <string name="cmd_palette_tool_capture_viewport_and_scene_synonyms">キャプチャ, スナップショット, ビューポート, シーンレポート</string>
     <string name="cmd_palette_tool_capture_viewport_and_scene_title">ビューポートと3Dシーンレポートを取得</string>
     <string name="cmd_palette_tool_configure_viewer_settings_desc">グラフィックプリセット、描画距離、テーマ、RLVa、ミニマップ、AO、プライバシーシールド、音声読み上げを変更します。</string>
-    <string name="cmd_palette_tool_configure_viewer_settings_synonyms">設定, プライバシー, シールド, グラフィック, 描画距離, ミニマップ, テーマ</string>
+    <string name="cmd_palette_tool_configure_viewer_settings_synonyms">設定, プライバシー, グラフィック, シールド, 描画距離, ミニマップ, テーマ</string>
     <string name="cmd_palette_tool_configure_viewer_settings_title">ビューアーと描画設定を変更</string>
     <string name="cmd_palette_tool_control_movement_desc">方向移動、飛行のオン・オフ、停止、ホバー高度の調整を行います。</string>
     <string name="cmd_palette_tool_control_movement_synonyms">移動, 飛ぶ, 飛行, フライ, 前進, 後退, ホバー</string>
@@ -210,7 +210,7 @@
     <string name="cmd_palette_tool_run_app_test_suite_synonyms">テスト, QA, スイート, 診断, 検証</string>
     <string name="cmd_palette_tool_run_app_test_suite_title">アプリ内テストスイートを実行</string>
     <string name="cmd_palette_tool_search_scene_objects_desc">読み込まれたリージョンのオブジェクトを名前や距離半径で検索します。</string>
-    <string name="cmd_palette_tool_search_scene_objects_synonyms">オブジェクト, オブジェクト検索, 物, シーン, プリム</string>
+    <string name="cmd_palette_tool_search_scene_objects_synonyms">オブジェクト, シーン, オブジェクト検索, 物, プリム</string>
     <string name="cmd_palette_tool_search_scene_objects_title">シーンオブジェクトを検索</string>
     <string name="cmd_palette_tool_select_ao_set_desc">クライアント側のAnimation Overrider（AO）セットを切り替え、オン・オフを設定します。</string>
     <string name="cmd_palette_tool_select_ao_set_synonyms">AO, アニメーション, 歩き方, モーション</string>
@@ -242,7 +242,7 @@
     <string name="cmd_palette_tool_teleport_history_action_desc">最近のテレポート履歴を一覧表示するか、戻る・進む・ホームへ移動します。</string>
     <string name="cmd_palette_tool_teleport_history_action_synonyms">ホーム, 家, 戻る, 進む, 履歴, テレポート履歴</string>
     <string name="cmd_palette_tool_teleport_history_action_title">テレポート履歴ナビゲーション</string>
-    <string name="cmd_palette_tool_teleport_to_slurl_desc">リージョン名またはSLURLへテレポートします（有効なRLVa制限を尊重します）。</string>
+    <string name="cmd_palette_tool_teleport_to_slurl_desc">リージョン名または secondlife:// / hop:// SLURLへテレポートします（有効なRLVa制限を尊重します）。</string>
     <string name="cmd_palette_tool_teleport_to_slurl_synonyms">テレポート, 転送, リージョン, 移動, 飛ぶ</string>
     <string name="cmd_palette_tool_teleport_to_slurl_title">SLURL・リージョンへテレポート</string>
     <string name="cmd_palette_tool_trigger_bug_report_desc">現在の診断情報を添付してアプリ内パイプラインからバグ報告を送信します。</string>
