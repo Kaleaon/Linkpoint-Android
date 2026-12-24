@@ -189,8 +189,7 @@ class MeshFetcher(
     // The null UUID names no mesh (CapabilityAssetCache and SoundFetcher
     // already fail closed on it): never fetch ?mesh_id=<null uuid>, cache
     // a decode/failure/metadata entry for it, or serve a poisoned one.
-    private fun isNullUuid(id: UUID): Boolean =
-        id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
+    private fun isNullUuid(id: UUID): Boolean = id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
 
     private fun isCustomDecoder(): Boolean = meshDecoder !== defaultMeshDecoder
 
