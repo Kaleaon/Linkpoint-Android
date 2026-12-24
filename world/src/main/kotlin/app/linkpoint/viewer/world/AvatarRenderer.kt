@@ -137,7 +137,7 @@ internal class AvatarRenderer(
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
-        gpuMorphTargetsSupported: Boolean = false,
+        gpuMorphTargetsSupported: Boolean,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -192,7 +192,7 @@ internal class AvatarRenderer(
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
-        gpuMorphTargetsSupported: Boolean = false,
+        gpuMorphTargetsSupported: Boolean,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,

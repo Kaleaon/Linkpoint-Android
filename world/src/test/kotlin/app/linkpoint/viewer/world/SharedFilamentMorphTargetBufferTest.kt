@@ -171,6 +171,32 @@ class SharedFilamentMorphTargetBufferTest {
             assertFalse(st.effectiveVertexMorphs.isNeutral)
         }
 
+        // A subsequent animation-only frame must retain the same GPU mode as scene sync.
+        val initialWeights = (listOf(self.localId) + remoteIds).associateWith { id ->
+            coordinator.stateFor(id)!!.effectiveVertexMorphs
+        }
+        val initialRevisions = initialWeights.keys.associateWith { id ->
+            coordinator.stateFor(id)!!.vertexMorphRevision
+        }
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxNonImpostorAvatars = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+            maxMorphedRemoteAvatars = RenderTierPolicy.CONSTRAINED_MAX_MORPHED_REMOTE_AVATARS,
+            avatarMorphMaxDistanceMeters = RenderTierPolicy.CONSTRAINED_AVATAR_MORPH_MAX_DISTANCE_METERS,
+            gpuMorphTargetsSupported = true,
+        )
+        assertEquals(0L, coordinator.bodyMorphRebuildCount)
+        for ((id, weights) in initialWeights) {
+            val st = coordinator.stateFor(id)!!
+            assertEquals(weights, st.effectiveVertexMorphs)
+            assertEquals(initialRevisions.getValue(id), st.vertexMorphRevision)
+            assertSame(AvatarBodyMesh.COMPACTED_MESH, st.cachedBodyCompactedMesh)
+        }
+
         // Switching to CPU skinning fallback (gpuMorphTargetsSupported = false) restores crowd caps and CPU rebuilds.
         coordinator.updatePoses(
             scene = scene,
