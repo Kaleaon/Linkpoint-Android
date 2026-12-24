@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -735,8 +736,7 @@ private fun ArInspectorMetricCallouts(
     ) {
         val useCompactRow = isCompactHeight || maxHeight < 120.dp
         if (useCompactRow) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            LinkpointHorizontalScrollStrip(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -951,10 +951,9 @@ private fun ArInspectorBottomDock(
             }
 
             // Row 3: Action Buttons (48dp touch targets; hides AR surface controls in 3D fallback)
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .testTag("ar_spatial_inspector_actions_row"),
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
