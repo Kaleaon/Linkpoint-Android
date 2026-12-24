@@ -50,12 +50,14 @@ class LitShaderContractTest {
         LitShaderSpec("prim_lit_mask.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_blend.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_blend_2pass.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
+        LitShaderSpec("prim_lit_refract.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
     )
 
     private val primMaterials = listOf(
         "prim_lit",
         "prim_lit_mask",
         "prim_lit_blend",
+        "prim_lit_refract",
         "prim",
         "prim_mask",
         "prim_blend",
@@ -601,6 +603,7 @@ class LitShaderContractTest {
             "prim_lit_mask_low",
             "prim_lit_blend",
             "prim_lit_blend_2pass",
+            "prim_lit_refract",
             "prim_mirror",
             "terrain",
             "terrain_low",
@@ -634,6 +637,7 @@ class LitShaderContractTest {
             "prim_lit_mask_low",
             "prim_lit_blend",
             "prim_lit_blend_2pass",
+            "prim_lit_refract",
         )
         val staticShadowCasters = setOf(
             "prim_mirror",
@@ -1008,12 +1012,36 @@ class LitShaderContractTest {
                     src.contains("name : uKhrSpecularRotation") &&
                     src.contains("name : uSpecularMap"),
             )
+            if (matName == "prim_lit_refract") {
+                val refractSamplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(src).count()
+                assertTrue(
+                    "prim_lit_refract.mat must stay within 9 user samplers (got $refractSamplerCount)",
+                    refractSamplerCount <= 9,
+                )
+                assertTrue(
+                    "prim_lit_refract.mat must declare refractionMode : screenspace, refractionType : solid, and transmission/volume uniforms",
+                    Regex("""refractionMode\s*:\s*screenspace\b""").containsMatchIn(src) &&
+                        Regex("""refractionType\s*:\s*solid\b""").containsMatchIn(src) &&
+                        src.contains("name : uTransmission") &&
+                        src.contains("name : uThickness") &&
+                        src.contains("name : uAbsorption") &&
+                        src.contains("#define PBR_LIT_REFRACTIVE 1") &&
+                        src.contains("material.ior = clampedIor;") &&
+                        src.contains("material.transmission = clamp(materialParams.uTransmission, 0.0, 1.0);") &&
+                        src.contains("material.thickness = max(materialParams.uThickness, 0.0);") &&
+                        src.contains("material.absorption = max(materialParams.uAbsorption, vec3(0.0));"),
+                )
+            } else {
+                assertTrue(
+                    "${spec.fileName}: must map uIor into material.reflectance",
+                    src.contains("float clampedIor = max(materialParams.uIor, 1.0);") &&
+                        src.contains("float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);") &&
+                        src.contains("material.reflectance = 2.5 * iorRatio;"),
+                )
+            }
             assertTrue(
-                "${spec.fileName}: must map uIor into material.reflectance and drive material.specularFactor / specularColorFactor",
-                src.contains("float clampedIor = max(materialParams.uIor, 1.0);") &&
-                    src.contains("float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);") &&
-                    src.contains("material.reflectance = 2.5 * iorRatio;") &&
-                    src.contains("vec2 specUv = khrUv(uv, materialParams.uKhrSpecularXform, materialParams.uKhrSpecularRotation);") &&
+                "${spec.fileName}: must drive material.specularFactor / specularColorFactor",
+                src.contains("vec2 specUv = khrUv(uv, materialParams.uKhrSpecularXform, materialParams.uKhrSpecularRotation);") &&
                     src.contains("vec4 specTex = texture(materialParams_uSpecularMap, specUv);") &&
                     src.contains("specTex.rgb = srgbToLinear(specTex.rgb);") &&
                     src.contains("material.specularFactor = specFactor;") &&
@@ -1054,7 +1082,7 @@ class LitShaderContractTest {
             "uProjLightSpaceMatrix1",
             "uProjShadowMap",
         )
-        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "terrain")) {
+        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "prim_lit_refract", "terrain")) {
             val raw = File(materialsDir(), "$name.mat").readText()
             val header = extractMaterialHeaderBlock(raw)
             assertFalse(

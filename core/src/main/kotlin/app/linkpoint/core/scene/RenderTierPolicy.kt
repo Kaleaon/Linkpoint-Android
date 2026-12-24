@@ -63,6 +63,10 @@ data class RenderTierPolicy(
     val allowLitBlend: Boolean = true,
     /** Whether two-pass double-sided blending (`prim_lit_blend_2pass` / `prim_blend_2pass`) is permitted on this tier. */
     val allowTwoPassBlend: Boolean = true,
+    /** Whether Filament screen-space refraction (`prim_lit_refract`) is permitted on this tier. */
+    val allowScreenSpaceRefraction: Boolean = true,
+    /** Maximum cached refractive lit `MaterialInstance` slots in `Materials` (`0` on constrained devices). */
+    val maxLitRefractMaterialInstances: Int = if (allowScreenSpaceRefraction) STANDARD_MAX_LIT_REFRACT_INSTANCES else CONSTRAINED_MAX_LIT_REFRACT_INSTANCES,
     /** Square pixel dimension for Filament PBR terrain normal/MR `SAMPLER_2D_ARRAY` textures. */
     val terrainPbrArrayDimension: Int = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
     /** Maximum cached CPU-side PBR terrain normal/MR slice `ByteArray` entries in `TerrainPbrSliceCache`. */
@@ -310,6 +314,8 @@ data class RenderTierPolicy(
 
         MATERIAL_PRIM_LIT_BLEND_2PASS -> allowLitBlend && allowTwoPassBlend
 
+        MATERIAL_PRIM_LIT_REFRACT -> allowScreenSpaceRefraction
+
         else -> true
     }
 
@@ -365,12 +371,14 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_LIT_MASKED_INSTANCES: Int = 128
         const val CONSTRAINED_MAX_LIT_BLEND_INSTANCES: Int = 0
         const val CONSTRAINED_MAX_MIRROR_INSTANCES: Int = 0
+        const val CONSTRAINED_MAX_LIT_REFRACT_INSTANCES: Int = 0
 
         const val STANDARD_MAX_UNLIT_INSTANCES: Int = 512
         const val STANDARD_MAX_LIT_INSTANCES: Int = 512
         const val STANDARD_MAX_LIT_MASKED_INSTANCES: Int = 256
         const val STANDARD_MAX_LIT_BLEND_INSTANCES: Int = 256
         const val STANDARD_MAX_MIRROR_INSTANCES: Int = 32
+        const val STANDARD_MAX_LIT_REFRACT_INSTANCES: Int = 128
 
         const val CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION: Int = 256
         const val STANDARD_TERRAIN_PBR_ARRAY_DIMENSION: Int = 512
@@ -469,6 +477,7 @@ data class RenderTierPolicy(
         const val MATERIAL_PRIM_BLEND_2PASS: String = "prim_blend_2pass"
         const val MATERIAL_PRIM_LIT_BLEND: String = "prim_lit_blend"
         const val MATERIAL_PRIM_LIT_BLEND_2PASS: String = "prim_lit_blend_2pass"
+        const val MATERIAL_PRIM_LIT_REFRACT: String = "prim_lit_refract"
 
         fun isTwoPassBlendMaterial(name: String): Boolean = name == MATERIAL_PRIM_BLEND_2PASS || name == MATERIAL_PRIM_LIT_BLEND_2PASS
 
@@ -495,6 +504,8 @@ data class RenderTierPolicy(
             maxMirrorMaterialInstances = CONSTRAINED_MAX_MIRROR_INSTANCES,
             allowLitBlend = false,
             allowTwoPassBlend = false,
+            allowScreenSpaceRefraction = false,
+            maxLitRefractMaterialInstances = CONSTRAINED_MAX_LIT_REFRACT_INSTANCES,
             terrainPbrArrayDimension = CONSTRAINED_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = CONSTRAINED_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
             maxMediaTextureDimension = CONSTRAINED_MAX_MEDIA_TEXTURE_DIMENSION,
@@ -534,6 +545,8 @@ data class RenderTierPolicy(
             maxMirrorMaterialInstances = STANDARD_MAX_MIRROR_INSTANCES,
             allowLitBlend = true,
             allowTwoPassBlend = true,
+            allowScreenSpaceRefraction = true,
+            maxLitRefractMaterialInstances = STANDARD_MAX_LIT_REFRACT_INSTANCES,
             terrainPbrArrayDimension = STANDARD_TERRAIN_PBR_ARRAY_DIMENSION,
             maxTerrainPbrSliceCacheEntries = STANDARD_MAX_TERRAIN_PBR_SLICE_CACHE_ENTRIES,
             maxMediaTextureDimension = STANDARD_MAX_MEDIA_TEXTURE_DIMENSION,

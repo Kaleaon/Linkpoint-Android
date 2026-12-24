@@ -35,6 +35,7 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -1240,6 +1241,7 @@ fun resolveOfflineAttachmentFace(
     allowLit: Boolean = true,
     bakedSlotTextures: Map<Int, UUID> = emptyMap(),
     legacyMaterial: LegacyMaterial? = null,
+    allowLitRefraction: Boolean = false,
 ): OfflineAttachmentFaceDecision {
     val localBomOverride: ((Int) -> UUID?)? = if (bakedSlotTextures.isEmpty()) {
         null
@@ -1280,6 +1282,8 @@ fun resolveOfflineAttachmentFace(
         allowLitBlend = true,
         allowLit = allowLit,
         isUnlit = pbr?.unlit == true,
+        transmissionFactor = pbr?.transmissionFactor ?: 0f,
+        allowLitRefraction = allowLitRefraction,
     )
     val rawNormalId = resolveEffectiveNormalTextureId(
         pbr = pbr,
@@ -1550,6 +1554,7 @@ class OfflineDressingRoomRenderer(
             this.scene = this@OfflineDressingRoomRenderer.scene
             this.camera = this@OfflineDressingRoomRenderer.camera
             isPostProcessingEnabled = postProcessingSupported
+            isScreenSpaceRefractionEnabled = postProcessingSupported
             if (postProcessingSupported) {
                 colorGrading = ColorGrading.Builder()
                     .toneMapper(ToneMapper.ACES())
@@ -2337,6 +2342,9 @@ class OfflineDressingRoomRenderer(
                     allowLit = litMaterialSupported,
                     bakedSlotTextures = snapshot.bakedSlotTextures,
                     legacyMaterial = legacyMat,
+                    allowLitRefraction = postProcessingSupported &&
+                        RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
+                        mats.primLitRefract != null,
                 )
                 if (decision.isHidden) {
                     gpuFace.destroy(engine)
@@ -2397,6 +2405,26 @@ class OfflineDressingRoomRenderer(
 
                     WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
                         mats.faceLitBlend(
+                            app = faceApp,
+                            texture = baseTex,
+                            pbr = effectivePbr,
+                            khr = baseKhr,
+                            normalTexture = normalTex,
+                            normalKhr = normalKhr,
+                            mrTexture = mrTex,
+                            mrKhr = mrKhr,
+                            emissiveTexture = emissiveTex,
+                            emissiveKhr = emissiveKhr,
+                            emissiveMask = emissiveMask,
+                            legacyNormalUv = legacyNormalUv,
+                            baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                            occlusionTexture = occlusionTex,
+                            occlusionKhr = occlusionKhr,
+                        )
+
+                    WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
+                        mats.faceLitRefract(
                             app = faceApp,
                             texture = baseTex,
                             pbr = effectivePbr,
