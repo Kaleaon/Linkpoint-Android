@@ -855,8 +855,7 @@ object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
 
     /** A BoM sentinel (`IMG_USE_BAKED_*`) names no display texture (snapshot/insignia/profile/map/dialog/parcel media/terrain): mask like the null UUID. Blank/invisible stay real. */
-    private fun textureIdOrNull(id: UUID): UUID =
-        if (AvatarTextureSlots.isBomSentinel(id)) NULL_UUID else id
+    private fun textureIdOrNull(id: UUID): UUID = if (AvatarTextureSlots.isBomSentinel(id)) NULL_UUID else id
 
     /** `ELLPath::LL_PATH_NONE` (`lldir.h`), used by `RequestXfer` for simulator RAW terrain downloads. */
     const val XFER_FILE_PATH_NONE = 0
