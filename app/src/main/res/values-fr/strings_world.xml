@@ -1048,6 +1048,7 @@
     <string name="world_ao_dance_sync_start">Synchroniser groupe</string>
     <plurals name="world_ao_dance_sync_status">
         <item quantity="one">%1$d danseur synchronisé · Changement à la mesure %2$d</item>
+        <item quantity="many">%1$d danseurs synchronisés · Changement à la mesure %2$d</item>
         <item quantity="other">%1$d danseurs synchronisés · Changement à la mesure %2$d</item>
     </plurals>
     <string name="world_ao_dance_sync_title">Danse de groupe synchronisée</string>
@@ -2885,7 +2886,11 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Chaîne multiligne non terminée</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Commentaire de bloc SLua non terminé</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Chaîne littérale non terminée</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' attend %2$d argument(s), %3$d reçu(s) : %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' attend %2$d argument, reçu : %3$d : %4$s</item>
+        <item quantity="many">\'%1$s\' attend %2$d arguments, reçu : %3$d : %4$s</item>
+        <item quantity="other">\'%1$s\' attend %2$d arguments, reçu : %3$d : %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Votre script en direct sur le serveur est inchangé.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Le téléchargement de l\'actif du simulateur a échoué</string>
     <string name="world_lsl_script_editor_load_error_title">Impossible de charger la source du script</string>

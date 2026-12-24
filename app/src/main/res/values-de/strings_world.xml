@@ -2782,7 +2782,10 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Nicht abgeschlossene mehrzeilige Zeichenkette</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Nicht abgeschlossener SLua-Blockkommentar</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Nicht abgeschlossene Zeichenkette</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' erwartet %2$d Argument(e), erhalten: %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' erwartet %2$d Argument, erhalten: %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' erwartet %2$d Argumente, erhalten: %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Ihr Live-Script auf dem Server ist unverändert.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator Asset Download fehlgeschlagen</string>
     <string name="world_lsl_script_editor_load_error_title">Konnte die Skriptquelle nicht laden</string>

@@ -217,6 +217,7 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.LslBridgeStatusSnapshot
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.PoseStandController
@@ -2066,7 +2067,10 @@ class ViewerHost(
     val mapTileLoader: MapTileLoader = MapTileLoader(
         http = assetHttp,
         diskCacheProvider = caches::activeMapTileDiskCache,
-        maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
+        maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries,
+        maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
+        maxTileDimensionPx = mapTileMaxDimensionPx(deviceTier),
+        preferRgb565 = deviceTier == DeviceTier.CONSTRAINED,
     )
     val cacheOverview = MutableStateFlow(caches.initialOverview())
     internal val cacheOperationCoordinator = CacheOperationCoordinator(scope = scope)
@@ -2317,6 +2321,15 @@ class ViewerHost(
      * memory pressure.
      */
     internal val poserCaptureTrimEvent: StateFlow<MemoryTrimEvent> = _poserCaptureTrimEvent.asStateFlow()
+
+    private val _snapshotPreviewTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open snapshot preview sheets can
+     * drop before-frame bitmaps on moderate/normal trim and release idle preview bitmaps on
+     * aggressive trim.
+     */
+    val snapshotPreviewTrimEvent: StateFlow<MemoryTrimEvent> = _snapshotPreviewTrimEvent.asStateFlow()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -3618,6 +3631,10 @@ class ViewerHost(
     /** Opt-in Lovense Standard API local bridge configuration — strictly OFF by default. */
     val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
     val lovenseStatus: StateFlow<LovenseStatusSnapshot> get() = session.lovenseStatus
+
+    /** Firestorm-compatible LSL Client Bridge configuration and live connection status. */
+    val lslBridgeConfig = MutableStateFlow(prefs.loadLslBridgeConfig())
+    val lslBridgeStatus: StateFlow<LslBridgeStatusSnapshot> get() = session.lslBridgeStatus
 
     /** Policy controlling which object owners may issue RLVa `@commands` — defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]. */
     val rlvaOwnerVerificationMode = MutableStateFlow(prefs.rlvaOwnerVerificationMode)
@@ -5984,6 +6001,7 @@ class ViewerHost(
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
         session.configureLovense(lovenseConfig.value)
+        session.configureLslBridge(lslBridgeConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
         ReactivePreloadingPolicy.bindPredictivePreloader(scope, effectivePredictivePreloading, predictivePreloader)
@@ -11958,6 +11976,36 @@ class ViewerHost(
         session.configureLovense(updated)
     }
 
+    fun setLslBridgeEnabled(enabled: Boolean) {
+        prefs.lslBridgeEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(enabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeFlightAssist(enabled: Boolean) {
+        prefs.lslBridgeFlightAssistEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(flightAssistEnabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeMoveLock(enabled: Boolean) {
+        prefs.lslBridgeMoveLockEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(moveLockEnabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeMoveLockAutoRelease(enabled: Boolean) {
+        prefs.lslBridgeMoveLockAutoRelease = enabled
+        val updated = lslBridgeConfig.value.copy(moveLockAutoRelease = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun reconnectLslBridge(): Boolean = session.reconnectLslBridge()
+
     fun updateLovenseEndpoint(
         host: String,
         httpPort: Int,
@@ -12077,6 +12125,13 @@ class ViewerHost(
         soundController.updateCacheLimits(profile.soundPcmCacheBytes)
         backgroundCache.updateCacheLimits(profile.backgroundPendingWriteBytes)
         streamingCache.updateCacheLimits(profile.coilMemoryCacheBytes)
+        mapTileLoader.updateCacheLimits(maxMemoryBytes = profile.mapTileCacheBytes)
+    }
+
+    private fun mapTileMaxDimensionPx(tier: DeviceTier): Int = if (tier == DeviceTier.CONSTRAINED) {
+        MapTileLoader.CONSTRAINED_MAX_TILE_DIMENSION_PX
+    } else {
+        MapTileLoader.DEFAULT_MAX_TILE_DIMENSION_PX
     }
 
     fun setVramBudgetMb(mb: Int) {
@@ -14479,6 +14534,12 @@ class ViewerHost(
             vramBudgetMb.value = resolvedVramMb
         }
         applyRenderMemoryBudget(resolvedVramMb)
+        mapTileLoader.updateCacheLimits(
+            maxMemoryEntries = nextDefaults.worldMapTileBitmapCacheEntries,
+            maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
+            maxTileDimensionPx = mapTileMaxDimensionPx(newTier),
+            preferRgb565 = newTier == DeviceTier.CONSTRAINED,
+        )
         val streamingTier = AssetStreamingTier.fromDeviceTier(newTier)
         sculpts.updateTierLimits(streamingTier)
         meshes.updateTierLimits(streamingTier)
@@ -15746,6 +15807,10 @@ class ViewerHost(
             sequence = _poserCaptureTrimEvent.value.sequence + 1L,
             tier = tier,
         )
+        _snapshotPreviewTrimEvent.value = MemoryTrimEvent(
+            sequence = _snapshotPreviewTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _mapTileCacheTrimSignal.value += 1L
         _meshScanTrimSignal.value += 1L
         _hudLoupeTrimSignal.value += 1L
@@ -16433,6 +16498,7 @@ class ViewerHost(
             selfAvatar = selfAvatar,
             appearance = appearance,
             scene = session.scene,
+            legacyMaterialLookup = legacyMaterials::peek,
         ) ?: return false
         val ok = outfitLookbookStore.saveAppearanceSnapshot(accountScope, snapshot)
         if (ok) {

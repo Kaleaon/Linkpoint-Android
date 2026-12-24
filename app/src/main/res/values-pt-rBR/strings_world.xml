@@ -1048,6 +1048,7 @@
     <string name="world_ao_dance_sync_start">Sincronizar grupo</string>
     <plurals name="world_ao_dance_sync_status">
         <item quantity="one">%1$d dançarino sincronizado · Próxima troca no compasso %2$d</item>
+        <item quantity="many">%1$d dançarinos sincronizados · Próxima troca no compasso %2$d</item>
         <item quantity="other">%1$d dançarinos sincronizados · Próxima troca no compasso %2$d</item>
     </plurals>
     <string name="world_ao_dance_sync_title">Dança em grupo sincronizada</string>
@@ -2885,7 +2886,11 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">String multilinha não fechada</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Comentário de bloco SLua não fechado</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">String literal não fechada</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' espera %2$d argumento(s), recebeu %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' espera %2$d argumento, recebeu %3$d: %4$s</item>
+        <item quantity="many">\'%1$s\' espera %2$d argumentos, recebeu %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' espera %2$d argumentos, recebeu %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Seu script ativo no servidor não foi alterado.</string>
     <string name="world_lsl_script_editor_load_error_fallback">O download do ativo do simulador falhou.</string>
     <string name="world_lsl_script_editor_load_error_title">Não foi possível carregar a fonte do script</string>

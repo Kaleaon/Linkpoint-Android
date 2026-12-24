@@ -1048,6 +1048,7 @@
     <string name="world_ao_dance_sync_start">Sincronizza gruppo</string>
     <plurals name="world_ao_dance_sync_status">
         <item quantity="one">%1$d ballerino sincronizzato · Prossimo cambio a battuta %2$d</item>
+        <item quantity="many">%1$d ballerini sincronizzati · Prossimo cambio a battuta %2$d</item>
         <item quantity="other">%1$d ballerini sincronizzati · Prossimo cambio a battuta %2$d</item>
     </plurals>
     <string name="world_ao_dance_sync_title">Danza di gruppo sincronizzata</string>
@@ -2885,7 +2886,11 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Stringa multilinea non terminata</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Commento di blocco SLua non terminato</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Stringa letterale non terminata</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' richiede %2$d argomento/i, trovati %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' richiede %2$d argomento, trovati %3$d: %4$s</item>
+        <item quantity="many">\'%1$s\' richiede %2$d argomenti, trovati %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' richiede %2$d argomenti, trovati %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Lo script attivo sul server non è stato modificato.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Download risorsa dal simulatore non riuscito</string>
     <string name="world_lsl_script_editor_load_error_title">Impossibile caricare il sorgente dello script</string>
