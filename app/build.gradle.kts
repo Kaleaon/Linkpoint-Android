@@ -773,6 +773,9 @@ dependencies {
         androidTestImplementation(platform(libs.compose.bom))
         androidTestImplementation(libs.junit)
         androidTestImplementation(libs.kotlinx.coroutines.test)
+        if (hasWorldTestFixtures) {
+            androidTestImplementation(testFixtures(project(":world")))
+        }
         androidTestImplementation(libs.androidx.test.core.ktx)
         androidTestImplementation(libs.androidx.test.ext.junit)
         androidTestImplementation(libs.androidx.test.runner)
