@@ -3608,7 +3608,8 @@ object GlesShaderCatalog {
                     if (uEmissiveMask > 0.5) {
                         emissive += base.rgb * tex.a;
                     }
-                    vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * (ndl * shadow);
+                    ${GlesSkyIblShaderSnippets.iblDiffuseAmbientSnippet("                    ")}
+                    vec3 accum = legacyAmb + uLightColor * (ndl * shadow);
                     ${blinnPhongPointLightsSnippet(d.highp, maxEs3PointLights, "                    ")}
                     vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);$legacyMirrorBlock
                     lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
