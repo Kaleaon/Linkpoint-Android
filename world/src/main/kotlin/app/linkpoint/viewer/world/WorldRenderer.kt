@@ -57,6 +57,8 @@ import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.GeometryBuildSpec
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
+import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
+import app.linkpoint.viewer.world.shared.OcclusionViewProj
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
@@ -85,6 +87,7 @@ import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import app.linkpoint.viewer.world.shared.SoftwareOcclusionPolicy
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -142,6 +145,8 @@ data class WorldStats(
     val lights: Int = 0,
     /** Objects frustum-culled during the latest sync. */
     val culled: Int = 0,
+    /** Objects hidden by CPU software Hi-Z occlusion culling during the latest sync. */
+    val occluded: Int = 0,
     /** Avatars currently simplified to JellyDoll silhouettes. */
     val jellyDolls: Int = 0,
     /** Current GPU texture memory in MB. */
@@ -1761,6 +1766,16 @@ class WorldRenderer(
         /** True while hidden by CameraInsideAlphaPolicy (issue #51). */
         var hiddenByCameraInsideAlpha = false
 
+        /** True while hidden by CPU software Hi-Z occlusion culling (preserving GPU buffers). */
+        var hiddenByOcclusion = false
+
+        /** Number of consecutive syncs this entity's GPU buffers have been retained while occluded. */
+        var occludedFramesRetained = 0
+
+        /** True when removed from the active Filament Scene for any visibility reason. */
+        val isHiddenInScene: Boolean
+            get() = hiddenByCameraInsideAlpha || hiddenByOcclusion
+
         /** Companion blended entity for mixed-face world objects (`0` when unsplit). */
         var blendEntity: Int = 0
 
@@ -1881,6 +1896,19 @@ class WorldRenderer(
     private val budgetedLightCandidatesScratch = ArrayList<LightCandidate>()
     private val lightBudgetScratch = LocalLightBudgeter.Scratch()
     private val sceneCullerScratch = SharedSceneCuller.Scratch()
+    private val occlusionViewProj = FloatArray(16)
+    private var occlusionViewProjValid = false
+    private val occlusionPbrAlphaResolver: (SimObject, Int) -> AlphaMode? = ::resolvePbrAlphaModeNoFetch
+
+    private fun buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? {
+        if (!SoftwareOcclusionPolicy.isEnabled(deviceTier, filter)) return null
+        if (!occlusionViewProjValid) return null
+        return OcclusionCullingConfig(
+            enabled = true,
+            viewProj = occlusionViewProj,
+            pbrAlphaModeForFace = occlusionPbrAlphaResolver,
+        )
+    }
     private val fadedLightsScratch = ArrayList<FadedNearbyLight>()
     private val nearbyLightsScratch = ArrayList<NearbyLight>()
     private val lightSpecsScratch = ArrayList<FilamentLightSpec>()
@@ -6465,12 +6493,14 @@ class WorldRenderer(
         val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
         val activeCubemapPose = activeFrameCubemapToken.pose
         frustumCuller = if (activeCubemapPose != null) {
+            occlusionViewProjValid = false
             CubemapCaptureCoordinator.buildCubemapFrustumCuller(
                 cubemapPose = activeCubemapPose,
                 near = CAMERA_NEAR,
                 far = effectiveDrawDist + 32f,
             )
         } else if (isEffectiveStereoPreviewActive()) {
+            occlusionViewProjValid = false
             val halfW = viewportWidth / 2
             val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
             val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
@@ -6487,9 +6517,17 @@ class WorldRenderer(
                 far = effectiveDrawDist + 32f,
             )
         } else {
+            val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
+            occlusionViewProjValid = OcclusionViewProj.buildFromCamera(
+                pose = pose,
+                aspect = safeAspect,
+                near = CAMERA_NEAR,
+                far = effectiveDrawDist + 32f,
+                outMatrix = occlusionViewProj,
+            )
             FrustumCuller.fromCamera(
                 pose = pose.copy(fovYDegrees = cullFovDegrees),
-                aspect = aspect.toFloat().coerceAtLeast(0.2f),
+                aspect = safeAspect,
                 near = CAMERA_NEAR,
                 far = effectiveDrawDist + 32f,
             )
@@ -7084,6 +7122,7 @@ class WorldRenderer(
             jellyDollStateVersion = avatarRenderer.jellyDollStateVersion,
             crowdBudget = SharedCrowdBudgetPolicy.resolve(RenderTierPolicy.forTier(deviceTier), currentBudget),
             maxDrawnObjects = effectiveMaxDrawnObjects(),
+            occlusionConfig = buildOcclusionConfig(filter),
         )
     }
 
@@ -7265,9 +7304,12 @@ class WorldRenderer(
             cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
             mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
             scratch = sceneCullerScratch,
+            occlusionConfig = buildOcclusionConfig(filter),
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
+        val occludedLocalIds = culling.occludedLocalIds
+        val occludedCount = culling.occludedCount
         lastVisibleCandidateIds.clear()
         for (c in candidates) {
             lastVisibleCandidateIds += c.obj.localId
@@ -7863,6 +7905,13 @@ class WorldRenderer(
                 val e = it.next()
                 if (e.key !in keep) {
                     val evicted = e.value
+                    if (occludedLocalIds.isNotEmpty() &&
+                        e.key in occludedLocalIds &&
+                        evicted.occludedFramesRetained < OCCLUSION_BUFFER_RETENTION_FRAMES
+                    ) {
+                        evicted.occludedFramesRetained++
+                        continue
+                    }
                     it.remove()
                     readyAttachmentsVersion++
                     if (evicted.owner === scene) {
@@ -7897,12 +7946,13 @@ class WorldRenderer(
             pendingEvictedDrawn.clear()
         }
         avatarRevealCoordinator.pruneAbsent(drawn.keys)
-        // Issue #51: hide all-alpha-blend objects whose bounds contain the
-        // camera (glass sheet = full-screen tint overlay); restore on exit.
+        // Issue #51 + software Hi-Z occlusion: hide camera-enclosing alpha sheets and
+        // briefly occluded entities while preserving GPU buffers; restore immediately on exit/unhide.
         sceneRemoveBatch.clear()
         sceneAddBatch.clear()
-        for (d in drawn.values) {
-            val hide = CameraInsideAlphaPolicy.shouldHide(
+        for ((localId, d) in drawn) {
+            val prevHidden = d.isHiddenInScene
+            val hideByAlpha = CameraInsideAlphaPolicy.shouldHide(
                 shaderPaths = d.appliedShaderPath,
                 isAvatarOrAttachment = d.ownerAvatarLocalId != null || d.isSelfAvatar ||
                     d.isBodyAttachment || d.isSelfAttachment,
@@ -7911,9 +7961,15 @@ class WorldRenderer(
                 halfExtents = d.worldHalfExtents,
                 worldRot = d.worldCenterRot,
             )
-            if (hide != d.hiddenByCameraInsideAlpha) {
-                d.hiddenByCameraInsideAlpha = hide
-                setDrawnSceneHidden(d, hide, hideBatch = sceneRemoveBatch, showBatch = sceneAddBatch)
+            val hideByOcclusion = localId !in keep && occludedLocalIds.isNotEmpty() && localId in occludedLocalIds
+            if (!hideByOcclusion) {
+                d.occludedFramesRetained = 0
+            }
+            d.hiddenByCameraInsideAlpha = hideByAlpha
+            d.hiddenByOcclusion = hideByOcclusion
+            val nowHidden = d.isHiddenInScene
+            if (nowHidden != prevHidden) {
+                setDrawnSceneHidden(d, nowHidden, hideBatch = sceneRemoveBatch, showBatch = sceneAddBatch)
             }
         }
         sceneRemoveBatch.flush { entities -> scene.removeEntities(entities) }
@@ -8003,6 +8059,7 @@ class WorldRenderer(
             attachments = attachments,
             texturesPending = textureFetcherRef.pending,
             culled = culled,
+            occluded = occludedCount,
             jellyDolls = avatarRenderer.jellyDollCount(),
             gpuSkinned = drawn.values.count { it.isGpuSkinned },
             waterPrims = waterHiddenLocalIds.size,
@@ -10156,7 +10213,7 @@ class WorldRenderer(
             currentPrimaryFaceIndices = d.primaryFaceIndices,
             currentBlendFaceIndices = d.blendFaceIndices,
             plan = plan,
-            hiddenInScene = d.hiddenByCameraInsideAlpha,
+            hiddenInScene = d.isHiddenInScene,
             createCompanionEntity = {
                 EntityManager.get().create().also { ent ->
                     tm.create(ent)
@@ -16526,6 +16583,9 @@ class WorldRenderer(
 
         /** Camera near/far planes (design §6, E-7: the near plane is also the sun-split near input). */
         const val CAMERA_NEAR = 0.1f
+
+        /** Number of sync ticks to preserve GPU buffers of occluded entities via setDrawnSceneHidden before evicting. */
+        internal const val OCCLUSION_BUFFER_RETENTION_FRAMES = 120
         const val CAMERA_FAR = 1100f
         val WHITE_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
         val INVISIBLE_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 0f), 1f, 1f, 0f)

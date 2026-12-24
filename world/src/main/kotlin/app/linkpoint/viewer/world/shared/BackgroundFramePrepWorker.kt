@@ -233,6 +233,7 @@ class BackgroundFramePrepWorker(
         val reflectionCuller: FrustumCuller? = null,
         val localProbeVolume: LocalProbeCullingVolume? = null,
         val planarMirrorCuller: FrustumCuller? = null,
+        val occlusionConfig: OcclusionCullingConfig? = null,
     )
 
     /** One queued predictive preload texture ID paired with its merged [PredictiveTextureUsageHint]. */
@@ -339,6 +340,7 @@ class BackgroundFramePrepWorker(
             )
         }
         val snap = latest ?: return false
+        if (snap.culling.pendingOcclusionCount > 0) return false
         return snap.matches(
             sceneVersion = sceneVersion,
             camPos = camPos,
@@ -394,6 +396,7 @@ class BackgroundFramePrepWorker(
         localProbeVolume: LocalProbeCullingVolume? = null,
         planarMirrorCuller: FrustumCuller? = null,
         planarMirrorLocalId: Long? = null,
+        occlusionConfig: OcclusionCullingConfig? = null,
     ) {
         if (closed || cullingParams.bypassBackgroundPrepCache) return
         if (hasFreshOrInFlight(
@@ -456,6 +459,7 @@ class BackgroundFramePrepWorker(
             localProbeVolume = localProbeVolume,
             planarMirrorCuller = planarMirrorCuller,
             planarMirrorLocalId = if (planarMirrorCuller != null) planarMirrorLocalId else null,
+            occlusionConfig = occlusionConfig,
         )
     }
 
@@ -494,6 +498,7 @@ class BackgroundFramePrepWorker(
         localProbeVolume: LocalProbeCullingVolume? = null,
         planarMirrorCuller: FrustumCuller? = null,
         planarMirrorLocalId: Long? = null,
+        occlusionConfig: OcclusionCullingConfig? = null,
     ) {
         if (closed) return
         val versionAtSchedule = scene.structuralVersion
@@ -502,6 +507,9 @@ class BackgroundFramePrepWorker(
         val derenderedCopy = if (derenderedIds.isEmpty()) emptySet() else HashSet(derenderedIds)
         val exemptCopy = if (exemptLocalIds.isEmpty()) emptySet() else HashSet(exemptLocalIds)
         val priorVisibleCopy = if (priorVisibleLocalIds.isEmpty()) emptySet() else HashSet(priorVisibleLocalIds)
+        val occlusionConfigCopy = occlusionConfig?.let { cfg ->
+            cfg.copy(viewProj = cfg.viewProj?.copyOf())
+        }
         val reflectionEnabled = reflectionCuller != null
         val effectiveMirrorId = if (planarMirrorCuller != null) planarMirrorLocalId else null
         val request =
@@ -541,6 +549,7 @@ class BackgroundFramePrepWorker(
                 reflectionCuller = reflectionCuller,
                 localProbeVolume = localProbeVolume,
                 planarMirrorCuller = planarMirrorCuller,
+                occlusionConfig = occlusionConfigCopy,
             )
         val taskToSubmit: Pair<PendingCullRequest, Long>? =
             synchronized(cullLock) {
@@ -606,6 +615,7 @@ class BackgroundFramePrepWorker(
                     localProbeVolume = request.localProbeVolume,
                     planarMirrorCuller = request.planarMirrorCuller,
                     scratch = sceneCullerScratch,
+                    occlusionConfig = request.occlusionConfig,
                 )
             val prepared =
                 PreparedScene(
