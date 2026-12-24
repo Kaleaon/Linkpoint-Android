@@ -537,7 +537,7 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(2.dp)
                 .absoluteOffset { IntOffset(splitXPx - lineHalfWidthPx, 0) }
-                .background(cs.inverseOnSurface.copy(alpha = 0.92f)),
+                .background(cs.inverseOnSurface.copy(alpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else 0.92f)),
         )
 
         // Dedicated 48dp touch strip centered on the split line so drags move the seam
@@ -622,7 +622,7 @@ private fun SplitBadgePill(
     ThemedSurface(
         modifier = modifier,
         shape = look.badgeShape,
-        containerColor = cs.hudOverlaySurface(look, cs.surfaceContainerLowest),
+        containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
         borderColor = cs.hudOverlayBorderColor(look),
     ) {

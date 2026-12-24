@@ -88,10 +88,10 @@ class UiSemanticTokenGuardrailTest {
      * `viewer/ui/` (verified non-text decorative, sheet, or legacy fills).
      *
      * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` or
-     * `ColorScheme.hudDisabledOverlaySurface(look)` (`0.95f` alpha floor) to preserve >= 4.5:1
-     * WCAG 2.1 AA contrast across all 128 canonical palette modes over `#000000` and `#FFFFFF`
-     * scenes. Do not add new files or increase ceilings here; lower or remove entries as
-     * remaining usages are migrated.
+     * `ColorScheme.hudDisabledOverlaySurface(look)` (`0.95f` alpha floor, `1.0f` in Brutalist
+     * mode) to preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes over
+     * `#000000` and `#FFFFFF` scenes. Do not add new files or increase ceilings here; lower or
+     * remove entries as remaining usages are migrated.
      */
     private val legacySubFloorHudSurfaceFillCeilings = mapOf(
         "AnimationExplorerPanel.kt" to 1,
@@ -441,7 +441,7 @@ class UiSemanticTokenGuardrailTest {
 
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
-        "components/AccessibleControls.kt",
+        "components/AccessibleModalOverlayHost.kt",
     )
 
     private val rawDropdownMenuExemptFiles = setOf(
