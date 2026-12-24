@@ -23,6 +23,7 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -3058,6 +3059,12 @@ class UiLocalizationCoverageTest {
         ConnectionState.entries.forEach { record("ConnectionState.${it.name}", it.labelRes()) }
         GridSearchLandType.entries.forEach { record("GridSearchLandType.${it.name}", it.labelRes()) }
         GridSearchPlaceCategory.entries.forEach { record("GridSearchPlaceCategory.${it.name}", it.labelRes()) }
+        ParcelCategory.entries.forEach { record("ParcelCategory.${it.name}", it.labelRes()) }
+        assertEquals(
+            "ParcelCategory.labelRes() entries must be distinct",
+            ParcelCategory.entries.size,
+            ParcelCategory.entries.map { it.labelRes() }.toSet().size,
+        )
         GridSearchSortOrder.entries.forEach { record("GridSearchSortOrder.${it.name}", it.labelRes()) }
         GridSearchTab.entries.forEach { record("GridSearchTab.${it.name}", it.labelRes()) }
         MaturityRating.entries.forEach { record("MaturityRating.${it.name}", it.labelRes()) }
@@ -4567,6 +4574,16 @@ class UiLocalizationCoverageTest {
             R.string.settings_theme_combo_art_deco_gold_label,
             artDecoCombo.copy(labelRes = null).localizedLabelResOrNull(),
         )
+        val skeuomorphCombo = LayoutPacks.FEATURED_COMBOS.firstOrNull { it.id == "skeuomorph_cassette" }
+        assertNotNull("Expected skeuomorph_cassette in LayoutPacks.FEATURED_COMBOS", skeuomorphCombo)
+        assertEquals(
+            R.string.settings_theme_combo_skeuomorph_cassette_label,
+            skeuomorphCombo!!.localizedLabelResOrNull(),
+        )
+        assertEquals(
+            R.string.settings_theme_combo_skeuomorph_cassette_label,
+            skeuomorphCombo.copy(labelRes = null).localizedLabelResOrNull(),
+        )
         for (combo in LayoutPacks.FEATURED_COMBOS) {
             assertNotNull("Missing labelRes on featured combo ${combo.id}", combo.labelRes)
             assertNotNull(
@@ -4629,7 +4646,7 @@ class UiLocalizationCoverageTest {
                 add(key)
             }
         }
-        assertEquals("Expected 186 canonical theme catalog keys", 186, requiredCatalogKeys.size)
+        assertEquals("Expected 187 canonical theme catalog keys", 187, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
         for (dirName in localeDirs) {
             val catalog = parseStringMap(File(File(resDir, dirName), "strings_settings.xml"))

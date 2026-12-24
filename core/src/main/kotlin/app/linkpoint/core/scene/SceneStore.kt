@@ -650,7 +650,7 @@ class SceneStore(
         val selfId = currentSelfAvatarId()
         val affectsSelf = isSelfAvatarOrDescendant(existing, selfId, currentSelfLocalId(selfId))
         val rootWorldTransform = worldTransform(existing)
-        val wasAttached = isAttachedObject(existing)
+        val wasAttached = isAttached(existing)
         val removed = objects.remove(localId) ?: return false
         val _ = motionStates.remove(localId)
         val _ = activeMovingIds.remove(localId)
@@ -1505,7 +1505,7 @@ class SceneStore(
                             (killedSelfLocalId != null && c.localId == killedSelfLocalId)
                         )
                     val rootWorldTransform = existing?.let(::worldTransform)
-                    val wasAttached = existing != null && isAttachedObject(existing)
+                    val wasAttached = existing != null && isAttached(existing)
                     val removed = objects.remove(c.localId)
                     motionStates.remove(c.localId)
                     activeMovingIds.remove(c.localId)
@@ -1890,7 +1890,13 @@ class SceneStore(
         return null
     }
 
-    private fun isAttachedObject(o: SimObject): Boolean {
+    /**
+     * Returns true if [o] is worn as an attachment — either carrying a non-zero
+     * [SimObject.attachmentPoint] directly or descending from an avatar or an ancestor
+     * with a non-zero attachment point (handling attachments that arrive before the wearing
+     * avatar object is present in [SceneStore]).
+     */
+    fun isAttached(o: SimObject): Boolean {
         if (o.isAvatar) return false
         if (o.attachmentPoint != 0) return true
         if (o.parentId == 0L) return false
@@ -1904,6 +1910,11 @@ class SceneStore(
         }
         return false
     }
+
+    /**
+     * Returns true if [o] is eligible to be a sit target (neither an avatar nor a worn attachment).
+     */
+    fun canSitOn(o: SimObject): Boolean = !o.isAvatar && !isAttached(o)
 
     private fun recordKilledFullId(fullId: java.util.UUID, isAttached: Boolean) {
         val _ = killedFullIds.merge(fullId, isAttached) { prev, next -> prev || next }
@@ -2330,7 +2341,7 @@ class SceneStore(
 
     private fun recordMediaAndWaterDirty(prev: SimObject?, next: SimObject) {
         if (prev?.fullId != null && prev.fullId != next.fullId) {
-            recordKilledFullId(prev.fullId, isAttached = isAttachedObject(prev))
+            recordKilledFullId(prev.fullId, isAttached = isAttached(prev))
         }
         val mediaChanged = if (prev == null) {
             next.mediaVersion != null
