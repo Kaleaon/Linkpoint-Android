@@ -1,5 +1,6 @@
 package app.linkpoint.core.sim
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
@@ -27,6 +28,8 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -473,6 +476,123 @@ class LocalGridIarAssetAndBulkUpdateTest {
         } finally {
             val _ = runCatching { session.logout() }
             scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `LocalGridServer rejects over-capacity batches atomically while preserving inventory assets during trims`(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-iar-capacity").toFile()
+        val budgetBytes = 400L
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            config = LocalGridServerConfig(maxImportedAssetBytes = budgetBytes, maxImportedAssetCount = 4),
+        ).start()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "iar-capacity-test"))
+            val seedResponse = http.post(
+                login.seedCapability,
+                Llsd.toXml(listOf("ViewerAsset")).toByteArray(Charsets.UTF_8),
+                "application/llsd+xml",
+            )
+            assertEquals(200, seedResponse.status)
+            val viewerAssetUrl = Llsd.parseXml(seedResponse.body).asLlsdMap()!!["ViewerAsset"] as String
+
+            fun makeParsed(vararg entries: Pair<UUID, ByteArray>): IarInspectResult {
+                val rootId = UUID.randomUUID()
+                val folderId = UUID.randomUUID()
+                val assets = LinkedHashMap<UUID, IarArchiveAsset>()
+                val items = entries.mapIndexed { idx, (assetId, bytes) ->
+                    assets[assetId] = IarArchiveAsset(
+                        assetId = assetId,
+                        assetType = 7,
+                        path = "assets/${assetId}_notecard.txt",
+                        data = bytes,
+                    )
+                    IarArchiveItem(
+                        id = UUID.randomUUID(),
+                        parentFolderId = folderId,
+                        name = "Asset $idx",
+                        assetType = 7,
+                        invType = 7,
+                        assetId = assetId,
+                    )
+                }
+                return IarInspectResult(
+                    majorVersion = 0,
+                    minorVersion = 3,
+                    creatorName = "Ada",
+                    createdAtEpochSec = 1_700_000_000L,
+                    rootFolderId = rootId,
+                    folders = listOf(IarArchiveFolder(folderId, rootId, "Capacity Pack", "inventory/Capacity Pack")),
+                    items = items,
+                    assets = assets,
+                    assetEntryCount = assets.size,
+                )
+            }
+
+            val assetA = UUID.randomUUID()
+            val assetB = UUID.randomUUID()
+            val assetC = UUID.randomUUID()
+            val assetD = UUID.randomUUID()
+            val assetE = UUID.randomUUID()
+            val bytesA = ByteArray(100) { 0x11 }
+            val bytesB = ByteArray(100) { 0x22 }
+            val bytesC = ByteArray(100) { 0x33 }
+            val bytesD = ByteArray(100) { 0x44 }
+            val bytesE = ByteArray(100) { 0x55 }
+
+            // Fill budget exactly: A, B, C, D -> 400 / 400 bytes.
+            val _ = server.importParsedIar(
+                makeParsed(assetA to bytesA, assetB to bytesB, assetC to bytesC, assetD to bytesD),
+            )
+            assertEquals(400L, server.importedAssetBytesTotal)
+            assertEquals(4, server.importedAssetCount)
+
+            val beforeItems = server.libraryItemsSnapshot()
+            val beforeFolders = server.libraryFoldersSnapshot()
+
+            val rejected = assertThrows(IarLimitExceededException::class.java) {
+                server.importParsedIar(makeParsed(assetA to ByteArray(200)))
+            }
+            assertEquals(IarLimitType.MAX_IMPORTED_ASSET_BYTES, rejected.limitType)
+            val oversized = assertThrows(IarLimitExceededException::class.java) {
+                server.importParsedIar(makeParsed(assetA to ByteArray(500), assetE to bytesE))
+            }
+            assertEquals(IarLimitType.MAX_IMPORTED_ASSET_BYTES, oversized.limitType)
+            assertEquals(beforeItems, server.libraryItemsSnapshot())
+            assertEquals(beforeFolders, server.libraryFoldersSnapshot())
+            assertEquals(400L, server.importedAssetBytesTotal)
+            assertNull(server.importedAssetBytes(assetE))
+
+            val rejectedCount = assertThrows(IarLimitExceededException::class.java) {
+                server.importParsedIar(makeParsed(assetE to ByteArray(0)))
+            }
+            assertEquals(IarLimitType.MAX_IMPORTED_ASSET_COUNT, rejectedCount.limitType)
+            assertEquals(beforeItems, server.libraryItemsSnapshot())
+            assertEquals(beforeFolders, server.libraryFoldersSnapshot())
+
+            // The authoritative data must survive each trim tier, including aggressive trim.
+            val retained = mapOf(assetA to bytesA, assetB to bytesB, assetC to bytesC, assetD to bytesD)
+            for (tier in listOf(MemoryTrimTier.MODERATE, MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE)) {
+                server.trimMemory(tier)
+                assertEquals(400L, server.importedAssetBytesTotal)
+                assertEquals(4, server.importedAssetCount)
+                assertEquals(beforeItems, server.libraryItemsSnapshot())
+                for ((id, bytes) in retained) {
+                    assertArrayEquals(bytes, server.importedAssetBytes(id))
+                    val response = http.get("$viewerAssetUrl?asset_id=$id")
+                    assertEquals(200, response.status)
+                    assertArrayEquals(bytes, response.body)
+                }
+            }
+        } finally {
             server.close()
             val _ = dir.deleteRecursively()
         }
