@@ -6,7 +6,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,7 +56,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +95,9 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -524,7 +525,6 @@ internal fun CommandPaletteSheetContent(
             CommandPaletteCategoryRow(
                 selected = selectedCategory,
                 onSelect = { cat ->
-                    performHaptic(HapticEffect.CHIP_TAP)
                     selectedCategory = cat
                     selectedEntryId = null
                 },
@@ -876,7 +876,7 @@ private fun CommandPaletteSearchBar(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.buttonShape)
-                        .clickable(role = Role.Button, onClick = onClear)
+                        .audioClickable(role = Role.Button, onClick = onClear)
                         .semantics { contentDescription = clearCd }
                         .testTag("command_palette_clear_button"),
                 ) {
@@ -894,7 +894,11 @@ private fun CommandPaletteSearchBar(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.buttonShape)
-                        .clickable(role = Role.Button, onClick = onVoiceClick)
+                        .audioClickable(
+                            role = Role.Button,
+                            sound = if (isListening) UiInteractionSound.TOGGLE_OFF else null,
+                            onClick = onVoiceClick,
+                        )
                         .semantics {
                             contentDescription = voiceCd
                             stateDescription = voiceStateDesc
@@ -953,10 +957,12 @@ private fun CommandPaletteCategoryRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(look.chipShape)
                     .linkpointBringIntoViewOnFocus()
-                    .clickable(role = Role.Tab) { onSelect(cat) }
-                    .semantics {
-                        this.selected = isSelected
-                    }
+                    .audioSelectable(
+                        selected = isSelected,
+                        role = Role.Tab,
+                        hapticEffect = HapticEffect.CHIP_TAP,
+                        onClick = { onSelect(cat) },
+                    )
                     .testTag("command_palette_category_${cat.name.lowercase()}"),
             ) {
                 ThemedSurface(
@@ -1135,9 +1141,12 @@ private fun SlotEditorRow(
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
                             .linkpointBringIntoViewOnFocus()
-                            .clickable(role = Role.RadioButton) { onValueChange(opt.value) }
+                            .audioSelectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = { onValueChange(opt.value) },
+                            )
                             .semantics {
-                                selected = isSelected
                                 contentDescription = chipCd
                             }
                             .testTag("command_palette_slot_${entryId}_${slot.key}_${opt.value}"),
@@ -1203,7 +1212,7 @@ private fun CommandRoutineRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clickable(enabled = !disabled, role = Role.Button, onClick = onRun)
+            .audioClickable(enabled = !disabled, role = Role.Button, onClick = onRun)
             .semantics(mergeDescendants = true) { contentDescription = runCd }
             .padding(
                 start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
@@ -1277,7 +1286,7 @@ private fun CommandActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clickable(enabled = !disabled, role = Role.Button, onClick = onSelectOrRun)
+            .audioClickable(enabled = !disabled, role = Role.Button, onClick = onSelectOrRun)
             .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
