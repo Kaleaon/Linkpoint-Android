@@ -1844,7 +1844,7 @@
     <plurals name="outfits_hygiene_cleaned_broken_fragment">
         <item quantity="other">壊れたリンク %1$d 件を削除しました</item>
     </plurals>
-    <string name="outfits_hygiene_cleaned_combined">%1$s。%2$s。</string>
+    <string name="outfits_hygiene_cleaned_combined">%1$sおよび%2$s。</string>
     <plurals name="outfits_hygiene_cleaned_empty">
         <item quantity="other">空の衣装フォルダー %1$d 件を削除しました。</item>
     </plurals>
@@ -1861,7 +1861,7 @@
     <plurals name="outfits_hygiene_confirm_broken_fragment">
         <item quantity="other">壊れたリンク %1$d 件を削除し</item>
     </plurals>
-    <string name="outfits_hygiene_confirm_combined_body">%1$s、%2$s？</string>
+    <string name="outfits_hygiene_confirm_combined_body">%1$sおよび%2$sを実行しますか？</string>
     <plurals name="outfits_hygiene_confirm_empty_body">
         <item quantity="other">空の衣装フォルダー %1$d 件をゴミ箱に移動しますか？</item>
     </plurals>

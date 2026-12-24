@@ -99,7 +99,6 @@ class UiSemanticTokenGuardrailTest {
         "ControllerMappingDiagram.kt" to 1,
         "GestureEditorDialog.kt" to 2,
         "GesturesScreen.kt" to 2,
-        "GridSearchScreen.kt" to 1,
         "GridSplashPanel.kt" to 2,
         "HelpAndGridStatusScreen.kt" to 1,
         "PresenceAndLogsUi.kt" to 1,
@@ -531,7 +530,7 @@ class UiSemanticTokenGuardrailTest {
     /**
      * Narrow allowlist for any non-comment, non-import [CircleShape] reference (including helper
      * functions and property assignments outside direct composable arguments). Restricted strictly
-     * to the 3 geometric optics files and 5 shell / skin-native / core shape-inspection files.
+     * to the 3 geometric optics files and 4 shell / skin-native / core shape-inspection files.
      */
     private val circleShapeExpressionAllowlist = setOf(
         // Geometric viewport optics
@@ -540,7 +539,6 @@ class UiSemanticTokenGuardrailTest {
         "WorldViewportLabelsAndReticle.kt",
         // Shell & skin-native circular controls / core shape-inspection utilities
         "WorldChatBarSupport.kt",
-        "components/DesktopChromeControls.kt",
         "components/LiquidGlassShaders.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedControls.kt",
@@ -558,11 +556,11 @@ class UiSemanticTokenGuardrailTest {
      * `CardStyle.CHAMFER` or `HudOverlayCornerStyle.CHAMFER`.
      */
     private val drawRoundRectNonChamferAllowlist = mapOf(
-        "AppearancePicker.kt" to 24,
+        "AppearancePicker.kt" to 23,
         "ControllerMappingDiagram.kt" to 1,
         "HudOverlayLayoutControls.kt" to 3,
         "ProjectedWorldLabelOverlay.kt" to 1,
-        "components/LiquidGlassShaders.kt" to 16,
+        "components/LiquidGlassShaders.kt" to 12,
         "components/SegmentedMeter.kt" to 1,
         "components/SkinNativeControls.kt" to 10,
         "components/ThemedControls.kt" to 1,
