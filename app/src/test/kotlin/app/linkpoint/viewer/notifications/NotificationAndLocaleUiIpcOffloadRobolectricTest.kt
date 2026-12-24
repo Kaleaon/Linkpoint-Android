@@ -45,6 +45,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.NotificationsSettingsPanel
+import app.linkpoint.viewer.ui.observeFutureResumes
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -139,6 +140,34 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
     }
 
     @Test
+    fun resumeObserverIgnoresOnlySynchronousCatchUpAndHandlesEveryFutureResume() {
+        composeRule.runOnUiThread {
+            for (initialState in listOf(Lifecycle.State.STARTED, Lifecycle.State.RESUMED)) {
+                val owner = object : LifecycleOwner {
+                    val registry = LifecycleRegistry(this)
+                    override val lifecycle: Lifecycle get() = registry
+                }
+                owner.registry.currentState = initialState
+                var checks = 0
+                val observer = owner.lifecycle.observeFutureResumes { checks++ }
+                try {
+                    assertEquals(0, checks)
+                    if (initialState == Lifecycle.State.RESUMED) {
+                        owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                    }
+                    owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+                    assertEquals(1, checks)
+                    owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                    owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+                    assertEquals(2, checks)
+                } finally {
+                    owner.lifecycle.removeObserver(observer)
+                }
+            }
+        }
+    }
+
+    @Test
     fun notificationsSettingsPanelOffloadsOsStatusCheckOnCompositionResumeAndPermissionResult() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val sp = app.getSharedPreferences("notif_panel_io_test_${UUID.randomUUID()}", Context.MODE_PRIVATE)
@@ -175,9 +204,9 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
         val composedLifecycle = AtomicReference<Lifecycle>()
 
         try {
-            // Drive the actual view-tree lifecycle, rather than a synthetic registry
-            // that can advance state without refreshing the panel under Robolectric.
-            val _ = scenario.moveToState(Lifecycle.State.STARTED)
+            // Compose's UI test registry only exposes roots of visible resumed activities.
+            // Keep the initial phase visible, then pause and resume between checks.
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.byKey("ink")) {
                     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -202,7 +231,7 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
                 }
             }
             assertEquals(composeRule.activity.lifecycle, composedLifecycle.get())
-            assertEquals(Lifecycle.State.STARTED, scenario.state)
+            assertEquals(Lifecycle.State.RESUMED, composedLifecycle.get().currentState)
 
             // Before IO finishes, initialEnabled defaults to POST_NOTIFICATIONS granted (true),
             // so the blocked banner does not falsely flash.
@@ -223,6 +252,8 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             val _ = composeRule.onNodeWithTag("settings_notifications_blocked_banner").assertIsDisplayed()
 
             // ON_RESUME triggers another off-main-thread check returning true -> banner hides.
+            val _ = scenario.moveToState(Lifecycle.State.STARTED)
+            assertEquals(Lifecycle.State.STARTED, scenario.state)
             checkResult.set(true)
             checkEntered.set(CountDownLatch(1))
             allowCheck.set(CountDownLatch(1))
