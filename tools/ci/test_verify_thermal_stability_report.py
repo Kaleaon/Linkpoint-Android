@@ -1817,6 +1817,116 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         self.assertIn("--validate-baseline build/reports/thermal_stability_baseline_candidate.json", step_block)
         self.assertIn('exit "$REPORT_RC"', step_block)
 
+    def test_allow_ceiling_breach_candidate_writes_candidate_with_warnings_while_default_mode_fails(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "thermal-stability-baseline-refresh.yml")
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report_dir = root / "reports"
+            report_dir.mkdir()
+            breached_report = _valid_report(
+                "filament",
+                oscillation_count=6,
+                recovery_tier="BALANCED",
+                saw_balanced_to_full=False,
+            )
+            breached_report["passed"] = False
+            breached_report["phases"][0]["pacingBudgetPassed"] = False
+            breached_report["phases"][0]["finalEmaFrameTimeMs"] = 60.0
+            breached_report["phases"][0]["emaFrameTimeMs"] = 60.0
+            breached_report["phases"][0]["maxEmaFrameTimeMs"] = 65.0
+            breached_report["phases"][0]["pacingRatio"] = 60.0 / 16.67
+            breached_report["violations"] = [
+                "[filament] Phase nominal exceeded pacing budget: ratio=3.60, limit=2.60"
+            ]
+            (report_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(breached_report), encoding="utf-8"
+            )
+            (report_dir / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")), encoding="utf-8"
+            )
+            (report_dir / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+
+            # Default PR mode fails with exit 1 and ::error annotations.
+            pr_err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(pr_err):
+                rc_pr = verifier.main([
+                    "--results-dir", str(report_dir),
+                    "--baseline", baseline_path,
+                ])
+            self.assertEqual(rc_pr, 1)
+            self.assertIn("::error::", pr_err.getvalue())
+
+            # Refresh mode with --allow-ceiling-breach-candidate + --write-baseline emits ::warning
+            # annotations, renders reviewer callout, writes valid candidate JSON, and exits 0.
+            candidate_path = root / "thermal_stability_baseline_candidate.json"
+            summary_path = root / "refresh_summary.md"
+            refresh_err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(refresh_err):
+                rc_refresh = verifier.main([
+                    "--results-dir", str(report_dir),
+                    "--baseline", baseline_path,
+                    "--write-baseline", str(candidate_path),
+                    "--soft-threshold-pct", "20",
+                    "--hard-threshold-pct", "30",
+                    "--provenance-commit-sha", "abcdef0123456789abcdef0123456789abcdef01",
+                    "--provenance-timestamp-utc", "2026-12-23T05:30:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--provenance-workflow", "Thermal Stability Baseline Refresh",
+                    "--provenance-run-id", "51257371040",
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                    "--summary-file", str(summary_path),
+                ])
+            self.assertEqual(rc_refresh, 0)
+            self.assertTrue(candidate_path.is_file())
+            stderr_text = refresh_err.getvalue()
+            self.assertIn("::warning::", stderr_text)
+            self.assertIn("oscillationCount 6", stderr_text)
+            self.assertIn("exceeded pacing budget", stderr_text)
+            self.assertNotIn("::error::", stderr_text)
+            summary_md = summary_path.read_text(encoding="utf-8")
+            self.assertIn("Candidate Baseline Threshold & Pacing Violations (Review Required)", summary_md)
+            self.assertIn("oscillationCount 6", summary_md)
+
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_val = verifier.main([
+                    "--validate-baseline", str(candidate_path),
+                    "--require-run-provenance",
+                    "--check-refresh-workflow", workflow_path,
+                ])
+            self.assertEqual(rc_val, 0)
+
+            # Using --allow-ceiling-breach-candidate without --write-baseline is rejected.
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    verifier.main([
+                        "--results-dir", str(report_dir),
+                        "--baseline", baseline_path,
+                        "--allow-ceiling-breach-candidate",
+                    ])
+            self.assertNotEqual(ctx.exception.code, 0)
+
+            # Structural errors (e.g. missing diagnostics snapshots) still fail even in refresh mode.
+            no_diag_dir = root / "no_diag_reports"
+            no_diag_dir.mkdir()
+            (no_diag_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(breached_report), encoding="utf-8"
+            )
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_no_diag = verifier.main([
+                    "--results-dir", str(no_diag_dir),
+                    "--baseline", baseline_path,
+                    "--write-baseline", str(root / "no_diag_candidate.json"),
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                ])
+            self.assertEqual(rc_no_diag, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

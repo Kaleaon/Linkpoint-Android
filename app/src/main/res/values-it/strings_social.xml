@@ -478,6 +478,13 @@
     <string name="outfits_worn_attachment_touched">%1$s toccato.</string>
     <string name="outfits_worn_layer">%1$s · Livello %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Parte del corpo richiesta</string>
+    <string name="parcel_action_eject_and_ban">Espelli e banna</string>
+    <string name="parcel_action_eject_only">Solo espelli</string>
+    <string name="parcel_action_unfreeze">Scongela</string>
+    <string name="parcel_eject_confirm_message">Rimuovi questo residente dalla tua particella, oppure espellilo e aggiungilo alla lista ban della particella.</string>
+    <string name="parcel_eject_confirm_title">Espellere %1$s?</string>
+    <string name="parcel_freeze_confirm_message">Congela questo residente sul posto nella tua particella, oppure scongelalo per ripristinare il movimento.</string>
+    <string name="parcel_freeze_confirm_title">Congelare %1$s?</string>
     <string name="radar_action_derender">Nascondi</string>
     <string name="radar_action_estate_ban">Escludi dalla tenuta</string>
     <string name="radar_action_freeze">Blocca</string>

@@ -3,8 +3,11 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -43,7 +46,9 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     zenMode: Boolean,
     hudTopClearance: Dp,
     topBannerMaxWidth: Dp,
+    topBannerStartPadding: Dp = 12.dp,
     topBannerEndPadding: Dp = 12.dp,
+    topBannerMaxHeight: Dp = Dp.Unspecified,
     onHeightChanged: (Int) -> Unit,
     host: ViewerHost,
     renderer: WorldRenderEngine,
@@ -84,6 +89,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .padding(
+                top = hudTopClearance,
                 bottom = thumbDockBottomPadding,
                 start = 12.dp,
                 end = 12.dp,
@@ -94,7 +100,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
             .fillMaxWidth()
             .padding(
                 top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
-                start = 12.dp,
+                start = topBannerStartPadding,
                 end = topBannerEndPadding,
             )
     }
@@ -106,6 +112,15 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
         Box(
             modifier = Modifier
                 .widthIn(max = topBannerMaxWidth)
+                .then(
+                    if (topBannerMaxHeight != Dp.Unspecified) {
+                        Modifier
+                            .heightIn(max = topBannerMaxHeight)
+                            .verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    },
+                )
                 .onSizeChanged { onHeightChanged(it.height) }
                 .testTag("world_top_center_banner_slot"),
             contentAlignment = slotAlignment,
