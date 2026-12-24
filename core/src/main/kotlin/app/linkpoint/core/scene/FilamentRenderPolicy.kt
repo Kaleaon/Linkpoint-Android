@@ -70,6 +70,10 @@ data class FilamentPowerLoadPolicy(
     /** Directional PCF shadow reception inside planar mirror passes requires normal power, thermal, GPU, and budget headroom. */
     val allowPlanarMirrorShadows: Boolean
         get() = !isConstrained
+
+    /** Local point-light 6-face shadow maps require normal power, thermal, GPU, and budget headroom. */
+    val allowPointLightShadows: Boolean
+        get() = !isConstrained
 }
 
 /**
@@ -210,13 +214,12 @@ data class FilamentViewQualityPlan(
 )
 
 /**
- * Resolved Filament 1.81 `View.FogOptions` configuration.
+ * Resolved Filament `View.FogOptions` configuration.
  *
  * Linkpoint world space is Z-up, whereas Filament's built-in `View.FogOptions` assumes Y-up
- * (`worldPosition.y - fog.height`) and applies across unlit/device-domain layers. Therefore
- * view fog is disabled by default (underwater fog is already handled in Z-up shaders) and,
- * even when explicitly enabled for diagnostics, disables Y-up height falloff, IBL fog color
- * injection, and radial in-scattering so it cannot create a screen-covering white haze oval.
+ * (`worldPosition.y - fog.height`) and applies across unlit/device-domain layers. Built-in
+ * `View.FogOptions` is therefore permanently disabled in favor of Z-up shader aerial perspective
+ * ([FilamentAerialFogPlan]) above water and `pbr_water_fog.glsl` below water.
  */
 data class FilamentViewFogPlan(
     val enabled: Boolean,
@@ -232,6 +235,27 @@ data class FilamentViewFogPlan(
     val colorR: Float,
     val colorG: Float,
     val colorB: Float,
+)
+
+/**
+ * Resolved Z-up above-water aerial perspective parameters forwarded into Filament lit world
+ * shaders (`pbr_aerial_fog.glsl`). Replaces Filament's Y-up `View.FogOptions` above water so
+ * high-altitude skyboxes attenuate ground haze via Z-up exponential height falloff and distant
+ * geometry blends smoothly into the EEP horizon with directional sun/moon in-scattering.
+ */
+data class FilamentAerialFogPlan(
+    val enabled: Boolean,
+    val density: Float,
+    val heightFalloff: Float,
+    val startDistance: Float,
+    val maxOpacity: Float,
+    val colorR: Float,
+    val colorG: Float,
+    val colorB: Float,
+    val inscatterR: Float,
+    val inscatterG: Float,
+    val inscatterB: Float,
+    val inscatterPower: Float,
 )
 
 /**
@@ -1263,53 +1287,74 @@ object FilamentRenderPolicy {
     /**
      * Resolve Filament `View.FogOptions`.
      *
-     * Enabled by default above water when `auroraFrame.fogDensity > 0.0005f` using Z-up-safe
-     * flat distance fog (`height = 0f`, `heightFalloff = 0f`, `fogColorFromIbl = false`, and
-     * `inScatteringSize = -1f`). Always disabled underwater (where dedicated Z-up water-fog
-     * shaders handle attenuation), when `fogDensity <= 0.0005f`, or when explicitly disabled
-     * via Diagnostics (`filter.showFilamentViewFog == false`).
+     * Always disabled so Filament's built-in Y-up `View.FogOptions` never double-fogs world
+     * geometry or washes out high-altitude skyboxes. Above-water Z-up aerial perspective is
+     * resolved by [resolveAerialFog] and evaluated in `postLightingColor` (`pbr_aerial_fog.glsl`).
      */
     fun resolveViewFog(
         auroraFrame: AuroraAtmosphereFrame,
         drawDistanceMeters: Float,
         cameraFar: Float,
         filter: RenderDebugFilter = RenderDebugFilter(),
-    ): FilamentViewFogPlan {
+    ): FilamentViewFogPlan = FilamentViewFogPlan(
+        enabled = false,
+        distance = 0f,
+        cutOffDistance = Float.POSITIVE_INFINITY,
+        maximumOpacity = 0f,
+        density = 0f,
+        height = 0f,
+        heightFalloff = 0f,
+        inScatteringStart = 0f,
+        inScatteringSize = -1f,
+        fogColorFromIbl = false,
+        colorR = 0f,
+        colorG = 0f,
+        colorB = 0f,
+    )
+
+    /**
+     * Resolve Z-up above-water aerial perspective parameters for Filament lit world materials.
+     *
+     * Enabled above water when `filter.showFilamentViewFog` is true and
+     * `auroraFrame.fogDensity > 0.0005f`. Disabled underwater (where dedicated Z-up water-fog
+     * shaders handle attenuation), when `fogDensity <= 0.0005f`, or when explicitly disabled
+     * via Diagnostics (`filter.showFilamentViewFog == false`).
+     */
+    fun resolveAerialFog(
+        auroraFrame: AuroraAtmosphereFrame,
+        drawDistanceMeters: Float,
+        filter: RenderDebugFilter = RenderDebugFilter(),
+    ): FilamentAerialFogPlan {
         val enabled = filter.showFilamentViewFog && !auroraFrame.underwater && auroraFrame.fogDensity > 0.0005f
         if (!enabled) {
-            return FilamentViewFogPlan(
+            return FilamentAerialFogPlan(
                 enabled = false,
-                distance = 0f,
-                cutOffDistance = Float.POSITIVE_INFINITY,
-                maximumOpacity = 0f,
                 density = 0f,
-                height = 0f,
                 heightFalloff = 0f,
-                inScatteringStart = 0f,
-                inScatteringSize = -1f,
-                fogColorFromIbl = false,
+                startDistance = 36f,
+                maxOpacity = 0f,
                 colorR = 0f,
                 colorG = 0f,
                 colorB = 0f,
+                inscatterR = 0f,
+                inscatterG = 0f,
+                inscatterB = 0f,
+                inscatterPower = 6.5f,
             )
         }
-        return FilamentViewFogPlan(
+        return FilamentAerialFogPlan(
             enabled = true,
-            distance = 36f,
-            cutOffDistance = (drawDistanceMeters * 1.10f).coerceIn(64f, (cameraFar - 40f).coerceAtLeast(64f)),
-            maximumOpacity = (auroraFrame.fogDensity * 14f).coerceIn(0.04f, 0.45f),
-            density = (auroraFrame.fogDensity * 0.25f).coerceIn(0.0005f, 0.012f),
-            // Filament View.FogOptions treats `height` as world Y; disable height falloff so
-            // Z-up region movement along Y never saturates fog density.
-            height = 0f,
-            heightFalloff = 0f,
-            inScatteringStart = 0f,
-            inScatteringSize = -1f,
-            // Never inject bright HDR IBL cubemap radiance into fog color.
-            fogColorFromIbl = false,
+            density = auroraFrame.fogDensity.coerceIn(0.0005f, 0.035f),
+            heightFalloff = auroraFrame.fogHeightFalloff.coerceIn(0f, 0.05f),
+            startDistance = (drawDistanceMeters * 0.25f).coerceIn(16f, 36f),
+            maxOpacity = 0.88f,
             colorR = auroraFrame.fogHorizonColor.getOrElse(0) { 0.6f }.coerceIn(0f, 1f),
             colorG = auroraFrame.fogHorizonColor.getOrElse(1) { 0.7f }.coerceIn(0f, 1f),
             colorB = auroraFrame.fogHorizonColor.getOrElse(2) { 0.85f }.coerceIn(0f, 1f),
+            inscatterR = auroraFrame.fogInscatterColor.getOrElse(0) { 1.0f }.coerceIn(0f, 1.15f),
+            inscatterG = auroraFrame.fogInscatterColor.getOrElse(1) { 0.92f }.coerceIn(0f, 1.15f),
+            inscatterB = auroraFrame.fogInscatterColor.getOrElse(2) { 0.78f }.coerceIn(0f, 1.15f),
+            inscatterPower = auroraFrame.fogInscatterPower.coerceIn(1f, 16f),
         )
     }
 

@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.SnapshotJournalEntry
+import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.lens.VisualLensScanResult
 import app.linkpoint.viewer.lens.VisualLensScanState
@@ -75,7 +76,7 @@ private fun CatalogOverlayEntry.toConcreteEntry(relativeFilePath: String): Concr
 )
 
 /**
- * Registers all 91 concrete `*Dialog(s).kt`, `*Sheet(s).kt`, `*Modal(s).kt`, and `*Drawer(s).kt`
+ * Registers all concrete `*Dialog(s).kt`, `*Sheet(s).kt`, `*Modal(s).kt`, and `*Drawer(s).kt`
  * files under `app/src/main/kotlin/app/linkpoint/viewer/ui/` (excluding the 3 shared overlay shell
  * primitives under `components/`).
  */
@@ -1788,6 +1789,71 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     allowRequestLinden = true,
                     onCopyPayload = { _, _ -> },
                     onDismiss = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "inspect_avatar_attachments_sheet",
+            displayName = "Inspect Avatar Attachments",
+            relativeFilePath = "InspectAvatarAttachmentsSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rendersAsDialog = true,
+            content = { host ->
+                InspectAvatarAttachmentsSheet(
+                    host = host,
+                    target = InspectAvatarAttachmentsTarget(OverlayFixtureFactory.PARTNER_ID, 1L, "Alex Resident"),
+                    avatarComplexity = null,
+                    onDismiss = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "offline_studio_outbox_queue_dialog",
+            displayName = "Offline Studio Outbox",
+            relativeFilePath = "OfflineStudioOutboxQueueDialog.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                OfflineStudioOutboxQueueDialog(
+                    initialProjectName = "Ahern Studio",
+                    primCount = 2,
+                    isQueueing = false,
+                    onDismiss = {},
+                    onConfirm = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "parcel_moderation_dialogs",
+            displayName = "Parcel Moderation",
+            relativeFilePath = "ParcelModerationDialogs.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                ParcelFreezeConfirmDialog(
+                    residentName = "Alex Resident",
+                    isConnected = true,
+                    testTagPrefix = "parcel_freeze",
+                    onFreeze = {},
+                    onUnfreeze = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "wardrobe_hygiene_drawer",
+            displayName = "Wardrobe Hygiene",
+            relativeFilePath = "WardrobeHygieneDrawer.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            content = { _ ->
+                WardrobeHygieneDrawer(
+                    report = WardrobeHygieneReport(isCrawlComplete = true),
+                    isConnected = true,
+                    isCleaning = false,
+                    onClose = {},
+                    onConfirmCleanBrokenLinks = {},
+                    onConfirmDeleteEmptyFolders = {},
+                    onConfirmCleanAll = { _, _ -> },
                 )
             },
         ),

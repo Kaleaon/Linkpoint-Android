@@ -4,14 +4,20 @@ import java.io.File
 
 /**
  * Static scanner enforcing zero raw Compose `.clickable`, `.combinedClickable`, `.selectable`,
- * and `.toggleable` modifiers, raw Material 3 `Switch(...)` calls, and clickable
- * `Surface(onClick = ...)` calls across `app/src/main/kotlin/app/linkpoint/viewer/ui/` outside
- * the core audio primitive files.
+ * and `.toggleable` modifiers, raw Material 3 interactive controls (`Switch`, `Button`,
+ * `IconButton`, `FilledTonalButton`, `OutlinedButton`, `TextButton`, `FloatingActionButton`,
+ * `Checkbox`, `RadioButton`, `FilterChip`, `AssistChip`, `Slider`, `DropdownMenu`,
+ * `DropdownMenuItem`, `AlertDialog`, `ModalBottomSheet`, `NavigationBarItem`,
+ * `NavigationRailItem`), clickable `Surface(onClick = ...)` / `Card(onClick = ...)`, raw
+ * `Popup` / `Dialog`, and direct `SkinSlider` calls across
+ * `app/src/main/kotlin/app/linkpoint/viewer/ui/` outside the allowlisted audio primitive files.
  *
  * Interactive controls in screen and component code must route through `Modifier.audioClickable`,
  * `Modifier.audioCombinedClickable`, `Modifier.audioSelectable`, `Modifier.audioToggleable`,
- * or shared themed primitives (`ThemedSwitch`, `ThemedSwitchRow`, `ThemedCheckboxRow`,
- * `ThemedTab`, etc.) so every tap, selection, and toggle emits consistent semantic UI
+ * or shared themed primitives (`ThemedButton`, `ThemedIconButton`, `ThemedSwitch`,
+ * `ThemedCheckbox`, `ThemedSlider`, `ThemedPopup`, `ThemedDialog`, `ThemedBottomSheet`,
+ * `ThemedDropdownMenu`, `ThemedNavigationBarItem`, `ThemedNavigationRailItem`, etc.) so every
+ * tap, selection, toggle, slider detent, and overlay transition emits consistent semantic UI
  * interaction audio.
  */
 object UiInteractionAudioScanner {
@@ -20,6 +26,10 @@ object UiInteractionAudioScanner {
         "components/LinkpointUiAudio.kt",
         "components/AccessibleControls.kt",
         "components/ThemedControls.kt",
+        "components/ThemedDialog.kt",
+        "components/ThemedBottomSheet.kt",
+        "components/AccessibleModalOverlayHost.kt",
+        "components/SkinNativeControls.kt",
     )
 
     data class Violation(
@@ -38,6 +48,15 @@ object UiInteractionAudioScanner {
                     "Use a non-clickable Surface with Modifier.audioClickable/Modifier.audioSelectable " +
                     "or ThemedClickableSurface -> ${line.trim()}"
 
+            CLICKABLE_CARD_VIOLATION ->
+                "$filePath:$lineNumber: clickable Material 3 Card(onClick = ...) bypasses Linkpoint UI interaction audio. " +
+                    "Use a non-clickable ThemedCard with Modifier.audioClickable/Modifier.audioSelectable " +
+                    "or ThemedClickableCard -> ${line.trim()}"
+
+            in RAW_CONTROL_GUIDANCE ->
+                "$filePath:$lineNumber: raw $modifierName(...) bypasses Linkpoint UI interaction audio. " +
+                    "Use ${RAW_CONTROL_GUIDANCE.getValue(modifierName)} -> ${line.trim()}"
+
             else ->
                 "$filePath:$lineNumber: raw .$modifierName(...) bypasses Linkpoint UI interaction audio. " +
                     "Use Modifier.audio${modifierName.replaceFirstChar { it.uppercaseChar() }} " +
@@ -47,10 +66,40 @@ object UiInteractionAudioScanner {
 
     const val RAW_SWITCH_VIOLATION = "Switch"
     const val CLICKABLE_SURFACE_VIOLATION = "Surface(onClick)"
+    const val CLICKABLE_CARD_VIOLATION = "Card(onClick)"
+    const val RAW_POPUP_VIOLATION = "Popup"
+    const val RAW_DIALOG_VIOLATION = "Dialog"
+    const val DIRECT_SKIN_SLIDER_VIOLATION = "SkinSlider"
+
+    val RAW_CONTROL_GUIDANCE: Map<String, String> = mapOf(
+        "Button" to "ThemedButton",
+        "IconButton" to "ThemedIconButton",
+        "FilledTonalButton" to "ThemedButton",
+        "OutlinedButton" to "ThemedButton(variant = ThemedButtonVariant.OUTLINED)",
+        "TextButton" to "ThemedButton(variant = ThemedButtonVariant.TEXT)",
+        "FloatingActionButton" to "ThemedFloatingActionButton",
+        "Checkbox" to "ThemedCheckbox or ThemedCheckboxRow",
+        "RadioButton" to "ThemedRadioButton or ThemedRadioRow",
+        "FilterChip" to "ThemedFilterChip",
+        "AssistChip" to "ThemedAssistChip",
+        "Slider" to "ThemedSlider or ThemedLabeledSlider",
+        "DropdownMenu" to "ThemedDropdownMenu",
+        "DropdownMenuItem" to "ThemedDropdownMenuItem",
+        "AlertDialog" to "ThemedDialog",
+        "ModalBottomSheet" to "ThemedBottomSheet",
+        "NavigationBarItem" to "ThemedNavigationBarItem",
+        "NavigationRailItem" to "ThemedNavigationRailItem",
+        RAW_POPUP_VIOLATION to "ThemedPopup or ThemedDropdownMenu",
+        RAW_DIALOG_VIOLATION to "ThemedDialog",
+        DIRECT_SKIN_SLIDER_VIOLATION to "ThemedSlider or ThemedLabeledSlider",
+    )
 
     private val RAW_MODIFIER_REGEX = Regex("""\.(clickable|combinedClickable|selectable|toggleable)\s*[\(\{]""")
-    private val RAW_SWITCH_REGEX = Regex("""(?<![A-Za-z0-9_])Switch\s*\(""")
+    private val RAW_CONTROL_REGEX = Regex(
+        """(?<![A-Za-z0-9_])(${(setOf(RAW_SWITCH_VIOLATION) + RAW_CONTROL_GUIDANCE.keys).joinToString("|")})\s*\(""",
+    )
     private val RAW_SURFACE_REGEX = Regex("""(?<![A-Za-z0-9_])Surface\s*\(""")
+    private val RAW_CARD_REGEX = Regex("""(?<![A-Za-z0-9_])Card\s*\(""")
     private val TOP_LEVEL_ON_CLICK_REGEX = Regex("""(?<![A-Za-z0-9_])onClick\s*=""")
 
     fun resolveUiRoot(): File {
@@ -97,13 +146,14 @@ object UiInteractionAudioScanner {
             )
         }
 
-        for (match in RAW_SWITCH_REGEX.findAll(sanitized)) {
+        for (match in RAW_CONTROL_REGEX.findAll(sanitized)) {
             if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            val controlName = match.groupValues[1]
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
             indexedViolations += match.range.first to Violation(
                 filePath = normalizedPath,
                 lineNumber = lineNumber,
-                modifierName = RAW_SWITCH_VIOLATION,
+                modifierName = controlName,
                 line = rawLines.getOrElse(lineNumber - 1) { "" },
             )
         }
@@ -118,6 +168,21 @@ object UiInteractionAudioScanner {
                     filePath = normalizedPath,
                     lineNumber = lineNumber,
                     modifierName = CLICKABLE_SURFACE_VIOLATION,
+                    line = rawLines.getOrElse(lineNumber - 1) { "" },
+                )
+            }
+        }
+
+        for (match in RAW_CARD_REGEX.findAll(sanitized)) {
+            if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            val openParenIndex = match.range.last
+            val topLevelArgs = extractTopLevelArguments(sanitized, openParenIndex) ?: continue
+            if (TOP_LEVEL_ON_CLICK_REGEX.containsMatchIn(topLevelArgs)) {
+                val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+                indexedViolations += match.range.first to Violation(
+                    filePath = normalizedPath,
+                    lineNumber = lineNumber,
+                    modifierName = CLICKABLE_CARD_VIOLATION,
                     line = rawLines.getOrElse(lineNumber - 1) { "" },
                 )
             }

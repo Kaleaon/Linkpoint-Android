@@ -10,6 +10,9 @@ enum class HypergridAuditIssue {
 
     /** The worn item lacks OpenSim `PERM_EXPORT` (`0x00000800L`) and may not travel across grids. */
     MISSING_EXPORT_PERMISSION,
+
+    /** The `Current Outfit` link target is not loaded yet or still resolves inside `Current Outfit`. */
+    UNRESOLVED_LINK,
 }
 
 /** Single non-compliant worn item surfaced by [HypergridSuitcaseAudit.auditCurrentOutfit]. */
@@ -33,6 +36,30 @@ data class HypergridOutfitAuditResult(
 
     val eligibleForSuitcaseCopy: List<HypergridAuditFinding>
         get() = findings.filter { it.canCopyToSuitcase }
+
+    val unresolvedLinks: List<HypergridAuditFinding>
+        get() = findings.filter { HypergridAuditIssue.UNRESOLVED_LINK in it.issues }
+}
+
+/** Per-item outcome for Hypergrid Suitcase remediation. */
+data class HypergridSuitcaseRemediationItemResult(
+    val sourceItemId: UUID,
+    val displayName: String,
+    val copiedItemId: UUID? = null,
+    val succeeded: Boolean,
+    val skippedByRlva: Boolean = false,
+    val errorMessage: String? = null,
+)
+
+/** Aggregate outcome of copying eligible worn items into `My Suitcase` and re-wearing them in place. */
+data class HypergridSuitcaseRemediationResult(
+    val suitcaseFolderId: UUID?,
+    val remediatedCount: Int,
+    val failedCount: Int,
+    val skippedRlvaCount: Int = 0,
+    val itemResults: List<HypergridSuitcaseRemediationItemResult> = emptyList(),
+) {
+    val totalUnremediatedCount: Int get() = failedCount + skippedRlvaCount
 }
 
 /**
@@ -80,6 +107,16 @@ object HypergridSuitcaseAudit {
             if (!seenResolvedIds.add(resolved.id)) continue
             auditedCount++
 
+            if (resolved.isLink || inventory.isItemInCurrentOutfit(resolved)) {
+                findings += HypergridAuditFinding(
+                    cofEntry = entry,
+                    resolvedItem = resolved,
+                    issues = setOf(HypergridAuditIssue.UNRESOLVED_LINK),
+                    canCopyToSuitcase = false,
+                )
+                continue
+            }
+
             val issues = LinkedHashSet<HypergridAuditIssue>()
             val inSuitcase = inventory.isItemInSuitcase(resolved)
             val hasExport = ObjectPermissionsLogic.hasExportFlag(resolved.ownerMask) ||
@@ -98,6 +135,9 @@ object HypergridSuitcaseAudit {
                     HypergridAuditIssue.OUTSIDE_SUITCASE in issues &&
                     hasExport &&
                     resolved.canOwnerCopy &&
+                    !resolved.isLink &&
+                    !inventory.isItemInCurrentOutfit(resolved) &&
+                    !inventory.isItemInTrash(resolved) &&
                     !inventory.isLibraryItem(resolved)
                 findings += HypergridAuditFinding(
                     cofEntry = entry,

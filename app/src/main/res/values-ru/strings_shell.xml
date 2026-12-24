@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">Очистить временные</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">Восстановить %1$d временно скрытый элемент? Это действие можно сразу отменить.</item>
+        <item quantity="few">Восстановить %1$d временно скрытых элемента? Это действие можно сразу отменить.</item>
+        <item quantity="many">Восстановить %1$d временно скрытых элементов? Это действие можно сразу отменить.</item>
+        <item quantity="other">Восстановить %1$d временно скрытых элементов? Это действие можно сразу отменить.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">Очистить временные скрытия?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">Очищено %1$d временное скрытие</item>
+        <item quantity="few">Очищено %1$d временных скрытия</item>
+        <item quantity="many">Очищено %1$d временных скрытий</item>
+        <item quantity="other">Очищено %1$d временных скрытий</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">Копировать UUID для %1$s</string>
     <string name="blacklist_empty">В чёрном списке нет объектов, аватаров или ресурсов.</string>
     <string name="blacklist_empty_filtered">Нет записей в чёрном списке, соответствующих фильтру.</string>
     <string name="blacklist_filter_all">Все</string>
@@ -8,6 +22,9 @@
     <string name="blacklist_filter_temporary">Временные</string>
     <string name="blacklist_play_sound">Воспроизвести звук</string>
     <string name="blacklist_restore">Восстановить</string>
+    <string name="blacklist_restore_permanent_confirm_message">Удалить %1$s из постоянного чёрного списка? Элемент снова отобразится сразу.</string>
+    <string name="blacklist_restore_permanent_confirm_title">Восстановить элемент из постоянного чёрного списка?</string>
+    <string name="blacklist_restored_snackbar">Восстановлено: %1$s</string>
     <string name="blacklist_scope_permanent">Постоянно</string>
     <string name="blacklist_scope_temporary">Временно</string>
     <string name="blacklist_search_label">Поиск по имени, UUID или региону</string>
@@ -26,6 +43,7 @@
         <item quantity="other">%1$d временных</item>
     </plurals>
     <string name="blacklist_type_all">Все типы</string>
+    <string name="blacklist_unnamed_entry">%1$s без названия</string>
     <string name="calendar_duration_custom_label">Своё (мин)</string>
     <string name="calendar_duration_label">Длительность</string>
     <string name="calendar_duration_minutes_chip">%1$d мин</string>
@@ -296,7 +314,10 @@
     <string name="hypergrid_hop_issue_both">Вне Моего чемодана · Нет права экспорта</string>
     <string name="hypergrid_hop_issue_no_export">Нет права экспорта</string>
     <string name="hypergrid_hop_issue_outside_suitcase">Вне Моего чемодана</string>
+    <string name="hypergrid_hop_issue_unresolved_link">Неразрешённая ссылка наряда (объект не загружен)</string>
     <string name="hypergrid_hop_more_items">Ещё отмеченных предметов: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">Не удалось перенести предметы в Мой чемодан: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">Перенесено в Мой чемодан: %1$s; ошибок или блокировок: %2$s</string>
     <string name="hypergrid_hop_teleport_anyway">Телепортироваться всё равно</string>
     <string name="hypergrid_hop_warning_body">Некоторые надетые предметы могут не перенестись на %1$s, так как находятся вне Моего чемодана или не имеют права экспорта.</string>
     <string name="hypergrid_hop_warning_title">Проверка наряда Hypergrid</string>
@@ -506,6 +527,18 @@
     <string name="offline_build_li_download">Загрузка: %1$s</string>
     <string name="offline_build_li_physics">Физика: %1$s</string>
     <string name="offline_build_li_server">Сервер: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">Перезаписать удалённые</string>
+    <string name="offline_build_outbox_conflict_pause">Пауза при конфликте</string>
+    <string name="offline_build_outbox_conflict_policy_label">Разрешение конфликтов при синхронизации</string>
+    <string name="offline_build_outbox_conflict_skip">Пропустить конфликты</string>
+    <string name="offline_build_outbox_dialog_subtitle">Упаковать активную сцену в архив .pfs для следующего входа в грид</string>
+    <string name="offline_build_outbox_dialog_title">Добавить постройку в офлайн-исходящие</string>
+    <string name="offline_build_outbox_error_empty_scene">Добавьте хотя бы один прим перед отправкой в офлайн-исходящие.</string>
+    <string name="offline_build_outbox_error_project_name_required">Введите название проекта перед добавлением в очередь.</string>
+    <string name="offline_build_outbox_no_account_notice">Выберите сохранённую учётную запись в офлайн-центре перед добавлением построек в исходящие.</string>
+    <string name="offline_build_outbox_preflight_note">Права на участок, разрешения и плата за загрузку будут проверены после переподключения перед установкой.</string>
+    <string name="offline_build_outbox_project_name_label">Название проекта</string>
+    <string name="offline_build_outbox_target_region_label">Целевой регион (необязательно)</string>
     <string name="offline_build_shape_box">Куб</string>
     <string name="offline_build_shape_cylinder">Цилиндр</string>
     <string name="offline_build_shape_prism">Призма</string>
