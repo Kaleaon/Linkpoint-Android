@@ -2675,6 +2675,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Permitir omitir No molestar</string>
     <string name="sound_notif_vip_dnd_status_off">Omitir No molestar: Desactivado — actívalo en los ajustes del canal de Android</string>
     <string name="sound_notif_vip_dnd_status_on">Omitir No molestar: Activado</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Omitir No molestar: —</string>
     <string name="sound_ui_categories_section">Categorías de sonido</string>
     <string name="sound_ui_category_camera_summary">Sonidos del obturador en capturas 2D y 360°</string>
     <string name="sound_ui_category_camera_title">Cámara e interfaz</string>

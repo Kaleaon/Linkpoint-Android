@@ -2561,6 +2561,7 @@
     <string name="sound_notif_vip_dnd_open_settings">방해 금지 무시 허용</string>
     <string name="sound_notif_vip_dnd_status_off">방해 금지 무시: 꺼짐 — Android 채널 설정에서 켜세요</string>
     <string name="sound_notif_vip_dnd_status_on">방해 금지 무시: 켜짐</string>
+    <string name="sound_notif_vip_dnd_status_unknown">방해 금지 무시: —</string>
     <string name="sound_ui_categories_section">사운드 카테고리</string>
     <string name="sound_ui_category_camera_summary">2D 및 360° 스냅샷 셔터음</string>
     <string name="sound_ui_category_camera_title">카메라 및 UI</string>
