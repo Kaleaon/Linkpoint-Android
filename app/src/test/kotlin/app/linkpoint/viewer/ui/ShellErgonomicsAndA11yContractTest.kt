@@ -733,8 +733,8 @@ class ShellErgonomicsAndA11yContractTest {
             m3Body.contains("pinnedScrollBehavior"),
         )
         assertTrue(
-            "internal fun M3ExpressiveShell( must set scrolledContainerColor on TopAppBar",
-            m3Body.contains("scrolledContainerColor"),
+            "internal fun M3ExpressiveShell( must compute scrolled top bar color via resolveM3ExpressiveScrolledTopBarColor",
+            m3Body.contains("resolveM3ExpressiveScrolledTopBarColor"),
         )
         assertTrue(
             "internal fun M3ExpressiveShell( must attach nestedScroll to ShellScaffoldFrame",

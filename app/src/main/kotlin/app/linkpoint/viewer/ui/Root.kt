@@ -56,8 +56,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -3668,6 +3666,7 @@ internal fun ShellHeaderRow(
     titleLetterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
     subtitleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    subtitleFontWeight: FontWeight? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
@@ -3725,6 +3724,7 @@ internal fun ShellHeaderRow(
                     text = subtitleText,
                     style = subtitleStyle,
                     color = subtitleColor,
+                    fontWeight = subtitleFontWeight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -4017,108 +4017,52 @@ private fun PolishedGlassShell(
                     containerColor = cs.surfaceContainer,
                 ) {
                     val subscreenHeader = state.subscreenHeader
-                    if (compactPolicy.collapseHeaderToSingleLine) {
-                        ShellHeaderRow(
-                            state = state,
-                            titleText = subscreenHeader?.title ?: state.title,
-                            subtitleText = if (subscreenHeader != null) "" else state.subtitle,
-                            titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.onSurface,
-                            leadingContent = if (subscreenHeader != null) {
-                                {
-                                    ThemedIconButton(
-                                        onClick = subscreenHeader.onBack,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_back_button"),
-                                    ) {
-                                        Icon(
-                                            LinkpointIcons.Nav.Back,
-                                            stringResource(R.string.shell_more_back_cd),
-                                        )
-                                    }
+                    ShellHeaderRow(
+                        state = state,
+                        titleText = subscreenHeader?.title ?: state.title,
+                        subtitleText = if (subscreenHeader != null) "" else state.subtitle,
+                        titleStyle = MaterialTheme.typography.titleMedium,
+                        titleColor = cs.onSurface,
+                        subtitleStyle = MaterialTheme.typography.labelSmall,
+                        subtitleColor = cs.onSurfaceVariant,
+                        leadingContent = if (subscreenHeader != null) {
+                            {
+                                ThemedIconButton(
+                                    onClick = subscreenHeader.onBack,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("more_back_button"),
+                                ) {
+                                    Icon(
+                                        LinkpointIcons.Nav.Back,
+                                        stringResource(R.string.shell_more_back_cd),
+                                    )
                                 }
+                            }
+                        } else {
+                            null
+                        },
+                        trailingActions = {
+                            if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+                                ThemedChip(
+                                    onClick = subscreenHeader.onReturnToTab,
+                                    label = { Text(subscreenHeader.returnToTabLabel) },
+                                    respectLookChips = true,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("more_return_tab_chip"),
+                                )
                             } else {
-                                null
-                            },
-                            trailingActions = {
-                                if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
-                                    ThemedChip(
-                                        onClick = subscreenHeader.onReturnToTab,
-                                        label = { Text(subscreenHeader.returnToTabLabel) },
-                                        respectLookChips = true,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_return_tab_chip"),
-                                    )
-                                } else {
-                                    HeaderActionIcons(state)
-                                }
-                            },
-                            modifier = Modifier.padding(
-                                start = if (subscreenHeader != null) 4.dp else 12.dp,
-                                end = 4.dp,
-                            ),
-                        )
-                    } else {
-                        TopAppBar(
-                            modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            colors =
-                            TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Transparent,
-                                titleContentColor = cs.onSurface,
-                                navigationIconContentColor = cs.onSurface,
-                                actionIconContentColor = cs.onSurface,
-                            ),
-                            navigationIcon = {
-                                if (subscreenHeader != null) {
-                                    ThemedIconButton(
-                                        onClick = subscreenHeader.onBack,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_back_button"),
-                                    ) {
-                                        Icon(
-                                            LinkpointIcons.Nav.Back,
-                                            stringResource(R.string.shell_more_back_cd),
-                                        )
-                                    }
-                                }
-                            },
-                            title = {
-                                Column {
-                                    ShellTitleHeading(
-                                        text = subscreenHeader?.title ?: state.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                    if (subscreenHeader == null && state.subtitle.isNotBlank()) {
-                                        Text(
-                                            state.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            },
-                            actions = {
-                                if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
-                                    ThemedChip(
-                                        onClick = subscreenHeader.onReturnToTab,
-                                        label = { Text(subscreenHeader.returnToTabLabel) },
-                                        respectLookChips = true,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_return_tab_chip"),
-                                    )
-                                } else {
-                                    HeaderActionIcons(state)
-                                }
-                            },
-                        )
-                    }
+                                HeaderActionIcons(state)
+                            }
+                        },
+                        minHeight = packGeometry.toolbarHeightDp.dp,
+                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
+                        modifier = Modifier.padding(
+                            start = if (subscreenHeader != null) 4.dp else 12.dp,
+                            end = 4.dp,
+                        ),
+                    )
                 }
             },
             bottomBar = null,
