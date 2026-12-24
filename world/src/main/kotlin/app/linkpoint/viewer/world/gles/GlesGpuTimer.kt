@@ -16,6 +16,14 @@ internal object GlesGpuTimerPolicy {
 }
 
 /**
+ * Primitive callback for receiving completed `GL_TIME_ELAPSED_EXT` samples from
+ * [GlesGpuTimerRing.pollCompleted] without boxing [Long] values on the render thread.
+ */
+internal fun interface GpuTimerSampleConsumer {
+    fun onSample(elapsedNanos: Long)
+}
+
+/**
  * Low-level backend abstraction for `GL_EXT_disjoint_timer_query` operations so [GlesGpuTimerRing]
  * can be verified exhaustively in pure-JVM unit tests without an EGL context.
  */
@@ -102,6 +110,7 @@ internal class GlesGpuTimerRing(
     private val slotCount: Int = maxSlots.coerceIn(1, MAX_SLOTS)
     private val pendingQueryIds = IntArray(slotCount)
     private val freeQueryIds = IntArray(slotCount)
+    private val drainedSamplesNs = LongArray(slotCount)
     private var head: Int = 0
     private var pendingCount: Int = 0
     private var freeCount: Int = 0
@@ -145,13 +154,19 @@ internal class GlesGpuTimerRing(
      * Polls completed in-flight timer queries without blocking.
      *
      * Checks `GL_GPU_DISJOINT_EXT` both before and after reading query results; if disjoint is
-     * signaled at either point, discards all pending samples and cached state and returns
-     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS]. Otherwise returns the
-     * bounded-age cached GPU execution duration for ADPF/pacing while recording newly completed
-     * samples separately in [lastCompletedGpuNanos] / [consumeFreshGpuExecutionNanos] so telemetry
-     * never double-counts stale samples across frames. Performs zero heap allocations.
+     * signaled at either point, discards all pending samples and cached state without invoking
+     * [onSample] and returns [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS].
+     * Otherwise drains every ready positive sample in FIFO order into [onSample] (when provided),
+     * records the newest completed sample in [lastCompletedGpuNanos] / [consumeFreshGpuExecutionNanos]
+     * so telemetry never double-counts stale samples across frames, and returns the bounded-age
+     * cached GPU execution duration for ADPF/pacing (or
+     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when a completed query reports
+     * a non-positive duration or cached state has expired). Performs zero heap allocations.
      */
-    fun pollCompleted(nowNanos: Long = 0L): Long {
+    fun pollCompleted(
+        nowNanos: Long = 0L,
+        onSample: GpuTimerSampleConsumer? = null,
+    ): Long {
         lastCompletedGpuNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         if (!enabled) {
             clearMeasuredState()
@@ -166,6 +181,8 @@ internal class GlesGpuTimerRing(
 
         val hadPending = pendingCount > 0
         var newestDurationNs = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        var drainedCount = 0
+        var completedNonPositive = false
         while (pendingCount > 0) {
             val queryId = pendingQueryIds[head]
             val elapsedNs = backend.pollQueryResultNanos(queryId)
@@ -178,6 +195,11 @@ internal class GlesGpuTimerRing(
             recycleOrDeleteQuery(queryId)
             if (elapsedNs > 0L) {
                 newestDurationNs = elapsedNs
+                if (drainedCount < slotCount) {
+                    drainedSamplesNs[drainedCount++] = elapsedNs
+                }
+            } else {
+                completedNonPositive = true
             }
         }
 
@@ -188,11 +210,21 @@ internal class GlesGpuTimerRing(
         }
 
         if (newestDurationNs > 0L) {
+            if (onSample != null) {
+                for (i in 0 until drainedCount) {
+                    onSample.onSample(drainedSamplesNs[i])
+                }
+            }
             lastCompletedGpuNanos = newestDurationNs
             lastMeasuredGpuNanos = newestDurationNs
             lastMeasuredAtNanos = nowNanos
             pollsSinceLastCompletion = 0
             return newestDurationNs
+        }
+
+        if (completedNonPositive) {
+            clearMeasuredState()
+            return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         }
 
         if (lastMeasuredGpuNanos > 0L) {
