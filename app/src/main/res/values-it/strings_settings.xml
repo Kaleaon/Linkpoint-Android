@@ -719,6 +719,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Progetti di Build Studio</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">Area temporanea caricamenti multipli</string>
     <string name="settings_cache_shared_chat_logs_label">Trascrizioni chat precedenti</string>
+    <string name="settings_cache_shared_collada_export_stage_label">Area temporanea di esportazione COLLADA</string>
     <string name="settings_cache_shared_exports_label">Esportazioni condivise</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiali shader compilati</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerari di salto</string>
