@@ -235,6 +235,10 @@ class OfflineStudioShadowAndShTest {
             StudioFaceShadowFlags(castShadows = false, receiveShadows = true),
             resolveStudioFaceShadowFlags(WorldRenderOptimization.FilamentFaceShader.BLEND_LIT),
         )
+        assertEquals(
+            StudioFaceShadowFlags(castShadows = false, receiveShadows = true),
+            resolveStudioFaceShadowFlags(WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT),
+        )
         val unlitShaders = listOf(
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
             WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
