@@ -305,8 +305,12 @@ class AndroidSoundBackend private constructor(
     private val mixer: BinauralHrtfMixer? = if (binauralEnabled) {
         BinauralHrtfMixer(
             sampleRateHz = BinauralHrtfMixer.SAMPLE_RATE_HZ,
-            maxSources = maxBinauralSources.coerceIn(1, MAX_STREAMS),
-        )
+            // Reserve bounded slot capacity once; the current device tier limits active mixing,
+            // not how far the user can increase the source limit later.
+            maxSources = MAX_STREAMS,
+        ).also {
+            it.setActiveSourceLimit(maxBinauralSources.coerceIn(1, MAX_STREAMS))
+        }
     } else {
         null
     }
