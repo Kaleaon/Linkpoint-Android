@@ -20,10 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,8 +52,10 @@ import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.HopItineraryUiState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -351,13 +351,17 @@ private fun HopItineraryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     var menuExpanded by remember { mutableStateOf(false) }
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = look.tileShape,
-        containerColor = if (isActive) cs.primaryContainer.copy(alpha = 0.25f) else cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f), width = if (isActive) 1.5.dp else look.controlBorderWidth),
+        containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        border = look.borderStroke(
+            color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+            width = if (isActive) 1.5.dp else look.controlBorderWidth,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hop_itinerary_card_${itinerary.id}"),
@@ -366,7 +370,7 @@ private fun HopItineraryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -556,7 +560,7 @@ private fun HopItineraryStopRow(
             Icon(
                 imageVector = when {
                     isVisited -> LinkpointIcons.Action.SelectChecked
-                    isDeferred -> Icons.Filled.Schedule
+                    isDeferred -> LinkpointIcons.Status.PresenceAway
                     else -> Icons.Filled.CheckBoxOutlineBlank
                 },
                 contentDescription = stringResource(
@@ -609,7 +613,7 @@ private fun HopItineraryStopRow(
                 .testTag("hop_stop_teleport_${stop.id}"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Explore,
+                imageVector = LinkpointIcons.World.Compass,
                 contentDescription = stringResource(R.string.hop_itinerary_teleport_stop_cd, stop.title),
                 tint = if (canTeleport) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
             )

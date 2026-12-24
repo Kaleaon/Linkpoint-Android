@@ -6,7 +6,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -310,7 +309,7 @@ internal fun Composer(
                         add(
                             AdaptiveActionItem(
                                 label = replyTranslateLabel,
-                                icon = Icons.Filled.Translate,
+                                icon = LinkpointIcons.System.Locale,
                                 selected = replyTranslateEnabled,
                                 iconTint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
                                 onClick = onToggleReplyTranslate,
