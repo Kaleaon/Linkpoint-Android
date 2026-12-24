@@ -350,6 +350,7 @@ internal class GlesGpuMemoryBreakdown {
             legacyBumpTextureBytes: Long,
             skyIblTextureBytes: Long = 0L,
             splitSpecularTextureBytes: Long = 0L,
+            environmentTextureBytes: Long = 0L,
             sharedGeometryCacheBytes: Long,
             ownedDrawnGeometryBytes: Long,
             environmentGeometryBytes: Long,
@@ -368,7 +369,8 @@ internal class GlesGpuMemoryBreakdown {
                 mediaTextureBytes.coerceAtLeast(0L) +
                 legacyBumpTextureBytes.coerceAtLeast(0L) +
                 skyIblTextureBytes.coerceAtLeast(0L) +
-                splitSpecularTextureBytes.coerceAtLeast(0L),
+                splitSpecularTextureBytes.coerceAtLeast(0L) +
+                environmentTextureBytes.coerceAtLeast(0L),
             geometryBytes =
             sharedGeometryCacheBytes.coerceAtLeast(0L) +
                 ownedDrawnGeometryBytes.coerceAtLeast(0L) +
