@@ -138,6 +138,87 @@ val prepareSharedRobolectricDependencies =
         null
     }
 
+val supportedNdkAbis = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+val rawDebugAbis = providers.gradleProperty("linkpoint.debugAbis").orNull
+val explicitDebugAbis =
+    if (rawDebugAbis == null) {
+        null
+    } else {
+        val parsed =
+            rawDebugAbis
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        if (parsed.isEmpty()) {
+            throw org.gradle.api.GradleException(
+                "linkpoint.debugAbis must specify at least one supported ABI " +
+                    "(${supportedNdkAbis.sorted().joinToString(", ")}).",
+            )
+        }
+        val invalid = parsed.filterNot { it in supportedNdkAbis }
+        if (invalid.isNotEmpty()) {
+            throw org.gradle.api.GradleException(
+                "Unsupported ABI(s) in linkpoint.debugAbis: ${invalid.joinToString(", ")}. " +
+                    "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
+            )
+        }
+        parsed
+    }
+val injectedBuildAbi =
+    providers
+        .gradleProperty("android.injected.build.abi")
+        .orNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+val recognizedInjectedAbis =
+    injectedBuildAbi
+        ?.split(",")
+        ?.map { it.trim() }
+        ?.filter { it in supportedNdkAbis }
+        ?.distinct()
+        .orEmpty()
+val debugAbis =
+    explicitDebugAbis
+        ?: if (injectedBuildAbi == null) {
+            listOf("arm64-v8a", "x86_64")
+        } else {
+            emptyList()
+        }
+val rawBenchmarkAbis = providers.gradleProperty("linkpoint.benchmarkAbis").orNull
+val explicitBenchmarkAbis =
+    if (rawBenchmarkAbis == null) {
+        null
+    } else {
+        val parsed =
+            rawBenchmarkAbis
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        if (parsed.isEmpty()) {
+            throw org.gradle.api.GradleException(
+                "linkpoint.benchmarkAbis must specify at least one supported ABI " +
+                    "(${supportedNdkAbis.sorted().joinToString(", ")}).",
+            )
+        }
+        val invalid = parsed.filterNot { it in supportedNdkAbis }
+        if (invalid.isNotEmpty()) {
+            throw org.gradle.api.GradleException(
+                "Unsupported ABI(s) in linkpoint.benchmarkAbis: ${invalid.joinToString(", ")}. " +
+                    "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
+            )
+        }
+        parsed
+    }
+val benchmarkAbis =
+    explicitBenchmarkAbis
+        ?: if (injectedBuildAbi == null) {
+            listOf("arm64-v8a", "x86_64")
+        } else {
+            emptyList()
+        }
+
 android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
@@ -245,80 +326,6 @@ android {
             }
         }
     }
-
-    val supportedNdkAbis = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-    val rawDebugAbis = providers.gradleProperty("linkpoint.debugAbis").orNull
-    val explicitDebugAbis =
-        if (rawDebugAbis == null) {
-            null
-        } else {
-            val parsed =
-                rawDebugAbis
-                    .split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-            if (parsed.isEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "linkpoint.debugAbis must specify at least one supported ABI " +
-                        "(${supportedNdkAbis.sorted().joinToString(", ")}).",
-                )
-            }
-            val invalid = parsed.filterNot { it in supportedNdkAbis }
-            if (invalid.isNotEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "Unsupported ABI(s) in linkpoint.debugAbis: ${invalid.joinToString(", ")}. " +
-                        "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
-                )
-            }
-            parsed
-        }
-    val injectedBuildAbi =
-        providers
-            .gradleProperty("android.injected.build.abi")
-            .orNull
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-    val debugAbis =
-        explicitDebugAbis
-            ?: if (injectedBuildAbi == null) {
-                listOf("arm64-v8a", "x86_64")
-            } else {
-                emptyList()
-            }
-    val rawBenchmarkAbis = providers.gradleProperty("linkpoint.benchmarkAbis").orNull
-    val explicitBenchmarkAbis =
-        if (rawBenchmarkAbis == null) {
-            null
-        } else {
-            val parsed =
-                rawBenchmarkAbis
-                    .split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-            if (parsed.isEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "linkpoint.benchmarkAbis must specify at least one supported ABI " +
-                        "(${supportedNdkAbis.sorted().joinToString(", ")}).",
-                )
-            }
-            val invalid = parsed.filterNot { it in supportedNdkAbis }
-            if (invalid.isNotEmpty()) {
-                throw org.gradle.api.GradleException(
-                    "Unsupported ABI(s) in linkpoint.benchmarkAbis: ${invalid.joinToString(", ")}. " +
-                        "Supported ABIs: ${supportedNdkAbis.sorted().joinToString(", ")}.",
-                )
-            }
-            parsed
-        }
-    val benchmarkAbis =
-        explicitBenchmarkAbis
-            ?: if (injectedBuildAbi == null) {
-                listOf("arm64-v8a", "x86_64")
-            } else {
-                emptyList()
-            }
 
     buildTypes {
         debug {
@@ -677,6 +684,39 @@ androidComponents {
                 StampManifestBugReportKeyTask::mergedManifest,
                 StampManifestBugReportKeyTask::updatedManifest,
             ).toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+    }
+
+    fun jniLibExcludesForSelectedAbis(selectedAbis: Collection<String>): List<String> {
+        if (selectedAbis.isEmpty()) return emptyList()
+        val unselectedAbis = (supportedNdkAbis - selectedAbis.toSet()).sorted()
+        return unselectedAbis.flatMap { abi ->
+            listOf(
+                "**/$abi/*.so",
+                "lib/$abi/**",
+            )
+        }
+    }
+
+    val debugJniLibExcludes =
+        jniLibExcludesForSelectedAbis(
+            debugAbis.ifEmpty { recognizedInjectedAbis },
+        )
+    val benchmarkJniLibExcludes =
+        jniLibExcludesForSelectedAbis(
+            benchmarkAbis.ifEmpty { recognizedInjectedAbis },
+        )
+
+    onVariants(selector().withBuildType("debug")) { variant ->
+        if (debugJniLibExcludes.isNotEmpty()) {
+            variant.packaging.jniLibs.excludes.addAll(debugJniLibExcludes)
+        }
+    }
+    if (!isImportBuild) {
+        onVariants { variant ->
+            if (variant.buildType == "benchmark" && benchmarkJniLibExcludes.isNotEmpty()) {
+                variant.packaging.jniLibs.excludes.addAll(benchmarkJniLibExcludes)
+            }
+        }
     }
 }
 
