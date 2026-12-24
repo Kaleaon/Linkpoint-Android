@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.SnapshotJournalEntry
+import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.lens.VisualLensScanResult
 import app.linkpoint.viewer.lens.VisualLensScanState
@@ -75,7 +76,7 @@ private fun CatalogOverlayEntry.toConcreteEntry(relativeFilePath: String): Concr
 )
 
 /**
- * Registers all 91 concrete `*Dialog(s).kt`, `*Sheet(s).kt`, `*Modal(s).kt`, and `*Drawer(s).kt`
+ * Registers all 94 concrete `*Dialog(s).kt`, `*Sheet(s).kt`, `*Modal(s).kt`, and `*Drawer(s).kt`
  * files under `app/src/main/kotlin/app/linkpoint/viewer/ui/` (excluding the 3 shared overlay shell
  * primitives under `components/`).
  */
@@ -1788,6 +1789,73 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     allowRequestLinden = true,
                     onCopyPayload = { _, _ -> },
                     onDismiss = {},
+                )
+            },
+        ),
+        // 92. OfflineStudioOutboxQueueDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "offline_studio_outbox_queue_dialog",
+            displayName = "Offline Studio Outbox Queue Dialog",
+            relativeFilePath = "OfflineStudioOutboxQueueDialog.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "offline_studio_outbox_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                OfflineStudioOutboxQueueDialog(
+                    initialProjectName = "Ahern Gazebo Prototype",
+                    primCount = 12,
+                    isQueueing = false,
+                    onDismiss = {},
+                    onConfirm = {},
+                )
+            },
+        ),
+        // 93. ParcelModerationDialogs.kt
+        ConcreteOverlayEntry(
+            surfaceId = "parcel_moderation_dialogs",
+            displayName = "Parcel Moderation Dialogs",
+            relativeFilePath = "ParcelModerationDialogs.kt",
+            archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
+            rootTag = "parcel_freeze_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                ParcelFreezeConfirmDialog(
+                    residentName = "Jordan Resident",
+                    isConnected = true,
+                    testTagPrefix = "parcel_freeze",
+                    onFreeze = {},
+                    onUnfreeze = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 94. WardrobeHygieneDrawer.kt
+        ConcreteOverlayEntry(
+            surfaceId = "wardrobe_hygiene_drawer",
+            displayName = "Wardrobe Hygiene Drawer",
+            relativeFilePath = "WardrobeHygieneDrawer.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "wardrobe_hygiene_drawer",
+            content = { _ ->
+                WardrobeHygieneDrawer(
+                    report = WardrobeHygieneReport(
+                        emptyFolders = listOf(
+                            InventoryFolder(
+                                id = OverlayFixtureFactory.ROOT_FOLDER_ID,
+                                parentId = OverlayFixtureFactory.ROOT_FOLDER_ID,
+                                name = "Unused Winter Outfit",
+                                typeDefault = -1,
+                                version = 1,
+                            ),
+                        ),
+                        isCrawlComplete = true,
+                    ),
+                    isConnected = true,
+                    isCleaning = false,
+                    onClose = {},
+                    onConfirmCleanBrokenLinks = {},
+                    onConfirmDeleteEmptyFolders = {},
+                    onConfirmCleanAll = { _, _ -> },
                 )
             },
         ),

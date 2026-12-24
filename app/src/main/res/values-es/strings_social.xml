@@ -478,6 +478,13 @@
     <string name="outfits_worn_attachment_touched">Se tocó %1$s.</string>
     <string name="outfits_worn_layer">%1$s · Capa %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Parte del cuerpo requerida</string>
+    <string name="parcel_action_eject_and_ban">Expulsar y prohibir</string>
+    <string name="parcel_action_eject_only">Solo expulsar</string>
+    <string name="parcel_action_unfreeze">Descongelar</string>
+    <string name="parcel_eject_confirm_message">Retira a este residente de tu parcela, o expúlsalo y añádelo a la lista de prohibidos de la parcela.</string>
+    <string name="parcel_eject_confirm_title">¿Expulsar a %1$s?</string>
+    <string name="parcel_freeze_confirm_message">Congela a este residente en su sitio dentro de tu parcela, o descongélalo para devolverle el movimiento.</string>
+    <string name="parcel_freeze_confirm_title">¿Congelar a %1$s?</string>
     <string name="radar_action_derender">Ocultar</string>
     <string name="radar_action_estate_ban">Bloquear de la finca</string>
     <string name="radar_action_freeze">Congelar</string>
