@@ -1800,8 +1800,8 @@ fun InventoryUnpackStatusBanner(
                     color = content,
                 )
                 if (doneState != null && doneState.destFolderId != null) {
-                    val canUndoTriage = lastTriageResult?.recordedUndoCommand != null &&
-                        undoState.peekUndo == lastTriageResult?.recordedUndoCommand
+                    val triageCommand = lastTriageResult?.recordedUndoCommand
+                    val canUndoTriage = triageCommand != null && undoState.peekUndo === triageCommand
                     FlowRow(
                         modifier = Modifier.padding(top = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1825,7 +1825,8 @@ fun InventoryUnpackStatusBanner(
                                     bannerScope.launch {
                                         undoBusy = true
                                         try {
-                                            val outcome = host.inventoryUndoCoordinator.undo(undoExecutor)
+                                            val expected = triageCommand ?: return@launch
+                                            val outcome = host.inventoryUndoCoordinator.undo(undoExecutor, expected)
                                             if (outcome is InventoryUndoOutcome.Applied) {
                                                 lastTriageResult = null
                                                 undoFeedback = host.app.getString(R.string.unpack_triage_undone)

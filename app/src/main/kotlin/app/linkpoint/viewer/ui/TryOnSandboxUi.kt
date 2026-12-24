@@ -212,7 +212,7 @@ internal fun TryOnSandboxBannerHost(
                                         result.movedFolderCount,
                                         dest.name,
                                     ),
-                                    canUndo = result.recordedUndoCommand != null,
+                                    undoCommand = result.recordedUndoCommand,
                                 )
                             } else {
                                 host.dismissTryOnHandoff()
@@ -263,7 +263,7 @@ internal fun TryOnSandboxBannerHost(
                                         result.trashedCount,
                                         result.trashedCount,
                                     ),
-                                    canUndo = result.recordedUndoCommand != null,
+                                    undoCommand = result.recordedUndoCommand,
                                 )
                             } else {
                                 host.dismissTryOnHandoff()
@@ -287,7 +287,7 @@ internal fun TryOnSandboxBannerHost(
             TryOnHandoffPromptBar(
                 title = handoff.demoName,
                 subtitle = handoff.summary.asString(),
-                primaryLabel = if (handoff.canUndo && undoState.canUndo) {
+                primaryLabel = if (handoff.undoCommand != null && undoState.peekUndo === handoff.undoCommand) {
                     stringResource(R.string.action_undo)
                 } else {
                     null
@@ -301,7 +301,8 @@ internal fun TryOnSandboxBannerHost(
                     scope.launch {
                         handoffBusy = true
                         try {
-                            val _ = host.inventoryUndoCoordinator.undo(undoExecutor)
+                            val expected = handoff.undoCommand ?: return@launch
+                            val _ = host.inventoryUndoCoordinator.undo(undoExecutor, expected)
                         } finally {
                             handoffBusy = false
                             host.dismissTryOnHandoff()

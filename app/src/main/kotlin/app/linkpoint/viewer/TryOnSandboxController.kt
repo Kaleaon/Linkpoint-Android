@@ -13,6 +13,7 @@ import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.ui.InventoryActionLogic
+import app.linkpoint.viewer.ui.InventoryUndoCommand
 import app.linkpoint.viewer.ui.OutfitActionFeedback
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.attachmentPointLabelUiText
@@ -40,7 +41,7 @@ data class TryOnSessionState(
  * a full [TryOnSandboxController.revert] so residents can organize kept folders or trash rejected
  * demo folders with one-tap undo.
  */
-sealed class TryOnPostSessionHandoff {
+internal sealed class TryOnPostSessionHandoff {
     abstract val demoName: String
     abstract val folderIds: List<UUID>
 
@@ -61,7 +62,7 @@ sealed class TryOnPostSessionHandoff {
         override val demoName: String,
         override val folderIds: List<UUID>,
         val summary: UiText,
-        val canUndo: Boolean = true,
+        val undoCommand: InventoryUndoCommand?,
     ) : TryOnPostSessionHandoff()
 }
 
@@ -209,13 +210,13 @@ internal class TryOnSandboxController(
         demoName: String,
         folderIds: List<UUID>,
         summary: UiText,
-        canUndo: Boolean = true,
+        undoCommand: InventoryUndoCommand?,
     ) {
         _handoff.value = TryOnPostSessionHandoff.ActionCompleted(
             demoName = demoName,
             folderIds = folderIds,
             summary = summary,
-            canUndo = canUndo,
+            undoCommand = undoCommand,
         )
     }
 

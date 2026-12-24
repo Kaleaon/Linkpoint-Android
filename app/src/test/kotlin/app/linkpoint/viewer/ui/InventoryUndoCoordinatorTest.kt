@@ -228,6 +228,32 @@ class InventoryUndoCoordinatorTest {
     }
 
     @Test
+    fun contextualUndoDoesNotReverseNewerOrEqualButUnrelatedCommand() = runTest {
+        val executor = FakeInventoryUndoExecutor(sampleInventory())
+        val coordinator = InventoryUndoCoordinator()
+        val handoff = InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket")
+        val unrelated = InventoryUndoCommand.Rename(item2Id, false, "Old Boots", "New Boots")
+        coordinator.record(handoff)
+        coordinator.record(unrelated)
+
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.undo(executor, handoff))
+        assertTrue(executor.calls.isEmpty())
+        assertEquals(listOf(handoff, unrelated), coordinator.state.value.undoStack)
+        assertTrue(coordinator.undo(executor) is InventoryUndoOutcome.Applied)
+        assertEquals(listOf("renameItem:$item2Id:Old Boots"), executor.calls)
+
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.undo(executor, handoff.copy()))
+        assertEquals(1, executor.calls.size)
+        assertTrue(coordinator.undo(executor, handoff) is InventoryUndoOutcome.Applied)
+        assertEquals("renameItem:$item1Id:Old Jacket", executor.calls.last())
+
+        coordinator.clear()
+        coordinator.record(handoff.copy())
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.undo(executor, handoff))
+        assertEquals(2, executor.calls.size)
+    }
+
+    @Test
     fun singleAndBulkMoveUndoAndRedoExecuteExpectedSessionApis() = runTest {
         val executor = FakeInventoryUndoExecutor(
             sampleInventory(item1Parent = folderB, item2Parent = folderB, subFolderParent = folderB),

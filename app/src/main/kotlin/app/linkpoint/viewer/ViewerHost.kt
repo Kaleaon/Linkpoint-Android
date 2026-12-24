@@ -396,6 +396,7 @@ import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.InventoryMultiPaneCoordinator
 import app.linkpoint.viewer.ui.InventoryNavigationController
 import app.linkpoint.viewer.ui.InventoryNavigationHistoryState
+import app.linkpoint.viewer.ui.InventoryUndoCommand
 import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
@@ -2899,7 +2900,7 @@ class ViewerHost(
     val tryOnSession: StateFlow<TryOnSessionState?> = tryOnSandboxController.session
 
     /** Post-session filing or trash-demo handoff state emitted after Keep & File or full Revert. */
-    val tryOnHandoff: StateFlow<TryOnPostSessionHandoff?> = tryOnSandboxController.handoff
+    internal val tryOnHandoff: StateFlow<TryOnPostSessionHandoff?> = tryOnSandboxController.handoff
 
     private val boxUnpackCoordinator = BoxUnpackCoordinator(
         scope = scope,
@@ -18477,17 +18478,17 @@ class ViewerHost(
     }
 
     /** Surface a reversible completion notice after filing or trashing try-on folders. */
-    fun reportTryOnHandoffResult(
+    internal fun reportTryOnHandoffResult(
         demoName: String,
         folderIds: List<UUID>,
         summary: UiText,
-        canUndo: Boolean = true,
+        undoCommand: InventoryUndoCommand?,
     ) {
         tryOnSandboxController.showHandoffResult(
             demoName = demoName,
             folderIds = folderIds,
             summary = summary,
-            canUndo = canUndo,
+            undoCommand = undoCommand,
         )
     }
 

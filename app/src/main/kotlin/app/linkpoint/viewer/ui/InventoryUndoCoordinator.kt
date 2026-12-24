@@ -249,8 +249,13 @@ internal class InventoryUndoCoordinator(
         _state.value = InventoryUndoState(maxCapacity = maxCapacity)
     }
 
-    suspend fun undo(executor: InventoryUndoExecutor): InventoryUndoOutcome {
+    suspend fun undo(
+        executor: InventoryUndoExecutor,
+        expectedCommand: InventoryUndoCommand? = null,
+    ): InventoryUndoOutcome {
         val command = _state.value.undoStack.lastOrNull() ?: return InventoryUndoOutcome.NothingToApply
+        // A contextual Undo must never apply a different, later inventory mutation.
+        if (expectedCommand != null && command !== expectedCommand) return InventoryUndoOutcome.NothingToApply
         val inv = executor.currentInventory()
         return try {
             val outcome = executeInverse(command, inv, executor)
