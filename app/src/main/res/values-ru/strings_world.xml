@@ -736,12 +736,41 @@
     <string name="teleport_milestone_prepare">Подготовка</string>
     <string name="teleport_milestone_resolve">Разрешение</string>
     <string name="teleport_progress_cd">Ход телепортации</string>
+    <string name="teleport_readiness_action_cancel">Отмена</string>
+    <string name="teleport_readiness_action_normal">Обычная телепортация</string>
+    <string name="teleport_readiness_action_safe_arrival">Безопасное прибытие (рекомендуется)</string>
+    <string name="teleport_readiness_action_skip_retry">Пропустить и повторить позже</string>
+    <string name="teleport_readiness_badge_busy">%1$d в регионе · Оживлённо</string>
+    <string name="teleport_readiness_badge_crowded">%1$d в регионе · Переполнено</string>
+    <string name="teleport_readiness_kicker_busy">Уведомление об оживлённом регионе</string>
+    <string name="teleport_readiness_kicker_crowded">Предупреждение о переполненном регионе</string>
+    <string name="teleport_readiness_level_busy">Оживлённо</string>
+    <string name="teleport_readiness_level_crowded">Переполнено</string>
+    <string name="teleport_readiness_protections_draw_distance">Дальность прорисовки 64 м</string>
+    <string name="teleport_readiness_protections_impostors">упрощённые аватары для толпы</string>
+    <string name="teleport_readiness_protections_particles">частицы временно приостановлены без изменения сохранённых настроек</string>
+    <string name="teleport_readiness_protections_title">Защита безопасного прибытия</string>
+    <plurals name="teleport_readiness_warning_busy">
+        <item quantity="one">В этом регионе активен %1$d житель, что может замедлить начальную загрузку на этом устройстве.</item>
+        <item quantity="few">В этом регионе активны %1$d жителя, что может замедлить начальную загрузку на этом устройстве.</item>
+        <item quantity="many">В этом регионе активны %1$d жителей, что может замедлить начальную загрузку на этом устройстве.</item>
+        <item quantity="other">В этом регионе активно %1$d жителя, что может замедлить начальную загрузку на этом устройстве.</item>
+    </plurals>
+    <plurals name="teleport_readiness_warning_crowded">
+        <item quantity="one">%1$d житель превышает безопасный лимит прибытия для этого устройства и может вызвать зависание при загрузке.</item>
+        <item quantity="few">%1$d жителя превышают безопасный лимит прибытия для этого устройства и могут вызвать зависание при загрузке.</item>
+        <item quantity="many">%1$d жителей превышают безопасный лимит прибытия для этого устройства и могут вызвать зависание при загрузке.</item>
+        <item quantity="other">%1$d жителя превышает безопасный лимит прибытия для этого устройства и может вызвать зависание при загрузке.</item>
+    </plurals>
     <string name="teleport_recovery_attempt_badge">Попытка #%1$d</string>
     <string name="teleport_recovery_dismiss_cd">Закрыть оповещение восстановления</string>
     <string name="teleport_recovery_pane_title">Оповещение восстановления телепорта</string>
     <string name="teleport_recovery_retry_transfer">Повторить перенос</string>
     <string name="teleport_recovery_target_label">ЦЕЛЬ: %1$s</string>
     <string name="teleport_recovery_timed_out_title">Время телепортации истекло</string>
+    <string name="teleport_safe_arrival_banner_body">Дальность прорисовки 64 м · Упрощённые аватары · Частицы на паузе</string>
+    <string name="teleport_safe_arrival_banner_restore">Вернуть обычную графику</string>
+    <string name="teleport_safe_arrival_banner_title">Безопасное прибытие активно</string>
     <string name="teleport_screen_agents_in_region">%1$d в регионе</string>
     <string name="teleport_screen_current_region_label">Текущий регион: %1$s</string>
     <string name="teleport_screen_filter_all">Все</string>
@@ -2682,6 +2711,9 @@
     <string name="world_hud_complexity_xray_cd">Переключить значки сложности ARC в реальном времени</string>
     <string name="world_hud_complexity_xray_chip">ARC Рентген</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
+    <string name="world_hud_detach_all">Снять все</string>
+    <string name="world_hud_detach_all_confirm_body">Снимает все надетые HUD за один шаг. Вложения на теле и HUD, заблокированные RLVa, останутся надетыми.</string>
+    <string name="world_hud_detach_all_confirm_title">Снять все HUD?</string>
     <string name="world_hud_detached_section">Откреплённые</string>
     <string name="world_hud_drop_confirm_action">Бросить HUD</string>
     <string name="world_hud_drop_confirm_body">Бросить «%1$s» на землю? Вы сможете подобрать или снова прикрепить его в мире, если на участке разрешено строительство.</string>
@@ -2943,7 +2975,12 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Незакрытый многострочный строковый литерал</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Незакрытый блочный комментарий SLua</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Незакрытый строковый литерал</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' ожидает %2$d аргумент(ов), получено %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' ожидает %2$d аргумент, получено %3$d: %4$s</item>
+        <item quantity="few">\'%1$s\' ожидает %2$d аргумента, получено %3$d: %4$s</item>
+        <item quantity="many">\'%1$s\' ожидает %2$d аргументов, получено %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' ожидает %2$d аргумента, получено %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Работающий скрипт на сервере не изменён.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Не удалось скачать ресурс с симулятора</string>
     <string name="world_lsl_script_editor_load_error_title">Не удалось загрузить исходный код скрипта</string>
