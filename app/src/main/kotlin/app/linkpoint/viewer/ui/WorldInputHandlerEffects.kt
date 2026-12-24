@@ -245,7 +245,9 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
     // Smooth ~60 Hz (or 30 Hz when power/adaptive capped) look/turn/zoom + immediate-edge & 10 Hz simulator AgentUpdate movement dispatch.
     LaunchedEffect(isWorldInputActive, renderer) {
         if (!isWorldInputActive) {
-            haltWorldInputs()
+            haltWorldInputs(
+                cancelActiveTouchGestures = !hudLoupeActive || !isWorldResumed || !windowInfo.isWindowFocused || isInPip,
+            )
             return@LaunchedEffect
         }
         var moveRefreshAccumMs = 0L
