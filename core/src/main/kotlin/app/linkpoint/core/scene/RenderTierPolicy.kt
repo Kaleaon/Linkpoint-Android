@@ -318,6 +318,12 @@ data class RenderTierPolicy(
 
         MATERIAL_PRIM_LIT_BLEND_2PASS -> allowLitBlend && allowTwoPassBlend
 
+        MATERIAL_PRIM_LIT_EXT,
+        MATERIAL_PRIM_LIT_EXT_MASK,
+        -> tier != DeviceTier.CONSTRAINED
+
+        MATERIAL_PRIM_LIT_EXT_BLEND -> allowLitBlend && tier != DeviceTier.CONSTRAINED
+
         MATERIAL_PRIM_LIT_REFRACT -> allowScreenSpaceRefraction
 
         else -> true
@@ -489,6 +495,9 @@ data class RenderTierPolicy(
         const val MATERIAL_PRIM_BLEND_2PASS: String = "prim_blend_2pass"
         const val MATERIAL_PRIM_LIT_BLEND: String = "prim_lit_blend"
         const val MATERIAL_PRIM_LIT_BLEND_2PASS: String = "prim_lit_blend_2pass"
+        const val MATERIAL_PRIM_LIT_EXT: String = "prim_lit_ext"
+        const val MATERIAL_PRIM_LIT_EXT_MASK: String = "prim_lit_ext_mask"
+        const val MATERIAL_PRIM_LIT_EXT_BLEND: String = "prim_lit_ext_blend"
         const val MATERIAL_PRIM_LIT_REFRACT: String = "prim_lit_refract"
 
         fun isTwoPassBlendMaterial(name: String): Boolean = name == MATERIAL_PRIM_BLEND_2PASS || name == MATERIAL_PRIM_LIT_BLEND_2PASS
