@@ -89,6 +89,36 @@ internal fun resolveEffectiveFacePbr(
 }
 
 /**
+ * Returns `true` for classic system avatar skin faces (`FACE_HEAD`, `FACE_UPPER`, `FACE_LOWER`)
+ * eligible for Filament's `subsurface` shading model, explicitly excluding `FACE_EYES` so eyes
+ * retain crisp dielectric specular shading.
+ */
+internal fun isClassicAvatarSkinFace(faceIndex: Int): Boolean = faceIndex == AvatarBodyMesh.FACE_HEAD ||
+    faceIndex == AvatarBodyMesh.FACE_UPPER ||
+    faceIndex == AvatarBodyMesh.FACE_LOWER
+
+/**
+ * Returns `true` for non-PBR Bakes on Mesh (BoM) skin attachment faces eligible for Filament's
+ * `subsurface` shading model when rendered through opaque or masked lit paths.
+ *
+ * Excludes HUD faces, fullbright faces, explicit glTF 2.0 PBR materials, legacy Blinn-Phong
+ * `RenderMaterials`, and glossy legacy `FaceAppearance.shininess` presets.
+ */
+internal fun isNonPbrBomSkinFace(
+    isBom: Boolean,
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    hud: Boolean = false,
+    fullbright: Boolean = false,
+    shininess: Int = 0,
+): Boolean = isBom &&
+    !hud &&
+    !fullbright &&
+    pbr == null &&
+    legacyMaterial == null &&
+    (shininess and FaceAppearance.TEM_SHINY_MASK) == 0
+
+/**
  * Whether PBR emissive textures are allowed for a face.
  *
  * HUD prims are always exempt from secondary-map stripping so HUD UI elements retain their

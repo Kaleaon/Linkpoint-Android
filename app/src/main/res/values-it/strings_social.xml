@@ -26,7 +26,6 @@
     <string name="alt_monitor_title">Monitor alt</string>
     <string name="alt_monitor_topbar_badge">Alt · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Apri monitor alt</string>
-    <string name="alt_monitor_topbar_badge_unread">Alt · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="one">%1$d non letto</item>
         <item quantity="many">%1$d non letti</item>
@@ -617,7 +616,11 @@
     <string name="social_accounts_grid_active">%1$s · Attivo</string>
     <string name="social_accounts_remove_resident_cd">Rimuovi %1$s</string>
     <string name="social_accounts_saved_password_cd">Password salvata</string>
-    <string name="social_alt_monitor_limit_reached">È possibile monitorare fino a 2 alt secondari contemporaneamente.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">È possibile monitorare fino a %1$d alt secondario contemporaneamente.</item>
+        <item quantity="many">È possibile monitorare fino a %1$d alt secondari contemporaneamente.</item>
+        <item quantity="other">È possibile monitorare fino a %1$d alt secondari contemporaneamente.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">Salva la password di questo account per monitorarlo in background.</string>
     <string name="social_alt_monitor_tos_required">Accetta i termini di servizio di questa grid prima di monitorare.</string>
     <string name="social_alt_switch_biometric_cancelled">Sblocco biometrico annullato. Cambio account interrotto.</string>

@@ -274,7 +274,11 @@ class AppearanceBomPreviewCoordinator(
                 val (tintR, tintG, tintB) = AvatarLayerCompositor.extractWearableTint(wearableType, wearable.parameters)
                 for (slotEntry in slotsForType) {
                     val texId = textures[slotEntry.teIndex] ?: continue
-                    if (AvatarTextureSlots.isUnsetTexture(texId)) continue
+                    if (AvatarTextureSlots.isUnsetTexture(texId) ||
+                        AvatarTextureSlots.isBomSentinel(texId)
+                    ) {
+                        continue
+                    }
                     if (AvatarTextureSlots.isInvisibleTexture(texId)) {
                         if (slotEntry.isAlphaMask) {
                             val _ = inputs.add(

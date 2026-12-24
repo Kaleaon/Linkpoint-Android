@@ -34,7 +34,13 @@ import java.util.concurrent.ConcurrentHashMap
 sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
     data class Working(val itemName: String, val stepLabel: UiText) : UnpackProgressState()
-    data class Done(val itemName: String, val summary: UiText) : UnpackProgressState()
+    data class Done(
+        val itemName: String,
+        val summary: UiText,
+        val destFolderId: UUID? = null,
+        val unpackedItemCount: Int = 0,
+        val sourceBoxItemId: UUID? = null,
+    ) : UnpackProgressState()
     data class Unconfirmed(
         val itemName: String,
         val reason: UiText,
@@ -520,8 +526,8 @@ class BoxUnpackCoordinator(
                         is OutfitActionResult.Success -> {
                             val worn = tryOnResult.itemCount
                             _unpackProgress.value = UnpackProgressState.Done(
-                                boxName,
-                                if (worn > 0) {
+                                itemName = boxName,
+                                summary = if (worn > 0) {
                                     UiText.StringResource(
                                         ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_WEARING),
                                         UiText.PluralResource(
@@ -540,6 +546,9 @@ class BoxUnpackCoordinator(
                                         boxName,
                                     )
                                 },
+                                destFolderId = destFolderId,
+                                unpackedItemCount = verification.verifiedCount,
+                                sourceBoxItemId = item.id,
                             )
                         }
 
@@ -559,13 +568,16 @@ class BoxUnpackCoordinator(
                     }
                 } else {
                     _unpackProgress.value = UnpackProgressState.Done(
-                        boxName,
-                        UiText.PluralResource(
+                        itemName = boxName,
+                        summary = UiText.PluralResource(
                             ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPIED_AND_RETURNED),
                             verification.verifiedCount,
                             verification.verifiedCount,
                             boxName,
                         ),
+                        destFolderId = destFolderId,
+                        unpackedItemCount = verification.verifiedCount,
+                        sourceBoxItemId = item.id,
                     )
                 }
                 onUnpackSucceeded()
@@ -766,8 +778,8 @@ class BoxUnpackCoordinator(
                 is OutfitActionResult.Success -> {
                     val worn = wearResult.itemCount
                     _unpackProgress.value = UnpackProgressState.Done(
-                        boxName,
-                        if (worn > 0) {
+                        itemName = boxName,
+                        summary = if (worn > 0) {
                             UiText.StringResource(
                                 ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPIED_AND_WEARING),
                                 UiText.PluralResource(
@@ -786,6 +798,9 @@ class BoxUnpackCoordinator(
                                 boxName,
                             )
                         },
+                        destFolderId = destFolderId,
+                        unpackedItemCount = verification.verifiedCount,
+                        sourceBoxItemId = null,
                     )
                 }
 
@@ -805,13 +820,16 @@ class BoxUnpackCoordinator(
             }
         } else {
             _unpackProgress.value = UnpackProgressState.Done(
-                boxName,
-                UiText.PluralResource(
+                itemName = boxName,
+                summary = UiText.PluralResource(
                     ViewerHostBridge.pluralRes(ViewerHostPluralKey.UNPACK_COPIED_INTO_FOLDER),
                     verification.verifiedCount,
                     verification.verifiedCount,
                     boxName,
                 ),
+                destFolderId = destFolderId,
+                unpackedItemCount = verification.verifiedCount,
+                sourceBoxItemId = null,
             )
         }
         onUnpackSucceeded()

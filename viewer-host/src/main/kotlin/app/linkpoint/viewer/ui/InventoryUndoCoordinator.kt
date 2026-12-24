@@ -47,6 +47,14 @@ sealed class InventoryUndoCommand {
     data class Trash(
         val entries: List<TrashedEntry>,
     ) : InventoryUndoCommand()
+
+    /**
+     * Composite reversible batch (e.g. post-unpack triage combining folder move + clutter trash)
+     * that enters the undo stack as a single one-tap undo/redo entry.
+     */
+    data class Batch(
+        val commands: List<InventoryUndoCommand>,
+    ) : InventoryUndoCommand()
 }
 
 data class InventoryUndoState(
@@ -469,6 +477,47 @@ class InventoryUndoCoordinator(
                 )
             }
         }
+
+        is InventoryUndoCommand.Batch -> {
+            var applied = 0
+            var skipped = 0
+            var failed = 0
+            val errors = ArrayList<String>()
+            for (subCommand in command.commands.asReversed()) {
+                val currentInv = executor.currentInventory()
+                when (val subOutcome = executeInverse(subCommand, currentInv, executor)) {
+                    is InventoryUndoOutcome.Applied -> {
+                        applied += subOutcome.appliedCount
+                        skipped += subOutcome.skippedMissingCount
+                        failed += subOutcome.failedCount
+                        errors.addAll(subOutcome.failureDetails)
+                    }
+
+                    is InventoryUndoOutcome.StaleTarget -> {
+                        skipped++
+                    }
+
+                    is InventoryUndoOutcome.Failed -> {
+                        failed += subOutcome.failedCount.coerceAtLeast(1)
+                        if (subOutcome.failureDetails.isNotEmpty()) {
+                            errors.addAll(subOutcome.failureDetails)
+                        } else {
+                            subOutcome.cause.message?.let(errors::add)
+                        }
+                    }
+
+                    InventoryUndoOutcome.NothingToApply -> Unit
+                }
+            }
+            buildBulkOutcome(
+                command = command,
+                isRedo = false,
+                appliedCount = applied,
+                skippedMissingCount = skipped,
+                failedCount = failed,
+                rawErrors = errors,
+            )
+        }
     }
 
     private suspend fun executeForward(
@@ -559,6 +608,47 @@ class InventoryUndoCoordinator(
                 )
             }
         }
+
+        is InventoryUndoCommand.Batch -> {
+            var applied = 0
+            var skipped = 0
+            var failed = 0
+            val errors = ArrayList<String>()
+            for (subCommand in command.commands) {
+                val currentInv = executor.currentInventory()
+                when (val subOutcome = executeForward(subCommand, currentInv, executor)) {
+                    is InventoryUndoOutcome.Applied -> {
+                        applied += subOutcome.appliedCount
+                        skipped += subOutcome.skippedMissingCount
+                        failed += subOutcome.failedCount
+                        errors.addAll(subOutcome.failureDetails)
+                    }
+
+                    is InventoryUndoOutcome.StaleTarget -> {
+                        skipped++
+                    }
+
+                    is InventoryUndoOutcome.Failed -> {
+                        failed += subOutcome.failedCount.coerceAtLeast(1)
+                        if (subOutcome.failureDetails.isNotEmpty()) {
+                            errors.addAll(subOutcome.failureDetails)
+                        } else {
+                            subOutcome.cause.message?.let(errors::add)
+                        }
+                    }
+
+                    InventoryUndoOutcome.NothingToApply -> Unit
+                }
+            }
+            buildBulkOutcome(
+                command = command,
+                isRedo = true,
+                appliedCount = applied,
+                skippedMissingCount = skipped,
+                failedCount = failed,
+                rawErrors = errors,
+            )
+        }
     }
 
     companion object {
@@ -608,6 +698,7 @@ class InventoryUndoCoordinator(
             is InventoryUndoCommand.Rename -> command.previousName != command.newName
             is InventoryUndoCommand.Move -> command.entries.isNotEmpty()
             is InventoryUndoCommand.Trash -> command.entries.isNotEmpty()
+            is InventoryUndoCommand.Batch -> command.commands.any { isNonEmpty(it) }
         }
 
         private fun targetExists(
@@ -643,6 +734,8 @@ class InventoryUndoCoordinator(
         ): Boolean = when (command) {
             is InventoryUndoCommand.Trash -> command.entries.any { isTargetInTrash(inv, it.id, it.isFolder) }
 
+            is InventoryUndoCommand.Batch -> command.commands.any { isLiveOnUndoStack(it, inv) }
+
             is InventoryUndoCommand.Rename,
             is InventoryUndoCommand.Move,
             -> hasAnyLiveTarget(command, inv)
@@ -655,6 +748,7 @@ class InventoryUndoCoordinator(
             is InventoryUndoCommand.Rename -> targetExists(inv, command.targetId, command.isFolder)
             is InventoryUndoCommand.Move -> command.entries.any { targetExists(inv, it.id, it.isFolder) }
             is InventoryUndoCommand.Trash -> command.entries.any { targetExists(inv, it.id, it.isFolder) }
+            is InventoryUndoCommand.Batch -> command.commands.any { hasAnyLiveTarget(it, inv) }
         }
     }
 }

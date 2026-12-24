@@ -488,6 +488,7 @@ class SharedAvatarPoseCoordinator(
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
+        gpuMorphTargetsSupported: Boolean = false,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -531,6 +532,7 @@ class SharedAvatarPoseCoordinator(
             maxSkinDistanceMeters = maxSkinDistanceMeters,
             maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
             avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
+            gpuMorphTargetsSupported = gpuMorphTargetsSupported,
         )
         for (o in avatarObjects) {
             seen += o.localId
@@ -560,6 +562,7 @@ class SharedAvatarPoseCoordinator(
                 crowdCapDemoted = o.localId in crowdDemotedAvatarIds,
                 morphCapDemoted = o.localId in morphCapDemotedAvatarIds,
                 avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
+                gpuMorphTargetsSupported = gpuMorphTargetsSupported,
             )
         }
 
@@ -619,6 +622,7 @@ class SharedAvatarPoseCoordinator(
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
+        gpuMorphTargetsSupported: Boolean = false,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -643,6 +647,7 @@ class SharedAvatarPoseCoordinator(
             maxSkinDistanceMeters = maxSkinDistanceMeters,
             maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
             avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
+            gpuMorphTargetsSupported = gpuMorphTargetsSupported,
         )
         for (av in avatarObjects) {
             seen += av.localId
@@ -672,6 +677,7 @@ class SharedAvatarPoseCoordinator(
                 crowdCapDemoted = av.localId in crowdDemotedAvatarIds,
                 morphCapDemoted = av.localId in morphCapDemotedAvatarIds,
                 avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
+                gpuMorphTargetsSupported = gpuMorphTargetsSupported,
             )
         }
 
@@ -802,9 +808,11 @@ class SharedAvatarPoseCoordinator(
         maxSkinDistanceMeters: Float,
         maxMorphedRemoteAvatars: Int,
         avatarMorphMaxDistanceMeters: Float,
+        gpuMorphTargetsSupported: Boolean = false,
     ) {
         morphCapDemotedAvatarIds.clear()
-        if (maxMorphedRemoteAvatars < 0 ||
+        if (gpuMorphTargetsSupported ||
+            maxMorphedRemoteAvatars < 0 ||
             maxMorphedRemoteAvatars == RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS
         ) {
             return
@@ -1080,6 +1088,7 @@ class SharedAvatarPoseCoordinator(
         crowdCapDemoted: Boolean = false,
         morphCapDemoted: Boolean = false,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
+        gpuMorphTargetsSupported: Boolean = false,
     ) {
         val wt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
         val pos = wt.first
@@ -1219,13 +1228,18 @@ class SharedAvatarPoseCoordinator(
                     maxDistanceMeters = avatarMorphMaxDistanceMeters,
                 )
             val initialMorphEligible = isSelf ||
-                (inFrustum && !effectiveJelly && !initialBeyondSkinDistance && initialWithinMorphDistance && !morphCapDemoted)
+                (
+                    inFrustum &&
+                        !effectiveJelly &&
+                        !initialBeyondSkinDistance &&
+                        (gpuMorphTargetsSupported || (initialWithinMorphDistance && !morphCapDemoted))
+                    )
             val initialVertexMorphs = if (initialMorphEligible) {
                 morph.vertexMorphs
             } else {
                 ClassicVertexMorphWeights.NEUTRAL
             }
-            val initialBodyMesh = if (initialVertexMorphs.isNeutral) {
+            val initialBodyMesh = if (gpuMorphTargetsSupported || initialVertexMorphs.isNeutral) {
                 AvatarBodyMesh.COMPACTED_MESH
             } else {
                 bodyMorphRebuildCount++
@@ -1472,7 +1486,7 @@ class SharedAvatarPoseCoordinator(
                     currentlyMorphed = currentlyMorphed,
                     maxDistanceMeters = avatarMorphMaxDistanceMeters,
                 )
-            val morphAllowed = isSelf || (withinMorphDistance && !morphCapDemoted)
+            val morphAllowed = isSelf || gpuMorphTargetsSupported || (withinMorphDistance && !morphCapDemoted)
             existing.vertexMorphEligible = morphAllowed
             val targetMorphWeights = if (morphAllowed) {
                 existing.shapeMorph.vertexMorphs
@@ -1481,13 +1495,22 @@ class SharedAvatarPoseCoordinator(
             }
             if (targetMorphWeights != existing.cachedBodyMorphWeights) {
                 existing.cachedBodyMorphWeights = targetMorphWeights
-                existing.cachedBodyCompactedMesh = if (targetMorphWeights.isNeutral) {
+                existing.cachedBodyCompactedMesh = if (gpuMorphTargetsSupported || targetMorphWeights.isNeutral) {
                     AvatarBodyMesh.COMPACTED_MESH
                 } else {
                     bodyMorphRebuildCount++
                     AvatarBodyMesh.compactedMeshFor(targetMorphWeights)
                 }
                 existing.vertexMorphRevision++
+            } else if (!gpuMorphTargetsSupported &&
+                !targetMorphWeights.isNeutral &&
+                existing.cachedBodyCompactedMesh === AvatarBodyMesh.COMPACTED_MESH
+            ) {
+                bodyMorphRebuildCount++
+                existing.cachedBodyCompactedMesh = AvatarBodyMesh.compactedMeshFor(targetMorphWeights)
+                existing.vertexMorphRevision++
+            } else if (gpuMorphTargetsSupported && existing.cachedBodyCompactedMesh !== AvatarBodyMesh.COMPACTED_MESH) {
+                existing.cachedBodyCompactedMesh = AvatarBodyMesh.COMPACTED_MESH
             }
 
             val hasCustomAnims = existing.animPlayer.hasTracks() ||

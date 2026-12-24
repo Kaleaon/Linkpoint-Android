@@ -4,7 +4,9 @@
     <string name="a11y_state_collapsed">已折叠</string>
     <string name="a11y_state_expanded">已展开</string>
     <string name="action_cancel">取消</string>
+    <string name="action_close">关闭</string>
     <string name="action_retry">重试</string>
+    <string name="action_undo">撤销</string>
     <string name="appearance_grid_hover_max">+2.00 m</string>
     <string name="appearance_grid_hover_min">-2.00 m</string>
     <string name="appearance_grid_hover_step_minus">-0.01 m</string>
@@ -1396,6 +1398,7 @@
     <string name="inventory_undo_action_move">移动</string>
     <string name="inventory_undo_action_rename">重命名</string>
     <string name="inventory_undo_action_trash">移至回收站</string>
+    <string name="inventory_undo_action_triage">整理</string>
     <string name="inventory_undo_applied">已撤销%1$s</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="other">已对%2$d个项目撤销%1$s（%3$d个失败）。</item>
@@ -2376,10 +2379,12 @@
     <string name="transactions_session_outflow">本次会话支出</string>
     <string name="try_on_action_copy_and_try_on">复制并试穿</string>
     <string name="try_on_action_keep">保留</string>
+    <string name="try_on_action_keep_and_file">保留并归档</string>
     <string name="try_on_action_remove_item_cd">移除 %1$s</string>
     <string name="try_on_action_restore_item_cd">恢复 %1$s</string>
     <string name="try_on_action_revert">还原</string>
     <string name="try_on_action_reverting">正在还原…</string>
+    <string name="try_on_action_trash_demo_folders">将试穿文件夹移至回收站</string>
     <string name="try_on_action_try_on_folder">试穿（可还原）</string>
     <string name="try_on_action_try_on_folder_desc">在沙盒中试穿，支持实时差异与一键还原</string>
     <string name="try_on_action_unpack_and_try_on">拆包并试穿</string>
@@ -2406,15 +2411,63 @@
     <string name="try_on_diff_wearable_reordered">%1$s 从第 %2$d 层移至第 %3$d 层</string>
     <string name="try_on_diff_wearable_replaced">%1$s 替换了 %2$s</string>
     <string name="try_on_diff_wearables_section_title">服装与透明层</string>
+    <plurals name="try_on_handoff_filed_summary">
+        <item quantity="other">已将 %1$d 个文件夹归档至 %2$s。</item>
+    </plurals>
+    <plurals name="try_on_handoff_trashed_summary">
+        <item quantity="other">已将 %1$d 个试用文件夹移至回收站。</item>
+    </plurals>
+    <string name="try_on_keep_and_file_picker_title">归档试穿文件夹</string>
     <string name="try_on_notice_partial_revert_pair">%1$s。%2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">还原试穿更改时更新当前装扮文件夹失败。</string>
     <string name="try_on_notice_revert_not_connected">未连接到 Second Life。请先连接再还原试穿更改。</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa 阻止了以下部位的还原：%1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s、%2$s</string>
     <string name="try_on_notice_unresolved_revert">无法还原缺失的原始项目：%1$s</string>
+    <plurals name="try_on_revert_trash_prompt_subtitle">
+        <item quantity="other">要将 %1$d 个未保留的试用文件夹移至回收站吗？</item>
+    </plurals>
+    <string name="try_on_revert_trash_prompt_title">已还原 %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="other">已变更 %1$d 个槽位</item>
     </plurals>
+    <string name="unpack_triage_action_button">整理并归档</string>
+    <string name="unpack_triage_category_attachments">穿戴附件</string>
+    <string name="unpack_triage_category_demo_or_alt_sizes">试用版与其他尺码</string>
+    <string name="unpack_triage_category_huds">HUD 面板</string>
+    <string name="unpack_triage_category_landmarks">地标</string>
+    <string name="unpack_triage_category_notecards">记事卡</string>
+    <string name="unpack_triage_category_other">其他物品</string>
+    <string name="unpack_triage_category_scripts">脚本</string>
+    <string name="unpack_triage_category_wearables">服饰</string>
+    <string name="unpack_triage_choose_folder">选择文件夹…</string>
+    <string name="unpack_triage_confirm_default">应用</string>
+    <plurals name="unpack_triage_confirm_file_and_trash">
+        <item quantity="other">归档并清理 %1$d 项</item>
+    </plurals>
+    <string name="unpack_triage_confirm_file_only">归档文件夹</string>
+    <plurals name="unpack_triage_confirm_trash_only">
+        <item quantity="other">将 %1$d 项移至回收站</item>
+    </plurals>
+    <string name="unpack_triage_destination_section">衣橱目标文件夹</string>
+    <string name="unpack_triage_done_filed">已将文件夹归档至衣橱。</string>
+    <plurals name="unpack_triage_done_filed_and_trashed">
+        <item quantity="other">已归档文件夹并将 %1$d 项移至回收站。</item>
+    </plurals>
+    <plurals name="unpack_triage_done_trashed">
+        <item quantity="other">已将 %1$d 项移至回收站。</item>
+    </plurals>
+    <string name="unpack_triage_group_header">%1$s (%2$d)</string>
+    <string name="unpack_triage_items_section">选择要移至回收站的杂项</string>
+    <string name="unpack_triage_keep_current_folder">保留在当前文件夹</string>
+    <string name="unpack_triage_no_copy_badge">不可复制</string>
+    <string name="unpack_triage_no_items">此文件夹中没有物品。</string>
+    <string name="unpack_triage_picker_title">选择衣橱文件夹</string>
+    <string name="unpack_triage_selected_destination">将文件夹移至 %1$s</string>
+    <string name="unpack_triage_sheet_title">整理并归档</string>
+    <string name="unpack_triage_spent_box_section">已拆封的盒子</string>
+    <string name="unpack_triage_trash_spent_box_hint">将已拆封的盒子移至回收站</string>
+    <string name="unpack_triage_undone">已撤销整理更改。</string>
     <string name="upload_encoding_on_device">正在设备上编码 %1$s…</string>
     <string name="upload_failed_detail">资源上传失败：%1$s</string>
     <string name="upload_failed_generic">资源上传失败</string>

@@ -277,6 +277,7 @@ class DeveloperSettingsTest {
         val moreSrc = readAppSources(
             "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/SettingsDiagnosticsPanel.kt",
         )
         val loginSrc = readAppSources(
             "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
