@@ -1290,25 +1290,34 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("macrobenchmark", override["description"].lower())
 
         verify_full = publish["jobs"]["verify-full"]
+        self.assertEqual(verify_full["uses"], "./.github/workflows/reusable-verify.yml")
+        self.assertEqual(verify_full["needs"], ["check-changes"])
         self.assertEqual(
-            verify_full.get("uses"),
-            "./.github/workflows/reusable-verify.yml",
+            verify_full["if"],
+            "needs.check-changes.outputs.should_publish == 'true' && "
+            "needs.check-changes.outputs.verification_mode == 'reusable-verify'",
         )
-        verify_full_with = verify_full["with"]
+        verify_with = verify_full["with"]
+        commit_gate = publish["jobs"]["verify"]
+        self.assertEqual(commit_gate["needs"], ["check-changes", "verify-full"])
+        self.assertNotIn("uses", commit_gate)
+        self.assertNotIn("with", commit_gate)
+        gate_step = next(s for s in commit_gate["steps"] if s.get("id") == "gate")
         self.assertEqual(
-            verify_full_with["instrumentation_non_blocking"],
-            "${{ github.event_name == 'workflow_dispatch' && "
-            "inputs.override_instrumentation_failure }}",
+            gate_step["env"]["VERIFY_FULL_RESULT"], "${{ needs.verify-full.result }}"
         )
-
-        verify_outputs = publish["jobs"]["verify"].get("outputs", {})
         self.assertEqual(
-            verify_outputs.get("instrumentation_outcome"),
+            commit_gate["outputs"]["instrumentation_outcome"],
             "${{ needs.verify-full.outputs.instrumentation_outcome }}",
         )
         self.assertEqual(
-            verify_outputs.get("macrobenchmark_outcome"),
+            commit_gate["outputs"]["macrobenchmark_outcome"],
             "${{ needs.verify-full.outputs.macrobenchmark_outcome }}",
+        )
+        self.assertEqual(
+            verify_with["instrumentation_non_blocking"],
+            "${{ github.event_name == 'workflow_dispatch' && "
+            "inputs.override_instrumentation_failure }}",
         )
 
         reusable = _load_workflow(REUSABLE_VERIFY_YML)
