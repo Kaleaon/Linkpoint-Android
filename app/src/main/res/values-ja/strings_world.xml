@@ -87,6 +87,7 @@
     <string name="automation_match_parcel_label">区画名フィルター（空欄で全て）</string>
     <string name="automation_match_region_label">リージョン名フィルター（空欄で全て）</string>
     <string name="automation_maturity_adult">アダルト</string>
+    <string name="automation_maturity_any">すべてのレーティング</string>
     <string name="automation_maturity_general">一般</string>
     <string name="automation_maturity_moderate">モデレート</string>
     <string name="automation_maturity_tiers_label">リージョン区分を選択</string>
@@ -1358,6 +1359,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">スタジオプランをRezする前にリージョンへ再接続してください。</string>
     <string name="world_build_rez_studio_plan_blocker_empty">このスタジオプランにはRezするプリムが含まれていません。</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">リンクセットのプリム数（%1$d）が許容上限（%2$d）を超えています。</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">Rezする前にリージョン内の現在位置を取得しています。</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">シミュレーターから現在の区画情報を待機しています。</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">現在RLVaによってオブジェクトのRezが制限されています。</string>
     <string name="world_build_rez_studio_plan_budget_label">目標予算: %1$d LI (残り %2$d)</string>
@@ -3400,6 +3402,8 @@
     <string name="world_phototools_panel_title">フォトツールスタジオ</string>
     <string name="world_phototools_passthrough_camera_error">カメラプレビューを開始できませんでした。</string>
     <string name="world_phototools_passthrough_hint">傾けて構図調整、ドラッグで回転・上下、ピンチで拡大縮小、タップで中央に戻す。</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">バッテリーセーバー有効中はカメラパススルーを一時停止します。</string>
+    <string name="world_phototools_passthrough_paused_memory">メモリ解放のためカメラパススルーを一時停止しました。</string>
     <string name="world_phototools_passthrough_paused_thermal">端末温度が高いためカメラパススルーを一時停止しました。</string>
     <string name="world_phototools_passthrough_recenter">中央に戻す</string>
     <string name="world_phototools_passthrough_switch_camera_front">前面カメラ</string>

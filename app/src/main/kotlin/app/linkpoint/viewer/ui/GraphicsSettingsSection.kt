@@ -260,7 +260,7 @@ internal fun BackendCapabilityBadge(
         shape = MaterialTheme.shapes.extraSmall,
         containerColor = cs.surfaceVariant,
         contentColor = cs.onSurfaceVariant,
-        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        borderColor = cs.outlineVariant,
         modifier = modifier,
     ) {
         Text(
@@ -991,7 +991,7 @@ internal fun GraphicsSettingsPanel(
                         role = ThemedSurfaceRole.TILE,
                         containerColor = cs.surfaceVariant.copy(alpha = 0.55f),
                         contentColor = cs.primary,
-                        borderColor = cs.outlineVariant.copy(alpha = 0.55f),
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settings_lighting_gles_status"),
@@ -1363,7 +1363,7 @@ private fun RenderEngineStatusCard(
         borderColor = if (hasRendererExplanation) {
             cs.tertiary.copy(alpha = 0.45f)
         } else {
-            cs.outlineVariant.copy(alpha = 0.55f)
+            cs.outlineVariant
         },
         modifier = Modifier
             .fillMaxWidth()

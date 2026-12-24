@@ -9,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -158,7 +157,7 @@ internal fun GroupListCard(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
         containerColor = if (isTagActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        borderColor = if (isTagActive) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = if (isTagActive) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)

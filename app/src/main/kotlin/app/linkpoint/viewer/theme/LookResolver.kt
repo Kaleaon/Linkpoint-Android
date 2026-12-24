@@ -619,6 +619,7 @@ data class ResolvedFloaterChrome(
     val titleBarPadding: PaddingValues,
     val titleLetterSpacingEm: Float,
     val headerAccentRuleColor: Color = Color.Transparent,
+    val headerSecondaryRuleColor: Color = headerAccentRuleColor,
     val useMonospaceTitle: Boolean = false,
     val showElbowBar: Boolean = false,
     val elbowWidth: Dp = 30.dp,
@@ -848,6 +849,7 @@ data class ResolvedLook(
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
     val segmentedDividerAlpha: Float = 1.0f,
+    val bodyFontFamily: FontFamily = FontFamily.Default,
     val monoFontFamily: FontFamily,
     val measure: Dp?,
     // Palette-level visual effects resolved from PaletteDef.effects (palette-schema.v2.json)
@@ -885,13 +887,37 @@ data class ResolvedLook(
         get() = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
 
     /**
+     * Resolves an interactive border [color] against [cardContrastSurface] and [panelSurface],
+     * raising translucent alpha or lightness to meet WCAG 2.1 SC 1.4.11 (`>= 3.0:1`) unless
+     * [enforceContrast] is `false` (for WCAG-exempt disabled states) or [color] is transparent.
+     */
+    fun resolveInteractiveBorderColor(
+        color: Color,
+        enforceContrast: Boolean = true,
+    ): Color = if (!enforceContrast || color == Color.Transparent || color == Color.Unspecified) {
+        color
+    } else {
+        ColorContrast.resolveInteractiveBorderColor(
+            borderColor = color,
+            backgrounds = listOf(cardContrastSurface, panelSurface),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+
+    /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
      * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
+     * Translucent active border colors are clamped to at least `3.0:1` against
+     * [cardContrastSurface] and [panelSurface] unless [enforceContrast] is `false`.
      */
     fun borderStroke(
         color: Color = controlBorder,
         width: Dp = controlBorderWidth,
-    ): BorderStroke = BorderStroke(width, color)
+        enforceContrast: Boolean = true,
+    ): BorderStroke = BorderStroke(
+        width,
+        resolveInteractiveBorderColor(color, enforceContrast = enforceContrast),
+    )
 
     /**
      * Resolves desktop floater window chrome for the requested [isActive] and [isShaded] state,
@@ -3022,6 +3048,11 @@ object LookResolver {
             bg = opaqueTitleBarBackground,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
+        val headerSecondaryRuleColor: Color = ColorContrast.ensureMinContrast(
+            fg = colorScheme.outlineVariant,
+            bg = opaqueTitleBarBackground,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
         val useMonospaceTitle = headerStyle == DesktopHeaderStyle.TERMINAL_BAR
 
         val titleBarGap = when {
@@ -3036,6 +3067,7 @@ object LookResolver {
             else -> PaddingValues(start = 9.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)
         }
         val titleLetterSpacingEm = when {
+            headerStyle == DesktopHeaderStyle.EDITORIAL -> 0.0f
             isTitlebarChrome -> 0.04f
             layout.headerLetterSpacing <= 0f -> 0.0f
             else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
@@ -3149,6 +3181,7 @@ object LookResolver {
             titleBarPadding = titleBarPadding,
             titleLetterSpacingEm = titleLetterSpacingEm,
             headerAccentRuleColor = headerAccentRuleColor,
+            headerSecondaryRuleColor = headerSecondaryRuleColor,
             useMonospaceTitle = useMonospaceTitle,
             showElbowBar = showElbowBar,
             elbowWidth = sweep.elbowWidth,
@@ -4083,8 +4116,30 @@ object LookResolver {
             isCyberpunkOrWireframeHud -> HUD_OVERLAY_SURFACE_ALPHA
             else -> 0.82f
         }
-        val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) 1.0f else 0.85f
-        val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) 1.0f else 0.55f
+        val hudBorderSurfaces = listOf(
+            cardContrastSurface,
+            panelSurface,
+            colorScheme.surfaceContainer,
+            colorScheme.background,
+        )
+        val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) {
+            1.0f
+        } else {
+            ColorContrast.resolveInteractiveBorderColor(
+                borderColor = colorScheme.outlineVariant.copy(alpha = 0.85f),
+                backgrounds = hudBorderSurfaces,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            ).alpha
+        }
+        val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) {
+            1.0f
+        } else {
+            ColorContrast.resolveInteractiveBorderColor(
+                borderColor = colorScheme.outlineVariant.copy(alpha = 0.55f),
+                backgrounds = hudBorderSurfaces,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            ).alpha
+        }
         val statusDotShape = if (layout.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
         val hudStatusIndicatorShape = hudStatusIndicatorShapeFor(layout)
         val swatchShape = swatchShapeFor(layout)
@@ -4208,6 +4263,7 @@ object LookResolver {
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,
             segmentedDividerAlpha = segmentedDividerAlphaFor(layout),
+            bodyFontFamily = layout.bodyFontFamily,
             monoFontFamily = layout.monoFontFamily,
             measure = look.measure,
             paletteBlurEnabled = paletteBlurEnabled,

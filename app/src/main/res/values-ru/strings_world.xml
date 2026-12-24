@@ -90,6 +90,7 @@
     <string name="automation_match_parcel_label">Фильтр участка (пусто — любой)</string>
     <string name="automation_match_region_label">Фильтр региона (пусто — любой)</string>
     <string name="automation_maturity_adult">Для взрослых</string>
+    <string name="automation_maturity_any">Любой рейтинг</string>
     <string name="automation_maturity_general">Общий</string>
     <string name="automation_maturity_moderate">Умеренный</string>
     <string name="automation_maturity_tiers_label">Уровни рейтинга региона</string>
@@ -1523,6 +1524,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Переподключитесь к региону перед созданием плана студии.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">В этом плане студии нет примов для создания.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Количество примов в наборе (%1$d) превышает допустимый максимум (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">Ожидание вашей позиции в регионе перед созданием объекта.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Ожидание данных активного участка от симулятора.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Создание объектов сейчас ограничено правилами RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Целевой бюджет: %1$d LI (осталось %2$d)</string>
@@ -3781,6 +3783,8 @@
     <string name="world_phototools_panel_title">Фотостудия</string>
     <string name="world_phototools_passthrough_camera_error">Не удалось запустить предпросмотр камеры.</string>
     <string name="world_phototools_passthrough_hint">Наклоняйте для кадрирования, тяните для поворота или подъёма, сводите пальцы для масштаба, коснитесь для центрирования.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Сквозная камера приостановлена в режиме энергосбережения.</string>
+    <string name="world_phototools_passthrough_paused_memory">Сквозная камера приостановлена для освобождения памяти.</string>
     <string name="world_phototools_passthrough_paused_thermal">Сквозная камера приостановлена из-за перегрева устройства.</string>
     <string name="world_phototools_passthrough_recenter">По центру</string>
     <string name="world_phototools_passthrough_switch_camera_front">Фронтальная камера</string>
