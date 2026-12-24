@@ -8,10 +8,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -22,6 +24,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -79,6 +83,13 @@ data class ThemedControlStateTokens(
     val chipDisabledSelectedContainerColor: Color,
     val chipDisabledSelectedContentColor: Color,
     val chipDisabledSelectedBorderColor: Color,
+    val hudDisabledContainerColor: Color,
+    val hudDisabledContentColor: Color,
+    val hudDisabledBorderColor: Color,
+    val destructiveDisabledContentColor: Color,
+    val destructiveDisabledBorderColor: Color,
+    val listRowDisabledTitleColor: Color,
+    val listRowDisabledIconColor: Color,
     val switchUncheckedAccentBorderColor: Color,
     val switchUncheckedLedIndicatorColor: Color,
     val switchUncheckedOutlineColor: Color,
@@ -288,11 +299,17 @@ data class ThemedControlStateTokens(
             )
 
             // Icon button disabled tokens for standard and filled tonal icon buttons.
+            val surfaceContainerOpaque = opaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque)
+            val surfaceContainerHighOpaque = opaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque)
             val iconButtonDisabledContainerColor = Color.Transparent
-            val iconButtonDisabledContentColor = ColorContrast.ensureMinContrastAgainstBoth(
+            val iconButtonDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
                 fg = ColorContrast.blend(colorScheme.onSurface, surfaceOpaque, 0.32f),
-                bg1 = cardSurfaceOpaque,
-                bg2 = surfaceOpaque,
+                backgrounds = listOf(
+                    cardSurfaceOpaque,
+                    surfaceOpaque,
+                    surfaceContainerOpaque,
+                    surfaceContainerHighOpaque,
+                ),
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
             val filledTonalIconButtonBaseContainer = opaqueOverSurface(
@@ -355,6 +372,67 @@ data class ThemedControlStateTokens(
                 fg = ColorContrast.blend(chipActiveBaseContainer, chipDisabledSelectedContainerColor, 0.35f),
                 bg = chipDisabledSelectedContainerColor,
                 minRatio = DISABLED_BORDER_MIN_CONTRAST,
+            )
+
+            // Live 3D HUD disabled tokens: keep container opacity >= look.hudOverlaySurfaceAlpha
+            // and clamp opaque content/border colors against composited containers over #000000,
+            // #B8DCFF, #FFFFFF scene backdrops and the opaque fallback.
+            val hudDisabledBase = ColorContrast.blend(
+                opaqueOverSurface(colorScheme.surfaceContainerLow, surfaceOpaque),
+                opaqueOverSurface(colorScheme.surfaceVariant, surfaceOpaque),
+                0.25f,
+            )
+            val hudDisabledContainerColor = hudDisabledBase.copy(
+                alpha = look.hudOverlaySurfaceAlpha.coerceIn(0f, 1f),
+            )
+            val hudSceneBackdrops = listOf(
+                Color(red = 0f, green = 0f, blue = 0f, alpha = 1f),
+                Color(red = 184f / 255f, green = 220f / 255f, blue = 1f, alpha = 1f),
+                Color(red = 1f, green = 1f, blue = 1f, alpha = 1f),
+            )
+            val hudDisabledCompositedBackgrounds = hudSceneBackdrops.map { backdrop ->
+                ColorContrast.compositeOver(hudDisabledContainerColor, backdrop)
+            } + hudDisabledBase
+            val hudDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.onSurface, hudDisabledBase, 0.32f),
+                backgrounds = hudDisabledCompositedBackgrounds,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val hudDisabledBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.outlineVariant, hudDisabledBase, 0.35f),
+                backgrounds = hudDisabledCompositedBackgrounds,
+                minRatio = DISABLED_BORDER_MIN_CONTRAST,
+            )
+
+            // Destructive disabled tokens for outlined/text buttons and menu items.
+            val destructiveDisabledContentColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.error, surfaceOpaque, 0.35f),
+                backgrounds = listOf(cardSurfaceOpaque, surfaceOpaque, dropdownBaseSurface),
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val destructiveDisabledBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.error, surfaceOpaque, 0.40f),
+                backgrounds = listOf(cardSurfaceOpaque, surfaceOpaque),
+                minRatio = DISABLED_BORDER_MIN_CONTRAST,
+            )
+
+            // List row disabled titles and icons across panel, card, and container surfaces.
+            val listRowDisabledBackgrounds = listOf(
+                surfaceOpaque,
+                cardSurfaceOpaque,
+                dropdownBaseSurface,
+                surfaceContainerOpaque,
+                surfaceContainerHighOpaque,
+            )
+            val listRowDisabledTitleColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.onSurface, surfaceOpaque, 0.32f),
+                backgrounds = listRowDisabledBackgrounds,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val listRowDisabledIconColor = ColorContrast.ensureMinContrastAgainstAll(
+                fg = ColorContrast.blend(colorScheme.onSurfaceVariant, surfaceOpaque, 0.32f),
+                backgrounds = listRowDisabledBackgrounds,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
             )
 
             // Active-inactive control boundary tokens: opaque, muted toward surface, and clamped
@@ -441,6 +519,13 @@ data class ThemedControlStateTokens(
                 chipDisabledSelectedContainerColor = chipDisabledSelectedContainerColor,
                 chipDisabledSelectedContentColor = chipDisabledSelectedContentColor,
                 chipDisabledSelectedBorderColor = chipDisabledSelectedBorderColor,
+                hudDisabledContainerColor = hudDisabledContainerColor,
+                hudDisabledContentColor = hudDisabledContentColor,
+                hudDisabledBorderColor = hudDisabledBorderColor,
+                destructiveDisabledContentColor = destructiveDisabledContentColor,
+                destructiveDisabledBorderColor = destructiveDisabledBorderColor,
+                listRowDisabledTitleColor = listRowDisabledTitleColor,
+                listRowDisabledIconColor = listRowDisabledIconColor,
                 switchUncheckedAccentBorderColor = switchUncheckedAccentBorderColor,
                 switchUncheckedLedIndicatorColor = switchUncheckedLedIndicatorColor,
                 switchUncheckedOutlineColor = switchUncheckedOutlineColor,
@@ -450,6 +535,24 @@ data class ThemedControlStateTokens(
                 disabledAlpha = DISABLED_ALPHA,
             )
         }
+    }
+}
+
+/**
+ * Remembers [ThemedControlStateTokens] derived from the active [LocalLinkpointLook],
+ * [MaterialTheme.colorScheme], and [LocalLinkpoint] track fill.
+ */
+@Composable
+fun rememberThemedControlStateTokens(): ThemedControlStateTokens {
+    val look = LocalLinkpointLook.current
+    val colorScheme = MaterialTheme.colorScheme
+    val trackFill = LocalLinkpoint.current.trackFill
+    return remember(look, colorScheme, trackFill) {
+        ThemedControlStateTokens.resolve(
+            look = look,
+            colorScheme = colorScheme,
+            trackFill = trackFill,
+        )
     }
 }
 
@@ -954,11 +1057,7 @@ internal fun resolveThemedButtonColors(
 ): ButtonColors {
     val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
     val glossHighlight = if (isGloss) {
-        if (ColorContrast.relativeLuminance(colorScheme.surface) > 0.35) {
-            colorScheme.surfaceContainerLowest
-        } else {
-            colorScheme.onSurface
-        }
+        ColorContrast.specularHighlightFor(colorScheme)
     } else {
         Color.Transparent
     }
@@ -1019,12 +1118,6 @@ private fun opaqueOverBackground(color: Color, backgroundOpaque: Color): Color =
     color.copy(alpha = 1f)
 }
 
-private fun glossHighlightFor(colorScheme: ColorScheme): Color = if (ColorContrast.relativeLuminance(colorScheme.surface) > 0.35) {
-    colorScheme.surfaceContainerLowest
-} else {
-    colorScheme.onSurface
-}
-
 /**
  * Calibrates caller-supplied [ButtonColors] so enabled colors are preserved on non-gloss themes,
  * [SurfaceTreatment.GLOSS] buttons maintain [ColorContrast.WCAG_AA_TEXT] readability via
@@ -1056,7 +1149,7 @@ internal fun calibrateThemedButtonColors(
         val glossBase = opaqueOverBackground(enabledContainer, cardSurfaceOpaque)
         ColorContrast.bestOnGlossedColor(
             base = glossBase,
-            highlight = glossHighlightFor(colorScheme),
+            highlight = ColorContrast.specularHighlightFor(colorScheme),
             preferred = rawEnabledContent,
             alternate = colorScheme.onSurface,
             minRatio = ColorContrast.WCAG_AA_TEXT,

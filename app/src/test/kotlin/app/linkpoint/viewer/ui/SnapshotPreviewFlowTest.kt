@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
+import app.linkpoint.viewer.MemoryTrimTier
+import app.linkpoint.viewer.world.CustomSnapshotSize
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotJ2kPayload
 import app.linkpoint.viewer.world.SnapshotResolution
@@ -325,5 +329,211 @@ class SnapshotPreviewFlowTest {
         )
         assertTrue("WorldScreen must render SnapshotPreviewSheet", worldSrc.contains("SnapshotPreviewSheet("))
         assertTrue("WorldScreen must include showSnapshotPreview in anyOverlayOpen", worldSrc.contains("showSnapshotPreview ||"))
+    }
+
+    @Test
+    fun resolveSnapshotCaptureMaxLongEdgePxBoundsConstrainedBatterySaverAndThermalDevices() {
+        assertEquals(
+            SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX,
+            resolveSnapshotCaptureMaxLongEdgePx(
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaver = false,
+                thermalProtectionActive = false,
+            ),
+        )
+        assertEquals(
+            SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX,
+            resolveSnapshotCaptureMaxLongEdgePx(
+                deviceTier = DeviceTier.STANDARD,
+                batterySaver = true,
+                thermalProtectionActive = false,
+            ),
+        )
+        assertEquals(
+            SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX,
+            resolveSnapshotCaptureMaxLongEdgePx(
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaver = false,
+                thermalProtectionActive = true,
+            ),
+        )
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertEquals(
+                0,
+                resolveSnapshotCaptureMaxLongEdgePx(
+                    deviceTier = tier,
+                    batterySaver = false,
+                    thermalProtectionActive = false,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun shouldCaptureSnapshotBeforeFrameGatesConstrainedBatterySaverThermalAndNonFilament() {
+        assertTrue(
+            shouldCaptureSnapshotBeforeFrame(
+                colorGradingActive = true,
+                hasReferenceLook = false,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaver = false,
+                thermalProtectionActive = false,
+            ),
+        )
+        assertTrue(
+            shouldCaptureSnapshotBeforeFrame(
+                colorGradingActive = false,
+                hasReferenceLook = true,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaver = false,
+                thermalProtectionActive = false,
+            ),
+        )
+        assertFalse(
+            shouldCaptureSnapshotBeforeFrame(
+                colorGradingActive = true,
+                hasReferenceLook = true,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaver = false,
+                thermalProtectionActive = false,
+            ),
+        )
+        assertFalse(
+            shouldCaptureSnapshotBeforeFrame(
+                colorGradingActive = true,
+                hasReferenceLook = true,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaver = true,
+                thermalProtectionActive = false,
+            ),
+        )
+        assertFalse(
+            shouldCaptureSnapshotBeforeFrame(
+                colorGradingActive = true,
+                hasReferenceLook = true,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaver = false,
+                thermalProtectionActive = true,
+            ),
+        )
+        assertFalse(
+            shouldCaptureSnapshotBeforeFrame(
+                colorGradingActive = true,
+                hasReferenceLook = true,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaver = false,
+                thermalProtectionActive = false,
+            ),
+        )
+        assertFalse(
+            shouldCaptureSnapshotBeforeFrame(
+                colorGradingActive = false,
+                hasReferenceLook = false,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaver = false,
+                thermalProtectionActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveSnapshotPreviewTargetDimensionsCapsConstrainedWithoutCappingStandardOrHighEnd() {
+        val (constrainedHdW, constrainedHdH) = resolveSnapshotPreviewTargetDimensions(
+            srcWidth = 1920,
+            srcHeight = 1080,
+            resolution = SnapshotResolution.HD_1080P,
+            deviceTier = DeviceTier.CONSTRAINED,
+            customSize = CustomSnapshotSize(),
+        )
+        assertEquals(SNAPSHOT_PREVIEW_MAX_LONG_EDGE_CONSTRAINED_PX, constrainedHdW)
+        assertEquals(608, constrainedHdH)
+
+        val (constrainedPortraitW, constrainedPortraitH) = resolveSnapshotPreviewTargetDimensions(
+            srcWidth = 1080,
+            srcHeight = 1920,
+            resolution = SnapshotResolution.NATIVE,
+            deviceTier = DeviceTier.CONSTRAINED,
+            customSize = CustomSnapshotSize(),
+        )
+        assertEquals(608, constrainedPortraitW)
+        assertEquals(SNAPSHOT_PREVIEW_MAX_LONG_EDGE_CONSTRAINED_PX, constrainedPortraitH)
+
+        // Already within the constrained preview cap -> unchanged.
+        assertEquals(
+            800 to 600,
+            resolveSnapshotPreviewTargetDimensions(
+                srcWidth = 800,
+                srcHeight = 600,
+                resolution = SnapshotResolution.NATIVE,
+                deviceTier = DeviceTier.CONSTRAINED,
+                customSize = CustomSnapshotSize(),
+            ),
+        )
+
+        // Standard and High-End keep full target dimensions.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertEquals(
+                1920 to 1080,
+                resolveSnapshotPreviewTargetDimensions(
+                    srcWidth = 1920,
+                    srcHeight = 1080,
+                    resolution = SnapshotResolution.HD_1080P,
+                    deviceTier = tier,
+                    customSize = CustomSnapshotSize(),
+                ),
+            )
+            assertEquals(
+                2048 to 2048,
+                resolveSnapshotPreviewTargetDimensions(
+                    srcWidth = 1920,
+                    srcHeight = 1080,
+                    resolution = SnapshotResolution.HI_RES_2K,
+                    deviceTier = tier,
+                    customSize = CustomSnapshotSize(),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun applySnapshotPreviewMemoryTrimDropsBeforeFrameOnModerateNormalAndRespectsCanDismissOnAggressive() {
+        val events = mutableListOf<String>()
+
+        applySnapshotPreviewMemoryTrim(
+            tier = MemoryTrimTier.MODERATE,
+            canDismiss = true,
+            dropBeforeBitmap = { events += "dropBefore" },
+            clearPreview = { events += "clearPreview" },
+        )
+        applySnapshotPreviewMemoryTrim(
+            tier = MemoryTrimTier.NORMAL,
+            canDismiss = true,
+            dropBeforeBitmap = { events += "dropBefore" },
+            clearPreview = { events += "clearPreview" },
+        )
+        applySnapshotPreviewMemoryTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            canDismiss = false,
+            dropBeforeBitmap = { events += "dropBefore" },
+            clearPreview = { events += "clearPreview" },
+        )
+        applySnapshotPreviewMemoryTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            canDismiss = true,
+            dropBeforeBitmap = { events += "dropBefore" },
+            clearPreview = { events += "clearPreview" },
+        )
+
+        assertEquals(
+            listOf("dropBefore", "dropBefore", "dropBefore", "clearPreview"),
+            events,
+        )
     }
 }

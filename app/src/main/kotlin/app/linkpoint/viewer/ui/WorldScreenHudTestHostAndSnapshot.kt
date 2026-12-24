@@ -48,6 +48,7 @@ internal fun WorldScreenHudTestHost(
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
     onFirstViewportFrameReady: () -> Unit = {},
     desktopCameraHudVisible: Boolean? = null,
+    hasDesktopTaskbar: Boolean = false,
     onToggleDesktopCameraHud: (() -> Unit)? = null,
     onDismissDesktopCameraHud: (() -> Unit)? = null,
 ) {
@@ -102,6 +103,7 @@ internal fun WorldScreenHudTestHost(
             onOpenDockedPane = onOpenDockedPane,
             onFirstViewportFrameReady = onFirstViewportFrameReady,
             desktopCameraHudVisible = effectiveDesktopCameraHudVisible,
+            hasDesktopTaskbar = hasDesktopTaskbar,
             onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
             onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
         )
@@ -133,6 +135,7 @@ internal suspend fun captureViewportSnapshotBitmap(
             surfaceView = sv,
             cameraBackgroundProvider = passthroughCameraBackgroundProvider,
             preferredColorSpace = preferredColorSpace,
+            maxLongEdgePx = maxLongEdgePx,
         )
     } else {
         SnapshotCapture.captureSurfaceBitmap(

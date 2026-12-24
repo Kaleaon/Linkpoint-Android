@@ -732,12 +732,39 @@
     <string name="teleport_milestone_prepare">Preparar</string>
     <string name="teleport_milestone_resolve">Resolver</string>
     <string name="teleport_progress_cd">Progreso de teletransporte</string>
+    <string name="teleport_readiness_action_cancel">Cancelar</string>
+    <string name="teleport_readiness_action_normal">Teletransportarse normalmente</string>
+    <string name="teleport_readiness_action_safe_arrival">Llegada segura (Recomendado)</string>
+    <string name="teleport_readiness_action_skip_retry">Omitir y reintentar más tarde</string>
+    <string name="teleport_readiness_badge_busy">%1$d en la región · Concurrida</string>
+    <string name="teleport_readiness_badge_crowded">%1$d en la región · Saturada</string>
+    <string name="teleport_readiness_kicker_busy">Aviso de región concurrida</string>
+    <string name="teleport_readiness_kicker_crowded">Advertencia de región saturada</string>
+    <string name="teleport_readiness_level_busy">Concurrida</string>
+    <string name="teleport_readiness_level_crowded">Saturada</string>
+    <string name="teleport_readiness_protections_draw_distance">Distancia de dibujo de 64 m</string>
+    <string name="teleport_readiness_protections_impostors">avatares impostores para multitudes</string>
+    <string name="teleport_readiness_protections_particles">partículas pausadas temporalmente sin cambiar los ajustes guardados</string>
+    <string name="teleport_readiness_protections_title">Protecciones de llegada segura</string>
+    <plurals name="teleport_readiness_warning_busy">
+        <item quantity="one">%1$d residente está activo en esta región y puede ralentizar la carga inicial en este dispositivo.</item>
+        <item quantity="many">%1$d residentes están activos en esta región y pueden ralentizar la carga inicial en este dispositivo.</item>
+        <item quantity="other">%1$d residentes están activos en esta región y pueden ralentizar la carga inicial en este dispositivo.</item>
+    </plurals>
+    <plurals name="teleport_readiness_warning_crowded">
+        <item quantity="one">%1$d residente supera el límite de llegada segura de este dispositivo y puede provocar un bloqueo durante la carga.</item>
+        <item quantity="many">%1$d residentes superan el límite de llegada segura de este dispositivo y pueden provocar un bloqueo durante la carga.</item>
+        <item quantity="other">%1$d residentes superan el límite de llegada segura de este dispositivo y pueden provocar un bloqueo durante la carga.</item>
+    </plurals>
     <string name="teleport_recovery_attempt_badge">Intento #%1$d</string>
     <string name="teleport_recovery_dismiss_cd">Descartar alerta de recuperación</string>
     <string name="teleport_recovery_pane_title">Alerta de recuperación de teletransporte</string>
     <string name="teleport_recovery_retry_transfer">Reintentar transferencia</string>
     <string name="teleport_recovery_target_label">DESTINO: %1$s</string>
     <string name="teleport_recovery_timed_out_title">Tiempo de teletransporte agotado</string>
+    <string name="teleport_safe_arrival_banner_body">Distancia de dibujo de 64 m · Impostores de multitud · Partículas pausadas</string>
+    <string name="teleport_safe_arrival_banner_restore">Restaurar gráficos normales</string>
+    <string name="teleport_safe_arrival_banner_title">Llegada segura activa</string>
     <string name="teleport_screen_agents_in_region">%1$d en la región</string>
     <string name="teleport_screen_current_region_label">Región actual: %1$s</string>
     <string name="teleport_screen_filter_all">Todos</string>
@@ -1014,6 +1041,45 @@
     <string name="world_ao_confirm_delete_set_title">Eliminar AO Set?</string>
     <string name="world_ao_cycle_chip">Alternar</string>
     <string name="world_ao_cycle_interval_label">Intervalo de alternancia</string>
+    <string name="world_ao_dance_add_chip">Añadir baile</string>
+    <string name="world_ao_dance_add_picker_title">Añadir baile a la mesa</string>
+    <string name="world_ao_dance_auto_tempo">Automático</string>
+    <plurals name="world_ao_dance_beats_chip">
+        <item quantity="one">%1$d pulso</item>
+        <item quantity="many">%1$d pulsos</item>
+        <item quantity="other">%1$d pulsos</item>
+    </plurals>
+    <string name="world_ao_dance_bpm_manual">%1$d BPM · Pulso manual</string>
+    <string name="world_ao_dance_bpm_parcel_stream">%1$d BPM · Audio de parcela</string>
+    <string name="world_ao_dance_bpm_waiting">— BPM · Audio de parcela</string>
+    <string name="world_ao_dance_pause">Pausar mesa</string>
+    <string name="world_ao_dance_play">Iniciar mesa</string>
+    <string name="world_ao_dance_queue_empty">Aún no hay bailes en cola. Toca Añadir baile para crear una sesión.</string>
+    <string name="world_ao_dance_queue_header">Cola de bailes (%1$d)</string>
+    <string name="world_ao_dance_remove_cd">Quitar %1$s de la cola de bailes</string>
+    <string name="world_ao_dance_resume">Reanudar mesa</string>
+    <string name="world_ao_dance_status_previewing">Vista previa</string>
+    <string name="world_ao_dance_status_queued">En cola</string>
+    <string name="world_ao_dance_subtitle_locked">Mesa de baile · %1$d BPM · Sincronizado</string>
+    <string name="world_ao_dance_subtitle_manual">Mesa de baile · %1$d BPM · Manual</string>
+    <string name="world_ao_dance_subtitle_waiting">Mesa de baile · Esperando ritmo</string>
+    <string name="world_ao_dance_sync_decline">Rechazar</string>
+    <string name="world_ao_dance_sync_fallback_solo">Sincronización grupal finalizada — continuando baile en solitario.</string>
+    <string name="world_ao_dance_sync_idle_summary">Sincroniza cambios de baile al ritmo con amigos cercanos de Linkpoint</string>
+    <string name="world_ao_dance_sync_invite_nearby">Invitar cercanos</string>
+    <string name="world_ao_dance_sync_invite_received">%1$s te invitó a unirte a una sesión de baile sincronizado</string>
+    <string name="world_ao_dance_sync_invite_title">Invitar cercanos al baile sincronizado</string>
+    <string name="world_ao_dance_sync_join">Unirse</string>
+    <string name="world_ao_dance_sync_leave">Salir de sync</string>
+    <string name="world_ao_dance_sync_no_nearby">No se detectaron residentes cercanos en esta parcela.</string>
+    <string name="world_ao_dance_sync_start">Sincronizar grupo</string>
+    <plurals name="world_ao_dance_sync_status">
+        <item quantity="one">%1$d bailarín sincronizado · Próximo cambio en compás %2$d</item>
+        <item quantity="many">%1$d bailarines sincronizados · Próximo cambio en compás %2$d</item>
+        <item quantity="other">%1$d bailarines sincronizados · Próximo cambio en compás %2$d</item>
+    </plurals>
+    <string name="world_ao_dance_sync_title">Baile grupal sincronizado</string>
+    <string name="world_ao_dance_tap_tempo">Marcar tempo</string>
     <string name="world_ao_delete_active_set_cd">Eliminar conjunto AO activo</string>
     <string name="world_ao_hud_fallback">AO en HUD</string>
     <string name="world_ao_import_generic_error">fallo</string>
@@ -1028,6 +1094,9 @@
     <string name="world_ao_panel_title">Sustituidor de animaciones</string>
     <string name="world_ao_play_anim_cd">Reproducir %1$s</string>
     <string name="world_ao_prev_anim_cd">Animación anterior</string>
+    <string name="world_ao_preview_anim_cd">Previsualizar %1$s localmente</string>
+    <string name="world_ao_preview_banner_text">Vista previa local: %1$s (solo tú lo ves)</string>
+    <string name="world_ao_preview_stop_action">Detener</string>
     <string name="world_ao_remove_from_slot_cd">Eliminar %1$s de %2$s</string>
     <string name="world_ao_rename_set_cd">Renombrar conjunto AO activo</string>
     <string name="world_ao_rename_set_save">Guardar</string>
@@ -1041,6 +1110,7 @@
     <string name="world_ao_sit_mode_off_summary">Nunca anula poses de muebles; pausa el AO al sentarse</string>
     <string name="world_ao_sit_mode_smart">Inteligente</string>
     <string name="world_ao_sit_mode_smart_summary">Usa el asiento del AO en sillas sin script; cede ante muebles con script</string>
+    <string name="world_ao_stop_preview_anim_cd">Detener vista previa local de %1$s</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · conflicto de HUD (%3$s)</string>
     <string name="world_ao_subtitle_mouselook_paused">En pausa en vista de ratón</string>
     <string name="world_ao_subtitle_no_override">Activo · %1$s (sin anulación asignada)</string>
@@ -1053,6 +1123,8 @@
     <string name="world_ao_subtitle_yielded">Cedido a %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Cedido a muebles con script</string>
     <string name="world_ao_subtitle_yielded_furniture_named">Cedido a %1$s</string>
+    <string name="world_ao_tab_dance_deck">Mesa de baile</string>
+    <string name="world_ao_tab_slots">Ranuras AO</string>
     <string name="world_ao_transport_idle_format">Activo: %1$s</string>
     <string name="world_ao_transport_off">AO del cliente desactivado</string>
     <string name="world_ao_yield_hud_summary">Pausa el AO del cliente cuando un HUD con script anima tu avatar</string>
@@ -2586,6 +2658,9 @@
     <string name="world_hud_complexity_xray_cd">Alternar insignias de complejidad ARC en vivo</string>
     <string name="world_hud_complexity_xray_chip">Rayos X ARC</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
+    <string name="world_hud_detach_all">Quitar todos</string>
+    <string name="world_hud_detach_all_confirm_body">Quita todos los HUD puestos en un solo paso. Los anexos corporales y los HUD bloqueados por RLVa siguen puestos.</string>
+    <string name="world_hud_detach_all_confirm_title">¿Quitar todos los HUD?</string>
     <string name="world_hud_detached_section">Desacoplados</string>
     <string name="world_hud_drop_confirm_action">Soltar HUD</string>
     <string name="world_hud_drop_confirm_body">¿Soltar \"%1$s\" en el suelo? Puedes recogerlo o volver a anexarlo en el mundo si la parcela permite construir.</string>
@@ -2827,7 +2902,7 @@
     </plurals>
     <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Cierre \'%1$s\' no coincidente (se esperaba \'%2$s\' para \'%3$s\' en la línea %4$d)</string>
     <string name="world_lsl_script_editor_lint_missing_semicolon">Falta \';\' al final de la instrucción</string>
-    <string name="world_lsl_script_editor_lint_severity_error">ERROR</string>
+    <string name="world_lsl_script_editor_lint_severity_error">FALLO</string>
     <string name="world_lsl_script_editor_lint_severity_warning">ADVERTENCIA</string>
     <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">El bloque \'repeat\' de la línea %1$d debe cerrarse con \'until\', no con \'end\'</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">Bloque \'%1$s\' sin cerrar (falta \'%2$s\')</string>
@@ -2841,7 +2916,11 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Cadena multilínea sin cerrar</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Comentario de bloque SLua sin cerrar</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Cadena literal sin cerrar</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' espera %2$d argumento(s), pero recibió %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' espera %2$d argumento, pero recibió %3$d: %4$s</item>
+        <item quantity="many">\'%1$s\' espera %2$d argumentos, pero recibió %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' espera %2$d argumentos, pero recibió %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Su script en vivo en el servidor es invariable.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Descarga de activos Simulator falló</string>
     <string name="world_lsl_script_editor_load_error_title">No podía cargar la fuente del script</string>
