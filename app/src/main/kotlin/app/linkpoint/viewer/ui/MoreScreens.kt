@@ -107,7 +107,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
@@ -116,6 +115,7 @@ import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -984,10 +984,7 @@ private fun MoreHubTile(
 
             navChrome == NavChrome.WINAMP_CLASSIC ||
                 navChrome == NavChrome.WIN95_CLASSIC -> {
-                Modifier.bevel3DFrame(
-                    raised = true,
-                    thickness = 1.5.dp,
-                )
+                Modifier.retroBevelChrome(look = look)
             }
 
             navChrome == NavChrome.SKEUOMORPH -> {
@@ -1676,10 +1673,7 @@ internal fun MoreProfileCard(
             }
 
             PreviewCardChrome.BEVEL_3D -> {
-                Modifier.bevel3DFrame(
-                    raised = true,
-                    thickness = 2.dp,
-                )
+                Modifier.retroBevelChrome(look = look)
             }
 
             PreviewCardChrome.FRUTIGER_AERO_GLOSS -> {
