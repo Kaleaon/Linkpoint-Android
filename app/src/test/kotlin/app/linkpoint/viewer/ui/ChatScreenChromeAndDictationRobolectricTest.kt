@@ -846,7 +846,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
             capturedSounds,
         )
 
-        val expectedLongClickLabel = app.getString(R.string.world_command_palette_chip_cd)
+        val expectedLongClickLabel = app.getString(R.string.world_command_palette_voice_cd)
         val customActions = dictateNode.fetchSemanticsNode().config[SemanticsActions.CustomActions]
         val voiceCommandAction = customActions.firstOrNull { it.label == expectedLongClickLabel }
         assertTrue(
