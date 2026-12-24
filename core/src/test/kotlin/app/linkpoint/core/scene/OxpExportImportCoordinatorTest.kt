@@ -589,7 +589,7 @@ class OxpExportImportCoordinatorTest {
         val fetchedRaw = ArrayList<UUID>()
         val fakeSession = FakeOxpExportSession(
             selfId = creatorId,
-            gridPlatform = GridPlatform.SECOND_LIFE,
+            gridPlatform = GridPlatform.OPENSIM,
             scene = scene,
             objectProperties = MutableStateFlow(
                 mapOf(
@@ -639,7 +639,6 @@ class OxpExportImportCoordinatorTest {
         assertEquals(FaceAppearance.NULL_ID, decoded.linkset[0].textures?.default?.materialId)
         assertEquals(FaceAppearance.BLANK_ID, decoded.linkset[0].textures?.face(1)?.textureId)
     }
-
 
     @Test
     fun `export task-fetches sentinel-asset contents and bundles them under item ids`() = runTest {

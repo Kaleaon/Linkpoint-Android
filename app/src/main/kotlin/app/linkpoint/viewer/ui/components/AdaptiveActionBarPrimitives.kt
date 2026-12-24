@@ -575,12 +575,12 @@ fun AdaptiveCardActionBar(
                 )
             }
         } else {
-            // STACKED_ROWS: at large font scales or narrow card widths (< 240.dp) stack every button
+            // STACKED_ROWS: at large font scales or narrow card widths (< 300.dp) stack every button
             // full-width so action labels never crush; otherwise pair the first two actions on row 1
             // and place any 3rd+ action on a clean second row.
             if (
                 fontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD ||
-                maxWidth < 240.dp ||
+                maxWidth < 300.dp ||
                 actions.size <= 1
             ) {
                 Column(
@@ -642,7 +642,7 @@ private fun AdaptiveCardButton(
         }
         Text(
             text = action.label,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

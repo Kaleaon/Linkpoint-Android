@@ -6,6 +6,7 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.util.LocaleCollation
 import java.net.Inet4Address
@@ -25,6 +26,7 @@ data class DiscoveredLanGrid(
     val loginUrl: String,
     val regionName: String? = null,
     val serviceType: String = LocalGridNsd.SERVICE_TYPE_LINKPOINT,
+    val tlsFingerprintSha256: String? = null,
 ) {
     val displayName: String
         get() = regionName?.takeIf { it.isNotBlank() } ?: serviceName
@@ -42,6 +44,7 @@ object LocalGridNsd {
     const val ATTR_PROTOCOL = "protocol"
     const val ATTR_SCHEME = "scheme"
     const val ATTR_TLS = "tls"
+    const val ATTR_TLS_FP = "tlsFp"
     const val PROTOCOL_OPENSIM_XMLRPC = "opensim-xmlrpc"
 
     val DISCOVERY_SERVICE_TYPES: List<String> = listOf(
@@ -82,6 +85,12 @@ object LocalGridNsd {
         val regionName = decodeAttribute(attributes[ATTR_REGION])
             ?.trim()
             ?.takeIf { it.isNotEmpty() && !it.any(Char::isISOControl) }
+        val rawTlsFp = decodeAttribute(attributes[ATTR_TLS_FP])?.trim()?.takeIf { it.isNotEmpty() }
+        val tlsFingerprintSha256 = if (rawTlsFp != null) {
+            EndpointPolicy.normalizeTlsFingerprint(rawTlsFp) ?: return null
+        } else {
+            null
+        }
 
         return DiscoveredLanGrid(
             serviceName = cleanName,
@@ -90,6 +99,7 @@ object LocalGridNsd {
             loginUrl = "https://$cleanHost:$port$loginPath",
             regionName = regionName,
             serviceType = normalizeServiceType(serviceType),
+            tlsFingerprintSha256 = tlsFingerprintSha256,
         )
     }
 
@@ -164,6 +174,7 @@ internal class LocalGridNsdAdvertiser(
         serviceName: String,
         port: Int,
         regionName: String,
+        tlsFingerprintSha256: String? = null,
     ) {
         unregisterAll()
         if (port !in 1..65535) return
@@ -173,6 +184,7 @@ internal class LocalGridNsdAdvertiser(
 
         val cleanServiceName = serviceName.trim().ifEmpty { "Linkpoint Local" }
         val cleanRegion = regionName.trim().ifEmpty { cleanServiceName }
+        val cleanTlsFp = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256)
 
         for (serviceType in LocalGridNsd.DISCOVERY_SERVICE_TYPES) {
             val serviceInfo = NsdServiceInfo().apply {
@@ -182,6 +194,11 @@ internal class LocalGridNsdAdvertiser(
                 setAttribute(LocalGridNsd.ATTR_LOGIN_PATH, LocalGridNsd.DEFAULT_LOGIN_PATH)
                 setAttribute(LocalGridNsd.ATTR_REGION, cleanRegion)
                 setAttribute(LocalGridNsd.ATTR_PROTOCOL, LocalGridNsd.PROTOCOL_OPENSIM_XMLRPC)
+                setAttribute(LocalGridNsd.ATTR_SCHEME, "https")
+                setAttribute(LocalGridNsd.ATTR_TLS, "true")
+                if (cleanTlsFp != null) {
+                    setAttribute(LocalGridNsd.ATTR_TLS_FP, cleanTlsFp)
+                }
             }
             val listener = object : NsdManager.RegistrationListener {
                 override fun onServiceRegistered(info: NsdServiceInfo) {

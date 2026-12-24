@@ -52,11 +52,20 @@ import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.file.Files
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -5781,6 +5790,150 @@ class LocalGridServerTest {
         } finally {
             val _ = runCatching { session.logout() }
             scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun requireTlsServesHttpsRejectsPlaintextAndExposesFingerprintAndHttpsCapabilities(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-tls").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            inviteCode = "84219033",
+            requireTls = true,
+        ).start()
+        try {
+            val ep = server.endpoint
+            assertTrue("Expected tlsEnabled=true when requireTls=true", ep.tlsEnabled)
+            val fp = ep.tlsCertSha256Fingerprint
+            assertTrue("Expected non-blank SHA-256 fingerprint", !fp.isNullOrBlank())
+            assertEquals("https://127.0.0.1:${ep.httpPort}/login", ep.loginUrl)
+
+            // 1. Plaintext HTTP request to TLS socket must be rejected (no HTTP/1.1 200 response).
+            Socket("127.0.0.1", ep.httpPort).use { plain ->
+                plain.soTimeout = 3_000
+                plain.getOutputStream().write("GET /get_grid_info HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                plain.getOutputStream().flush()
+                val rawResponse = runCatching { plain.getInputStream().readAllBytes() }.getOrDefault(ByteArray(0))
+                val asText = String(rawResponse, Charsets.ISO_8859_1)
+                assertFalse("Plaintext HTTP must not receive an HTTP response on TLS listener", asText.startsWith("HTTP/1.1"))
+            }
+
+            // 2. HTTPS /get_grid_info, login, and /seed/ return https:// URLs and match advertised fingerprint.
+            val seenFingerprint = AtomicReference<String?>(null)
+            val trustCapturing = object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                    val leaf = chain!!.first()
+                    val digest = MessageDigest.getInstance("SHA-256").digest(leaf.encoded)
+                    seenFingerprint.set(digest.joinToString(":") { "%02X".format(it.toInt() and 0xFF) })
+                }
+                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+            }
+            val sslContext = SSLContext.getInstance("TLS").apply {
+                init(null, arrayOf<TrustManager>(trustCapturing), SecureRandom())
+            }
+
+            fun tlsRequest(
+                method: String,
+                path: String,
+                body: ByteArray = ByteArray(0),
+                contentType: String? = null,
+                localBindIp: String = "127.0.0.1",
+            ): Pair<Int, String> {
+                val rawSock = Socket().apply {
+                    bind(InetSocketAddress(localBindIp, 0))
+                    connect(InetSocketAddress("127.0.0.1", ep.httpPort), 3_000)
+                }
+                val sslSock = (sslContext.socketFactory.createSocket(rawSock, "127.0.0.1", ep.httpPort, true) as SSLSocket).apply {
+                    soTimeout = 5_000
+                    startHandshake()
+                }
+                sslSock.use { sock ->
+                    val headers = buildString {
+                        append("$method $path HTTP/1.1\r\n")
+                        append("Host: 127.0.0.1:${ep.httpPort}\r\n")
+                        if (contentType != null) append("Content-Type: $contentType\r\n")
+                        append("Content-Length: ${body.size}\r\n")
+                        append("Connection: close\r\n\r\n")
+                    }
+                    sock.getOutputStream().apply {
+                        write(headers.toByteArray(Charsets.US_ASCII))
+                        if (body.isNotEmpty()) write(body)
+                        flush()
+                    }
+                    val respText = String(sock.getInputStream().readAllBytes(), Charsets.UTF_8)
+                    val statusLine = respText.substringBefore("\r\n")
+                    val statusCode = statusLine.split(' ')[1].toInt()
+                    val respBody = respText.substringAfter("\r\n\r\n", "")
+                    return statusCode to respBody
+                }
+            }
+
+            val (infoStatus, infoBody) = tlsRequest("GET", "/get_grid_info")
+            assertEquals(200, infoStatus)
+            assertEquals(fp, seenFingerprint.get())
+            assertTrue(
+                "Expected https:// login URL in /get_grid_info, got: $infoBody",
+                infoBody.contains("<login>https://127.0.0.1:${ep.httpPort}/login</login>"),
+            )
+
+            val loginXml = XmlRpc.methodCall(
+                "login_to_simulator",
+                mapOf(
+                    "first" to "Ada",
+                    "last" to "Lovelace",
+                    "passwd" to LoginClient.hashPassword("84219033"),
+                ),
+            ).toByteArray(Charsets.UTF_8)
+            val (loginStatus, loginBody) = tlsRequest("POST", "/login", loginXml, "text/xml")
+            assertEquals(200, loginStatus)
+            val loginMap = XmlRpc.parseResponse(loginBody) as Map<*, *>
+            assertEquals("true", loginMap["login"])
+            val seedCap = loginMap["seed_capability"] as String
+            val mapUrl = loginMap["map-server-url"] as String
+            assertTrue("Expected https:// seed_capability, got $seedCap", seedCap.startsWith("https://127.0.0.1:${ep.httpPort}/seed/"))
+            assertTrue("Expected https:// map-server-url, got $mapUrl", mapUrl == "https://127.0.0.1:${ep.httpPort}/map")
+
+            val seedPath = java.net.URI(seedCap).path
+            val (seedStatus, seedBody) = tlsRequest("POST", seedPath, "<llsd><array/></llsd>".toByteArray(Charsets.UTF_8), "application/llsd+xml")
+            assertEquals(200, seedStatus)
+            assertTrue("Expected https:// EventQueueGet in /seed/ response", seedBody.contains("https://127.0.0.1:${ep.httpPort}/eq/"))
+            assertTrue("Expected https:// FetchInventoryDescendents2 in /seed/ response", seedBody.contains("https://127.0.0.1:${ep.httpPort}/inv/"))
+            assertFalse("Must not emit http:// capability URLs when TLS is active", seedBody.contains("http://"))
+            assertTrue("Expected https:// asset capability", seedBody.contains("https://127.0.0.1:${ep.httpPort}/asset/"))
+            val assetPath = seedPath.replace("/seed/", "/asset/") + "?texture_id=${UUID.randomUUID()}"
+            val (assetReplayStatus, _) = tlsRequest("GET", assetPath, localBindIp = "127.0.0.2")
+            assertEquals("Asset capability must also reject cross-IP replay", 403, assetReplayStatus)
+
+            // 3. Capability token is bound to the authenticated client IP (127.0.0.1); replay from 127.0.0.2 gets 403.
+            val (replayStatus, _) = tlsRequest(
+                method = "POST",
+                path = seedPath,
+                body = "<llsd><array/></llsd>".toByteArray(Charsets.UTF_8),
+                contentType = "application/llsd+xml",
+                localBindIp = "127.0.0.2",
+            )
+            assertEquals("Capability token replay from a different client IP must be rejected with 403", 403, replayStatus)
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun loopbackDefaultRemainsPlainHttpWithoutTls(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-loopback").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            assertFalse("Loopback server should default to plain HTTP", server.endpoint.tlsEnabled)
+            assertEquals(null, server.endpoint.tlsCertSha256Fingerprint)
+            assertTrue(server.endpoint.loginUrl.startsWith("http://127.0.0.1:"))
+        } finally {
             server.close()
             val _ = dir.deleteRecursively()
         }
