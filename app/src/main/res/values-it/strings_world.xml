@@ -3019,11 +3019,15 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Profondità massima di #include (%1$d) superata durante l\'inclusione di \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Superato il numero massimo totale di espansioni #include (%1$d) durante l\'inclusione di \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Superato il numero massimo di espansioni macro (%1$d) durante l\'espansione di %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">La dimensione dello script preprocessato (%1$d byte) supera il limite di caricamento di %2$d byte (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">La dimensione dello script preprocessato (%1$d byte) supera il limite di caricamento di %2$d byte (64 KiB)</item>
+        <item quantity="many">La dimensione dello script preprocessato (%1$d byte) supera il limite di caricamento di %2$d byte (64 KiB)</item>
+        <item quantity="other">La dimensione dello script preprocessato (%1$d byte) supera il limite di caricamento di %2$d byte (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Etichetta default: duplicata in switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Prevista \'{\' dopo switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Blocco switch non chiuso (\'}\' mancante)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Espressione switch(...) non chiusa</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Espressione switch(…) non chiusa</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">#elif imprevisto senza #if corrispondente</string>
     <string name="world_lsl_preproc_diag_unexpected_else">#else imprevisto senza #if corrispondente</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">#endif imprevisto senza #if corrispondente</string>

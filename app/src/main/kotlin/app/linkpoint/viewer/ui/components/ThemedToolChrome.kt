@@ -382,7 +382,10 @@ internal fun panelChromeStyle(
         else -> null
     }
     val divider = when {
-        look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+        // BOTTOM_EDITORIAL (PressEditorialShell) gets the double editorial rule
+        // explicitly, not only via HeadStyle.EDITORIAL fall-through.
+        pack.navChrome == NavChrome.BOTTOM_EDITORIAL ||
+            look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
         look.head == HeadStyle.RULE -> PanelDividerStyle.ART_DECO_RULE
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
         look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
@@ -2479,7 +2482,13 @@ fun ThemedHudSurface(
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
     ) {
-        val hudContent: @Composable () -> Unit = {
+        FrostedBackdropScope(
+            active = isFrostedHost,
+            containerTint = containerColorOverride ?: cs.surfaceContainerHigh,
+            rawContentColor = contentColor,
+            glassAlpha = 0.82f,
+            refractionStrength = 0.95f,
+        ) {
             if (showTopStrip && style.topStripHeight > 0.dp) {
                 Column {
                     Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(accentColor))
@@ -2488,13 +2497,6 @@ fun ThemedHudSurface(
             } else {
                 content()
             }
-        }
-        if (isFrostedHost) {
-            CompositionLocalProvider(LocalFrostedBackdropHost provides true) {
-                hudContent()
-            }
-        } else {
-            hudContent()
         }
     }
 }
@@ -2864,16 +2866,13 @@ fun ThemedToolPanel(
             applySurfaceTreatment = false,
             allowSurfaceTreatment = false,
         ) {
-            if (isFrostedHost) {
-                CompositionLocalProvider(LocalFrostedBackdropHost provides true) {
-                    PanelSpineContainer(
-                        spine = style.spine,
-                        accentColor = accentColor,
-                        fillHeight = fillHeight,
-                        content = panelColumn,
-                    )
-                }
-            } else {
+            FrostedBackdropScope(
+                active = isFrostedHost,
+                containerTint = cs.surfaceContainerHigh,
+                rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
+                glassAlpha = 0.82f,
+                refractionStrength = 0.95f,
+            ) {
                 PanelSpineContainer(
                     spine = style.spine,
                     accentColor = accentColor,
