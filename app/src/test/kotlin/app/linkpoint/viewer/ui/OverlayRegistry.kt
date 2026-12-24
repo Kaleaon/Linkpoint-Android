@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -650,30 +652,35 @@ object OverlayRegistry {
                     archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
                     title = "Custom Theme Studio",
                 ) {
-                    CustomThemeStudioTabContent(
-                        draftTheme = CustomTheme(
-                            name = "Ahern Midnight",
-                            colors = mapOf(
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 520.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        CustomThemeStudioTabContent(
+                            draftTheme = CustomTheme(
+                                name = "Ahern Midnight",
+                                colors = mapOf(
+                                    "accent" to "#58A6FF",
+                                    "background" to "#0E141B",
+                                    "surface" to "#16202A",
+                                ),
+                            ),
+                            fallbackColors = mapOf(
                                 "accent" to "#58A6FF",
                                 "background" to "#0E141B",
                                 "surface" to "#16202A",
                             ),
-                        ),
-                        fallbackColors = mapOf(
-                            "accent" to "#58A6FF",
-                            "background" to "#0E141B",
-                            "surface" to "#16202A",
-                        ),
-                        contrastWarnings = emptyList(),
-                        errorMessage = null,
-                        statusMessage = "3 tokens customized",
-                        onDismissError = {},
-                        onRenameTheme = {},
-                        onSelectToken = {},
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 520.dp),
-                    )
+                            contrastWarnings = emptyList(),
+                            errorMessage = null,
+                            statusMessage = "3 tokens customized",
+                            onDismissError = {},
+                            onRenameTheme = {},
+                            onSelectToken = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             },
         ),

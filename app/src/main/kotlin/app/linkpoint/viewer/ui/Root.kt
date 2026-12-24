@@ -135,6 +135,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.localizedShortLabel
+import app.linkpoint.viewer.security.BiometricAuthResult
+import app.linkpoint.viewer.security.BiometricGate
+import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -167,6 +171,7 @@ import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
@@ -285,6 +290,7 @@ fun LinkpointApp(
         LocalWindowLayoutClass provides windowLayoutClass,
         LocalKeypadMode provides keypadMode,
         LocalSoftKeyRegistry provides host.softKeyHost,
+        LocalWorldInputController provides host.worldInput,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -2685,7 +2691,11 @@ private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
             host.dismissLocalRegionPairing()
             scope.launch {
                 try {
-                    val _ = host.addCustomGrid(payload.loginUrl, payload.label ?: defaultLocalRegionName)
+                    val _ = host.addCustomGrid(
+                        rawUri = payload.loginUrl,
+                        customLabel = payload.label ?: defaultLocalRegionName,
+                        tlsFingerprintSha256 = payload.tlsFingerprintSha256,
+                    )
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -2839,6 +2849,20 @@ internal fun HeaderActionIcons(
     var showPresenceDialog by rememberSaveable { mutableStateOf(false) }
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
     var showVoiceControls by rememberSaveable { mutableStateOf(false) }
+    val companionAlts =
+        if (host != null) {
+            host.companionAlts.collectAsStateWithLifecycle().value
+        } else {
+            emptyList()
+        }
+    val companionUnreadCount = companionAlts.sumOf { it.unreadCount }
+    val showAltMonitor =
+        if (host != null) {
+            host.altMonitorSheetOpen.collectAsStateWithLifecycle().value
+        } else {
+            false
+        }
+    val rootContext = LocalContext.current
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
         // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
@@ -3028,6 +3052,54 @@ internal fun HeaderActionIcons(
             }
         }
 
+        // Anchor 1a: Active Companion Alts badge (visible when 1-2 headless alts are online)
+        if (host != null && companionAlts.isNotEmpty() && !collapseSecondary) {
+            val badgeLabel = stringResource(R.string.alt_monitor_topbar_badge, companionAlts.size)
+            val badgeCd = stringResource(
+                R.string.alt_monitor_topbar_badge_cd,
+                companionAlts.size,
+                companionUnreadCount,
+            )
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = MaterialTheme.shapes.extraLarge,
+                containerColor = if (companionUnreadCount > 0) cs.primaryContainer else lp.hudScrim,
+                borderColor = if (companionUnreadCount > 0) cs.primary else cs.outlineVariant,
+                modifier = Modifier
+                    .padding(end = 2.dp)
+                    .minimumInteractiveComponentSize()
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .audioClickable(
+                        role = Role.Button,
+                        onClickLabel = badgeCd,
+                        onClick = { host.openAltMonitorSheet() },
+                    ).semantics(mergeDescendants = true) {
+                        contentDescription = badgeCd
+                    }.testTag("topbar_alt_monitor_badge"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.FriendsGroups,
+                        contentDescription = null,
+                        tint = if (companionUnreadCount > 0) cs.onPrimaryContainer else cs.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (companionUnreadCount > 0) cs.onPrimaryContainer else cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
         if (collapseSecondary) {
             val unreadCount =
                 if (host != null) {
@@ -3064,6 +3136,16 @@ internal fun HeaderActionIcons(
                                 icon = voiceIcon,
                                 onClick = { showVoiceControls = true },
                                 testTag = "topbar_voice_status_menu_item",
+                            ),
+                        )
+                    }
+                    if (host != null && companionAlts.isNotEmpty()) {
+                        add(
+                            OverflowMenuAction(
+                                label = stringResource(R.string.alt_monitor_topbar_badge, companionAlts.size),
+                                icon = LinkpointIcons.Nav.FriendsGroups,
+                                onClick = { host.openAltMonitorSheet() },
+                                testTag = "topbar_alt_monitor_menu_item",
                             ),
                         )
                     }
@@ -3426,7 +3508,7 @@ internal fun HeaderActionIcons(
                     val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
-                        containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
+                        containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
                         border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, width = LocalLinkpointLayout.current.borderWidth),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -3460,6 +3542,34 @@ internal fun HeaderActionIcons(
                                         showAltSwitcher = true
                                     }.testTag("topbar_alt_switcher_button"),
                             )
+                            if (companionAlts.isNotEmpty()) {
+                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                SafeListItem(
+                                    leadingContent = {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.FriendsGroups,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                        )
+                                    },
+                                    headlineContent = { Text(stringResource(R.string.alt_monitor_title)) },
+                                    supportingContent = {
+                                        Text(
+                                            stringResource(
+                                                R.string.alt_monitor_topbar_badge_cd,
+                                                companionAlts.size,
+                                                companionUnreadCount,
+                                            ),
+                                        )
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .audioClickable(role = Role.Button) {
+                                            showAccountHub = false
+                                            host.openAltMonitorSheet()
+                                        }.testTag("account_hub_alt_monitor_button"),
+                                )
+                            }
                         }
                     }
                 }
@@ -3508,6 +3618,48 @@ internal fun HeaderActionIcons(
             host = host,
             onOpenPresenceSettings = { showPresenceDialog = true },
             onDismiss = { showAltSwitcher = false },
+        )
+    }
+    if (host != null && showAltMonitor) {
+        val biometricUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
+        AltMonitorBottomSheet(
+            host = host,
+            onManageAlts = { showAltSwitcher = true },
+            onPromoteAlt = { profile ->
+                val hasSavedPwd = host.prefs.hasSavedPassword(profile.gridKey, profile.residentName)
+                val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+                    enabled = biometricUnlockEnabled,
+                    hasSavedCredential = hasSavedPwd,
+                    capability = BiometricGate.capability(rootContext),
+                )
+                when (decision) {
+                    GateDecision.AllowDirectly,
+                    is GateDecision.FallbackUnavailable,
+                    -> host.promoteCompanionToPrimary(profile)
+
+                    GateDecision.RequirePrompt -> {
+                        BiometricGate.authenticate(
+                            context = rootContext,
+                            title = rootContext.getString(R.string.social_alt_switch_biometric_title),
+                            subtitle = rootContext.getString(
+                                R.string.social_alt_switch_biometric_subtitle,
+                                profile.residentName,
+                            ),
+                        ) { authResult ->
+                            when (authResult) {
+                                BiometricAuthResult.Succeeded,
+                                is BiometricAuthResult.NotAvailable,
+                                -> host.promoteCompanionToPrimary(profile)
+
+                                BiometricAuthResult.Cancelled,
+                                is BiometricAuthResult.Failed,
+                                -> Unit
+                            }
+                        }
+                    }
+                }
+            },
+            onDismiss = host::closeAltMonitorSheet,
         )
     }
     if (host != null && showPresenceDialog) {
@@ -4152,7 +4304,9 @@ private fun PolishedGlassShell(
                             }
                         },
                         minHeight = packGeometry.toolbarHeightDp.dp,
-                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
+                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine ||
+                            currentEffectiveFontScale() >= 1.5f ||
+                            state.isUltraCompactWidth,
                         modifier = Modifier.padding(
                             start = if (subscreenHeader != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
                             end = 4.dp,
@@ -5672,6 +5826,21 @@ private fun MetroPivotShell(
 
 internal fun resolveRuleAndRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 104.dp else 56.dp
 
+internal fun resolveRuleAndRailMinHeaderHeight(
+    mergeHeaderIntoRail: Boolean,
+    fontScale: Float = 1f,
+): Dp {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    // Compressed header column: 2dp top padding + 2-line labelSmall wordmark (32dp * fontScale)
+    // + 2dp spacer + 2dp accent bar + 2dp spacer.
+    val compressedWordmarkBlockHeight = 8.dp + 32.dp * safeFontScale
+    return if (mergeHeaderIntoRail) {
+        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + compressedWordmarkBlockHeight
+    } else {
+        compressedWordmarkBlockHeight
+    }
+}
+
 /** 5. Art Deco: architectural left rail on wide screens and double-ruled bottom bar on phones. */
 @Composable
 private fun RuleAndRailShell(
@@ -5698,6 +5867,14 @@ private fun RuleAndRailShell(
             .testTag("shell_rule_rail"),
     ) {
         if (compactPolicy.useStartRail) {
+            val ruleRailMinHeaderHeight = resolveRuleAndRailMinHeaderHeight(
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                fontScale = currentEffectiveFontScale(),
+            )
+            val ruleRailBaseHeaderHeight = maxOf(
+                resolveRuleAndRailBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
+                ruleRailMinHeaderHeight,
+            )
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
@@ -5710,8 +5887,8 @@ private fun RuleAndRailShell(
                 contentPadding = PaddingValues(vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 10.dp)),
                 baseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp),
                 baseItemHeight = 68.dp,
-                baseHeaderHeight = resolveRuleAndRailBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
-                extraFixedHeight = 76.dp,
+                baseHeaderHeight = ruleRailBaseHeaderHeight,
+                minHeaderHeight = ruleRailMinHeaderHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {

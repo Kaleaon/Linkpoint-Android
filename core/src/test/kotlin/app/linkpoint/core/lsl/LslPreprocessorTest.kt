@@ -152,7 +152,10 @@ class LslPreprocessorTest {
             var fetchCalls = 0
             val resolver = InventoryLslIncludeResolver(
                 inventoryProvider = { inventory },
-                fetchAssetText = { fetchCalls++; "integer X = 1;" },
+                fetchAssetText = {
+                    fetchCalls++
+                    "integer X = 1;"
+                },
             )
             val result = resolver.resolveInclude("masked.lsl")
             assertTrue(result is LslIncludeResult.Error)

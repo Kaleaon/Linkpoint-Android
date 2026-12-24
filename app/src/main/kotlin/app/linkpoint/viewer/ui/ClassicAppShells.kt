@@ -1391,6 +1391,7 @@ internal fun FrutigerAeroShell(
                     itemCount = NavDestination.ALL_ITEMS.size - 1,
                     baseItemHeight = 58.dp,
                     baseHeaderHeight = 48.dp,
+                    minHeaderHeight = 48.dp,
                     horizontalAlignment = Alignment.CenterHorizontally,
                     overflowFadeColor = cs.surfaceContainerHigh,
                 ) {
