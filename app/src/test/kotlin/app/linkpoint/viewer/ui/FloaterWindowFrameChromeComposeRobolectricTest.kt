@@ -1103,10 +1103,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Open geometry popover and dismiss via Done button: only DRAWER_CLOSE (no BUTTON_TAP).
+        // Open geometry popover: plays DRAWER_OPEN without duplicate trigger cue, then Done emits only DRAWER_CLOSE.
         val _ = composeRule.onNodeWithTag("floater_geometry_geo_audio").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), sounds)
 
         sounds.clear()
         val _ = composeRule.onNodeWithTag("floater_geometry_done_geo_audio").performClick()
@@ -1114,10 +1115,12 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertDoesNotExist()
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
 
-        // Reopen geometry popover and dismiss via Escape: single DRAWER_CLOSE.
+        // Reopen geometry popover (single DRAWER_OPEN) and dismiss via Escape (single DRAWER_CLOSE).
+        sounds.clear()
         val _ = composeRule.onNodeWithTag("floater_geometry_geo_audio").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), sounds)
 
         sounds.clear()
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").performKeyInput {
@@ -1157,7 +1160,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Trigger Escape followed by Done while popover remains composed: DRAWER_CLOSE fires once.
+        // Trigger Escape followed by Done while popover remains composed: DRAWER_OPEN fired once on open and DRAWER_CLOSE fires once.
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_oneshot").performKeyInput {
             pressKey(Key.Escape)
         }
@@ -1165,7 +1168,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(1, dismissCalls)
-        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), sounds)
     }
 
     @Test
