@@ -1525,7 +1525,11 @@ def evaluate_superseded_closure(
     preserve_duplicate_state: bool = False,
 ) -> str | None:
     """Return a closure reason if an open non-draft PR is provably superseded, else None (fail closed)."""
-    if not close_superseded or pr.is_draft or pr.in_merge_queue:
+    if not close_superseded or pr.is_draft or pr.in_merge_queue or preserve_duplicate_state:
+        return None
+    # Titles and merged siblings identify candidates, never prove their work landed.
+    # A complete empty PR diff is required before any automatic closure.
+    if not pr.files_complete or pr.changed_files:
         return None
     # Never close a pull request whose canonical sibling is still open.
     if duplicate_info is not None and duplicate_info.canonical_pr_number is not None:
@@ -1604,6 +1608,13 @@ def classify_pr(
     )
     is_stale = pr.behind_by is not None and pr.behind_by >= stale_threshold
     is_empty_diff = pr.files_complete and len(pr.changed_files) == 0
+    # Preserve an explicit label unless a previous bot triage identifies its source.
+    manual_duplicate_label = (
+        LABEL_DUPLICATE_PR in pr.labels
+        and extract_recorded_canonical_pr_number(pr) is None
+    )
+    if manual_duplicate_label and duplicate_info is None:
+        duplicate_info = DuplicatePrInfo(canonical_pr_number=None, preserved_without_siblings=True)
     is_duplicate = duplicate_info is not None
     should_close = bool(close_reason) and not pr.is_draft and not pr.in_merge_queue
     effective_close_reason = close_reason if should_close else None
@@ -1691,7 +1702,8 @@ def classify_pr(
         desired_labels.add(LABEL_STALE_BRANCH)
     if is_excluded:
         desired_labels.add(LABEL_AUTO_MERGE_EXCLUDED)
-    if is_duplicate:
+    # Heuristics pause auto-merge for review but must not starve a potentially unique PR of CI.
+    if is_duplicate and (is_empty_diff or manual_duplicate_label or duplicate_info.preserved_without_siblings):
         desired_labels.add(LABEL_DUPLICATE_PR)
 
     waiting_reasons: list[str] = []
@@ -2456,7 +2468,7 @@ def plan_actions(
         comment_action = base_comment_action
         comment_body = base_comment_body
 
-    cancel_workflow_runs = bool(pr.head_ref_oid) and (
+    cancel_workflow_runs = bool(pr.head_ref_oid) and pr.files_complete and not pr.changed_files and (
         decision.should_close
         or LABEL_DUPLICATE_PR in labels_to_add
         or (decision.is_duplicate and _has_active_checks(pr.check_contexts))
@@ -3772,7 +3784,7 @@ def format_step_summary(
             else:
                 reason_suffix = f" ({reason})" if reason else ""
                 lines.append(
-                    f"- PR #{item['number']} marked as `{LABEL_DUPLICATE_PR}`{reason_suffix}"
+                    f"- PR #{item['number']} has a possible duplicate requiring review{reason_suffix}"
                 )
     closed_items = [item for item in results if item.get("should_close")]
     if closed_items:

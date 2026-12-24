@@ -5915,7 +5915,7 @@ class DuplicatePrDetectionTest(unittest.TestCase):
             self.assertTrue(item["enable_auto_merge"])
             self.assertTrue(item["branch_updated"])
 
-        # Non-canonical duplicates (#2853 and #2933) get duplicate-pr, triage comment,
+        # Non-canonical candidates (#2853 and #2933) get a triage comment, no blocking label,
         # and have auto-merge, direct-merge, and branch updates paused.
         for dup_num, canonical_num in ((2853, 2797), (2933, 2867)):
             item = by_num[dup_num]
@@ -5923,7 +5923,7 @@ class DuplicatePrDetectionTest(unittest.TestCase):
             self.assertEqual(item["duplicate_of"], canonical_num)
             self.assertEqual(item["duplicate_siblings"], [canonical_num])
             self.assertIn("identical normalized title", item["duplicate_reason"])
-            self.assertIn(audit.LABEL_DUPLICATE_PR, item["desired_labels"])
+            self.assertNotIn(audit.LABEL_DUPLICATE_PR, item["desired_labels"])
             self.assertFalse(item["enable_auto_merge"])
             self.assertFalse(item["direct_merge"])
             self.assertFalse(item["branch_updated"])
@@ -5942,7 +5942,7 @@ class DuplicatePrDetectionTest(unittest.TestCase):
         self.assertIn("#### Duplicate Pull Request Detected", comments_by_pr[2933])
         self.assertIn("#2867", comments_by_pr[2933])
 
-        # Step summary includes duplicate-pr label and Duplicate Pull Requests section.
+        # Step summary includes the Duplicate Pull Requests section.
         summary = audit.format_step_summary(results, dry_run=False)
         self.assertIn("### Duplicate Pull Requests", summary)
         self.assertIn("PR #2853 duplicates canonical PR #2797", summary)
@@ -6125,7 +6125,7 @@ class DuplicatePrDetectionTest(unittest.TestCase):
             duplicate_info=dup_info,
         )
         self.assertTrue(decision.is_duplicate)
-        self.assertIn(audit.LABEL_DUPLICATE_PR, decision.desired_labels)
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, decision.desired_labels)
         self.assertFalse(decision.should_enable_auto_merge)
         self.assertFalse(decision.should_direct_merge)
         self.assertTrue(decision.should_disable_auto_merge)
@@ -6478,6 +6478,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             number=3970,
             node_id="PR_3970",
             title="Fix inventory sync (Replaces #3936)",
+            changed_files=(),
             labels=(audit.LABEL_DUPLICATE_PR,),
             auto_merge_enabled=True,
             comments=(existing_comment,),
@@ -6538,6 +6539,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             number=2853,
             node_id="PR_2853",
             title="Track GPU frame duration per pass",
+            changed_files=(),
             labels=(audit.LABEL_DUPLICATE_PR,),
             comments=(bot_comment,),
         )
@@ -6582,6 +6584,15 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         )
         self.assertFalse(results2[0]["should_close"])
         self.assertNotIn(("close_pull_request", "PR_2854"), client2.calls)
+
+    def test_merged_reference_does_not_close_residual_or_truncated_diff(self) -> None:
+        merged = audit.PullRequestMergeState(number=3936, state="MERGED", merged=True, base_ref_name="main")
+        comment = audit.ExistingComment(database_id=9901, author_login="github-actions[bot]", created_at="2026-12-23T01:00:00Z", body=f"{audit.COMMENT_MARKER}\n- **Canonical PR**: #3936\n")
+        for title, comments in (("Fix archive (Replaces #3936)", ()), ("Fix archive", (comment,))):
+            for files, complete in ((("core/UniqueRegression.kt",), True), ((), False)):
+                with self.subTest(title=title, files=files, complete=complete):
+                    pr = make_pr(title=title, changed_files=files, files_complete=complete, comments=comments)
+                    self.assertIsNone(audit.evaluate_superseded_closure(pr, None, lambda _: merged))
 
     def test_auto_close_zero_changed_files_when_labeled_duplicate_pr(self) -> None:
         empty_dup = make_pr(
@@ -6700,7 +6711,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                 self.assertEqual([call for call in c.calls if call[0] == "close_pull_request"], [])
 
     def test_run_cancellation_on_duplicate_label_and_github_client_filtering(self) -> None:
-        # Newly labeling a duplicate PR triggers cancel_active_pr_workflow_runs.
+        # An unverified duplicate candidate with changed files must retain CI.
         pr_1 = make_pr(number=3845, node_id="PR_3845", title="Fix chat layout", changed_files=("app/A.kt", "app/B.kt"))
         pr_2 = make_pr(number=3908, node_id="PR_3908", title="Fix chat layout (Replaces #3845)", changed_files=("app/A.kt", "app/B.kt"))
         rec = RecordingClient(active_run_ids_by_pr={3908: [7001, 7002]})
@@ -6713,9 +6724,10 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         )
         by_num = {r["number"]: r for r in results}
         self.assertTrue(by_num[3908]["is_duplicate"])
-        self.assertIn(("cancel_active_pr_workflow_runs", 3908, pr_2.head_ref_oid), rec.calls)
+        self.assertNotIn(("cancel_active_pr_workflow_runs", 3908, pr_2.head_ref_oid), rec.calls)
+        self.assertNotIn(audit.LABEL_DUPLICATE_PR, by_num[3908]["desired_labels"])
         self.assertNotIn(("cancel_active_pr_workflow_runs", 3845, pr_1.head_ref_oid), rec.calls)
-        self.assertTrue(any("cancel workflow runs [7001, 7002]" in a for a in by_num[3908]["actions"]))
+        self.assertFalse(any("cancel workflow runs" in a for a in by_num[3908]["actions"]))
 
         # GitHubClient.cancel_active_pr_workflow_runs filters only active pull_request runs and ignores 409.
         requests_made: list[tuple[str, str]] = []
@@ -6754,6 +6766,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             number=3970,
             node_id="PR_3970",
             title="Fix inventory sync (Replaces #3936)",
+            changed_files=(),
             labels=(audit.LABEL_DUPLICATE_PR,),
         )
         client = RecordingClient(
