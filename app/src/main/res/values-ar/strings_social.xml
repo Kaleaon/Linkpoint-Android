@@ -547,6 +547,13 @@
     <string name="outfits_worn_attachment_touched">تم لمس %1$s.</string>
     <string name="outfits_worn_layer">%1$s · الطبقة %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · جزء جسم مطلوب</string>
+    <string name="parcel_action_eject_and_ban">طرد وحظر</string>
+    <string name="parcel_action_eject_only">طرد فقط</string>
+    <string name="parcel_action_unfreeze">إلغاء التجميد</string>
+    <string name="parcel_eject_confirm_message">أزل هذا المقيم من قطعتك، أو اطرده وأضفه إلى قائمة حظر القطعة.</string>
+    <string name="parcel_eject_confirm_title">طرد %1$s؟</string>
+    <string name="parcel_freeze_confirm_message">جمّد هذا المقيم في مكانه على قطعتك، أو ألغِ تجميده لاستعادة الحركة.</string>
+    <string name="parcel_freeze_confirm_title">تجميد %1$s؟</string>
     <string name="radar_action_derender">إخفاء مؤقت</string>
     <string name="radar_action_estate_ban">حظر من العقار</string>
     <string name="radar_action_freeze">تجميد</string>
