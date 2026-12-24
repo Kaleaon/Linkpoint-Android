@@ -40,19 +40,60 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
+import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.util.TimeZone
 import java.util.UUID
+
+object ResponsiveLayoutsVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "ResponsiveLayoutsVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactPhone320dpAppearanceBottomSheet",
+        "compactPhone320dpInventoryCreateMenuBottomSheet",
+        "compactPhone320dpNotecardBottomSheet",
+        "compactPhone360dpAppearanceBottomSheet",
+        "compactPhone360dpFontScale200AppearanceBottomSheet",
+        "compactPhone360dpFontScale200InventoryCreateMenuBottomSheet",
+        "compactPhone360dpFontScale200NotecardBottomSheet",
+        "compactPhone360dpInventoryCreateMenuBottomSheet",
+        "compactPhone360dpMoreScreen",
+        "compactPhone360dpNotecardBottomSheet",
+        "compactPhone360dpSettingsScreen",
+        "desktop1440dpWideSplitHostSettingsScreen",
+        "desktop1440dpWorkspaceWithCanonicalFloaters",
+        "foldable600dpTabletopPostureBothHorizontalSplitHost",
+        "foldable720dpBookPostureSplitHost",
+        "foldable720dpTabletopPostureCockpitPane",
+        "standardPhone412dpAppearanceBottomSheet",
+        "standardPhone412dpNotecardBottomSheet",
+        "tablet1024dpFontScale150SettingsScreen",
+        "tablet1024dpFontScale150WideSplitHost",
+        "tablet1024dpNotecardCenteredModal",
+        "tablet1024dpPressSettingsScreen",
+        "tablet1024dpWideSplitHostRadarMapPane",
+        "tablet1280dpNoticesScreen",
+        "tablet1280dpSettingsScreen",
+        "tablet1280dpWideSplitHostChatScreen",
+        "tabletPortrait800dpChatScreen",
+        "tabletPortrait800dpSettingsScreen",
+        "tabletPortrait840dpNoticesScreen",
+        "tabletPortrait840dpWideSplitHost",
+    ) + ModalSheetVisualSnapshotSpec.REQUIRED_PHONE_BUCKETS.flatMap { bucket ->
+        ModalSheetVisualSnapshotSpec.REQUIRED_SHEETS.map { sheetId -> "${bucket}_$sheetId" }
+    },
+)
 
 /**
  * Shared specification for modal bottom sheet Roborazzi snapshots and layout invariant coverage
@@ -109,7 +150,23 @@ class ResponsiveLayoutsVisualSnapshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @get:Rule
+    val testName = TestName()
+
+    private lateinit var previousTimeZone: TimeZone
+
     private val pressPack by lazy { LayoutPacks.byKey("press") }
+
+    @Before
+    fun pinUtcTimeZone() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreTimeZone() {
+        TimeZone.setDefault(previousTimeZone)
+    }
 
     private fun advanceDeterministicFrames(
         frameCount: Int = 4,
@@ -126,7 +183,13 @@ class ResponsiveLayoutsVisualSnapshotTest {
 
     private fun captureRootSnapshot(settleTimeMs: Long = 0L) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = ResponsiveLayoutsVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+            useDialogRootIfPresent = true,
+        )
     }
 
     private fun captureAndAssertModalSheetInvariants(
@@ -154,7 +217,9 @@ class ResponsiveLayoutsVisualSnapshotTest {
                 violations.joinToString("\n") { it.formatMessage() },
             violations.isEmpty(),
         )
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        composeRule.onRoot().captureRoboImage(
+            roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
+        )
     }
 
     @Test
@@ -973,7 +1038,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
             )
             composeRule.onRoot().captureRoboImage(
                 file = snapshotFile,
-                roborazziOptions = SNAPSHOT_OPTIONS,
+                roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
             )
         }
 
@@ -1128,13 +1193,5 @@ class ResponsiveLayoutsVisualSnapshotTest {
             }
         }
         captureRootSnapshot()
-    }
-
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }

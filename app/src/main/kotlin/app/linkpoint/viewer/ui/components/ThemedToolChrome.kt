@@ -2611,10 +2611,11 @@ fun ThemedToolPanel(
     )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
-        val containerModifier = colModifier.then(
-            if (!embeddedInSheet && style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
-        )
-        val headerSlot: @Composable () -> Unit = {
+        Column(
+            modifier = colModifier.then(
+                if (!embeddedInSheet && style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
+            ),
+        ) {
             PanelChromeHeader(
                 title = title,
                 style = style,
@@ -2640,29 +2641,19 @@ fun ThemedToolPanel(
                 collapseToggleTestTag = collapseToggleTestTag,
                 headerActions = headerActions,
             )
-        }
-        val maxMeasure = if (applyReadingMeasure) resolvedLook.measure else null
-        val bodyInnerContent: @Composable () -> Unit = {
-            Column(
-                modifier = Modifier
-                    .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
-                    .fillMaxWidth()
-                    .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(bodyPaddingOverride ?: style.bodyPadding),
-                verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
-            ) {
-                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                    content()
+            val maxMeasure = if (applyReadingMeasure) resolvedLook.measure else null
+            if (collapsible && !fillHeight) {
+                val themeMotion = LocalLinkpointMotion.current
+                val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
+                    themeMotion.collapsed()
+                } else {
+                    themeMotion
                 }
-            }
-        }
-        val footerSlot: (@Composable () -> Unit)? = if (effectiveShowBody && footer != null) {
-            {
-                val layoutDirection = LocalLayoutDirection.current
-                val effectivePadding = bodyPaddingOverride ?: style.bodyPadding
-                val effectiveSpacing = bodySpacingOverride ?: style.bodySpacing
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                AnimatedVisibility(
+                    visible = effectiveShowBody,
+                    enter = effectiveMotion.expandEnterTransition(),
+                    exit = effectiveMotion.shrinkExitTransition(),
+                ) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
@@ -2671,112 +2662,74 @@ fun ThemedToolPanel(
                             modifier = Modifier
                                 .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
                                 .fillMaxWidth()
-                                .padding(
-                                    start = effectivePadding.calculateStartPadding(layoutDirection),
-                                    end = effectivePadding.calculateEndPadding(layoutDirection),
-                                    top = effectiveSpacing,
-                                    bottom = effectivePadding.calculateBottomPadding(),
-                                ),
-                            verticalArrangement = Arrangement.spacedBy(effectiveSpacing),
+                                .then(
+                                    if (scrollableBody) {
+                                        Modifier.verticalScroll(rememberScrollState())
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(bodyPaddingOverride ?: style.bodyPadding),
+                            verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
                         ) {
                             CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                                footer()
+                                content()
                             }
                         }
                     }
                 }
-            }
-        } else {
-            null
-        }
-        if (fillHeight || collapsible) {
-            Column(modifier = containerModifier) {
-                headerSlot()
-                if (collapsible && !fillHeight) {
-                    val themeMotion = LocalLinkpointMotion.current
-                    val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
-                        themeMotion.collapsed()
-                    } else {
-                        themeMotion
-                    }
-                    AnimatedVisibility(
-                        visible = effectiveShowBody,
-                        enter = effectiveMotion.expandEnterTransition(),
-                        exit = effectiveMotion.shrinkExitTransition(),
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            bodyInnerContent()
-                        }
-                    }
-                } else if (effectiveShowBody) {
-                    Box(
+            } else if (effectiveShowBody) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            when {
+                                fillHeight -> Modifier.weight(1f)
+                                scrollableBody || embeddedInSheet || weightBody || footer != null -> Modifier.weight(1f, fill = false)
+                                else -> Modifier
+                            },
+                        ),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(
                         modifier = Modifier
+                            .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
                             .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.TopCenter,
+                            .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                            .padding(bodyPaddingOverride ?: style.bodyPadding),
+                        verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
                     ) {
-                        bodyInnerContent()
-                    }
-                }
-                footerSlot?.invoke()
-            }
-        } else {
-            // Measure header (and optional pinned footer) first and cap body height to remaining
-            // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
-            // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
-            Layout(
-                modifier = containerModifier,
-                content = {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        headerSlot()
-                    }
-                    if (effectiveShowBody) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            bodyInnerContent()
+                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                            content()
                         }
                     }
-                    footerSlot?.invoke()
-                },
-            ) { measurables, constraints ->
-                val headerPlaceable = measurables[0].measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
-                )
-                val footerPlaceable = measurables.getOrNull(2)?.measure(
-                    constraints.copy(
-                        minHeight = 0,
-                        maxHeight = if (constraints.hasBoundedHeight) {
-                            (constraints.maxHeight - headerPlaceable.height).coerceAtLeast(0)
-                        } else {
-                            Constraints.Infinity
-                        },
-                    ),
-                )
-                val footerHeight = footerPlaceable?.height ?: 0
-                val bodyMaxHeight = if (constraints.hasBoundedHeight) {
-                    (constraints.maxHeight - headerPlaceable.height - footerHeight).coerceAtLeast(0)
-                } else {
-                    Constraints.Infinity
                 }
-                val bodyPlaceable = measurables.getOrNull(1)?.measure(
-                    constraints.copy(minHeight = 0, maxHeight = bodyMaxHeight),
-                )
-                val totalHeight = (headerPlaceable.height + (bodyPlaceable?.height ?: 0) + footerHeight)
-                    .coerceIn(constraints.minHeight, constraints.maxHeight)
-                val totalWidth = maxOf(
-                    headerPlaceable.width,
-                    bodyPlaceable?.width ?: 0,
-                    footerPlaceable?.width ?: 0,
-                ).coerceIn(constraints.minWidth, constraints.maxWidth)
-                layout(totalWidth, totalHeight) {
-                    headerPlaceable.placeRelative(0, 0)
-                    bodyPlaceable?.placeRelative(0, headerPlaceable.height)
-                    footerPlaceable?.placeRelative(0, headerPlaceable.height + (bodyPlaceable?.height ?: 0))
+            }
+            if (effectiveShowBody && footer != null) {
+                val layoutDirection = LocalLayoutDirection.current
+                val effectivePadding = bodyPaddingOverride ?: style.bodyPadding
+                val effectiveSpacing = bodySpacingOverride ?: style.bodySpacing
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
+                            .fillMaxWidth()
+                            .padding(
+                                start = effectivePadding.calculateStartPadding(layoutDirection),
+                                end = effectivePadding.calculateEndPadding(layoutDirection),
+                                top = effectiveSpacing,
+                                bottom = effectivePadding.calculateBottomPadding(),
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(effectiveSpacing),
+                    ) {
+                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                            footer()
+                        }
+                    }
                 }
             }
         }
@@ -3820,6 +3773,7 @@ fun ThemedHudChip(
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         Row(
             modifier = modifier
+                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
                 .then(semanticsModifier)
                 .then(interactionModifier)
                 .minimumInteractiveComponentSize()

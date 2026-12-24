@@ -182,6 +182,54 @@ fun CrtScanlineOverlay(
     )
 }
 
+private val PIPBOY_RAIL_HEADER_LABEL_HEIGHT = 28.dp
+private val PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT = 128.dp
+
+/**
+ * Fixed vertical chrome budget passed from [PipBoyConsoleShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the font-scaled `PIP-OS` label, divider rules, extra
+ * `Column` gaps, conditional 48dp [ShellCompactRailHeaderSection], and font-scaled
+ * [PipBoyRailTelemetryBlock].
+ */
+@Immutable
+internal data class PipBoyRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolvePipBoyRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dockTelemetryInRail: Boolean,
+    dividerThickness: Dp,
+    fontScale: Float = 1f,
+): PipBoyRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val headerLabelHeight = PIPBOY_RAIL_HEADER_LABEL_HEIGHT * safeFontScale
+    val telemetryFixedHeight = if (dockTelemetryInRail) {
+        PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT * safeFontScale + safeDivider + safeGap * 2
+    } else {
+        0.dp
+    }
+    return if (mergeHeaderIntoRail) {
+        val mergedHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + headerLabelHeight
+        PipBoyRailChromeBudget(
+            baseHeaderHeight = mergedHeaderHeight,
+            minHeaderHeight = mergedHeaderHeight,
+            extraFixedHeight = safeDivider * 2 + safeGap * 3 + telemetryFixedHeight,
+        )
+    } else {
+        PipBoyRailChromeBudget(
+            baseHeaderHeight = headerLabelHeight,
+            minHeaderHeight = headerLabelHeight,
+            extraFixedHeight = safeDivider + safeGap + telemetryFixedHeight,
+        )
+    }
+}
+
 /**
  * 9. Pip-Boy: authentic wrist-console CRT shell with notched top category tabs,
  * monospace bracketed headers, bottom segmented telemetry bar, and optional CRT scanline overlay.
@@ -233,6 +281,14 @@ internal fun PipBoyConsoleShell(
     ) {
         Row(Modifier.fillMaxSize()) {
             if (compactPolicy.useStartRail) {
+                val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+                val railBudget = resolvePipBoyRailChromeBudget(
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                    dockTelemetryInRail = dockTelemetryInRail,
+                    dividerThickness = chromeRuleWidth,
+                    fontScale = currentEffectiveFontScale(),
+                )
                 ScrollableShellRail(
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
                     modifier = Modifier
@@ -245,10 +301,11 @@ internal fun PipBoyConsoleShell(
                         vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                     ),
-                    baseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
+                    baseGap = railBaseGap,
                     baseItemHeight = 48.dp,
-                    baseHeaderHeight = 28.dp,
-                    extraFixedHeight = if (dockTelemetryInRail) 128.dp else 0.dp,
+                    baseHeaderHeight = railBudget.baseHeaderHeight,
+                    minHeaderHeight = railBudget.minHeaderHeight,
+                    extraFixedHeight = railBudget.extraFixedHeight,
                     overflowFadeColor = cs.surface,
                 ) {
                     if (compactPolicy.mergeHeaderIntoRail) {
@@ -1262,17 +1319,7 @@ internal fun StargateCommandShell(
 
         ShellScaffoldFrame(
             state = state,
-            modifier = Modifier
-                .weight(1f)
-                .then(
-                    if (compactPolicy.useStartRail) {
-                        Modifier.consumeWindowInsets(
-                            safeAreaChromeInsets().only(WindowInsetsSides.Start),
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+            modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
                 ShellTopBarFrame(
@@ -2217,6 +2264,44 @@ internal fun resolveM3ExpressiveScrolledTopBarColor(
     colorScheme.surfaceContainerHigh
 }
 
+private val M3_EXPRESSIVE_RAIL_BASE_EXTRA_FIXED_HEIGHT = 4.dp
+
+/**
+ * Fixed vertical chrome budget passed from [M3ExpressiveShell] to [AdaptiveM3NavigationRail] so
+ * [computeFitRailMetrics] accounts for the conditional 48dp [ShellCompactRailHeaderSection],
+ * [ThemedHorizontalDivider], and extra `Column` gap when the top header merges into the rail.
+ */
+@Immutable
+internal data class M3ExpressiveRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveM3ExpressiveRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): M3ExpressiveRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (mergeHeaderIntoRail) {
+        // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
+        // extraFixedHeight adds the baseline buffer, divider thickness, and the 1 remaining uncounted Column gap.
+        M3ExpressiveRailChromeBudget(
+            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            extraFixedHeight = M3_EXPRESSIVE_RAIL_BASE_EXTRA_FIXED_HEIGHT + safeDivider + safeGap,
+        )
+    } else {
+        M3ExpressiveRailChromeBudget(
+            baseHeaderHeight = 0.dp,
+            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = M3_EXPRESSIVE_RAIL_BASE_EXTRA_FIXED_HEIGHT,
+        )
+    }
+}
+
 /**
  * 12. Material 3 Expressive: bold tactile M3 NavigationBar/Rail with oversized pill
  * active indicators, expressive typography, and sculpted tonal surface contrast.
@@ -2268,13 +2353,22 @@ internal fun M3ExpressiveShell(
             .testTag("shell_m3_expressive_root"),
     ) {
         if (compactPolicy.useStartRail) {
+            val railBaseGap = (panelGap * 0.4f).coerceIn(0.dp, 6.dp)
+            val railBudget = resolveM3ExpressiveRailChromeBudget(
+                baseGap = railBaseGap,
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                dividerThickness = chromeRuleWidth,
+            )
             AdaptiveM3NavigationRail(
                 containerColor = cs.surfaceContainer,
                 contentColor = cs.onSurface,
                 windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
                 packGeometry = packGeometry,
-                baseGap = (panelGap * 0.4f).coerceIn(0.dp, 6.dp),
+                baseGap = railBaseGap,
                 topSpacerHeight = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.surfaceContainer,
                 modifier = Modifier.testTag("shell_m3_expressive_rail"),
             ) {

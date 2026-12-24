@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -133,6 +135,7 @@ import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
@@ -155,7 +158,6 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -1503,14 +1505,10 @@ fun WorldChatBar(
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
     val localAutoTranslate by host.chatTranslationLocalAuto.collectAsStateWithLifecycle()
     val targetLanguage by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
-    val detectedLocalLanguageFlow = remember(host.chatTranslationController) {
-        host.chatTranslationController.conversationDetectedLanguages
-            .map { it[ChatTranslationController.LOCAL_CONVERSATION_ID] }
-            .distinctUntilChanged()
+    val detectedLanguages = host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+    val detectedLocalLanguage by remember(detectedLanguages) {
+        derivedStateOf { detectedLanguages.value[ChatTranslationController.LOCAL_CONVERSATION_ID] }
     }
-    val detectedLocalLanguage by detectedLocalLanguageFlow.collectAsStateWithLifecycle(
-        initialValue = host.chatTranslationController.conversationDetectedLanguages.value[ChatTranslationController.LOCAL_CONVERSATION_ID],
-    )
     val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()
 
     val speechRecognitionAvailable = remember(context) {
@@ -2127,9 +2125,11 @@ fun WorldChatBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .padding(horizontal = if (compactLayout) 2.dp else 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (compactLayout) look.densityTokens.microSpacing.coerceAtMost(2.dp) else look.densityTokens.microSpacing,
+                ),
             ) {
                 // Toggle recent local chat mini-feed overlay with unread local badge
                 val unreadBadgeLabel = worldChatUnreadBadgeLabel(
@@ -2218,7 +2218,8 @@ fun WorldChatBar(
                     val rangeChannelCd = stringResource(R.string.social_world_chat_range_channel_cd, rangeShortLabel, activeChannelLabel)
                     Box(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .widthIn(min = 48.dp, max = 52.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.small)
                             .audioClickable(role = Role.Button) {
                                 performHaptic(HapticEffect.CHIP_TAP)
@@ -2238,7 +2239,7 @@ fun WorldChatBar(
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp),
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -2302,7 +2303,7 @@ fun WorldChatBar(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
-                        .padding(horizontal = if (compactLayout) 2.dp else 4.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        .padding(horizontal = if (compactLayout) 0.dp else 4.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
@@ -2329,10 +2330,12 @@ fun WorldChatBar(
                         PipBoyTerminalPromptPrefix(testTagValue = "world_chat_pipboy_prompt")
                     }
                     val inputFontFamily = if (look.isCommandPromptChrome) look.monoFontFamily else null
+                    val chatInputInteractionSource = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
+                            .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well")
+                            .linkpointFocusRing(interactionSource = chatInputInteractionSource),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         BasicTextField(
@@ -2344,6 +2347,7 @@ fun WorldChatBar(
                                 composerAssist.onFieldValueChange(it)
                             },
                             singleLine = true,
+                            interactionSource = chatInputInteractionSource,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 color = chatBarContentColors.inputText,
                                 fontFamily = inputFontFamily,

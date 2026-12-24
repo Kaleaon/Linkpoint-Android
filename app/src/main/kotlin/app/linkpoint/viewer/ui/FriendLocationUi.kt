@@ -132,7 +132,7 @@ internal fun FriendOnlineLocationRow(
             text = location.formattedText,
             style = MaterialTheme.typography.bodySmall,
             color = cs.primary,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

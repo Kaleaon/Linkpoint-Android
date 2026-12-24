@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -65,13 +64,12 @@ import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -81,6 +79,39 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.PI
+
+object PipBoyVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
+    suiteClassName = "PipBoyVisualSnapshotTest",
+    testMethodNames = listOf(
+        "compactLandscape640dpPipBoyChatSubViewTopDocked",
+        "compactLandscape640dpPipBoyInventoryTopDocked",
+        "compactLandscape640dpPipBoyPeopleHubTopDocked",
+        "compactLandscape640dpPipBoyShellRail",
+        "compactPhone360dpPipBoyAvatarHealthSheet",
+        "compactPhone360dpPipBoyChatTranscript",
+        "compactPhone360dpPipBoyChatTranscriptManualLight",
+        "compactPhone360dpPipBoyInventoryTerminal",
+        "compactPhone360dpPipBoyInventoryTerminalManualLight",
+        "compactPhone360dpPipBoyShell",
+        "compactPhone360dpPipBoyShellFontScale150",
+        "compactPhone360dpPipBoyShellManualLight",
+        "compactPhone360dpPipBoySoundRadarOverlay",
+        "compactPhone360dpPipBoyWorldHud",
+        "compactPhone360dpPipBoyWorldHudManualLight",
+        "compactPhone360dpPipBoyWorldInShellHud",
+        "compactPhone360dpPipBoyWorldInShellHudFontScale150",
+        "compactPhone360dpPipBoyWorldInShellHudTelemetryExpanded",
+        "compactPhone360dpPipBoyWorldLagMeterOverlay",
+        "compactPhone360dpPipBoyWorldMapScreen",
+        "compactPhone360dpPipBoyWorldMapScreenManualLight",
+        "compactPhone360dpPipBoyWorldPerformanceMonitorOverlay",
+        "compactPhone360dpPipBoyWorldStatsAndPerformanceOverlay",
+        "compactPhone360dpPipBoyWorldTouchCockpit",
+        "tablet1024dpPipBoyInventoryTerminalSplitPane",
+        "tablet1024dpPipBoyWideRailShell",
+        "tablet1024x600dpPipBoyWorldInShellHud",
+    ),
+)
 
 /**
  * Deterministic Roborazzi visual snapshot tests for the Pip-Boy layout pack
@@ -113,6 +144,9 @@ class PipBoyVisualSnapshotTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val testName = TestName()
 
     private val pipBoyPack by lazy { LayoutPacks.PIP_BOY }
     private val pipBoyGreenPalette by lazy { Palettes.byKey("pipboy_green") }
@@ -149,7 +183,12 @@ class PipBoyVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(roborazziOptions = SNAPSHOT_OPTIONS)
+        val configName = PipBoyVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
+        )
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -1328,11 +1367,5 @@ class PipBoyVisualSnapshotTest {
         val AVATAR_OVERSEER_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000002")
         val AVATAR_SCOUT_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000003")
         val CHAT_SENDER_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000004")
-
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }
