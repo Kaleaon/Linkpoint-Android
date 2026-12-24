@@ -1347,18 +1347,21 @@ private fun NotificationHubContent(
         }
     }
 
-    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val look = LocalLinkpointLook.current
+    val listSpacing = look.densityTokens.listSpacing
+    val cardStackSpacing = look.cardStackSpacing
+    val headerExtraBottomSpace = (listSpacing - cardStackSpacing).coerceAtLeast(0.dp)
     val summaryExtraBottomSpace = if (currentEffectiveFontScale() >= 1.5f) {
-        0.dp
+        headerExtraBottomSpace
     } else {
-        (10.dp - listSpacing).coerceAtLeast(0.dp)
+        (10.dp - cardStackSpacing).coerceAtLeast(0.dp)
     }
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
             .testTag("notification_hub_list"),
         contentPadding = if (fullScreen) PaddingValues().withShellOverlayBottom() else PaddingValues(),
-        verticalArrangement = Arrangement.spacedBy(listSpacing),
+        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
     ) {
         item(key = "notification_summary_banner") {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1402,20 +1405,25 @@ private fun NotificationHubContent(
                         label = stringResource(tab.labelRes),
                     )
                 }
-                ThemedSegmentedSubViewBar(
-                    entries = filterEntries,
-                    selectedId = selectedFilter.name.lowercase(),
-                    onSelect = { id ->
-                        NotificationFilterTab.entries.firstOrNull { it.name.lowercase() == id }?.let { tab ->
-                            if (selectedFilter != tab) {
-                                selectedFilter = tab
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemedSegmentedSubViewBar(
+                        entries = filterEntries,
+                        selectedId = selectedFilter.name.lowercase(),
+                        onSelect = { id ->
+                            NotificationFilterTab.entries.firstOrNull { it.name.lowercase() == id }?.let { tab ->
+                                if (selectedFilter != tab) {
+                                    selectedFilter = tab
+                                }
                             }
-                        }
-                    },
-                    compact = true,
-                    hideOnLcars = false,
-                    testTagProvider = { entry -> "notification_filter_${entry.id}" },
-                )
+                        },
+                        compact = true,
+                        hideOnLcars = false,
+                        testTagProvider = { entry -> "notification_filter_${entry.id}" },
+                    )
+                    if (headerExtraBottomSpace > 0.dp) {
+                        Spacer(Modifier.height(headerExtraBottomSpace))
+                    }
+                }
             }
         }
 

@@ -113,6 +113,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -381,7 +382,10 @@ internal fun panelChromeStyle(
         else -> null
     }
     val divider = when {
-        look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+        // BOTTOM_EDITORIAL (PressEditorialShell) gets the double editorial rule
+        // explicitly, not only via HeadStyle.EDITORIAL fall-through.
+        pack.navChrome == NavChrome.BOTTOM_EDITORIAL ||
+            look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
         look.head == HeadStyle.RULE -> PanelDividerStyle.ART_DECO_RULE
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
         look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
@@ -568,7 +572,7 @@ internal fun panelChromeStyle(
             ColorContrast.WCAG_AA_TEXT,
         )
 
-        chromeProfile == ChromeProfile.TERMINAL_CRT -> ColorContrast.ensureMinContrast(
+        chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER -> ColorContrast.ensureMinContrast(
             subtitleColor,
             effectiveHeaderBackground,
             ColorContrast.WCAG_AA_TEXT,
@@ -2459,6 +2463,12 @@ fun ThemedHudSurface(
         suppressTonalElevation = style.suppressTonalElevation,
     )
 
+    val isFrostedHost = resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = containerColorOverride != null,
+        glassEnabled = glassEnabled,
+    ) == ChromeSurfaceDecorationKind.FROSTED
+
     ThemedSurface(
         modifier = surfaceModifier,
         role = ThemedSurfaceRole.PANEL,
@@ -2472,13 +2482,22 @@ fun ThemedHudSurface(
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
     ) {
-        if (showTopStrip && style.topStripHeight > 0.dp) {
-            Column {
-                Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(accentColor))
+        val hudContent: @Composable () -> Unit = {
+            if (showTopStrip && style.topStripHeight > 0.dp) {
+                Column {
+                    Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(accentColor))
+                    content()
+                }
+            } else {
                 content()
             }
+        }
+        if (isFrostedHost) {
+            CompositionLocalProvider(LocalFrostedBackdropHost provides true) {
+                hudContent()
+            }
         } else {
-            content()
+            hudContent()
         }
     }
 }
@@ -2831,6 +2850,10 @@ fun ThemedToolPanel(
             flatOverlayChrome = style.flatOverlayChrome,
             suppressTonalElevation = style.suppressTonalElevation,
         )
+        val isFrostedHost = resolveChromeSurfaceDecorationKind(
+            pack = pack,
+            glassEnabled = glassEnabled,
+        ) == ChromeSurfaceDecorationKind.FROSTED
         ThemedSurface(
             modifier = surfaceModifier,
             role = ThemedSurfaceRole.PANEL,
@@ -2844,12 +2867,23 @@ fun ThemedToolPanel(
             applySurfaceTreatment = false,
             allowSurfaceTreatment = false,
         ) {
-            PanelSpineContainer(
-                spine = style.spine,
-                accentColor = accentColor,
-                fillHeight = fillHeight,
-                content = panelColumn,
-            )
+            if (isFrostedHost) {
+                CompositionLocalProvider(LocalFrostedBackdropHost provides true) {
+                    PanelSpineContainer(
+                        spine = style.spine,
+                        accentColor = accentColor,
+                        fillHeight = fillHeight,
+                        content = panelColumn,
+                    )
+                }
+            } else {
+                PanelSpineContainer(
+                    spine = style.spine,
+                    accentColor = accentColor,
+                    fillHeight = fillHeight,
+                    content = panelColumn,
+                )
+            }
         }
     }
 }
@@ -3291,8 +3325,13 @@ internal fun resolveHudChipBorderPolicy(
     pack: LayoutPack,
     isActive: Boolean,
     effectiveBorder: BorderStroke?,
+    glassEnabled: Boolean = true,
+    inFrostedBackdropHost: Boolean = false,
 ): HudChipBorderPolicy {
-    val usesFrostedChipRim = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive
+    val usesFrostedChipRim = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+        !isActive &&
+        glassEnabled &&
+        !inFrostedBackdropHost
     val solidColor = (effectiveBorder?.brush as? SolidColor)?.value
     return if (usesFrostedChipRim && (effectiveBorder == null || solidColor != null)) {
         HudChipBorderPolicy(
@@ -3468,10 +3507,18 @@ fun ThemedHudIconButton(
 internal fun hudChipUsesShaderBackdrop(
     pack: LayoutPack,
     isActive: Boolean,
+    glassEnabled: Boolean = true,
+    inFrostedBackdropHost: Boolean = false,
 ): Boolean = when {
-    LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive -> true
+    LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+        !isActive &&
+        glassEnabled &&
+        !inFrostedBackdropHost -> true
+
     pack.navChrome == NavChrome.FRUTIGER_AERO -> true
+
     pack.navChrome == NavChrome.MAC_AQUA && isActive -> true
+
     else -> false
 }
 
@@ -3529,6 +3576,29 @@ internal fun resolveHudChipGlossCornerRadii(
     return SurfaceCornerRadii.all(fallback)
 }
 
+/**
+ * Pure, JVM-testable resolver deriving four-corner [SurfaceCornerRadii] from a chip's
+ * [shape] so frosted [Modifier.themedLiquidGlass] chips conform to both default pack shapes
+ * and custom shape overrides (such as `DesktopCameraHud`'s `buttonShape`).
+ */
+internal fun resolveHudChipFrostedCornerRadii(
+    pack: LayoutPack,
+    shape: Shape,
+): SurfaceCornerRadii {
+    if (shape == RectangleShape) return SurfaceCornerRadii.Zero
+    if (shape is CornerBasedShape) {
+        val probeDensity = Density(1f)
+        val probeSize = Size(1000f, 1000f)
+        return SurfaceCornerRadii(
+            topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+            bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
+        )
+    }
+    return SurfaceCornerRadii.all(hudChipFrostedCornerRadius(pack))
+}
+
 internal fun hudChipBackgroundColor(
     pack: LayoutPack,
     isActive: Boolean,
@@ -3536,8 +3606,19 @@ internal fun hudChipBackgroundColor(
     activeBaseBg: Color,
     resolvedLook: ResolvedLook,
     colorScheme: ColorScheme,
+    glassEnabled: Boolean = true,
+    inFrostedBackdropHost: Boolean = false,
 ): Color {
-    if (hudChipUsesShaderBackdrop(pack, isActive)) return Color.Transparent
+    if (
+        hudChipUsesShaderBackdrop(
+            pack = pack,
+            isActive = isActive,
+            glassEnabled = glassEnabled,
+            inFrostedBackdropHost = inFrostedBackdropHost,
+        )
+    ) {
+        return Color.Transparent
+    }
     val bg = when {
         isActive -> activeBaseBg
         resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.lcars.hudChipInactiveAlpha)
@@ -3641,6 +3722,7 @@ fun ThemedHudChip(
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedBackdropHost = LocalFrostedBackdropHost.current
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
     val showStatefulActiveCue = isStateful && isActive
@@ -3666,6 +3748,8 @@ fun ThemedHudChip(
         activeBaseBg = baseBg,
         resolvedLook = resolvedLook,
         colorScheme = cs,
+        glassEnabled = glassEnabled,
+        inFrostedBackdropHost = inFrostedBackdropHost,
     )
     val chipBorderColor = hudChipBorderColor(
         active = isActive,
@@ -3804,15 +3888,24 @@ fun ThemedHudChip(
         pack = pack,
         isActive = isActive,
         effectiveBorder = effectiveBorder,
+        glassEnabled = glassEnabled,
+        inFrostedBackdropHost = inFrostedBackdropHost,
     )
     val skinSurfaceModifier = when {
-        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED && !isActive -> Modifier.themedLiquidGlass(
-            cornerRadius = hudChipFrostedCornerRadius(pack),
-            alpha = hudChipFrostedGlassAlpha(enabled),
-            refractionStrength = 0.8f,
-            borderColor = chipBorderPolicy.rimBorderColor,
-            rimWidth = chipBorderPolicy.rimBorderWidth,
-        )
+        LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
+            !isActive &&
+            glassEnabled &&
+            !inFrostedBackdropHost -> {
+            val frostedCornerRadii = resolveHudChipFrostedCornerRadii(pack = pack, shape = resolvedShape)
+            Modifier.themedLiquidGlass(
+                cornerRadius = frostedCornerRadii.topStart,
+                alpha = hudChipFrostedGlassAlpha(enabled),
+                refractionStrength = 0.8f,
+                borderColor = chipBorderPolicy.rimBorderColor,
+                rimWidth = chipBorderPolicy.rimBorderWidth,
+                cornerRadii = frostedCornerRadii,
+            )
+        }
 
         resolvedLook.retroControlBevel.enabled ->
             Modifier.retroBevelChrome(

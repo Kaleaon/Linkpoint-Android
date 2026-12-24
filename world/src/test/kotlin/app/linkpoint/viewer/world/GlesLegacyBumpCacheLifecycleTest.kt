@@ -11,6 +11,7 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.viewer.world.gles.GlesAnisotropyPolicy
 import app.linkpoint.viewer.world.gles.GlesDrawItem
@@ -733,6 +734,15 @@ class GlesLegacyBumpCacheLifecycleTest {
         )
         assertTrue(
             GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.IMG_INVISIBLE),
+        )
+        assertTrue(
+            GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.IMG_TRANSPARENT),
+        )
+        // Blank and default-avatar are real fetchable textures: their
+        // luminance bump stays allowed, matching the Filament cache.
+        assertFalse(GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(FaceAppearance.BLANK_ID))
+        assertFalse(
+            GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.IMG_DEFAULT_AVATAR),
         )
         assertFalse(GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(UUID(0L, 1L)))
 
