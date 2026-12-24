@@ -174,6 +174,11 @@ class LocalUiSounds constructor(
         val bypassDnd: Boolean = false,
     )
 
+    private class InFlightToken(
+        val bypassDnd: Boolean,
+        var active: Boolean = true,
+    )
+
     private data class PlayDispatch(
         val pool: UiSoundPoolHandle,
         val effect: UiSoundEffect,
@@ -183,8 +188,10 @@ class LocalUiSounds constructor(
         val userInitiated: Boolean,
         val bypassDnd: Boolean,
         val nowMs: Long,
+        val previousLastPlayedMs: Long?,
         val backgroundGeneration: Long,
         val nonBypassGeneration: Long,
+        val inFlightToken: InFlightToken,
     )
 
     private data class PendingEffectPlay(
@@ -208,6 +215,7 @@ class LocalUiSounds constructor(
         val nowMs: Long,
         val backgroundGeneration: Long,
         val nonBypassGeneration: Long,
+        val inFlightToken: InFlightToken,
     )
 
     private class FocusReleaseEntry(
@@ -231,6 +239,10 @@ class LocalUiSounds constructor(
     )
 
     private val lock = Any()
+    private val audioWorkQueue = SerializedAudioWorkQueue(
+        scope = scope,
+        dispatcher = ioDispatcher,
+    )
     private var pool: UiSoundPoolHandle? = null
     private var released = false
     private var inFlightPlays = 0
@@ -254,6 +266,7 @@ class LocalUiSounds constructor(
     private val pendingInteractions = HashMap<CueCacheKey, Boolean>()
     private val lastPlayedMs = EnumMap<UiSoundCooldownBucket, Long>(UiSoundCooldownBucket::class.java)
     private val activeStreams = ArrayList<ActiveStream>(MAX_UI_STREAMS)
+    private val inFlightTokens = ArrayList<InFlightToken>(MAX_UI_STREAMS)
     private val focusReleaseJobs = HashSet<FocusReleaseEntry>()
     private val cueCache = ConcurrentHashMap<CueCacheKey, ShortArray>()
     private val rateLimiter = UiInteractionRateLimiter()
@@ -337,7 +350,9 @@ class LocalUiSounds constructor(
             val activePool = pool
             if (existingSample != null && existingSample in readySamples && activePool != null) {
                 if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) return false
-                inFlightPlays++
+                val prevLastPlayedMs = lastPlayedMs[cooldownBucket]
+                lastPlayedMs[cooldownBucket] = nowMs
+                val token = registerInFlightTokenLocked(bypassDnd = bypassDnd)
                 playDispatch = PlayDispatch(
                     pool = activePool,
                     effect = effect,
@@ -347,8 +362,10 @@ class LocalUiSounds constructor(
                     userInitiated = userInitiated,
                     bypassDnd = bypassDnd,
                     nowMs = nowMs,
+                    previousLastPlayedMs = prevLastPlayedMs,
                     backgroundGeneration = backgroundGeneration,
                     nonBypassGeneration = nonBypassGeneration,
+                    inFlightToken = token,
                 )
             } else {
                 val prevPending = pendingEffects[effect]
@@ -365,7 +382,10 @@ class LocalUiSounds constructor(
 
         val dispatch = playDispatch
         if (dispatch != null) {
-            return executePlayUnlocked(dispatch)
+            audioWorkQueue.enqueue {
+                val _ = executePlayUnlocked(dispatch)
+            }
+            return true
         }
         if (shouldStage) {
             stageAndLoadAsync(effect)
@@ -403,7 +423,11 @@ class LocalUiSounds constructor(
         }
 
         priorLoadJob?.cancel()
-        priorTone?.let { releaseCustomToneUnlocked(it) }
+        priorTone?.let { tone ->
+            audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+                releaseCustomToneUnlocked(tone)
+            }
+        }
 
         val job = scope.launch(ioDispatcher) {
             playCustomToneAsync(
@@ -506,24 +530,32 @@ class LocalUiSounds constructor(
             player.setVolume(volume, volume)
             player.setOnCompletionListener {
                 if (finished.compareAndSet(false, true)) {
-                    val _ = stopAndReleaseActiveCustomTone(expectedId = toneId)
-                    releaseCustomToneUnlocked(active)
+                    val detached = detachActiveCustomTone(expectedId = toneId)
+                    audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+                        detached?.let { releaseCustomToneUnlocked(it) }
+                        releaseCustomToneUnlocked(active)
+                    }
                 }
             }
             player.setOnErrorListener { _, _ ->
                 if (finished.compareAndSet(false, true)) {
-                    val stopped = stopAndReleaseActiveCustomTone(expectedId = toneId)
-                    releaseCustomToneUnlocked(active)
-                    if (stopped || isCustomToneCurrent(toneId, expectedBgGen, bypassDnd, expectedNonBypassGen)) {
-                        fallbackToProceduralAfterCustomFailure(
-                            toneId = toneId,
-                            effect = effect,
-                            cooldownBucket = cooldownBucket,
-                            userInitiated = userInitiated,
-                            bypassDnd = bypassDnd,
-                            expectedBgGen = expectedBgGen,
-                            expectedNonBypassGen = expectedNonBypassGen,
-                        )
+                    val detached = detachActiveCustomTone(expectedId = toneId)
+                    val shouldFallback = detached != null ||
+                        isCustomToneCurrent(toneId, expectedBgGen, bypassDnd, expectedNonBypassGen)
+                    audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+                        detached?.let { releaseCustomToneUnlocked(it) }
+                        releaseCustomToneUnlocked(active)
+                        if (shouldFallback) {
+                            fallbackToProceduralAfterCustomFailure(
+                                toneId = toneId,
+                                effect = effect,
+                                cooldownBucket = cooldownBucket,
+                                userInitiated = userInitiated,
+                                bypassDnd = bypassDnd,
+                                expectedBgGen = expectedBgGen,
+                                expectedNonBypassGen = expectedNonBypassGen,
+                            )
+                        }
                     }
                 }
                 true
@@ -625,16 +657,18 @@ class LocalUiSounds constructor(
         )
     }
 
+    private fun detachActiveCustomTone(expectedId: Long? = null): ActiveCustomTone? = synchronized(lock) {
+        val active = activeCustomTone
+        if (active == null || (expectedId != null && active.id != expectedId)) {
+            null
+        } else {
+            activeCustomTone = null
+            active
+        }
+    }
+
     private fun stopAndReleaseActiveCustomTone(expectedId: Long? = null): Boolean {
-        val current = synchronized(lock) {
-            val active = activeCustomTone
-            if (active == null || (expectedId != null && active.id != expectedId)) {
-                null
-            } else {
-                activeCustomTone = null
-                active
-            }
-        } ?: return false
+        val current = detachActiveCustomTone(expectedId) ?: return false
         releaseCustomToneUnlocked(current)
         return true
     }
@@ -715,7 +749,7 @@ class LocalUiSounds constructor(
                 if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) {
                     // Still unload evicted samples outside lock below.
                 } else {
-                    inFlightPlays++
+                    val token = registerInFlightTokenLocked(bypassDnd = false)
                     playDispatch = InteractionPlayDispatch(
                         pool = activePool,
                         key = key,
@@ -726,6 +760,7 @@ class LocalUiSounds constructor(
                         nowMs = nowMs,
                         backgroundGeneration = backgroundGeneration,
                         nonBypassGeneration = nonBypassGeneration,
+                        inFlightToken = token,
                     )
                 }
             } else {
@@ -736,12 +771,19 @@ class LocalUiSounds constructor(
             }
         }
 
-        if (poolForUnload != null && samplesToUnload.isNotEmpty()) {
-            for (sampleId in samplesToUnload) {
-                val _ = runCatching { poolForUnload.unload(sampleId) }
+        if ((poolForUnload != null && samplesToUnload.isNotEmpty()) || playDispatch != null) {
+            val unloadPool = poolForUnload
+            val unloadIds = samplesToUnload
+            val interactionDispatch = playDispatch
+            audioWorkQueue.enqueue {
+                if (unloadPool != null && unloadIds.isNotEmpty()) {
+                    for (sampleId in unloadIds) {
+                        val _ = runCatching { unloadPool.unload(sampleId) }
+                    }
+                }
+                interactionDispatch?.let { executeInteractionPlayUnlocked(it) }
             }
         }
-        playDispatch?.let { executeInteractionPlayUnlocked(it) }
         if (shouldStage) {
             stageAndLoadInteractionAsync(key)
         }
@@ -799,6 +841,7 @@ class LocalUiSounds constructor(
         val customLoadToCancel: Job?
         synchronized(lock) {
             nonBypassGeneration++
+            invalidateInFlightTokensLocked(nonBypassOnly = true)
             activePool = pool
 
             val stoppedStreams = ArrayList<Int>()
@@ -844,16 +887,22 @@ class LocalUiSounds constructor(
         }
 
         customLoadToCancel?.cancel()
-        customToneToStop?.let { tone ->
-            releaseCustomToneUnlocked(tone)
-        }
         for (entry in focusReleasesToCancel) {
             entry.job.cancel()
-            policyCoordinator?.releaseFocusLease(entry.lease)
         }
-        if (activePool != null) {
-            for (streamId in streamsToStop) {
-                val _ = runCatching { activePool.stop(streamId) }
+        if (customToneToStop != null || focusReleasesToCancel.isNotEmpty() || (activePool != null && streamsToStop.isNotEmpty())) {
+            audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+                customToneToStop?.let { tone ->
+                    releaseCustomToneUnlocked(tone)
+                }
+                for (entry in focusReleasesToCancel) {
+                    policyCoordinator?.releaseFocusLease(entry.lease)
+                }
+                if (activePool != null) {
+                    for (streamId in streamsToStop) {
+                        val _ = runCatching { activePool.stop(streamId) }
+                    }
+                }
             }
         }
     }
@@ -886,6 +935,7 @@ class LocalUiSounds constructor(
         synchronized(lock) {
             backgroundGeneration++
             customToneSeq++
+            invalidateInFlightTokensLocked(nonBypassOnly = false)
             activePool = pool
             streamsToStop = activeStreams.map { it.streamId }
             activeStreams.clear()
@@ -900,22 +950,27 @@ class LocalUiSounds constructor(
         }
 
         customLoadToCancel?.cancel()
-        customToneToStop?.let { tone ->
-            releaseCustomToneUnlocked(tone, releaseLease = abandonFocus)
-        }
         for (job in jobsToCancel) {
             job.cancel()
         }
-        if (activePool != null) {
-            for (streamId in streamsToStop) {
-                val _ = runCatching { activePool.stop(streamId) }
-            }
-        }
-        if (abandonFocus) {
-            if (invalidatePolicyCache) {
-                policyCoordinator?.abandonFocusOnBackground()
-            } else {
-                policyCoordinator?.abandonFocus()
+        val hasPoolStops = activePool != null && streamsToStop.isNotEmpty()
+        if (customToneToStop != null || hasPoolStops || abandonFocus) {
+            audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+                customToneToStop?.let { tone ->
+                    releaseCustomToneUnlocked(tone, releaseLease = abandonFocus)
+                }
+                if (activePool != null) {
+                    for (streamId in streamsToStop) {
+                        val _ = runCatching { activePool.stop(streamId) }
+                    }
+                }
+                if (abandonFocus) {
+                    if (invalidatePolicyCache) {
+                        policyCoordinator?.abandonFocusOnBackground()
+                    } else {
+                        policyCoordinator?.abandonFocus()
+                    }
+                }
             }
         }
     }
@@ -935,6 +990,7 @@ class LocalUiSounds constructor(
             released = true
             backgroundGeneration++
             customToneSeq++
+            invalidateInFlightTokensLocked(nonBypassOnly = false)
             activePool = pool
             pool = null
             streamsToStop = activeStreams.map { it.streamId }
@@ -962,20 +1018,22 @@ class LocalUiSounds constructor(
         }
 
         customLoadToCancel?.cancel()
-        customToneToStop?.let { tone ->
-            releaseCustomToneUnlocked(tone)
-        }
         for (job in jobsToCancel) {
             job.cancel()
         }
-        if (activePool != null) {
-            for (streamId in streamsToStop) {
-                val _ = runCatching { activePool.stop(streamId) }
-            }
-            val _ = runCatching { activePool.release() }
-        }
         policyCoordinator?.unregisterStopCallback(focusPreemptionStopHandler)
-        policyCoordinator?.abandonFocusOnBackground()
+        audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+            customToneToStop?.let { tone ->
+                releaseCustomToneUnlocked(tone)
+            }
+            if (activePool != null) {
+                for (streamId in streamsToStop) {
+                    val _ = runCatching { activePool.stop(streamId) }
+                }
+                val _ = runCatching { activePool.release() }
+            }
+            policyCoordinator?.abandonFocusOnBackground()
+        }
     }
 
     /** Returns the total bytes currently occupied by cached WAV files in [cacheDir]. */
@@ -1167,7 +1225,11 @@ class LocalUiSounds constructor(
                         }
                     }
                 }
-                val _ = playDispatch?.let { executePlayUnlocked(it) }
+                playDispatch?.let { dispatch ->
+                    audioWorkQueue.enqueue {
+                        val _ = executePlayUnlocked(dispatch)
+                    }
+                }
             } catch (ce: CancellationException) {
                 synchronized(lock) {
                     val _ = loadingEffects.remove(effect)
@@ -1276,10 +1338,16 @@ class LocalUiSounds constructor(
                         }
                     }
                 }
-                staleSampleToUnload?.let { id ->
-                    val _ = runCatching { activePool.unload(id) }
+                if (staleSampleToUnload != null || playDispatch != null) {
+                    val unloadId = staleSampleToUnload
+                    val interactionDispatch = playDispatch
+                    audioWorkQueue.enqueue {
+                        unloadId?.let { id ->
+                            val _ = runCatching { activePool.unload(id) }
+                        }
+                        interactionDispatch?.let { executeInteractionPlayUnlocked(it) }
+                    }
                 }
-                playDispatch?.let { executeInteractionPlayUnlocked(it) }
             } catch (ce: CancellationException) {
                 synchronized(lock) {
                     val _ = loadingInteractions.remove(key)
@@ -1362,11 +1430,19 @@ class LocalUiSounds constructor(
         val unloadPool = poolToUnload
         val unloadId = sampleToUnload
         if (unloadPool != null && unloadId != null) {
-            val _ = runCatching { unloadPool.unload(unloadId) }
+            audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+                val _ = runCatching { unloadPool.unload(unloadId) }
+            }
             return
         }
-        val _ = playDispatch?.let { executePlayUnlocked(it) }
-        interactionDispatch?.let { executeInteractionPlayUnlocked(it) }
+        val pendingPlay = playDispatch
+        val pendingInteraction = interactionDispatch
+        if (pendingPlay != null || pendingInteraction != null) {
+            audioWorkQueue.enqueue {
+                val _ = pendingPlay?.let { executePlayUnlocked(it) }
+                pendingInteraction?.let { executeInteractionPlayUnlocked(it) }
+            }
+        }
     }
 
     private fun preparePendingPlayLocked(
@@ -1384,7 +1460,9 @@ class LocalUiSounds constructor(
         if (prev != null && nowMs - prev < cooldownMsFor(effect)) return null
         pruneExpiredStreamsLocked(nowMs)
         if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) return null
-        inFlightPlays++
+        val prevLastPlayedMs = lastPlayedMs[cooldownBucket]
+        lastPlayedMs[cooldownBucket] = nowMs
+        val token = registerInFlightTokenLocked(bypassDnd = bypassDnd)
         return PlayDispatch(
             pool = activePool,
             effect = effect,
@@ -1394,8 +1472,10 @@ class LocalUiSounds constructor(
             userInitiated = userInitiated,
             bypassDnd = bypassDnd,
             nowMs = nowMs,
+            previousLastPlayedMs = prevLastPlayedMs,
             backgroundGeneration = backgroundGeneration,
             nonBypassGeneration = nonBypassGeneration,
+            inFlightToken = token,
         )
     }
 
@@ -1410,7 +1490,7 @@ class LocalUiSounds constructor(
         val nowMs = clockMs()
         pruneExpiredStreamsLocked(nowMs)
         if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) return null
-        inFlightPlays++
+        val token = registerInFlightTokenLocked(bypassDnd = false)
         return InteractionPlayDispatch(
             pool = activePool,
             key = key,
@@ -1421,10 +1501,66 @@ class LocalUiSounds constructor(
             nowMs = nowMs,
             backgroundGeneration = backgroundGeneration,
             nonBypassGeneration = nonBypassGeneration,
+            inFlightToken = token,
         )
     }
 
+    private fun registerInFlightTokenLocked(bypassDnd: Boolean): InFlightToken {
+        val token = InFlightToken(bypassDnd = bypassDnd)
+        val _ = inFlightTokens.add(token)
+        inFlightPlays++
+        return token
+    }
+
+    private fun releaseInFlightTokenLocked(token: InFlightToken) {
+        if (token.active) {
+            token.active = false
+            val _ = inFlightTokens.remove(token)
+            inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
+        }
+    }
+
+    private fun invalidateInFlightTokensLocked(nonBypassOnly: Boolean) {
+        val iterator = inFlightTokens.iterator()
+        while (iterator.hasNext()) {
+            val token = iterator.next()
+            if (!nonBypassOnly || !token.bypassDnd) {
+                if (token.active) {
+                    token.active = false
+                    inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
+                }
+                iterator.remove()
+            }
+        }
+    }
+
+    private fun rollbackCooldownLocked(dispatch: PlayDispatch) {
+        if (lastPlayedMs[dispatch.cooldownBucket] == dispatch.nowMs) {
+            val previous = dispatch.previousLastPlayedMs
+            if (previous != null) {
+                lastPlayedMs[dispatch.cooldownBucket] = previous
+            } else {
+                val _ = lastPlayedMs.remove(dispatch.cooldownBucket)
+            }
+        }
+    }
+
     private fun executePlayUnlocked(dispatch: PlayDispatch): Boolean {
+        val staleBeforeFocus = synchronized(lock) {
+            if (
+                released ||
+                dispatch.backgroundGeneration != backgroundGeneration ||
+                (!dispatch.bypassDnd && dispatch.nonBypassGeneration != nonBypassGeneration)
+            ) {
+                releaseInFlightTokenLocked(dispatch.inFlightToken)
+                rollbackCooldownLocked(dispatch)
+                true
+            } else {
+                false
+            }
+        }
+        if (staleBeforeFocus) return false
+
         val lease = if (policyCoordinator != null) {
             policyCoordinator.acquireFocusLease(
                 dispatch.effect,
@@ -1434,12 +1570,31 @@ class LocalUiSounds constructor(
             )
                 ?: run {
                     synchronized(lock) {
-                        inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
+                        releaseInFlightTokenLocked(dispatch.inFlightToken)
+                        rollbackCooldownLocked(dispatch)
                     }
                     return false
                 }
         } else {
             null
+        }
+
+        val staleAfterFocus = synchronized(lock) {
+            if (
+                released ||
+                dispatch.backgroundGeneration != backgroundGeneration ||
+                (!dispatch.bypassDnd && dispatch.nonBypassGeneration != nonBypassGeneration)
+            ) {
+                releaseInFlightTokenLocked(dispatch.inFlightToken)
+                rollbackCooldownLocked(dispatch)
+                true
+            } else {
+                false
+            }
+        }
+        if (staleAfterFocus) {
+            lease?.let { policyCoordinator?.releaseFocusLease(it) }
+            return false
         }
 
         val streamId = runCatching {
@@ -1453,14 +1608,16 @@ class LocalUiSounds constructor(
         var releaseLeaseNow = false
         var accepted = false
         synchronized(lock) {
-            inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
+            releaseInFlightTokenLocked(dispatch.inFlightToken)
             if (streamId <= 0) {
+                rollbackCooldownLocked(dispatch)
                 releaseLeaseNow = lease != null
             } else if (
                 released ||
                 dispatch.backgroundGeneration != backgroundGeneration ||
                 (!dispatch.bypassDnd && dispatch.nonBypassGeneration != nonBypassGeneration)
             ) {
+                rollbackCooldownLocked(dispatch)
                 stopOrphanStream = true
                 releaseLeaseNow = lease != null
             } else {
@@ -1490,9 +1647,23 @@ class LocalUiSounds constructor(
     }
 
     private fun executeInteractionPlayUnlocked(dispatch: InteractionPlayDispatch) {
+        val staleBeforePlay = synchronized(lock) {
+            if (
+                released ||
+                dispatch.backgroundGeneration != backgroundGeneration ||
+                dispatch.nonBypassGeneration != nonBypassGeneration
+            ) {
+                releaseInFlightTokenLocked(dispatch.inFlightToken)
+                true
+            } else {
+                false
+            }
+        }
+        if (staleBeforePlay) return
+
         if (dispatch.checkPolicyBeforePlay && !isInteractionAllowedByPolicy(dispatch.volume, dispatch.userInitiated)) {
             synchronized(lock) {
-                inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
+                releaseInFlightTokenLocked(dispatch.inFlightToken)
             }
             return
         }
@@ -1509,7 +1680,7 @@ class LocalUiSounds constructor(
 
         var stopOrphanStream = false
         synchronized(lock) {
-            inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
+            releaseInFlightTokenLocked(dispatch.inFlightToken)
             if (streamId > 0) {
                 if (
                     released ||
@@ -1541,7 +1712,9 @@ class LocalUiSounds constructor(
             try {
                 delay(durationMsFor(dispatch.effect) + TAIL_PADDING_MS)
             } finally {
-                policyCoordinator?.releaseFocusLease(lease)
+                audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+                    policyCoordinator?.releaseFocusLease(lease)
+                }
             }
         }
         val entry = FocusReleaseEntry(

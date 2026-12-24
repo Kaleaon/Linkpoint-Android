@@ -618,7 +618,7 @@ class LcarsSubViewBarVisibilityRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Chat rail rows show live badges, unread-inclusive content descriptions, and rail touch targets.
+            // Chat rail rows show live badges, unread-inclusive content descriptions, and 48.dp rail touch targets.
             val localRow = composeRule.onNodeWithTag("lcars_subview_chat_local").assertExists()
             val _ = localRow.assertContentDescriptionEquals("Local, 3 unread")
             val localBounds = localRow.getUnclippedBoundsInRoot()
@@ -627,26 +627,36 @@ class LcarsSubViewBarVisibilityRobolectricTest {
                 localBounds.width >= 48.dp,
             )
             assertTrue(
-                "Expected >= 36.dp solved rail height for lcars_subview_chat_local, was ${localBounds.height}",
-                localBounds.height >= 36.dp,
+                "Expected >= 48.dp touch target height for lcars_subview_chat_local, was ${localBounds.height}",
+                localBounds.height >= 48.dp,
             )
             val _ = composeRule.onNodeWithTag("lcars_subview_chat_local_badge", useUnmergedTree = true)
                 .assertIsDisplayed()
                 .onChild()
                 .assertTextContains("3")
 
-            val _ = composeRule.onNodeWithTag("lcars_subview_chat_im")
+            val imRow = composeRule.onNodeWithTag("lcars_subview_chat_im")
                 .assertExists()
                 .assertContentDescriptionEquals("Messages, 5 unread")
+            val imBounds = imRow.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target height for lcars_subview_chat_im, was ${imBounds.height}",
+                imBounds.height >= 48.dp,
+            )
             val _ = composeRule.onNodeWithTag("lcars_subview_chat_im_badge", useUnmergedTree = true)
                 .assertIsDisplayed()
                 .onChild()
                 .assertTextContains("5")
 
             // Group badge combines group chat unread (2) + unread notices (4) = 6.
-            val _ = composeRule.onNodeWithTag("lcars_subview_chat_group")
+            val groupRow = composeRule.onNodeWithTag("lcars_subview_chat_group")
                 .assertExists()
                 .assertContentDescriptionEquals("Groups, 6 unread")
+            val groupBounds = groupRow.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target height for lcars_subview_chat_group, was ${groupBounds.height}",
+                groupBounds.height >= 48.dp,
+            )
             val _ = composeRule.onNodeWithTag("lcars_subview_chat_group_badge", useUnmergedTree = true)
                 .assertIsDisplayed()
                 .onChild()
@@ -668,6 +678,8 @@ class LcarsSubViewBarVisibilityRobolectricTest {
             }
             composeRule.waitForIdle()
             val inboxRow = composeRule.onNodeWithTag("lcars_subview_inventory_inbox").assertExists()
+            val _ = inboxRow.performScrollTo()
+            composeRule.waitForIdle()
             val _ = inboxRow.assertContentDescriptionEquals("Inbox, 2 unread")
             val inboxBounds = inboxRow.getUnclippedBoundsInRoot()
             assertTrue(
@@ -675,8 +687,8 @@ class LcarsSubViewBarVisibilityRobolectricTest {
                 inboxBounds.width >= 48.dp,
             )
             assertTrue(
-                "Expected >= 36.dp solved rail height for lcars_subview_inventory_inbox, was ${inboxBounds.height}",
-                inboxBounds.height >= 36.dp,
+                "Expected >= 48.dp touch target height for lcars_subview_inventory_inbox, was ${inboxBounds.height}",
+                inboxBounds.height >= 48.dp,
             )
             val _ = composeRule.onNodeWithTag("lcars_subview_inventory_inbox_badge", useUnmergedTree = true)
                 .assertIsDisplayed()

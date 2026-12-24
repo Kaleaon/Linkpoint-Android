@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.MemoryBudgetProfile
 
 /**
@@ -28,6 +29,7 @@ object RenderMemoryBudget {
     const val MIN_VRAM_BUDGET_MB: Int = 64
     const val MAX_VRAM_BUDGET_MB: Int = 1024
     const val DEFAULT_VRAM_BUDGET_MB: Int = 256
+    const val CONSTRAINED_TIER_VRAM_CEILING_MB: Int = 256
     const val REFERENCE_HIGH_VRAM_BUDGET_MB: Int = 512
 
     const val BYTES_PER_KIB: Long = 1024L
@@ -90,19 +92,21 @@ object RenderMemoryBudget {
     /**
      * Resolve the effective VRAM budget in MiB (`64..1024`), clamping constrained heaps
      * (`< 512 MiB`) to the lower of 40% of [DeviceMemoryProfile.maxJavaHeapBytes] and the
-     * physical RAM ceiling, while preserving physical-RAM-governed High/Ultra tiers on
-     * high-end heaps (`>= 512 MiB`) and falling back to 40% of Java heap when physical RAM
-     * is unavailable.
+     * physical RAM ceiling, capping [DeviceTier.CONSTRAINED] devices at
+     * [CONSTRAINED_TIER_VRAM_CEILING_MB] regardless of physical RAM size, while preserving
+     * physical-RAM-governed High/Ultra tiers on high-end heaps (`>= 512 MiB`) and falling back
+     * to 40% of Java heap when physical RAM is unavailable.
      */
     fun effectiveVramBudgetMb(
         requestedMb: Int,
         memoryProfile: DeviceMemoryProfile? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Int {
         val clamped = requestedMb.coerceIn(MIN_VRAM_BUDGET_MB, MAX_VRAM_BUDGET_MB)
         val rawHeapBytes = memoryProfile?.maxJavaHeapBytes ?: Runtime.getRuntime().maxMemory()
         val safeHeapBytes = if (rawHeapBytes > 0L) rawHeapBytes else MemoryBudgetProfile.HIGH_END_HEAP_THRESHOLD_BYTES
         val heapCapMb = heapVramCeilingMb(safeHeapBytes)
-        val ceilingMb = if (memoryProfile != null && memoryProfile.totalPhysicalRamBytes > 0L) {
+        val baseCeilingMb = if (memoryProfile != null && memoryProfile.totalPhysicalRamBytes > 0L) {
             val ramCapMb = physicalRamCeilingMb(
                 totalPhysicalRamBytes = memoryProfile.totalPhysicalRamBytes,
                 isLowRamDevice = memoryProfile.isLowRamDevice,
@@ -114,6 +118,11 @@ object RenderMemoryBudget {
             }
         } else {
             if (memoryProfile?.isLowRamDevice == true) minOf(heapCapMb, 128) else heapCapMb
+        }
+        val ceilingMb = if (deviceTier == DeviceTier.CONSTRAINED) {
+            minOf(baseCeilingMb, CONSTRAINED_TIER_VRAM_CEILING_MB)
+        } else {
+            baseCeilingMb
         }
         return clamped.coerceAtMost(ceilingMb.coerceAtLeast(MIN_VRAM_BUDGET_MB))
     }

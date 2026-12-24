@@ -115,3 +115,10 @@ internal class OffscreenPassFrameCoordinator(
         return arbiter.planFrame(budgetCapUnits = budgetCap, requests = requests)
     }
 }
+
+/** A deferred pass may retain the previous reflection only for the same mirror. */
+internal fun canReuseDeferredPlanarMirror(
+    hasValidTarget: Boolean,
+    renderedMirrorLocalId: Long?,
+    visibleMirrorLocalId: Long,
+): Boolean = hasValidTarget && renderedMirrorLocalId == visibleMirrorLocalId
