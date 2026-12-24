@@ -46,7 +46,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/CockpitDragAndDrop.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ConnectedSessionActions.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/ContactSetsUi.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt 4
+app/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopCameraHud.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopFloatersHost.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 6
@@ -60,7 +60,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ExperiencesScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/FloaterWindowFrame.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/FriendDetailSheet.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt 11
-app/src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt 4
+app/src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt 4
@@ -102,7 +102,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/LoginModeAndProfileSections.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/LookCompareOverlay.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 7
-app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt 3
+app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorSearchAndSelectionSection.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTeleportHeader.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt 4
@@ -122,15 +122,15 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectInspectorCards.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 7
-app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineDressingRoomSheet.kt 4
+app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineDressingRoomSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineGridCards.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineOutboxUi.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt 3
+app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitFolderActionBar.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 7
-app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 4
+app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBanDurationDialog.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinator.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 36
@@ -155,7 +155,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitContentsList.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt 4
+app/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/SellLandModal.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsLocalRegionPanel.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt 3
@@ -185,7 +185,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldModeBanners.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMovementPadOverlay.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt 3
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScriptDebugAndGyro.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt 20
