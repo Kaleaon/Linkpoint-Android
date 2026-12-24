@@ -283,6 +283,9 @@ class ViewerHostSettingsBackupController(
         val reloadedLovenseConfig = prefs.loadLovenseConfig(activeGridScope)
         host.lovenseConfig.value = reloadedLovenseConfig
         host.session.configureLovense(reloadedLovenseConfig)
+        val reloadedLslBridgeConfig = prefs.loadLslBridgeConfig()
+        host.lslBridgeConfig.value = reloadedLslBridgeConfig
+        host.session.configureLslBridge(reloadedLslBridgeConfig)
         host.reloadAutomationPrefs(activeGridScope, cancelPendingTriggers = true)
         host.reloadAccountScopedPreferencesFromStore()
         host.notifyVipFriendIm.value = prefs.notifyVipFriendIm

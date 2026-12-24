@@ -45,6 +45,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         imeVisible,
         isInPip,
         theaterCockpitActive,
+        desktopFloaterOpen,
     ) {
         val shouldCapture = PointerCapturePolicy.shouldCapture(
             isMouselook = camMode == CameraMode.MOUSELOOK,
@@ -55,6 +56,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             isInPip = isInPip,
             dockedPanelOpen = dockedPanelOpen,
             theaterCockpitActive = theaterCockpitActive,
+            desktopFloaterOpen = desktopFloaterOpen,
         )
         pointerCaptureTracker.onPolicyUpdated(shouldCapture)
         mouselookRecapturePromptVisible = pointerCaptureTracker.shouldShowRecaptureHint(

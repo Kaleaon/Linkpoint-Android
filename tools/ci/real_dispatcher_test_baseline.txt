@@ -73,7 +73,7 @@ core/src/test/kotlin/app/linkpoint/core/AttachmentProtocolAndNameValueTest.kt 12
 core/src/test/kotlin/app/linkpoint/core/AttachmentStateReconcilerTest.kt 18
 core/src/test/kotlin/app/linkpoint/core/AutoPilotStepTest.kt 4
 core/src/test/kotlin/app/linkpoint/core/AvatarNameFanoutCoalescingTest.kt 5
-core/src/test/kotlin/app/linkpoint/core/AvatarSitHandshakeTest.kt 30
+core/src/test/kotlin/app/linkpoint/core/AvatarSitHandshakeTest.kt 29
 core/src/test/kotlin/app/linkpoint/core/AvatarSystemTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/BackgroundPowerProfileTest.kt 11
 core/src/test/kotlin/app/linkpoint/core/BoundedFailureAndMetadataCacheTest.kt 4
