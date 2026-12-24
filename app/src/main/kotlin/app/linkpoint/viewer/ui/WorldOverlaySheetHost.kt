@@ -369,6 +369,20 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         onDismiss = { visualLensTarget = null },
                     )
                 }
+                arSpatialInspectorSubject?.let { arSubject ->
+                    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+                    ArSpatialInspectorSheet(
+                        subject = arSubject,
+                        onDismiss = { arSpatialInspectorSubject = null },
+                        deviceTier = deviceTier,
+                        memoryBudgetProfile = host.memoryBudgetProfile,
+                        assetCacheManager = host.caches,
+                        filamentApiPreference = filamentGraphicsApi,
+                        trimEventFlow = host.buildStudioTrimEvent,
+                        registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
+                        unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
+                    )
+                }
                 quickBuyTarget?.let { rawBuyHit ->
                     val objectProperties by host.session.objectProperties.collectAsStateWithLifecycle()
                     val rawBuyTargetId = rawBuyHit.fullId ?: rawBuyHit.obj.fullId

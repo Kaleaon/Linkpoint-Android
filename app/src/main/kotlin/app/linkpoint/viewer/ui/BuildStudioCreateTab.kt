@@ -14,10 +14,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -41,6 +43,8 @@ internal fun BuildStudioCreateTab(
     onOpenRezStudioPlan: () -> Unit = {},
     onOpenImportOxp: () -> Unit = {},
     canQueueOfflineBuild: Boolean = false,
+    gridSettings: BuildGridSettings? = null,
+    onUpdateGridSettings: (((BuildGridSettings) -> BuildGridSettings) -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -145,6 +149,49 @@ internal fun BuildStudioCreateTab(
             },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_multi_select_toggle"),
         )
+        if (gridSettings != null && onUpdateGridSettings != null) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_studio_filter_my_objects_chip),
+                icon = LinkpointIcons.Avatar.Profile,
+                checked = gridSettings.selectOwnedOnly,
+                onClick = {
+                    onUpdateGridSettings { it.copy(selectOwnedOnly = !it.selectOwnedOnly) }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_filter_owned_only_chip"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_studio_filter_movable_chip),
+                icon = LinkpointIcons.Action.MoveObject,
+                checked = gridSettings.selectMovableOnly,
+                onClick = {
+                    onUpdateGridSettings { it.copy(selectMovableOnly = !it.selectMovableOnly) }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_filter_movable_only_chip"),
+            )
+            val maxDistFormatted = LocaleFormatters.formatTrimmedDecimal(
+                value = BuildGridSettings.sanitizeMaxSelectDistance(gridSettings.maxSelectDistanceMeters).toDouble(),
+                maxDecimals = 0,
+            )
+            ThemedHudChip(
+                label = if (gridSettings.limitSelectDistance) {
+                    stringResource(R.string.world_build_studio_filter_limit_distance_on_chip, maxDistFormatted)
+                } else {
+                    stringResource(R.string.world_build_studio_filter_limit_distance_off_chip)
+                },
+                icon = LinkpointIcons.Nav.Radar,
+                checked = gridSettings.limitSelectDistance,
+                onClick = {
+                    onUpdateGridSettings { it.copy(limitSelectDistance = !it.limitSelectDistance) }
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_filter_limit_distance_chip"),
+            )
+        }
         if (canLink) {
             ThemedHudChip(
                 label = stringResource(R.string.world_build_studio_link),
