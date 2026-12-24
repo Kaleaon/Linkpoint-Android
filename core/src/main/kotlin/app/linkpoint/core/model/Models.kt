@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
@@ -662,6 +663,7 @@ sealed interface SessionNoticeReason {
     data class ItemCannotBeRezzed(val itemName: String) : SessionNoticeReason
     data class RezLinkOpenOriginalFolderFirst(val itemName: String) : SessionNoticeReason
     data class ItemAlreadyBeingRezzed(val itemName: String) : SessionNoticeReason
+    data class RestoreToWorldNoCopyBlocked(val itemName: String) : SessionNoticeReason
     data object OutfitOperationInProgress : SessionNoticeReason
     data class BrokenOutfitLinksSkipped(val count: Int) : SessionNoticeReason
     data class LibraryOutfitItemsSkipped(val count: Int) : SessionNoticeReason
@@ -4492,6 +4494,35 @@ fun canManageParcel(
 }
 
 /**
+ * Returns true when the resident identified by [selfId] is authorized to freeze, unfreeze,
+ * eject, or eject-and-ban avatars on [parcel]:
+ * - Godlike agents
+ * - Estate owners of the current region
+ * - Estate managers of the current region
+ * - Direct parcel owners (`parcel.ownerId == selfId`)
+ * - Members of the owning group who hold `ParcelGroupPowers.LAND_ADMIN` (`GP_LAND_ADMIN = 1L shl 32`)
+ */
+fun canModerateParcelAvatars(
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    estateOwnerId: UUID? = null,
+    isEstateManager: Boolean = false,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (parcel == null || parcel.localId < 0) return false
+    if (isGodlike) return true
+    if (selfId == null || (selfId.mostSignificantBits == 0L && selfId.leastSignificantBits == 0L)) return false
+    if (isEstateManager) return true
+    if (estateOwnerId != null && estateOwnerId == selfId) return true
+    val owner = parcel.ownerId ?: return false
+    if (owner.mostSignificantBits == 0L && owner.leastSignificantBits == 0L) return false
+    if (owner == selfId) return true
+    val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
+    return (owningGroup.powers and ParcelGroupPowers.LAND_ADMIN) != 0L
+}
+
+/**
  * Returns true when [selfId] is authorized to list, edit, or cancel a parcel sale on [parcel]:
  * - Godlike agents
  * - Direct individual parcel owners (`!parcel.isGroupOwned && parcel.ownerId == selfId`)
@@ -7892,6 +7923,7 @@ data class ScriptCompileResult(
     val running: Boolean,
     val errors: List<String> = emptyList(),
     val newAssetId: UUID? = null,
+    val preprocessorDiagnostics: List<LslPreprocessorDiagnostic> = emptyList(),
 )
 
 /** Load lifecycle for an in-world object's task inventory Xfer. */

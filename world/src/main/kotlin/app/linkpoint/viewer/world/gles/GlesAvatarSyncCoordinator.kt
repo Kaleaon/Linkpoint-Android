@@ -180,10 +180,12 @@ internal object GlesAvatarSyncCoordinator {
                 val poseChanged = d.appliedPoseRevision != st.poseRevision
                 if (poseChanged || morphChanged) {
                     if (d.isGpuSkinned) {
-                        if (morphChanged && d.ownsFaces && updateRiggedVertices != null) {
-                            val bindFaces = AvatarBodyMesh.bindFacesFor(st.shapeMorph.vertexMorphs)
+                        if (morphChanged && d.hasOwnedFaces && updateRiggedVertices != null) {
+                            val activeMorphs = st.effectiveVertexMorphs
+                            val bindFaces = AvatarBodyMesh.bindFacesFor(activeMorphs)
                             val skinJointCount = AvatarBodyMesh.SKIN.jointNames.size
                             for (i in d.faces.indices) {
+                                if (!d.ownsFace(i)) continue
                                 val buf = d.faces[i]
                                 if (!buf.isRigged) continue
                                 val rawFace = bindFaces.firstOrNull { it.faceIndex == buf.faceIndex }
@@ -201,7 +203,7 @@ internal object GlesAvatarSyncCoordinator {
                                 }
                             }
                             d.appliedVertexMorphRevision = st.vertexMorphRevision
-                            d.appliedVertexMorphs = st.shapeMorph.vertexMorphs
+                            d.appliedVertexMorphs = activeMorphs
                         }
                         if (poseChanged && updateRiggedPose(d, AvatarBodyMesh.SKIN, st.pose, null)) {
                             drawCacheInvalidated = true
