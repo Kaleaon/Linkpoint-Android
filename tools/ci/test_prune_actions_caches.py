@@ -256,26 +256,27 @@ class PruneActionsCachesTest(unittest.TestCase):
             _cache(4, "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3", created_at="2026-12-01T00:00:00Z"),
             _cache(5, "ccache-v1-Linux-app-build-ndk-28.2.13676358-abcd", created_at="2026-12-01T00:00:00Z"),
             _cache(6, "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-1-1", created_at="2026-12-01T00:00:00Z"),
+            # Legacy v2 config caches on main are now retired unconditionally.
             _cache(7, "gradle-config-cache-v2-Linux-app-lint-debug-hash1", created_at="2026-12-01T00:00:00Z"),
         ]
         candidates = select_caches_to_delete(caches)
-        self.assertEqual({c.cache_id for c in candidates}, {1, 2})
+        self.assertEqual({c.cache_id for c in candidates}, {1, 2, 7})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[1], "legacy-gradle-config-cache-v2")
+        self.assertEqual(reasons[2], "superseded-gradle-config-cache-v3:app-build")
+        self.assertEqual(reasons[7], "legacy-gradle-config-cache-v2")
 
-    def test_prunes_superseded_v2_config_caches_across_all_scopes_on_main(self) -> None:
+    def test_retires_all_v2_config_caches_across_all_scopes_on_main(self) -> None:
         caches = [
-            # wear-test-and-lint-release: keep newest (103), prune older (101, 102).
+            # All v2 config caches on main are retired unconditionally regardless of scope or count.
             _cache(101, "gradle-config-cache-v2-Linux-wear-test-and-lint-release-hash1", created_at="2026-12-20T00:00:00Z"),
             _cache(102, "gradle-config-cache-v2-Linux-wear-test-and-lint-release-hash2", created_at="2026-12-21T00:00:00Z"),
             _cache(103, "gradle-config-cache-v2-Linux-wear-test-and-lint-release-hash3", created_at="2026-12-22T00:00:00Z"),
-            # wear-test-and-lint-debug: separate scope, single entry -> keep (104).
             _cache(104, "gradle-config-cache-v2-Linux-wear-test-and-lint-debug-hash1", created_at="2026-12-19T00:00:00Z"),
-            # import-build-compile: keep newest (106), prune older (105).
             _cache(105, "gradle-config-cache-v2-Linux-import-build-compile-oldhash", created_at="2026-12-20T00:00:00Z"),
             _cache(106, "gradle-config-cache-v2-Linux-import-build-compile-newhash", created_at="2026-12-22T00:00:00Z"),
-            # app-macrobenchmark-full: keep newest (108), prune older (107).
             _cache(107, "gradle-config-cache-v2-Linux-app-macrobenchmark-full-oldhash", created_at="2026-12-21T01:00:00Z"),
             _cache(108, "gradle-config-cache-v2-Linux-app-macrobenchmark-full-newhash", created_at="2026-12-22T01:00:00Z"),
-            # core-and-mockgrid composite scope: keep newest (110), prune older (109).
             _cache(
                 109,
                 "gradle-config-cache-v2-Linux-core-and-mockgrid-full-spotless-true-core-true-mockgrid-true-oar-true-oldhash",
@@ -286,7 +287,6 @@ class PruneActionsCachesTest(unittest.TestCase):
                 "gradle-config-cache-v2-Linux-core-and-mockgrid-full-spotless-true-core-true-mockgrid-true-oar-true-newhash",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # Legacy app-build v2 must still always be deleted even as a single entry (111).
             _cache(111, "gradle-config-cache-v2-Linux-app-build-onlylegacy", created_at="2026-12-22T02:00:00Z"),
             # PR-scoped v2 config cache on a PR merge ref must not be touched (112, 113).
             _cache(
@@ -305,17 +305,8 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {101, 102, 105, 107, 109, 111})
-        reasons = {c.cache_id: c.reason for c in candidates}
-        self.assertEqual(reasons[101], "superseded-gradle-config-cache-v2:wear-test-and-lint-release")
-        self.assertEqual(reasons[102], "superseded-gradle-config-cache-v2:wear-test-and-lint-release")
-        self.assertEqual(reasons[105], "superseded-gradle-config-cache-v2:import-build-compile")
-        self.assertEqual(reasons[107], "superseded-gradle-config-cache-v2:app-macrobenchmark-full")
-        self.assertEqual(
-            reasons[109],
-            "superseded-gradle-config-cache-v2:core-and-mockgrid-full-spotless-true-core-true-mockgrid-true-oar-true",
-        )
-        self.assertEqual(reasons[111], "legacy-app-build-config-cache-v2")
+        self.assertEqual(deleted_ids, {101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111})
+        self.assertTrue(all(c.reason == "legacy-gradle-config-cache-v2" for c in candidates))
 
     def test_prunes_superseded_v3_config_caches_across_all_scopes_on_main_and_pr_refs(self) -> None:
         caches = [
@@ -370,27 +361,21 @@ class PruneActionsCachesTest(unittest.TestCase):
         )
         self.assertEqual(reasons[207], "superseded-pr-gradle-config-cache-v3:app-lint-debug")
 
-    def test_prunes_superseded_v2_instrumentation_and_baseline_scopes_independently(self) -> None:
+    def test_retires_all_v2_instrumentation_and_baseline_scopes_on_main(self) -> None:
         caches = [
-            # app-instrumentation: keep newest (202), prune older (201).
             _cache(201, "gradle-config-cache-v2-Linux-app-instrumentation-oldhash", created_at="2026-12-20T00:00:00Z"),
             _cache(202, "gradle-config-cache-v2-Linux-app-instrumentation-newhash", created_at="2026-12-22T00:00:00Z"),
-            # pss-soak: keep newest (204), prune older (203).
             _cache(203, "gradle-config-cache-v2-Linux-pss-soak-oldhash", created_at="2026-12-20T01:00:00Z"),
             _cache(204, "gradle-config-cache-v2-Linux-pss-soak-newhash", created_at="2026-12-22T01:00:00Z"),
-            # thermal-stability: keep newest (206), prune older (205).
             _cache(205, "gradle-config-cache-v2-Linux-thermal-stability-oldhash", created_at="2026-12-20T02:00:00Z"),
             _cache(206, "gradle-config-cache-v2-Linux-thermal-stability-newhash", created_at="2026-12-22T02:00:00Z"),
         ]
 
         candidates = select_caches_to_delete(caches)
-        self.assertEqual({c.cache_id for c in candidates}, {201, 203, 205})
-        reasons = {c.cache_id: c.reason for c in candidates}
-        self.assertEqual(reasons[201], "superseded-gradle-config-cache-v2:app-instrumentation")
-        self.assertEqual(reasons[203], "superseded-gradle-config-cache-v2:pss-soak")
-        self.assertEqual(reasons[205], "superseded-gradle-config-cache-v2:thermal-stability")
+        self.assertEqual({c.cache_id for c in candidates}, {201, 202, 203, 204, 205, 206})
+        self.assertTrue(all(c.reason == "legacy-gradle-config-cache-v2" for c in candidates))
 
-    def test_preserves_pr_app_lint_debug_config_caches_and_prunes_older_main_duplicates(self) -> None:
+    def test_preserves_pr_v2_config_caches_and_retires_all_main_v2_entries(self) -> None:
         caches = [
             # Active PR-scoped app-lint-debug configuration caches must remain untouched.
             _cache(
@@ -411,7 +396,7 @@ class PruneActionsCachesTest(unittest.TestCase):
                 ref="refs/pull/99/merge",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # Duplicate app-lint-debug entries on main: keep newest (205), prune older (204).
+            # All v2 app-lint-debug entries on main are retired unconditionally (204, 205).
             _cache(
                 204,
                 "gradle-config-cache-v2-Linux-app-lint-debug-mainoldhash",
@@ -427,8 +412,8 @@ class PruneActionsCachesTest(unittest.TestCase):
         ]
 
         candidates = select_caches_to_delete(caches)
-        self.assertEqual({c.cache_id for c in candidates}, {204})
-        self.assertEqual(candidates[0].reason, "superseded-gradle-config-cache-v2:app-lint-debug")
+        self.assertEqual({c.cache_id for c in candidates}, {204, 205})
+        self.assertTrue(all(c.reason == "legacy-gradle-config-cache-v2" for c in candidates))
 
     def test_cli_deletes_candidates_and_tolerates_already_deleted_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
