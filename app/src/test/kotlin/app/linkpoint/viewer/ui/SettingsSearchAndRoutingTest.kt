@@ -5,6 +5,8 @@ import android.content.res.Configuration
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -984,8 +986,15 @@ class SettingsSearchAndRoutingTest {
         composeRule.waitForIdle()
         assertTrue(app.host.audioSettings.value.masterMuted)
 
-        // Changing master volume while muted must unmute masterMuted = false
+        // Master volume slider must be disabled while muted, matching SoundScreen
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_master_slider").assertIsNotEnabled()
+
+        // Unmuting re-enables the master volume slider so volume adjustments take effect
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_mute_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertFalse(app.host.audioSettings.value.masterMuted)
         val _ = composeRule.onNodeWithTag("settings_audio_voice_master_slider")
+            .assertIsEnabled()
             .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.45f)) }
         composeRule.waitForIdle()
         assertFalse(app.host.audioSettings.value.masterMuted)
@@ -1021,5 +1030,142 @@ class SettingsSearchAndRoutingTest {
         composeRule.waitForIdle()
         assertNull(app.host.openSoundTargetKey.value)
         assertEquals(1, openSoundMixerCount)
+    }
+
+    @Test
+    fun audioAndVoicePanelInlineUiSoundsVoiceControlsGuardsAndDeepLinksStayInSync() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
+        app.host.openSettingsTargetKey.value = null
+        app.host.openSoundTargetKey.value = null
+        app.host.setAudio {
+            it.copy(
+                masterMuted = false,
+                uiSoundsOn = true,
+                uiSoundsVolume = 0.7f,
+                uiInteractionSoundsOn = true,
+            )
+        }
+        app.host.session.voice.setListenOnly(false)
+        app.host.setVoicePttEnabled(false)
+        app.host.setVoicePttToggleMode(false)
+        var openSoundMixerCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SettingsScreen(
+                    host = app.host,
+                    onOpenSoundMixer = { openSoundMixerCount += 1 },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pillBar = composeRule.onNodeWithTag("settings_category_pill_bar")
+        val audioTag = settingsCategoryPillTag(SettingsPanelCategory.AUDIO_AND_VOICE)
+        val _ = pillBar.performScrollToNode(hasTestTag(audioTag))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(audioTag).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        // UI sounds subsection: enabled when uiSoundsOn = true
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ui_sounds_switch")
+            .performScrollTo()
+            .assertIsOn()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ui_sounds_slider")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.35f)) }
+        composeRule.waitForIdle()
+        assertEquals(0.35f, app.host.audioSettings.value.uiSoundsVolume, 0.02f)
+
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ui_interaction_switch")
+            .performScrollTo()
+            .assertIsEnabled()
+            .assertIsOn()
+            .performClick()
+        composeRule.waitForIdle()
+        assertFalse(app.host.audioSettings.value.uiInteractionSoundsOn)
+
+        // Turning off UI sounds disables UI volume slider and interaction cues switch
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ui_sounds_switch")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertFalse(app.host.audioSettings.value.uiSoundsOn)
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ui_sounds_slider")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ui_interaction_switch")
+            .performScrollTo()
+            .assertIsNotEnabled()
+
+        // External host.setAudio update reflects immediately back in Settings (two-way sync)
+        app.host.setAudio { it.copy(uiSoundsOn = true, uiInteractionSoundsOn = true) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ui_sounds_switch").assertIsOn()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ui_sounds_slider").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ui_interaction_switch")
+            .assertIsEnabled()
+            .assertIsOn()
+
+        // UI sounds shortcut sets SOUND_UI_SOUNDS_PANEL_KEY and invokes onOpenSoundMixer
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_open_ui_sounds_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(SOUND_UI_SOUNDS_PANEL_KEY, app.host.openSoundTargetKey.value)
+        assertEquals(1, openSoundMixerCount)
+
+        // Voice Preferences subsection: pttToggleMode disabled while pttEnabled = false
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_listen_only_switch")
+            .performScrollTo()
+            .assertIsOff()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(app.host.session.voice.listenOnly.value)
+
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ptt_toggle_switch")
+            .performScrollTo()
+            .assertIsNotEnabled()
+
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ptt_switch")
+            .performScrollTo()
+            .assertIsOff()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(app.host.session.voice.pttEnabled.value)
+
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ptt_toggle_switch")
+            .performScrollTo()
+            .assertIsEnabled()
+            .assertIsOff()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(app.host.session.voice.pttToggleMode.value)
+
+        // External host.session.voice updates reflect immediately in Settings (two-way sync)
+        app.host.session.voice.setListenOnly(false)
+        app.host.setVoicePttEnabled(false)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_listen_only_switch")
+            .performScrollTo()
+            .assertIsOff()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ptt_switch")
+            .performScrollTo()
+            .assertIsOff()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_ptt_toggle_switch")
+            .performScrollTo()
+            .assertIsNotEnabled()
+
+        // Voice shortcut sets SOUND_VOICE_PANEL_KEY and invokes onOpenSoundMixer
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_open_voice_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(SOUND_VOICE_PANEL_KEY, app.host.openSoundTargetKey.value)
+        assertEquals(2, openSoundMixerCount)
     }
 }
