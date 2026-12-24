@@ -7149,14 +7149,26 @@ class ViewerHost(
         scope.launch {
             session.teleportHistory.collect { hist ->
                 if (hist.recentLocations.isEmpty()) return@collect
-                val activeGrid = prefs.gridKey
+                val sessionGridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }.trim()
+                if (sessionGridKey.isEmpty()) return@collect
                 val merged = TeleportHistoryFilter.mergeRecent(
                     incoming = hist.recentLocations,
-                    existing = prefs.loadRecentTeleportLocations(activeGrid),
+                    existing = prefs.loadRecentTeleportLocations(sessionGridKey),
                 )
-                prefs.saveRecentTeleportLocations(activeGrid, merged)
-                recentTeleportLocations.value = merged
-                scheduleAppSearchLandmarksSync()
+                prefs.saveRecentTeleportLocations(sessionGridKey, merged)
+                if (prefs.canonicalGridCacheKey(sessionGridKey) == prefs.canonicalGridCacheKey(resolveActiveGrid().key)) {
+                    recentTeleportLocations.value = merged
+                }
+                val residentName = activeSessionResidentName.trim()
+                    .ifEmpty { session.selfName?.trim().orEmpty() }
+                    .ifEmpty { prefs.rememberedName.trim() }
+                if (residentName.isNotEmpty()) {
+                    scheduleAppSearchLandmarksSync(
+                        accountScope = prefs.canonicalAccountScope(sessionGridKey, residentName),
+                        gridKey = sessionGridKey,
+                        residentName = residentName,
+                    )
+                }
             }
         }
         scope.launch {
@@ -18796,15 +18808,3 @@ internal fun resolveMeshCapability(caps: Map<String, String>): String? = app.lin
  * instead of invoking session requests that require an active connection.
  */
 internal fun isViewerUriRouterConnected(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED
-
-/**
- * Resolves the texture/sculpt fetch capability URL from [caps], preferring `GetTexture` and
- * falling back to `ViewerAsset` (matching `ViewerSession.kt` and SL Viewer `lltexturefetch.cpp`).
- */
-internal fun resolveTextureCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveTextureCapability(caps)
-
-/**
- * Resolves the mesh fetch capability URL from [caps], preferring `GetMesh2`, then `GetMesh`, and
- * falling back to `ViewerAsset` (matching SL Viewer `llmeshrepository.cpp`).
- */
-internal fun resolveMeshCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveMeshCapability(caps)
