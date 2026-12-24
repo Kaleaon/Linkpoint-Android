@@ -9953,8 +9953,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="teleport_readiness_protections_impostors">impostor avatars for crowds</string>
     <string name="teleport_readiness_protections_particles">particles paused temporarily without changing saved settings</string>
     <string name="teleport_readiness_protections_title">Safe Arrival protections</string>
-    <string name="teleport_readiness_warning_busy">%1$d residents are active in this region and may slow initial loading on this device.</string>
-    <string name="teleport_readiness_warning_crowded">%1$d residents exceed this device\'s safe arrival limit and may cause a freeze during loading.</string>
+    <plurals name="teleport_readiness_warning_busy">
+        <item quantity="one">%1$d resident is active in this region and may slow initial loading on this device.</item>
+        <item quantity="other">%1$d residents are active in this region and may slow initial loading on this device.</item>
+    </plurals>
+    <plurals name="teleport_readiness_warning_crowded">
+        <item quantity="one">%1$d resident exceeds this device\'s safe arrival limit and may cause a freeze during loading.</item>
+        <item quantity="other">%1$d residents exceed this device\'s safe arrival limit and may cause a freeze during loading.</item>
+    </plurals>
     <string name="teleport_recovery_attempt_badge">Attempt #%1$d</string>
     <string name="teleport_recovery_dismiss_cd">Dismiss teleport recovery alert</string>
     <string name="teleport_recovery_pane_title">Teleport recovery alert</string>

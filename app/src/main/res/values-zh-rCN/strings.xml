@@ -9590,12 +9590,35 @@
     <string name="teleport_milestone_state_in_progress">进行中</string>
     <string name="teleport_milestone_state_pending">待处理</string>
     <string name="teleport_progress_cd">传送进度</string>
+    <string name="teleport_readiness_action_cancel">取消</string>
+    <string name="teleport_readiness_action_normal">正常传送</string>
+    <string name="teleport_readiness_action_safe_arrival">安全抵达（推荐）</string>
+    <string name="teleport_readiness_action_skip_retry">跳过并稍后重试</string>
+    <string name="teleport_readiness_badge_busy">区域内 %1$d 人 · 繁忙</string>
+    <string name="teleport_readiness_badge_crowded">区域内 %1$d 人 · 拥挤</string>
+    <string name="teleport_readiness_kicker_busy">繁忙区域提示</string>
+    <string name="teleport_readiness_kicker_crowded">拥挤区域警告</string>
+    <string name="teleport_readiness_level_busy">繁忙</string>
+    <string name="teleport_readiness_level_crowded">拥挤</string>
+    <string name="teleport_readiness_protections_draw_distance">64 米绘制距离</string>
+    <string name="teleport_readiness_protections_impostors">人群使用替身化身</string>
+    <string name="teleport_readiness_protections_particles">临时暂停粒子效果，不更改已保存的设置</string>
+    <string name="teleport_readiness_protections_title">安全抵达保护</string>
+    <plurals name="teleport_readiness_warning_busy">
+        <item quantity="other">此区域内有 %1$d 名居民活跃，可能会减慢此设备的初始加载速度。</item>
+    </plurals>
+    <plurals name="teleport_readiness_warning_crowded">
+        <item quantity="other">%1$d 名居民已超出此设备的安全抵达上限，加载时可能会导致卡顿。</item>
+    </plurals>
     <string name="teleport_recovery_attempt_badge">第 %1$d 次尝试</string>
     <string name="teleport_recovery_dismiss_cd">关闭传送恢复提示</string>
     <string name="teleport_recovery_pane_title">传送恢复提示</string>
     <string name="teleport_recovery_retry_transfer">重试传送</string>
     <string name="teleport_recovery_target_label">目标：%1$s</string>
     <string name="teleport_recovery_timed_out_title">传送超时</string>
+    <string name="teleport_safe_arrival_banner_body">64 米绘制距离 · 人群替身 · 已暂停粒子</string>
+    <string name="teleport_safe_arrival_banner_restore">恢复正常画质</string>
+    <string name="teleport_safe_arrival_banner_title">安全抵达已启用</string>
     <string name="teleport_screen_agents_in_region">区域内 %1$d 人</string>
     <string name="teleport_screen_current_region_label">当前区域：%1$s</string>
     <string name="teleport_screen_filter_all">全部</string>
@@ -11887,6 +11910,9 @@
     <string name="world_hud_complexity_xray_cd">切换实时化身渲染复杂度徽章</string>
     <string name="world_hud_complexity_xray_chip">ARC 透视</string>
     <string name="world_hud_count_label">HUD (%1$d)</string>
+    <string name="world_hud_detach_all">全部卸下</string>
+    <string name="world_hud_detach_all_confirm_body">一步卸下所有已佩戴的 HUD。身体附件和受 RLVa 锁定的 HUD 将保持佩戴。</string>
+    <string name="world_hud_detach_all_confirm_title">卸下所有 HUD？</string>
     <string name="world_hud_detached_section">已卸下</string>
     <string name="world_hud_drop_confirm_action">丢弃 HUD</string>
     <string name="world_hud_drop_confirm_body">要将“%1$s”丢弃到地面吗？如果地块允许建造，您可以在世界中将其拾回或重新穿戴。</string>
