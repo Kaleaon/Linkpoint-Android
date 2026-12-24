@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrameBasis
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.OfflineLandImpactEstimator
 import app.linkpoint.core.scene.ParcelBudgetEvaluation
 import app.linkpoint.core.scene.ParcelBudgetPreset
@@ -409,7 +410,7 @@ internal class OfflineBuildStudioState(
             SceneChangeKind.TRANSFORM -> sceneTransformVersion++
             SceneChangeKind.NONE -> Unit
         }
-        revision++
+        markSceneMutated()
         return true
     }
 
@@ -419,7 +420,7 @@ internal class OfflineBuildStudioState(
      */
     fun notifySceneVersionChanged() {
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
     }
 
     private fun classifySceneChange(
@@ -543,7 +544,7 @@ internal class OfflineBuildStudioState(
             label = preset.label,
         )
         sceneGeometryVersion++
-        revision++
+        markSceneMutated()
         return storedPrim
     }
 
@@ -836,6 +837,32 @@ internal class OfflineBuildStudioState(
         )
     }
 
+    private fun clampPositionForPrim(prim: SimObject, position: Vec3): Vec3 {
+        val safeX = sanitizeCoordinate(position.x, prim.position.x)
+        val safeY = sanitizeCoordinate(position.y, prim.position.y)
+        val safeZ = sanitizeCoordinate(position.z, prim.position.z)
+        return if (prim.parentId != 0L) {
+            val maxOffset = OXP_MAX_LINK_DISTANCE_METERS
+            Vec3(
+                x = safeX.coerceIn(-maxOffset, maxOffset),
+                y = safeY.coerceIn(-maxOffset, maxOffset),
+                z = safeZ.coerceIn(-maxOffset, maxOffset),
+            )
+        } else {
+            Vec3(
+                x = safeX.coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
+                y = safeY.coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_Y),
+                z = safeZ.coerceIn(0f, PrimAlignSolver.DEFAULT_MAX_REGION_Z),
+            )
+        }
+    }
+
+    private fun sanitizeCoordinate(value: Float, fallback: Float): Float = when {
+        value.isFinite() -> value
+        fallback.isFinite() -> fallback
+        else -> 0f
+    }
+
     fun updatePosition(localId: Long, targetPosition: Vec3): SimObject? {
         val current = scene.get(localId) ?: return null
         val basis = resolveActiveFrameBasis(current)
@@ -844,11 +871,7 @@ internal class OfflineBuildStudioState(
             basis = basis,
             settings = gridSettings,
         )
-        val clamped = Vec3(
-            x = snapped.x.coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
-            y = snapped.y.coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_Y),
-            z = snapped.z.coerceIn(0f, PrimAlignSolver.DEFAULT_MAX_REGION_Z),
-        )
+        val clamped = clampPositionForPrim(current, snapped)
         scene.updateObjectLocal(localId) { it.copy(position = clamped) }
         val updated = scene.get(localId)
         if (updated != null && updated != current) {
@@ -871,11 +894,7 @@ internal class OfflineBuildStudioState(
             stepMeters = gridSettings.effectiveLinearStepMeters,
             settings = gridSettings,
         )
-        val clamped = Vec3(
-            x = nudged.x.coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
-            y = nudged.y.coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_Y),
-            z = nudged.z.coerceIn(0f, PrimAlignSolver.DEFAULT_MAX_REGION_Z),
-        )
+        val clamped = clampPositionForPrim(current, nudged)
         scene.updateObjectLocal(localId) { it.copy(position = clamped) }
         val updated = scene.get(localId)
         if (updated != null && updated != current) {
@@ -1107,11 +1126,7 @@ internal class OfflineBuildStudioState(
                 ?: beforePositions[update.localId]?.let { existing.copy(position = it) }
                 ?: existing
             val nextPosition = update.position?.let { pos ->
-                Vec3(
-                    x = pos.x.coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
-                    y = pos.y.coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_Y),
-                    z = pos.z.coerceIn(0f, PrimAlignSolver.DEFAULT_MAX_REGION_Z),
-                )
+                clampPositionForPrim(existing, pos)
             } ?: existing.position
             val nextRotation = update.rotation ?: existing.rotation
             val nextScale = update.scale ?: existing.scale
