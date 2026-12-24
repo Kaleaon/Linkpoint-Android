@@ -195,6 +195,7 @@
     <string name="core_notice_ancestor_contains_worn_item">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être vidé. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être partagé. Retirez-le ou détachez-le d\'abord.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">%1$d lien rompu ignoré dans la tenue.</item>
         <item quantity="many">%1$d liens rompus ignorés dans la tenue.</item>
@@ -421,6 +422,8 @@
     <string name="core_notice_wearables_syncing">Les vêtements sont encore en cours de synchronisation avec le serveur. Réessayez dans un instant.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s est actuellement porté et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Les éléments portés ne peuvent pas être supprimés. Retirez-les ou détachez-les d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_share">%1$s est actuellement porté et ne peut pas être partagé sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_share_generic">Les objets portés non copiables ne peuvent pas être partagés. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s est actuellement porté et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Les éléments portés ne peuvent pas être mis à la corbeille. Retirez-les ou détachez-les d\'abord.</string>
     <string name="core_recovery_attempts_progress">Tentative %1$d sur %2$d</string>
@@ -1015,10 +1018,13 @@
     <string name="inventory_action_copy_to_folder_subtitle">Choisir un dossier de destination maintenant</string>
     <string name="inventory_action_copy_to_my_inventory">Copier dans Mon inventaire…</string>
     <string name="inventory_action_copy_to_my_inventory_subtitle">Choisir un dossier dans Mon inventaire maintenant</string>
+    <string name="inventory_action_copy_to_pane">Copier vers %1$s</string>
     <string name="inventory_action_find_all_links">Trouver tous les liens</string>
     <string name="inventory_action_find_all_links_subtitle">Lister chaque tenue et dossier qui renvoie à cet élément</string>
     <string name="inventory_action_find_original">Trouver l\'original</string>
     <string name="inventory_action_find_original_subtitle">Aller à l\'objet ou au dossier d\'origine dans l\'inventaire</string>
+    <string name="inventory_action_link_to_pane">Lier dans %1$s</string>
+    <string name="inventory_action_move_to_pane">Déplacer vers %1$s</string>
     <string name="inventory_action_paste">Coller</string>
     <string name="inventory_action_paste_as_link">Coller comme lien</string>
     <string name="inventory_action_properties">Propriétés</string>
@@ -1190,6 +1196,8 @@
         <item quantity="other">%1$d éléments collés dans %2$s.</item>
     </plurals>
     <string name="inventory_clipboard_readonly_folder">Ce dossier ne peut pas recevoir de collage</string>
+    <string name="inventory_dual_pane_disable_cd">Fermer l\'inventaire à double volet</string>
+    <string name="inventory_dual_pane_enable_cd">Ouvrir l\'inventaire à double volet</string>
     <string name="inventory_empty_filtered">Aucun élément ne correspond à la recherche ou aux filtres actuels.</string>
     <string name="inventory_empty_inbox">Aucun article n \' a encore été reçu.</string>
     <string name="inventory_empty_library">Cette grille n\'a pas fourni de bibliothèque.</string>
@@ -1278,6 +1286,8 @@
     <string name="inventory_marketplace_unlist_confirm_body">Retirer \"%1$s\" (ID #%2$d) de Second Life Marketplace ? L\'article ne sera plus en vente jusqu\'à sa réactivation.</string>
     <string name="inventory_marketplace_unlist_confirm_title">Retirer de Marketplace ?</string>
     <string name="inventory_marketplace_unlisted_notice">\"%1$s\" retiré de Marketplace.</string>
+    <string name="inventory_menu_close_all_windows">Fermer toutes les fenêtres d\'inventaire</string>
+    <string name="inventory_menu_new_window">Nouvelle fenêtre d\'inventaire</string>
     <string name="inventory_multi_select_clear">Effacer</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="one">%1$d sélectionné</item>
@@ -1290,6 +1300,7 @@
     <string name="inventory_nav_back_cd">Précédent</string>
     <string name="inventory_nav_forward_cd">Suivant</string>
     <string name="inventory_nav_target_missing">Le dossier précédent n\'est plus disponible.</string>
+    <string name="inventory_new_window_short">Nouvelle fenêtre</string>
     <string name="inventory_open_folder_action">Ouvrir le dossier</string>
     <string name="inventory_open_item_action">Ouvrir l\'élément</string>
     <string name="inventory_picker_root_my_inventory">Mon inventaire</string>
@@ -1345,8 +1356,24 @@
     <string name="inventory_quick_recents_collapse_cd">Réduire les éléments récents</string>
     <string name="inventory_quick_recents_expand_cd">Développer les éléments récents</string>
     <string name="inventory_redo_applied">%1$s rétabli</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="one">%1$s rétabli pour %2$d élément (%3$d en échec).</item>
+        <item quantity="many">%1$s rétabli pour %2$d éléments (%3$d en échec).</item>
+        <item quantity="other">%1$s rétabli pour %2$d éléments (%3$d en échec).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="one">%1$s rétabli pour %2$d élément (%3$d en échec, %4$d introuvables).</item>
+        <item quantity="many">%1$s rétabli pour %2$d éléments (%3$d en échec, %4$d introuvables).</item>
+        <item quantity="other">%1$s rétabli pour %2$d éléments (%3$d en échec, %4$d introuvables).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="one">%1$s rétabli pour %2$d élément (%3$d introuvables).</item>
+        <item quantity="many">%1$s rétabli pour %2$d éléments (%3$d introuvables).</item>
+        <item quantity="other">%1$s rétabli pour %2$d éléments (%3$d introuvables).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">Impossible de rétablir : l\'élément ou le dossier n\'existe plus.</string>
     <string name="inventory_search_placeholder">Rechercher tout l\'inventaire…</string>
+    <string name="inventory_secondary_pane_label">Autre volet</string>
     <string name="inventory_section_library">Bibliothèque</string>
     <string name="inventory_section_marketplace">Annonces Marketplace</string>
     <string name="inventory_section_received_items">Postes reçus</string>
@@ -1367,6 +1394,7 @@
     <string name="inventory_share_blocked_current_outfit_item">Les objets de la Tenue actuelle ne peuvent pas être partagés directement.</string>
     <string name="inventory_share_blocked_folder_contains_links">Les dossiers contenant des liens d\'inventaire ne peuvent pas être partagés directement.</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">Les dossiers contenant des objets non transférables ne peuvent pas être partagés.</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">Les dossiers contenant des objets portés non copiables ne peuvent pas être partagés. Retirez ou détachez d\'abord les objets portés.</string>
     <string name="inventory_share_blocked_folder_generic">Ce dossier ne peut pas être partagé.</string>
     <string name="inventory_share_blocked_item_generic">Cet objet ne peut pas être partagé.</string>
     <string name="inventory_share_blocked_library_folder">Les dossiers de la Bibliothèque ne peuvent pas être partagés directement.</string>
@@ -1378,6 +1406,7 @@
     <string name="inventory_share_blocked_trash_folder">Sortez ce dossier de la Corbeille avant de le partager.</string>
     <string name="inventory_share_blocked_trash_item">Sortez cet objet de la Corbeille avant de le partager.</string>
     <string name="inventory_share_blocked_user_protected_folder">Les dossiers protégés ne peuvent pas être partagés. Retirez d\'abord la protection du dossier.</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">Cet objet non copiable est actuellement porté. Retirez-le ou détachez-le avant de le partager.</string>
     <string name="inventory_share_clear_search_cd">Effacer la recherche</string>
     <string name="inventory_share_dialog_title">Partager \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Rechercher dans l\'annuaire par nom ou UUID…</string>
@@ -1424,15 +1453,32 @@
     <string name="inventory_tab_recent">Récent</string>
     <string name="inventory_tab_worn">Orée</string>
     <string name="inventory_takeoff_failed">Impossible de retirer %1$s. Veuillez réessayer.</string>
+    <string name="inventory_target_folder_banner">Dossier cible : %1$s</string>
     <string name="inventory_undo_action_move">le déplacement</string>
     <string name="inventory_undo_action_rename">le renommage</string>
     <string name="inventory_undo_action_trash">la mise à la Corbeille</string>
     <string name="inventory_undo_applied">%1$s annulé</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="one">%1$s annulé pour %2$d élément (%3$d en échec).</item>
+        <item quantity="many">%1$s annulé pour %2$d éléments (%3$d en échec).</item>
+        <item quantity="other">%1$s annulé pour %2$d éléments (%3$d en échec).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="one">%1$s annulé pour %2$d élément (%3$d en échec, %4$d introuvables).</item>
+        <item quantity="many">%1$s annulé pour %2$d éléments (%3$d en échec, %4$d introuvables).</item>
+        <item quantity="other">%1$s annulé pour %2$d éléments (%3$d en échec, %4$d introuvables).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="one">%1$s annulé pour %2$d élément (%3$d introuvables).</item>
+        <item quantity="many">%1$s annulé pour %2$d éléments (%3$d introuvables).</item>
+        <item quantity="other">%1$s annulé pour %2$d éléments (%3$d introuvables).</item>
+    </plurals>
     <string name="inventory_undo_moved">%1$s déplacé</string>
     <string name="inventory_undo_renamed">Renommé en %1$s</string>
     <string name="inventory_undo_target_missing">Impossible d\'annuler : l\'élément ou le dossier n\'existe plus.</string>
     <string name="inventory_undo_trashed">%1$s déplacé vers la Corbeille</string>
     <string name="inventory_unprotect_folder">Retirer la protection du dossier</string>
+    <string name="inventory_window_numbered_title">Inventaire #%1$d</string>
     <string name="link_manager_action_clean_up">Nettoyer</string>
     <string name="link_manager_affected_folders">Tenues et dossiers concernés (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Lien cyclique</string>
@@ -1974,6 +2020,45 @@
     <string name="pip_action_unmute">Voix sans bruit</string>
     <string name="pip_announcement_entered">Mode PiP activé</string>
     <string name="pip_announcement_exited">Mode PiP désactivé</string>
+    <string name="pocket_mode_distance_m">%1$d m</string>
+    <string name="pocket_mode_hold_to_talk">Maintenir pour parler</string>
+    <string name="pocket_mode_menu_disable">Reprendre le monde 3D</string>
+    <string name="pocket_mode_menu_enable">Mode poche (3D désactivée)</string>
+    <string name="pocket_mode_mic_muted">Micro coupé</string>
+    <string name="pocket_mode_mute_mic">Couper le micro</string>
+    <string name="pocket_mode_nearby_empty">Aucun résident à proximité dans %1$s</string>
+    <plurals name="pocket_mode_nearby_subtitle">
+        <item quantity="one">%1$d à proximité dans %2$s</item>
+        <item quantity="many">%1$d à proximité dans %2$s</item>
+        <item quantity="other">%1$d à proximité dans %2$s</item>
+    </plurals>
+    <string name="pocket_mode_nearby_title">Résidents à proximité</string>
+    <string name="pocket_mode_parcel_audio_idle">Aucun flux actif</string>
+    <string name="pocket_mode_parcel_audio_mute_cd">Couper l\'audio de la parcelle</string>
+    <string name="pocket_mode_parcel_audio_pause_cd">Mettre en pause l\'audio de la parcelle</string>
+    <string name="pocket_mode_parcel_audio_play_cd">Lire l\'audio de la parcelle</string>
+    <string name="pocket_mode_parcel_audio_playing">Flux actif</string>
+    <string name="pocket_mode_parcel_audio_title">Audio de la parcelle</string>
+    <string name="pocket_mode_parcel_audio_unmute_cd">Réactiver l\'audio de la parcelle</string>
+    <string name="pocket_mode_ptt_transmitting">Transmission…</string>
+    <string name="pocket_mode_quick_prefs_summary">Démonte la vue 3D et met en pause les téléchargements de scène tout en gardant chat, voix et audio actifs</string>
+    <string name="pocket_mode_quick_prefs_title">Mode poche (3D désactivée)</string>
+    <string name="pocket_mode_resume_3d_world">Reprendre le monde 3D</string>
+    <string name="pocket_mode_resume_action">Reprendre le rendu 3D</string>
+    <string name="pocket_mode_spatial_voice_title">Voix spatiale</string>
+    <string name="pocket_mode_status_summary">Rendu 3D et téléchargements de scène en pause. Le chat, la voix et l\'audio restent actifs.</string>
+    <string name="pocket_mode_topbar_pill_cd">Mode poche (3D désactivée) actif</string>
+    <string name="pocket_mode_topbar_pill_label">Sans 3D</string>
+    <string name="pocket_mode_topbar_state_active">Rendu 3D en pause</string>
+    <string name="pocket_mode_view_radar">Voir le radar</string>
+    <string name="pocket_mode_voice_ready">Voix prête</string>
+    <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
+    <string name="pocket_mode_voice_route_earpiece">Écouteur</string>
+    <string name="pocket_mode_voice_route_headset">Casque</string>
+    <string name="pocket_mode_voice_route_hearing_aid">Appareil auditif</string>
+    <string name="pocket_mode_voice_route_speaker">Haut-parleur</string>
+    <string name="pocket_mode_voice_standby">Voix en veille</string>
+    <string name="pocket_mode_zero_mb_badge">0 Mo 3D</string>
     <string name="presence_status_away">Absent</string>
     <string name="presence_status_busy">Occupé</string>
     <string name="presence_status_offline">Hors ligne</string>
@@ -2000,6 +2085,9 @@
     <string name="qs_tile_away_label">Linkpoint loin</string>
     <string name="qs_tile_busy_label">Linkpoint Occupé</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_pocket_mode_label">Poche 3D Off</string>
+    <string name="qs_tile_pocket_mode_off">3D actif</string>
+    <string name="qs_tile_pocket_mode_on">3D désactivée</string>
     <string name="qs_tile_privacy_shield_label">Bouclier de confidentialité</string>
     <string name="qs_tile_privacy_shield_off">Désactivé</string>
     <string name="qs_tile_privacy_shield_on">Protégé</string>

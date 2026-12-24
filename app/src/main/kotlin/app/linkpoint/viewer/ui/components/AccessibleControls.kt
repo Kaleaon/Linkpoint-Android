@@ -45,7 +45,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -136,7 +135,6 @@ import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
@@ -145,7 +143,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.subtleContainerTint
 import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -2753,6 +2750,57 @@ fun ThemedExpandableRow(
         horizontalArrangement = horizontalArrangement,
         verticalAlignment = verticalAlignment,
         content = content,
+    )
+}
+
+/**
+ * Unlabeled, look-adapted slider wrapping [SkinSlider] with centralized [SliderHapticTracker],
+ * [HapticEffect.SLIDER_STEP], and [UiInteractionSound.SLIDER_DETENT] detent feedback.
+ *
+ * Use this for inline bars, scrubbers, and custom-labeled rows where [ThemedLabeledSlider]'s
+ * built-in header chrome is provided by the surrounding layout.
+ */
+@Composable
+fun ThemedSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    playInteractionSound: Boolean = true,
+    playHapticFeedback: Boolean = true,
+) {
+    val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
+    val hapticTracker = remember(valueRange, steps) {
+        SliderHapticTracker(initialValue = value, valueRange = valueRange, steps = steps)
+    }
+    SideEffect {
+        hapticTracker.sync(value, valueRange, steps)
+    }
+    SkinSlider(
+        value = value,
+        onValueChange = { next ->
+            if (!enabled) return@SkinSlider
+            if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
+                if (playHapticFeedback) {
+                    performHaptic(HapticEffect.SLIDER_STEP)
+                }
+                if (playInteractionSound) {
+                    performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                }
+            }
+            onValueChange(next)
+        },
+        modifier = modifier,
+        valueRange = valueRange,
+        steps = steps,
+        enabled = enabled,
+        onValueChangeFinished = onValueChangeFinished,
+        interactionSource = interactionSource,
     )
 }
 

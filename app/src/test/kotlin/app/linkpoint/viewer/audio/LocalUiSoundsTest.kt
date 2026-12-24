@@ -2274,6 +2274,244 @@ class LocalUiSoundsTest {
     }
 
     @Test
+    fun `onSystemAudioPolicyChanged selectively stops non-bypass streams, pending effects, and leases on DND while preserving VIP playback`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.8f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = false)
+        val clock = FakeClock(nowMs = 70_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyGate = SystemAudioPolicyGate(bridge)
+        val focusCoordinator = AppAudioFocusCoordinator(bridge)
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = policyGate,
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            policyCoordinator = policyCoordinator,
+            notificationToneProvider = { channel ->
+                if (channel == BackgroundNotificationChannel.VIP_FRIEND_IM) "content://tones/vip-im" else null
+            },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // Start active VIP and non-bypass SoundPool streams, pending VIP and non-bypass effects, and an active VIP custom tone.
+        assertTrue(sounds.play(UiSoundEffect.ALERT, bypassDnd = true))
+        testScope.runCurrent()
+        pool.completeLoad(pool.loadedSampleIds[0])
+        val vipStreamId = pool.playCalls[0].streamId
+
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT, bypassDnd = false))
+        testScope.runCurrent()
+        pool.completeLoad(pool.loadedSampleIds[1])
+        val nonBypassStreamId = pool.playCalls[1].streamId
+
+        assertTrue(sounds.play(UiSoundEffect.KEYWORD_ALERT, bypassDnd = true))
+        testScope.runCurrent()
+        val pendingVipSampleId = pool.loadedSampleIds[2]
+
+        assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER, bypassDnd = false))
+        testScope.runCurrent()
+        val pendingNonBypassSampleId = pool.loadedSampleIds[3]
+
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.VIP_FRIEND_IM, bypassDnd = true))
+        testScope.runCurrent()
+        val vipCustomPlayer = createdPlayers.single()
+        assertEquals(1, vipCustomPlayer.startCount)
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertEquals(3, policyCoordinator.activeLeases)
+        assertEquals(0, bridge.focusAbandonCount)
+
+        // Entering OS DND stops only the non-bypass stream, pending effect, and lease while preserving all VIP playback.
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        sounds.onSystemAudioPolicyChanged()
+
+        assertTrue(nonBypassStreamId in pool.stoppedStreams)
+        assertFalse(vipStreamId in pool.stoppedStreams)
+        assertEquals(0, vipCustomPlayer.stopCount)
+        assertEquals(0, vipCustomPlayer.releaseCount)
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertEquals(2, policyCoordinator.activeLeases)
+        assertEquals(0, bridge.focusAbandonCount)
+        assertEquals(0, bridge.invalidateCachedStateCount)
+
+        // Completing pending loads after DND entry drops the non-bypass effect but still plays the pending VIP effect.
+        pool.completeLoad(pendingNonBypassSampleId)
+        assertEquals(2, pool.playCalls.size)
+
+        pool.completeLoad(pendingVipSampleId)
+        assertEquals(3, pool.playCalls.size)
+        assertEquals(pendingVipSampleId, pool.playCalls[2].sampleId)
+        assertEquals(3, policyCoordinator.activeLeases)
+
+        // Completing VIP custom tone and letting VIP SoundPool streams finish releases focus cleanly.
+        vipCustomPlayer.simulateCompletion()
+        assertEquals(2, policyCoordinator.activeLeases)
+        testScope.advanceUntilIdle()
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(0, policyCoordinator.activeLeases)
+        assertEquals(1, bridge.focusAbandonCount)
+
+        sounds.release()
+    }
+
+    @Test
+    fun `onSystemAudioPolicyChanged cancels queued and in-flight non-bypass custom tones on DND while preserving active VIP stream`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.8f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(nowMs = 80_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyGate = SystemAudioPolicyGate(bridge)
+        val focusCoordinator = AppAudioFocusCoordinator(bridge)
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = policyGate,
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+        lateinit var sounds: LocalUiSounds
+        var enterDndDuringPrepare = true
+        sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            policyCoordinator = policyCoordinator,
+            notificationToneProvider = { channel ->
+                if (channel == BackgroundNotificationChannel.PRIVATE_IM) "content://tones/non-bypass-im" else null
+            },
+            customTonePlayerFactory = {
+                FakeUiCustomTonePlayer(
+                    onPrepare = { _, _ ->
+                        if (enterDndDuringPrepare) {
+                            enterDndDuringPrepare = false
+                            bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                            sounds.onSystemAudioPolicyChanged()
+                        }
+                    },
+                ).also { createdPlayers += it }
+            },
+        )
+
+        // Start an active VIP SoundPool stream.
+        assertTrue(sounds.play(UiSoundEffect.ALERT, bypassDnd = true))
+        testScope.runCurrent()
+        val vipStreamId = pool.playCalls.single().streamId
+        assertEquals(1, policyCoordinator.activeLeases)
+
+        // Start a non-bypass custom tone that hits a DND transition mid-prepare().
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM, bypassDnd = false))
+        testScope.runCurrent()
+
+        val abortedPlayer = createdPlayers.single()
+        assertEquals(0, abortedPlayer.startCount)
+        assertEquals(1, abortedPlayer.stopCount)
+        assertEquals(1, abortedPlayer.releaseCount)
+        assertEquals(1, pool.playCalls.size)
+        assertFalse(vipStreamId in pool.stoppedStreams)
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertEquals(1, policyCoordinator.activeLeases)
+        assertEquals(0, bridge.focusAbandonCount)
+
+        // Also verify a queued (not yet started) non-bypass custom tone load is canceled on DND without touching VIP playback.
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+        clock.advance(5_000L)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM, bypassDnd = false))
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        sounds.onSystemAudioPolicyChanged()
+        testScope.runCurrent()
+
+        assertEquals(1, createdPlayers.size)
+        assertFalse(vipStreamId in pool.stoppedStreams)
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertEquals(1, policyCoordinator.activeLeases)
+        assertEquals(0, bridge.focusAbandonCount)
+
+        sounds.release()
+    }
+
+    @Test
+    fun `onSystemAudioPolicyChanged clears queued pendingInteractions on DND even when only VIP playback is active`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(
+            AudioSettings(
+                masterVolume = 1.0f,
+                uiSoundsVolume = 0.8f,
+                uiInteractionSoundsOn = true,
+            ),
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = false)
+        val clock = FakeClock(nowMs = 90_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyGate = SystemAudioPolicyGate(bridge)
+        val focusCoordinator = AppAudioFocusCoordinator(bridge)
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = policyGate,
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            policyCoordinator = policyCoordinator,
+            notificationToneProvider = { channel ->
+                if (channel == BackgroundNotificationChannel.VIP_FRIEND_IM) "content://tones/vip-im" else null
+            },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // Start only a VIP custom tone plus a queued interaction cue awaiting SoundPool load completion.
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.VIP_FRIEND_IM, bypassDnd = true))
+        testScope.runCurrent()
+        val vipPlayer = createdPlayers.single()
+        assertEquals(1, vipPlayer.startCount)
+        assertEquals(1, policyCoordinator.activeLeases)
+
+        sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY, userInitiated = false)
+        testScope.runCurrent()
+        val interactionSampleId = pool.loadedSampleIds.single()
+
+        // Entering DND preserves the VIP custom tone while clearing pendingInteractions.
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        sounds.onSystemAudioPolicyChanged()
+        assertEquals(0, vipPlayer.stopCount)
+        assertEquals(0, vipPlayer.releaseCount)
+        assertTrue(policyCoordinator.isFocusHeld)
+        assertEquals(1, policyCoordinator.activeLeases)
+
+        // Even after DND is lifted, completing the stale interaction sample load must not play the cleared cue.
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+        pool.completeLoad(interactionSampleId)
+        assertTrue(pool.playCalls.isEmpty())
+
+        sounds.release()
+    }
+
+    @Test
     fun `trimMemory and reclaimCachedWavs safely clear WAV cache and re-synthesize cleanly on next play`() {
         val tempDir = Files.createTempDirectory("local-ui-sounds-trim").toFile()
         try {
