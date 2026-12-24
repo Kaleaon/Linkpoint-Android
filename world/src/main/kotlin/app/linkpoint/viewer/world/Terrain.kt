@@ -7,7 +7,6 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.AvatarAppearanceResolver
-import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
@@ -3396,8 +3395,7 @@ class TerrainPbrLayerState {
  * instead of enqueueing fetches for a sentinel id, matching the secondary-slot rule for
  * unowned faces.
  */
-internal fun resolveTerrainTextureId(id: UUID?): UUID? =
-    AvatarAppearanceResolver.resolveSecondaryTexture(id, hasOwnerAvatar = false)
+internal fun resolveTerrainTextureId(id: UUID?): UUID? = AvatarAppearanceResolver.resolveSecondaryTexture(id, hasOwnerAvatar = false)
 
 internal fun resolveTerrainEmissiveFactor(
     emissive: FloatArray,

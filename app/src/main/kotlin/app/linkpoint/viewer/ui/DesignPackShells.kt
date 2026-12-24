@@ -2346,54 +2346,22 @@ internal fun M3ExpressiveShell(
                         .background(topBarContainerColor)
                         .testTag("shell_m3_expressive_top_bar"),
                 ) {
-                    if (compactPolicy.collapseHeaderToSingleLine || currentEffectiveFontScale() >= 1.75f) {
-                        ShellHeaderRow(
-                            state = state,
-                            titleStyle = if (compactPolicy.collapseHeaderToSingleLine) {
-                                MaterialTheme.typography.titleMedium
-                            } else {
-                                MaterialTheme.typography.titleLarge
-                            },
-                            titleColor = cs.onSurface,
-                            titleFontWeight = FontWeight.Bold,
-                            subtitleColor = cs.primary,
-                            collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
-                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
-                        )
-                    } else {
-                        TopAppBar(
-                            modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            scrollBehavior = scrollBehavior,
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = cs.surfaceContainerLow,
-                                scrolledContainerColor = scrolledTopBarColor,
-                                titleContentColor = cs.onSurface,
-                            ),
-                            title = {
-                                Column {
-                                    ShellTitleHeading(
-                                        text = state.title,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    if (state.subtitle.isNotBlank()) {
-                                        Text(
-                                            text = state.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.primary,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            },
-                            actions = {
-                                HeaderActionIcons(state)
-                            },
-                        )
-                    }
+                    ShellHeaderRow(
+                        state = state,
+                        titleStyle = if (compactPolicy.collapseHeaderToSingleLine) {
+                            MaterialTheme.typography.titleMedium
+                        } else {
+                            MaterialTheme.typography.titleLarge
+                        },
+                        titleColor = cs.onSurface,
+                        titleFontWeight = FontWeight.Bold,
+                        subtitleStyle = MaterialTheme.typography.labelSmall,
+                        subtitleColor = cs.primary,
+                        subtitleFontWeight = FontWeight.SemiBold,
+                        minHeight = packGeometry.toolbarHeightDp.dp,
+                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
+                    )
                 }
             },
             bottomBar = {
