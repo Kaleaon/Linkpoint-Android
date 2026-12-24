@@ -5,6 +5,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
@@ -2073,6 +2075,189 @@ class ThemedToolPanelStyleTest {
             6.dp,
             hudChipFrostedCornerRadius(LayoutPacks.PSP_XMB.copy(cornerSmall = 4.dp)),
         )
+    }
+
+    @Test
+    fun resolveStargateCornerChamfersHonorsPerCornerRadiiRtlMirroringAndZeroFlatCorners() {
+        val density = Density(2f)
+
+        // Default null cornerRadii applies uniform chamferSize to all four corners in LTR and RTL
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val uniform = resolveStargateCornerChamfers(
+                chamferSize = 7.dp,
+                cornerRadii = null,
+                layoutDirection = direction,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            )
+            assertEquals(14f, uniform.topLeftPx, 0.001f)
+            assertEquals(14f, uniform.topRightPx, 0.001f)
+            assertEquals(14f, uniform.bottomLeftPx, 0.001f)
+            assertEquals(14f, uniform.bottomRightPx, 0.001f)
+        }
+
+        // Docked bottom sheet (sheetTopShapeFor): top corners chamfered (8dp), bottom edges flat (0dp)
+        val topSheetRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.STARGATE,
+            shape = sheetTopShapeFor(LayoutPacks.STARGATE),
+        )
+        assertEquals(SurfaceCornerRadii(8.dp, 8.dp, 0.dp, 0.dp), topSheetRadii)
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            val topOnly = resolveStargateCornerChamfers(
+                chamferSize = 8.dp,
+                cornerRadii = topSheetRadii,
+                layoutDirection = direction,
+                widthPx = 200f,
+                heightPx = 120f,
+                density = density,
+            )
+            assertEquals(16f, topOnly.topLeftPx, 0.001f)
+            assertEquals(16f, topOnly.topRightPx, 0.001f)
+            assertEquals(0f, topOnly.bottomLeftPx, 0.001f)
+            assertEquals(0f, topOnly.bottomRightPx, 0.001f)
+        }
+
+        // Trailing side sheet (sheetLeadingEdgeShapeFor): start corners in LTR, mirrored to right corners in RTL
+        val leadingEdgeRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.STARGATE,
+            shape = sheetLeadingEdgeShapeFor(LayoutPacks.STARGATE),
+        )
+        assertEquals(SurfaceCornerRadii(8.dp, 0.dp, 0.dp, 8.dp), leadingEdgeRadii)
+
+        val ltrSide = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = leadingEdgeRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(16f, ltrSide.topLeftPx, 0.001f)
+        assertEquals(0f, ltrSide.topRightPx, 0.001f)
+        assertEquals(16f, ltrSide.bottomLeftPx, 0.001f)
+        assertEquals(0f, ltrSide.bottomRightPx, 0.001f)
+
+        val rtlSide = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = leadingEdgeRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(0f, rtlSide.topLeftPx, 0.001f)
+        assertEquals(16f, rtlSide.topRightPx, 0.001f)
+        assertEquals(0f, rtlSide.bottomLeftPx, 0.001f)
+        assertEquals(16f, rtlSide.bottomRightPx, 0.001f)
+
+        // Zero radii and degenerate bounds produce zero chamfers
+        val zeroRadii = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = SurfaceCornerRadii.Zero,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 200f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(ResolvedStargateCornerChamfers(0f, 0f, 0f, 0f), zeroRadii)
+
+        val degenerate = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = null,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 0f,
+            heightPx = 120f,
+            density = density,
+        )
+        assertEquals(ResolvedStargateCornerChamfers(0f, 0f, 0f, 0f), degenerate)
+    }
+
+    @Test
+    fun resolveStargateChromeCornerRadiiForwardsExplicitRadiiAndConstructsTopBottomFallback() {
+        val explicit = SurfaceCornerRadii(topStart = 8.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 8.dp)
+        assertEquals(
+            explicit,
+            resolveStargateChromeCornerRadii(
+                cornerRadii = explicit,
+                cornerRadius = 12.dp,
+                bottomCornerRadius = 4.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 10.dp, bottom = 0.dp),
+            resolveStargateChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = 10.dp,
+                bottomCornerRadius = 0.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 6.dp, bottom = 6.dp),
+            resolveStargateChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = 6.dp,
+                bottomCornerRadius = null,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 0.dp),
+            resolveStargateChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = null,
+                bottomCornerRadius = 0.dp,
+            ),
+        )
+        assertEquals(
+            SurfaceCornerRadii.topBottom(top = 8.dp, bottom = 8.dp),
+            resolveStargateChromeCornerRadii(
+                cornerRadii = null,
+                cornerRadius = null,
+                bottomCornerRadius = null,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveHudSurfaceBorderPolicySuppressesBorderOverrideForStargateAndPreservesOtherPacks() {
+        val palette = Palettes.byKey("stargate_atlantis")
+        val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val overrideBorder = BorderStroke(1.5.dp, stargateCs.tertiary)
+        val styleBorder = BorderStroke(1.25.dp, stargateCs.primary)
+        val fallbackBorder = BorderStroke(1.dp, stargateCs.outlineVariant)
+
+        for (glassEnabled in listOf(true, false)) {
+            for (hasContainerColorOverride in listOf(true, false)) {
+                val policy = resolveHudSurfaceBorderPolicy(
+                    pack = LayoutPacks.STARGATE,
+                    styleBorder = styleBorder,
+                    fallbackBorder = fallbackBorder,
+                    borderOverride = overrideBorder,
+                    hasContainerColorOverride = hasContainerColorOverride,
+                    glassEnabled = glassEnabled,
+                )
+                assertNull(
+                    "STARGATE_COMMAND HUD surface must suppress surfaceBorder even with borderOverride (glass=$glassEnabled, overrideBg=$hasContainerColorOverride)",
+                    policy.surfaceBorder,
+                )
+                assertNull(policy.rimBorderColor)
+            }
+        }
+
+        // Non-Stargate packs must keep their existing borderOverride behavior
+        for (pack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.LCARS, LayoutPacks.FRUTIGER_AERO, LayoutPacks.DEFAULT)) {
+            val policy = resolveHudSurfaceBorderPolicy(
+                pack = pack,
+                styleBorder = styleBorder,
+                fallbackBorder = fallbackBorder,
+                borderOverride = overrideBorder,
+            )
+            assertEquals(
+                "${pack.key} must preserve explicit borderOverride on HUD surfaces",
+                overrideBorder,
+                policy.surfaceBorder,
+            )
+        }
     }
 
     @Test
