@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -351,7 +352,7 @@ fun LandExperiencesPanel(
                                 variant = ThemedButtonVariant.TEXT,
                                 colors = ButtonDefaults.textButtonColors(
                                     contentColor = cs.error,
-                                    disabledContentColor = cs.onSurfaceVariant.copy(alpha = 0.38f),
+                                    disabledContentColor = rememberThemedControlStateTokens().destructiveDisabledContentColor,
                                 ),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)

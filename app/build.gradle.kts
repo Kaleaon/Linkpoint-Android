@@ -20,6 +20,7 @@ import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
 import app.linkpoint.buildlogic.VerifyDesignTokensParityTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
@@ -31,6 +32,7 @@ plugins {
     id("linkpoint.build-logic")
     id("linkpoint.lint-limiter")
     id("linkpoint.kotlin-compile-limiter")
+    id("linkpoint.robolectric-test-limiter")
     alias(libs.plugins.android.application)
     // AGP 9 has built-in Kotlin support: applying the
     // org.jetbrains.kotlin.android plugin is a hard error since AGP 9.0
@@ -130,22 +132,11 @@ val generateAppFunctionsSchema =
         outputAssetsDir.set(layout.buildDirectory.dir("generated/assets/appFunctionsSchema"))
     }
 
-val robolectricSdk =
+val prepareSharedRobolectricDependencies =
     if (hasAnyUnitTestSources) {
-        configurations.create("robolectricSdk") {
-            isCanBeConsumed = false
-            isCanBeResolved = true
-        }
+        findSharedRobolectricDependenciesTask(project)
     } else {
         null
-    }
-
-val prepareRobolectricDependencies =
-    robolectricSdk?.let { sdkConfig ->
-        tasks.register<Sync>("prepareRobolectricDependencies") {
-            from(sdkConfig)
-            into(layout.buildDirectory.dir("robolectric-deps"))
-        }
     }
 
 val supportedNdkAbis = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
@@ -515,7 +506,7 @@ android {
                 "-XX:+UseG1GC",
                 "-XX:SoftRefLRUPolicyMSPerMB=50",
             )
-            prepareRobolectricDependencies?.let { robolectricTask ->
+            prepareSharedRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)
                 test.jvmArgumentProviders.add(
                     RobolectricOfflineArgProvider(
@@ -803,7 +794,6 @@ dependencies {
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)
-        "robolectricSdk"(libs.robolectric.android.all)
     }
     if (hasAnyUnitTestSources || hasAndroidTestSources) {
         debugImplementation(platform(libs.compose.bom))
@@ -813,6 +803,9 @@ dependencies {
         androidTestImplementation(platform(libs.compose.bom))
         androidTestImplementation(libs.junit)
         androidTestImplementation(libs.kotlinx.coroutines.test)
+        if (hasWorldTestFixtures) {
+            androidTestImplementation(testFixtures(project(":world")))
+        }
         androidTestImplementation(libs.androidx.test.core.ktx)
         androidTestImplementation(libs.androidx.test.ext.junit)
         androidTestImplementation(libs.androidx.test.runner)
@@ -920,9 +913,11 @@ if (!isImportBuild) {
     tasks.register<TestSkinContractsVerifierTask>("testSkinContractsVerifier") {
         group = "verification"
         description =
-            "Runs self-tests for SkinContractsVerifier covering exact chrome enum sets and upstream sourceContentHash provenance."
+            "Runs self-tests for SkinContractsVerifier and IconRegistryCodegen covering exact chrome enum sets " +
+            "and offline/upstream sourceContentHash provenance."
         snapshotFile.set(canonicalTokensSnapshot)
         skinContractsFile.set(skinContractsSnapshot)
+        iconRegistryFile.set(iconRegistrySnapshot)
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
 }
@@ -1182,7 +1177,7 @@ if (hasAppBenchmarkTestSources) {
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
-        prepareRobolectricDependencies?.let { robolectricTask ->
+        prepareSharedRobolectricDependencies?.let { robolectricTask ->
             dependsOn(robolectricTask)
             jvmArgumentProviders.add(
                 RobolectricOfflineArgProvider(
