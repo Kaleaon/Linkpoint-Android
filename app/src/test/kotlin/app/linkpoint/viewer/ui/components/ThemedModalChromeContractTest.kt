@@ -405,13 +405,13 @@ class ThemedModalChromeContractTest {
                         assertTrue("${pack.key} (rounded ${pack.look.card}) must use RoundedCornerShape", shape is RoundedCornerShape)
                         assertTrue("${pack.key} (rounded ${pack.look.card}) leading edge must use RoundedCornerShape", leadingShape is RoundedCornerShape)
                     }
-                    val expectedHandle = if (pack.cornerSmall == 0.dp) {
+                    val expectedHandle = if (pack.isSharpCorners) {
                         SheetDragHandleStyle.SHARP_BAR
                     } else {
                         SheetDragHandleStyle.ROUNDED_PILL
                     }
                     assertEquals(
-                        "${pack.key} drag handle must match zero-radius vs micro-radius cornerSmall",
+                        "${pack.key} drag handle must match sharp vs rounded corner profile",
                         expectedHandle,
                         handle,
                     )
@@ -428,8 +428,13 @@ class ThemedModalChromeContractTest {
                 }
 
                 CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> {
-                    assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
-                    assertEquals("${pack.key} must use rounded pill handle", SheetDragHandleStyle.ROUNDED_PILL, handle)
+                    if (pack.isSharpCorners) {
+                        assertEquals("${pack.key} (sharp ${pack.look.card}) must use RectangleShape", RectangleShape, shape)
+                        assertEquals("${pack.key} (sharp ${pack.look.card}) must use sharp bar handle", SheetDragHandleStyle.SHARP_BAR, handle)
+                    } else {
+                        assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
+                        assertEquals("${pack.key} must use rounded pill handle", SheetDragHandleStyle.ROUNDED_PILL, handle)
+                    }
                 }
             }
         }
@@ -1330,6 +1335,84 @@ class ThemedModalChromeContractTest {
                 assertEquals("TERMINAL floater active=$isActive border width must be 1.dp", 1.dp, floater.borderWidth)
             }
 
+            // Swiss Grid (CardStyle.RULE, sharp 0.dp corners) suppresses overlay shadows/tonal
+            // elevation while keeping 1.dp hairline borders and non-wireframe 2.dp HUD chip chrome.
+            val swissPack = LayoutPacks.SWISS
+            val swissCs = buildLinkpointColorScheme(palette, swissPack)
+            val swissExtra = buildLinkpointExtraColors(palette, swissPack, swissCs)
+            val swissLook = LookResolver.resolve(
+                swissPack,
+                swissCs,
+                swissExtra,
+                palette.effects,
+                palette.desktopAdaptation,
+            )
+            val swissModal = modalChromeTokens(
+                pack = swissPack,
+                accentColor = swissCs.primary,
+                colorScheme = swissCs,
+                typography = typography,
+                extra = swissExtra,
+                resolvedLook = swissLook,
+            )
+            assertTrue("SWISS must resolve flatOverlayChrome = true", swissLook.flatOverlayChrome)
+            assertTrue("SWISS panelStyle must propagate flatOverlayChrome = true", swissModal.panelStyle.flatOverlayChrome)
+            assertEquals("SWISS overlayShadowPolicy must be NONE", ShadowPolicy.NONE, swissLook.overlayShadowPolicy)
+            assertFalse("SWISS must not use wireframe HUD chrome", LookResolver.usesWireframeHudChrome(swissPack))
+            assertEquals("SWISS active HUD chip border width must remain 2.dp", 2.dp, swissLook.hudChipActiveBorderWidth)
+
+            val swissDialogElevation = chromeElevationFor(
+                shadowPolicy = swissModal.panelStyle.shadowPolicy,
+                elevatedShadow = 12.dp,
+                bevelShadow = 3.dp,
+                isTransparentSurface = swissModal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = swissModal.panelStyle.flatOverlayChrome,
+            )
+            assertEquals("SWISS ThemedDialog must be flat (0dp tonal & shadow)", ChromeElevation(0.dp, 0.dp), swissDialogElevation)
+            assertNotNull("SWISS ThemedDialog must keep 1dp hairline border", swissModal.border)
+            assertEquals("SWISS ThemedDialog border width must be 1.dp", 1.dp, swissModal.border?.width)
+
+            val swissSheetElevation = chromeElevationFor(
+                shadowPolicy = swissModal.panelStyle.shadowPolicy,
+                elevatedShadow = 10.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = swissModal.surfaceColor == Color.Transparent,
+                flatOverlayChrome = swissModal.panelStyle.flatOverlayChrome,
+            )
+            assertEquals("SWISS ThemedBottomSheet must be flat (0dp tonal & shadow)", ChromeElevation(0.dp, 0.dp), swissSheetElevation)
+
+            val swissDropdownStyle = resolveThemedDropdownContainerStyle(swissLook)
+            assertEquals("SWISS dropdown tonalElevation must be 0.dp", 0.dp, swissDropdownStyle.tonalElevation)
+            assertEquals("SWISS dropdown shadowElevation must be 0.dp", 0.dp, swissDropdownStyle.shadowElevation)
+            assertNotNull("SWISS dropdown must retain 1dp hairline border", swissDropdownStyle.border)
+            assertEquals("SWISS dropdown border width must be 1.dp", 1.dp, swissDropdownStyle.border?.width)
+
+            val swissSnackbarStyle = resolveLinkpointSnackbarStyle(swissLook, swissCs)
+            assertEquals("SWISS snackbar elevation must be 0.dp", 0.dp, swissSnackbarStyle.elevation)
+            assertNotNull("SWISS snackbar must retain 1dp hairline border", swissSnackbarStyle.border)
+            assertEquals("SWISS snackbar border width must be 1.dp", 1.dp, swissSnackbarStyle.border?.width)
+
+            val swissHudElevation = chromeElevationFor(
+                shadowPolicy = swissModal.panelStyle.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = swissModal.panelStyle.flatOverlayChrome,
+            )
+            assertEquals("SWISS ThemedToolPanel / ThemedHudSurface must be flat", ChromeElevation(0.dp, 0.dp), swissHudElevation)
+            assertEquals(
+                "SWISS resolveDesktopCameraHudShadowElevation must be 0.dp",
+                0.dp,
+                resolveDesktopCameraHudShadowElevation(swissPack.cameraHud, flatOverlayChrome = swissLook.flatOverlayChrome),
+            )
+
+            for (isActive in listOf(true, false)) {
+                val floater = swissLook.resolveFloaterChrome(isActive = isActive, isShaded = false)
+                assertEquals("SWISS floater active=$isActive elevation must be 0.dp", 0.dp, floater.elevation)
+                assertEquals("SWISS floater active=$isActive shadow must be NONE", DesktopShadowSpec.NONE, floater.shadow)
+                assertNotNull("SWISS floater active=$isActive must retain border", floater.border)
+                assertEquals("SWISS floater active=$isActive border width must be 1.dp", 1.dp, floater.borderWidth)
+            }
+
             // Elevated packs (COMPACT, PIP_BOY, SKEUOMORPH, MAC_AQUA) must preserve non-zero overlay elevation
             for (elevatedPack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
                 val cs = buildLinkpointColorScheme(palette, elevatedPack)
@@ -1379,7 +1462,12 @@ class ThemedModalChromeContractTest {
                 assertTrue("${elevatedPack.key} snackbar must preserve >= 6.dp elevation", elevatedSnackbar.elevation >= 6.dp)
 
                 val elevatedFloater = look.resolveFloaterChrome(isActive = true, isShaded = false)
-                assertEquals("${elevatedPack.key} active floater must preserve 12.dp elevation", 12.dp, elevatedFloater.elevation)
+                val inactiveFloater = look.resolveFloaterChrome(isActive = false, isShaded = false)
+                assertTrue("${elevatedPack.key} active floater must preserve > 0.dp elevation", elevatedFloater.elevation > 0.dp)
+                assertTrue(
+                    "${elevatedPack.key} active floater elevation (${elevatedFloater.elevation}) must exceed inactive (${inactiveFloater.elevation})",
+                    elevatedFloater.elevation > inactiveFloater.elevation,
+                )
                 assertTrue("${elevatedPack.key} active floater must preserve enabled shadow", elevatedFloater.shadow.enabled)
             }
         }

@@ -87,7 +87,8 @@ object Caps {
         "LandResources",
         "ParcelPropertiesUpdate",
         "RemoteParcelRequest",
-        "UpdateAgentExperiences",
+        "ExperiencePreferences",
+        "GetExperiences",
         "GetExperienceInfo",
         "AgentExperiences",
         "RegionExperiences",
@@ -113,7 +114,8 @@ object Caps {
         "InventoryAPIv3",
         "VoiceSignalingRequest",
         "SpatialVoiceModerationRequest",
-        "UpdateAgentExperiences",
+        "ExperiencePreferences",
+        "GetExperiences",
         "GetExperienceInfo",
         "AgentExperiences",
         "RegionExperiences",
@@ -488,8 +490,15 @@ class EventQueue(
                     val events = requireNotNull(root["events"].asLlsdList()) {
                         "Event queue response has no LLSD events array"
                     }
-                    recordPollElapsed(elapsedMs)
-                    onPollElapsed(elapsedMs, r.status)
+                    if (events.isEmpty() && elapsedMs >= minHeldPollMs) {
+                        // HTTP 200 empty-event long-poll hold; count as idle hold without
+                        // skewing active poll latency averages.
+                        val _ = idleTimeoutCounter.incrementAndGet()
+                        onIdleTimeout(elapsedMs, r.status)
+                    } else {
+                        recordPollElapsed(elapsedMs)
+                        onPollElapsed(elapsedMs, r.status)
+                    }
                     failures = 0
                     onPollSuccess()
                     (root["id"] as? Number)?.toInt()?.let {
