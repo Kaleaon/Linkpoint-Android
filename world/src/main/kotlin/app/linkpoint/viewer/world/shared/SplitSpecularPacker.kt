@@ -42,15 +42,13 @@ data class SplitSpecularKey(
  * these in either slot has no real source texture for that channel, so packing is refused and
  * callers keep the progressive single-channel fallback instead of fetching a sentinel.
  */
-fun isDisallowedSplitSpecularTextureId(id: UUID): Boolean =
-    (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
-        AvatarTextureSlots.isBomSentinel(id) ||
-        AvatarTextureSlots.isInvisibleTexture(id)
+fun isDisallowedSplitSpecularTextureId(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
+    AvatarTextureSlots.isBomSentinel(id) ||
+    AvatarTextureSlots.isInvisibleTexture(id)
 
 /** True when either source id in this key is disallowed; see [isDisallowedSplitSpecularTextureId]. */
-fun SplitSpecularKey.hasDisallowedTextureId(): Boolean =
-    isDisallowedSplitSpecularTextureId(specularTextureId) ||
-        isDisallowedSplitSpecularTextureId(specularColorTextureId)
+fun SplitSpecularKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(specularTextureId) ||
+    isDisallowedSplitSpecularTextureId(specularColorTextureId)
 
 /**
  * Output of [packSplitSpecularRgba]: a bottom-up `RGBA8` [TextureData] whose RGB channels come from

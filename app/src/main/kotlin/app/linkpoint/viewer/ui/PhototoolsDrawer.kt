@@ -18,16 +18,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
@@ -92,6 +89,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
@@ -100,7 +98,6 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -140,7 +137,6 @@ import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.xr.GyroViewfinderState
-import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -842,7 +838,7 @@ private fun PhototoolsEnvironmentTabContent(
                 .testTag("phototools_postfx_cap_notice"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1002,7 +998,7 @@ private fun PhototoolsEnvironmentTabContent(
                 .testTag("phototools_gles_notice"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1801,7 +1797,7 @@ private fun PhototoolsVideoCaptureBarRow(
                     style = MaterialTheme.typography.labelMedium,
                     color = if (activeVideoState.isRecording) cs.error else cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
                         .linkpointPoliteStatus()
                         .testTag("phototools_video_timer"),
                 )
@@ -2669,7 +2665,7 @@ private fun PhototoolsDofControls(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                     ) {
                         Text(
                             text = stringResource(dofFocusModeLabelRes(mode)),
@@ -2704,7 +2700,7 @@ private fun PhototoolsDofControls(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -3008,7 +3004,7 @@ internal fun CustomSnapshotDimensionsRow(
                 singleLine = true,
             )
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
 
             ThemedTextField(
                 value = heightText,

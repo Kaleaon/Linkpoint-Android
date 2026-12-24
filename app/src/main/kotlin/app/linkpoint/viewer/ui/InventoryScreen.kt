@@ -496,6 +496,7 @@ fun InventoryScreen(
             ResponsiveScreenContainer(
                 modifier = Modifier.fillMaxSize(),
                 maxWidth = 840.dp,
+                respectLookMeasure = false,
                 contentModifier = Modifier.testTag("inventory_screen_content"),
             ) {
                 LinkpointStateBlock(
@@ -1646,6 +1647,7 @@ private fun ClassicInventoryBody(
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
         maxWidth = 840.dp,
+        respectLookMeasure = false,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
         contentModifier = Modifier.testTag("inventory_screen_content"),
     ) {
