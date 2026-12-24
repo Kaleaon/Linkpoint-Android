@@ -4438,87 +4438,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_err, result.stderr)
 
-    def test_fails_when_world_gradle_reintroduces_hardcoded_2g_heap(self) -> None:
-        fixture = self._create_repo_fixture()
-        world_gradle = fixture / "world/build.gradle.kts"
-        content = world_gradle.read_text(encoding="utf-8")
-        target = "test.maxHeapSize = worldTestMaxHeapSize"
-        self.assertIn(target, content)
-        world_gradle.write_text(
-            content.replace(target, 'test.maxHeapSize = "2g"', 1),
-            encoding="utf-8",
-        )
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("world/build.gradle.kts:", result.stderr)
-        self.assertIn('must not hardcode maxHeapSize = "2g"', result.stderr)
-
-    def test_fails_when_world_gradle_reads_available_processors_outside_do_first(self) -> None:
-        fixture = self._create_repo_fixture()
-        world_gradle = fixture / "world/build.gradle.kts"
-        content = world_gradle.read_text(encoding="utf-8")
-        target = "test.enabled = hasWorldTestSources"
-        self.assertIn(target, content)
-        world_gradle.write_text(
-            content.replace(
-                target,
-                target + "\n            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)",
-                1,
-            ),
-            encoding="utf-8",
-        )
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("world/build.gradle.kts:", result.stderr)
-        self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
-
-    def test_fails_when_world_gradle_omits_required_gc_metaspace_or_fork_tokens(self) -> None:
-        cases = (
-            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
-            (
-                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
-                "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
-                "1024m",
-            ),
-            ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
-            ('"linkpoint.worldTestMaxParallelForks"', '"linkpoint.otherProp"', "-Plinkpoint.worldTestMaxParallelForks support"),
-            ('"linkpoint.worldTestMaxHeapSize"', '"linkpoint.otherProp"', "-Plinkpoint.worldTestMaxHeapSize support"),
-        )
-        for target, replacement, expected_err in cases:
-            with self.subTest(expected_err=expected_err):
-                fixture = self._create_repo_fixture()
-                world_gradle = fixture / "world/build.gradle.kts"
-                content = world_gradle.read_text(encoding="utf-8")
-                self.assertIn(target, content)
-                world_gradle.write_text(
-                    content.replace(target, replacement),
-                    encoding="utf-8",
-                )
-
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("world/build.gradle.kts:", result.stderr)
-                self.assertIn(expected_err, result.stderr)
-
-    def test_skips_world_unit_test_guardrail_when_world_gradle_is_absent(self) -> None:
-        fixture = self._create_repo_fixture()
-        (fixture / "world/build.gradle.kts").unlink()
-
-        result = self._run_guardrails(fixture)
-        self.assertEqual(
-            result.returncode,
-            0,
-            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
-        )
-        self.assertIn(
-            "world/build.gradle.kts not present; skipping :world unit test guardrail.",
-            result.stdout,
-        )
-
     def test_extracted_module_unit_test_memory_and_fork_guardrails(self) -> None:
         modules = (
+            (
+                ":world",
+                "world/build.gradle.kts",
+                "linkpoint.worldTestMaxParallelForks",
+                "linkpoint.worldTestMaxHeapSize",
+            ),
             (
                 ":viewer-contracts",
                 "viewer-contracts/build.gradle.kts",
@@ -4692,9 +4619,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (fixture / "world/src/test/kotlin").mkdir(parents=True, exist_ok=True)
             world_gradle = fixture / "world/build.gradle.kts"
             content = world_gradle.read_text(encoding="utf-8")
-            target = '    id("linkpoint.robolectric-test-limiter")\n'
+            target = '    id("linkpoint.android-library")\n'
             self.assertIn(target, content)
-            world_gradle.write_text(content.replace(target, "", 1), encoding="utf-8")
+            inline_worker_tokens = (
+                "\n"
+                '// Inline worker config without linkpoint.robolectric-test-limiter\n'
+                'val _forkEvery = resolveConfiguredTestForkEvery(providers, "linkpoint.worldTestForkEvery", 64L)\n'
+                'val _maxForks = "linkpoint.maxTestForks" + "linkpoint.worldTestMaxParallelForks" + "linkpoint.worldTestMaxHeapSize"\n'
+                "configureTestWorkerIsolation(test, _forkEvery, DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE)\n"
+            )
+            world_gradle.write_text(
+                content.replace(target, "", 1) + inline_worker_tokens,
+                encoding="utf-8",
+            )
 
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
