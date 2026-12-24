@@ -92,6 +92,7 @@
     <string name="automation_match_parcel_label">تصفية اسم القطعة (فارغ لأي قطعة)</string>
     <string name="automation_match_region_label">تصفية اسم المنطقة (فارغ لأي منطقة)</string>
     <string name="automation_maturity_adult">للبالغين</string>
+    <string name="automation_maturity_any">أي تصنيف عمري</string>
     <string name="automation_maturity_general">عام</string>
     <string name="automation_maturity_moderate">متوسط</string>
     <string name="automation_maturity_tiers_label">مستويات تصنيف المنطقة</string>
@@ -1633,6 +1634,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">أعد الاتصال بالمنطقة قبل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">لا تحتوي خطة الاستوديو هذه على أي كائنات للإنشاء.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">عدد الكائنات في المجموعة المرتبطة (%1$d) يتجاوز الحد الأقصى المسموح به (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">بانتظار تحديد موقعك في المنطقة قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">بانتظار تفاصيل القطعة النشطة من المحاكي.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">إنشاء الكائنات مقيد حاليًا بواسطة RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">الميزانية المستهدفة: %1$d LI (المتبقي %2$d)</string>
@@ -4035,6 +4037,8 @@
     <string name="world_phototools_panel_title">استوديو أدوات التصوير</string>
     <string name="world_phototools_passthrough_camera_error">تعذّر بدء معاينة الكاميرا.</string>
     <string name="world_phototools_passthrough_hint">أمِل للتأطير، اسحب للتدوير أو الرفع، قرّب للتكبير، انقر لإعادة التوسيط.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">تم إيقاف تمرير الكاميرا مؤقتًا أثناء تفعيل موفر البطارية.</string>
+    <string name="world_phototools_passthrough_paused_memory">تم إيقاف تمرير الكاميرا مؤقتًا لتحرير الذاكرة.</string>
     <string name="world_phototools_passthrough_paused_thermal">تم إيقاف تمرير الكاميرا مؤقتًا بسبب ارتفاع حرارة الجهاز.</string>
     <string name="world_phototools_passthrough_recenter">إعادة التوسيط</string>
     <string name="world_phototools_passthrough_switch_camera_front">الكاميرا الأمامية</string>

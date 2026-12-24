@@ -2354,6 +2354,11 @@ class ViewerHost(
     /** Monotonic signal incremented on [trimMemory] so active HUD loupe sessions release their snapshot bitmap. */
     internal val hudLoupeTrimSignal: StateFlow<Long> = _hudLoupeTrimSignal.asStateFlow()
 
+    private val _cameraPassthroughTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on [trimMemory] so active CameraX 2D passthrough pauses under memory pressure. */
+    internal val cameraPassthroughTrimSignal: StateFlow<Long> = _cameraPassthroughTrimSignal.asStateFlow()
+
     data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
@@ -16325,6 +16330,7 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         _meshScanTrimSignal.value += 1L
         _hudLoupeTrimSignal.value += 1L
+        _cameraPassthroughTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)

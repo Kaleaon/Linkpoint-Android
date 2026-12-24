@@ -89,6 +89,7 @@
     <string name="automation_match_parcel_label">Filtro terreno (vuoto per tutti)</string>
     <string name="automation_match_region_label">Filtro regione (vuoto per tutte)</string>
     <string name="automation_maturity_adult">Adulti</string>
+    <string name="automation_maturity_any">Qualsiasi classificazione</string>
     <string name="automation_maturity_general">Generale</string>
     <string name="automation_maturity_moderate">Moderato</string>
     <string name="automation_maturity_tiers_label">Livelli di classificazione</string>
@@ -1468,6 +1469,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Riconnettiti a una regione prima di rezzare un piano studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Questo piano studio non contiene prim da rezzare.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Il numero di prim del linkset (%1$d) supera il massimo consentito (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">In attesa della tua posizione nella regione prima di rezzare.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">In attesa dei dettagli della parcella attiva dal simulatore.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La creazione di oggetti è attualmente limitata da RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Budget target: %1$d LI (%2$d rimanenti)</string>
@@ -3654,6 +3656,8 @@
     <string name="world_phototools_panel_title">Studio Phototools</string>
     <string name="world_phototools_passthrough_camera_error">Impossibile avviare l’anteprima della fotocamera.</string>
     <string name="world_phototools_passthrough_hint">Inclina per inquadrare, trascina per ruotare o alzare, pizzica per ridimensionare, tocca per ricentrare.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Fotocamera passthrough in pausa con il risparmio energetico attivo.</string>
+    <string name="world_phototools_passthrough_paused_memory">Fotocamera passthrough in pausa per liberare memoria.</string>
     <string name="world_phototools_passthrough_paused_thermal">Fotocamera passthrough in pausa per temperatura elevata del dispositivo.</string>
     <string name="world_phototools_passthrough_recenter">Ricentra</string>
     <string name="world_phototools_passthrough_switch_camera_front">Fotocamera frontale</string>

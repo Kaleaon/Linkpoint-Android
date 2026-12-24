@@ -1195,7 +1195,7 @@ internal fun previewCardInnerBorder(
 ): BorderStroke? = if (useEditorialInkRules) {
     null
 } else {
-    previewLook.borderStroke(colorScheme.outlineVariant.copy(alpha = 0.5f), width = 0.75.dp)
+    previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp)
 }
 
 internal fun previewCardTitleStyle(
