@@ -11,6 +11,8 @@ import android.os.IBinder
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpLocalServer
 import app.linkpoint.core.mcp.McpPolicyController
@@ -114,6 +116,9 @@ object McpRuntime {
     internal fun updateRelayState(next: McpRelayConnectionState) {
         _relayState.value = next
     }
+
+    fun resolveDeviceTierDefaults(context: Context): DeviceTierDefaults = ((context as? LinkpointApp) ?: (context.applicationContext as? LinkpointApp))?.deviceTierDefaults
+        ?: DeviceTierDefaults.STANDARD
 }
 
 /**
@@ -448,6 +453,37 @@ open class McpBridgeService : Service() {
         shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val tier = mapTrimMemoryLevel(level, resolveDeviceTierDefaults().tier) ?: return
+        handleTrimMemory(tier)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        handleTrimMemory(MemoryTrimTier.AGGRESSIVE)
+    }
+
+    internal fun handleTrimMemory(tier: MemoryTrimTier) {
+        val activeServer = server
+        val activeRelay = relayClient
+        if (activeServer == null && activeRelay == null) return
+        activeServer?.trimMemory(tier)
+        activeRelay?.trimMemory(tier)
+        if (tier == MemoryTrimTier.AGGRESSIVE) {
+            val connected = runCatching { McpRuntime.isSessionConnected() }.getOrDefault(false)
+            if (!connected) {
+                val _ = runCatching {
+                    Log.i(
+                        TAG,
+                        "Aggressive memory trim with no active MCP session; stopping idle MCP bridge service.",
+                    )
+                }
+                shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
+            }
+        }
+    }
+
     override fun onDestroy() {
         if (activeInstance === this) {
             activeInstance = null
@@ -618,6 +654,7 @@ open class McpBridgeService : Service() {
         accessScope = accessScope,
         allowedPublicHosts = allowedPublicHosts,
         publicEndpointUrl = publicEndpointUrl,
+        deviceTier = resolveDeviceTierDefaults().tier,
     ).start()
 
     private fun startIdleWatchdogLocked(): Pair<ScheduledFuture<*>?, ScheduledExecutorService?> {
@@ -662,7 +699,10 @@ open class McpBridgeService : Service() {
         val activeServer = server ?: return false
         val idleMs = (nowMs() - activeServer.lastActivityAtMs).coerceAtLeast(0L)
         val connected = runCatching { McpRuntime.isSessionConnected() }.getOrDefault(false)
-        val thresholdMs = if (connected) IDLE_CONNECTED_TIMEOUT_MS else IDLE_DISCONNECTED_TIMEOUT_MS
+        val thresholdMs = idleTimeoutMs(
+            connected = connected,
+            deviceTier = resolveDeviceTierDefaults().tier,
+        )
         if (idleMs < thresholdMs) return false
 
         val _ = runCatching {
@@ -693,6 +733,10 @@ open class McpBridgeService : Service() {
 
     internal open fun nowMs(): Long = System.currentTimeMillis()
 
+    internal open fun resolveDeviceTierDefaults(): DeviceTierDefaults = runCatching {
+        McpRuntime.resolveDeviceTierDefaults(this)
+    }.getOrDefault(DeviceTierDefaults.STANDARD)
+
     internal open fun createRelayNetworkMonitor(): NetworkMonitor = BasicNetworkMonitor()
 
     internal open fun createRelayConnectivityObserver(
@@ -713,6 +757,7 @@ open class McpBridgeService : Service() {
         clientToken = clientToken,
         onStateChanged = onStateChanged,
         isOnlineProvider = isOnlineProvider,
+        deviceTier = resolveDeviceTierDefaults().tier,
     )
 
     private fun startRelayConnectivityCollectors(
@@ -878,7 +923,22 @@ open class McpBridgeService : Service() {
         const val ACTION_KILL_SWITCH = "app.linkpoint.viewer.action.MCP_KILL_SWITCH"
         internal const val IDLE_DISCONNECTED_TIMEOUT_MS = 15L * 60L * 1_000L
         internal const val IDLE_CONNECTED_TIMEOUT_MS = 60L * 60L * 1_000L
+        internal const val CONSTRAINED_IDLE_DISCONNECTED_TIMEOUT_MS = 5L * 60L * 1_000L
+        internal const val CONSTRAINED_IDLE_CONNECTED_TIMEOUT_MS = 20L * 60L * 1_000L
         internal const val RELAY_HANDOVER_DEBOUNCE_MS = 300L
+
+        internal fun idleTimeoutMs(
+            connected: Boolean,
+            deviceTier: DeviceTier,
+        ): Long = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> {
+                if (connected) CONSTRAINED_IDLE_CONNECTED_TIMEOUT_MS else CONSTRAINED_IDLE_DISCONNECTED_TIMEOUT_MS
+            }
+
+            DeviceTier.STANDARD,
+            DeviceTier.HIGH_END,
+            -> if (connected) IDLE_CONNECTED_TIMEOUT_MS else IDLE_DISCONNECTED_TIMEOUT_MS
+        }
         private const val IDLE_WATCHDOG_CHECK_INTERVAL_MS = 60L * 1_000L
         private const val CHANNEL_ID = "mcp_bridge"
         private const val NOTIFICATION_ID = 3
