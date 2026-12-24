@@ -232,11 +232,9 @@ class WorldToolHostSplitTest {
             assertTrue("Docked host must route ActiveWorldTool.$tool", dockedBlock.contains("ActiveWorldTool.$tool"))
         }
 
-        val modalGate =
-            "if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET)"
         val modalBlock = worldSrc
-            .substringAfter(modalGate)
-            .substringBefore("// Persistent 3D local chat bar")
+            .substringAfter("fun WorldScreenState.WorldModalToolSheetHost(", missingDelimiterValue = "")
+            .substringBefore("internal fun shouldShowLiveCaptionsOverlay(", missingDelimiterValue = "")
         assertFalse(
             "Modal tool host must not redundantly re-apply navigationBarsPadding()",
             modalBlock.contains(".navigationBarsPadding()"),
@@ -245,15 +243,17 @@ class WorldToolHostSplitTest {
             "Modal tool host must not redundantly re-apply imePadding()",
             modalBlock.contains(".imePadding()"),
         )
-        assertTrue(
-            "TOOLS_MENU must delegate titled chrome to ThemedBottomSheet with closeTestTag",
-            modalBlock.contains("world_tools_close_button") && modalBlock.contains("headerFocusRequester = activeDrawerFocusRequester"),
+        val requiredModalSnippets = listOf(
+            "world_tools_close_button",
+            "headerFocusRequester = activeDrawerFocusRequester",
+            "if (!showSnapshotPreview && activeTool == ActiveWorldTool.COMMAND_PALETTE)",
+            "WorldCommandPaletteSheet(",
+            "if (!showSnapshotPreview && activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET)",
         )
-        val commandPaletteGate = "if (!showSnapshotPreview && activeTool == ActiveWorldTool.COMMAND_PALETTE)"
-        assertTrue("Command Palette must have its own modal branch", worldSrc.contains(commandPaletteGate))
-        val commandPaletteBlock = worldSrc.substringAfter(commandPaletteGate).substringBefore(modalGate)
-        assertTrue("Command Palette must mount its dedicated sheet", commandPaletteBlock.contains("WorldCommandPaletteSheet("))
-        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "LSL_BRIDGE", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "GESTURES", "TARGET_PICKER")) {
+        for (snippet in requiredModalSnippets) {
+            assertTrue("Modal sheet host must contain $snippet", modalBlock.contains(snippet))
+        }
+        for (tool in listOf("TOOLS_MENU", "COMMAND_PALETTE", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "LSL_BRIDGE", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "GESTURES", "TARGET_PICKER")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
         }
         for (dockedTool in listOf("QUICK_PREFS", "AO")) {
