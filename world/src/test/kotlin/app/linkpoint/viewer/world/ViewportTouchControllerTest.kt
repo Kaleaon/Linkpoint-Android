@@ -995,6 +995,133 @@ class ViewportTouchControllerTest {
     }
 
     @Test
+    fun cancelActiveTouchGesturesResetsOrbitGizmoHudMouseAndDeferredTapTimer() {
+        val rig = CameraRig().apply {
+            yaw = 0.5f
+            pitch = 0.1f
+            distance = 4.0f
+        }
+        var gizmoIntercept = false
+        var hudIntercept = false
+        var gizmoMoves = 0
+        var gizmoUps = 0
+        var gizmoCancels = 0
+        var hudMoves = 0
+        var hudUps = 0
+        var hudCancels = 0
+        var secondaryClicks = 0
+        var fallbackTaps = 0
+        val scheduled = ArrayList<Runnable>()
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 12f,
+            doubleTapTimeoutMs = 300L,
+            onGizmoGrabDown = { _, _, _, _ -> gizmoIntercept },
+            onGizmoGrabMove = { _, _, _ -> gizmoMoves++ },
+            onGizmoGrabUp = { _, _, _ -> gizmoUps++ },
+            onGizmoGrabCancel = { gizmoCancels++ },
+            onHudGrabDown = { _, _, _ -> hudIntercept },
+            onHudGrabMove = { _, _, _ -> hudMoves++ },
+            onHudGrabUp = { _, _, _ -> hudUps++ },
+            onHudGrabCancel = { hudCancels++ },
+            onSecondaryClick = { _, _, _ -> secondaryClicks++ },
+            isDoubleTapEnabled = { true },
+            onFallbackTap = { _, _, _ -> fallbackTaps++ },
+            postDelayedAction = { _, _, runnable -> scheduled += runnable },
+            cancelDelayedAction = { _, runnable -> scheduled.removeAll { it === runnable } },
+        )
+        val view = RecordingView()
+
+        // 1. Active camera orbit drag is aborted and subsequent move/up do not orbit or trigger a tap.
+        controller.dispatchDown(view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 1_000L)
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 0) 140f to 100f else null }
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 0) 180f to 120f else null }
+        assertTrue(controller.isPointerGestureActive)
+        val yawBeforeCancel = rig.yaw
+        val pitchBeforeCancel = rig.pitch
+        controller.dispatchCancel()
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 0) 260f to 180f else null }
+        controller.dispatchUp(view, pointerId = 0, x = 260f, y = 180f, eventTimeMs = 1_080L)
+        assertEquals(yawBeforeCancel, rig.yaw, 1e-5f)
+        assertEquals(pitchBeforeCancel, rig.pitch, 1e-5f)
+        assertEquals(0, view.performClickCount)
+        assertEquals(0, fallbackTaps)
+
+        // 2. Active gizmo grab is aborted cleanly and ignores subsequent move/up.
+        gizmoIntercept = true
+        controller.dispatchDown(view, pointerId = 1, x = 200f, y = 200f, eventTimeMs = 2_000L)
+        assertTrue(controller.isPointerGestureActive)
+        controller.dispatchCancel()
+        assertEquals(1, gizmoCancels)
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 1) 240f to 220f else null }
+        controller.dispatchUp(view, pointerId = 1, x = 240f, y = 220f, eventTimeMs = 2_060L)
+        assertEquals(0, gizmoMoves)
+        assertEquals(0, gizmoUps)
+        // Idempotent second cancel does not double-fire callback.
+        controller.dispatchCancel()
+        assertEquals(1, gizmoCancels)
+        gizmoIntercept = false
+
+        // 3. Active HUD grab is aborted cleanly and ignores subsequent move/up.
+        hudIntercept = true
+        controller.dispatchDown(view, pointerId = 2, x = 300f, y = 300f, eventTimeMs = 3_000L)
+        assertTrue(controller.isPointerGestureActive)
+        controller.dispatchCancel()
+        assertEquals(1, hudCancels)
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 2) 340f to 320f else null }
+        controller.dispatchUp(view, pointerId = 2, x = 340f, y = 320f, eventTimeMs = 3_060L)
+        assertEquals(0, hudMoves)
+        assertEquals(0, hudUps)
+        hudIntercept = false
+
+        // 4. Active desktop mouse gestures (Alt+Primary orbit and Secondary click) are aborted cleanly.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 3,
+                x = 200f,
+                y = 200f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON,
+            ),
+        )
+        assertTrue(controller.isPointerGestureActive)
+        val yawBeforeMouseCancel = rig.yaw
+        controller.dispatchCancel()
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchMouseMove(x = 320f, y = 260f, metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON)
+        assertEquals(yawBeforeMouseCancel, rig.yaw, 1e-5f)
+
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 4,
+                x = 220f,
+                y = 220f,
+                buttonState = MotionEvent.BUTTON_SECONDARY,
+                metaState = 0,
+            ),
+        )
+        assertTrue(controller.isPointerGestureActive)
+        controller.dispatchCancel()
+        assertFalse(controller.isPointerGestureActive)
+        controller.dispatchMouseUp(view, pointerId = 4, x = 220f, y = 220f)
+        assertEquals(0, secondaryClicks)
+
+        // 5. Deferred single-tap confirmation timer is cancelled before it can fire.
+        controller.dispatchDown(view, pointerId = 5, x = 250f, y = 250f, eventTimeMs = 4_000L)
+        controller.dispatchUp(view, pointerId = 5, x = 250f, y = 250f, eventTimeMs = 4_040L)
+        assertEquals(1, scheduled.size)
+        controller.dispatchCancel()
+        assertTrue("Deferred single-tap timer must be cleared on cancel", scheduled.isEmpty())
+        assertEquals(0, view.performClickCount)
+        assertEquals(0, fallbackTaps)
+    }
+
+    @Test
     fun cancelActiveTouchGesturesResetsOrbitGizmoHudMouseAndDeferredTapTimers() {
         // Default WorldRenderEngine implementation is a safe no-op for fakes and headless engines.
         val defaultEngine: WorldRenderEngine = FakeWorldRenderEngine()
@@ -1021,7 +1148,6 @@ class ViewportTouchControllerTest {
             cameraRig = rig,
             touchSlopPx = 16f,
             doubleTapTimeoutMs = 250L,
-            hudLoupeLongPressMs = 320L,
             postDelayedAction = { _, _, r -> scheduled += r },
             cancelDelayedAction = { _, r -> scheduled.remove(r) },
             isDoubleTapEnabled = { doubleTapEnabled },
@@ -1118,5 +1244,97 @@ class ViewportTouchControllerTest {
         engine.cancelActiveTouchGestures()
         assertEquals(1, hudLoupeCancelCount)
         assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun touchInputSuppressionCancelsActiveGesturesBlocksSubsequentTouchesAndRestoresOnClear() {
+        // Default WorldRenderEngine implementation is a safe no-op for fakes and headless engines.
+        val defaultEngine: WorldRenderEngine = FakeWorldRenderEngine()
+        defaultEngine.setViewportTouchSuppressed(true)
+        defaultEngine.setViewportTouchSuppressed(false)
+
+        val rig = CameraRig().apply {
+            yaw = 0.5f
+            pitch = 0.2f
+            distance = 6.0f
+        }
+        var fallbackTapCount = 0
+        var gizmoDownCount = 0
+        var hudDownCount = 0
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            onGizmoGrabDown = { _, _, _, _ ->
+                gizmoDownCount++
+                false
+            },
+            onHudGrabDown = { _, _, _ ->
+                hudDownCount++
+                false
+            },
+        )
+        val view = RecordingView()
+
+        // 1. Start an active camera orbit drag, then suppress touch input.
+        controller.dispatchDown(v = view, pointerId = 0, x = 200f, y = 200f, eventTimeMs = 1_000L)
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 240f to 200f else null }
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 0) 280f to 200f else null }
+        assertTrue(controller.isPointerGestureActive)
+        val yawBeforeSuppress = rig.yaw
+        assertTrue("Orbit drag must rotate camera yaw before suppression", yawBeforeSuppress != 0.5f)
+
+        controller.setTouchInputSuppressed(true)
+        assertTrue(controller.isTouchInputSuppressed)
+        assertFalse("Enabling suppression must cancel active gestures", controller.isPointerGestureActive)
+
+        val gizmoCallsBefore = gizmoDownCount
+        val hudCallsBefore = hudDownCount
+
+        // 2. Subsequent touch drag, tap, pinch, and mouse gestures are ignored while suppressed.
+        controller.dispatchDown(v = view, pointerId = 1, x = 100f, y = 100f, eventTimeMs = 2_000L)
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 1) 180f to 160f else null }
+        controller.dispatchUp(v = view, pointerId = 1, x = 180f, y = 160f, eventTimeMs = 2_050L)
+        assertEquals(yawBeforeSuppress, rig.yaw, 1e-5f)
+        assertEquals(0.2f, rig.pitch, 1e-5f)
+        assertEquals(0, fallbackTapCount)
+        assertEquals(0, view.performClickCount)
+        assertEquals(gizmoCallsBefore, gizmoDownCount)
+        assertEquals(hudCallsBefore, hudDownCount)
+        assertFalse(controller.isPointerGestureActive)
+
+        assertEquals(0, controller.handlePointerDown(pointerId = 2, x = 150f, y = 150f, eventTimeMs = 2_500L))
+        val suppressedMove = controller.handlePointersMove(viewHeight = 1000) { if (it == 2) 220f to 150f else null }
+        assertFalse(suppressedMove.isDragging)
+        assertFalse(suppressedMove.isPinching)
+        assertFalse(controller.finishPointerUp(view, pointerId = 2, x = 150f, y = 150f, eventTimeMs = 2_550L))
+
+        assertFalse(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 3,
+                x = 200f,
+                y = 200f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON,
+            ),
+        )
+        controller.dispatchMouseMove(x = 260f, y = 240f)
+        assertEquals(yawBeforeSuppress, rig.yaw, 1e-5f)
+        assertEquals(0.2f, rig.pitch, 1e-5f)
+
+        // 3. Clearing suppression restores normal tap and drag gestures.
+        controller.setTouchInputSuppressed(false)
+        assertFalse(controller.isTouchInputSuppressed)
+
+        controller.dispatchDown(v = view, pointerId = 4, x = 200f, y = 200f, eventTimeMs = 3_000L)
+        controller.dispatchUp(v = view, pointerId = 4, x = 202f, y = 202f, eventTimeMs = 3_050L)
+        assertEquals("Tap must work again after suppression is cleared", 1, fallbackTapCount)
+        assertEquals(1, view.performClickCount)
+
+        controller.dispatchDown(v = view, pointerId = 5, x = 200f, y = 200f, eventTimeMs = 4_000L)
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 5) 240f to 200f else null }
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 5) 290f to 200f else null }
+        assertTrue("Orbit drag must work again after suppression is cleared", rig.yaw != yawBeforeSuppress)
     }
 }

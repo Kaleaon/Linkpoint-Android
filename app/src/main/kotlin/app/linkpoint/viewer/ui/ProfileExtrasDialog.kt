@@ -12,11 +12,8 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.TravelExplore
@@ -2424,9 +2421,10 @@ private fun ProfilePortraitEditCard(
                         color = cs.onSurfaceVariant,
                     )
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
                         onClick = onPick,
@@ -2570,10 +2568,10 @@ private fun ProfileExtrasTabBar(
     ) {
         listOf(
             Triple(ProfileTab.ABOUT, LinkpointIcons.Avatar.Profile, "profile_tab_about"),
-            Triple(ProfileTab.GROUPS, Icons.Filled.Groups, "profile_tab_groups"),
+            Triple(ProfileTab.GROUPS, LinkpointIcons.Avatar.NearbyGroup, "profile_tab_groups"),
             Triple(ProfileTab.PICKS, LinkpointIcons.Action.Favorite, "profile_tab_picks"),
-            Triple(ProfileTab.CLASSIFIEDS, Icons.Filled.Campaign, "profile_tab_classifieds"),
-            Triple(ProfileTab.NOTES, Icons.Filled.EditNote, "profile_tab_notes"),
+            Triple(ProfileTab.CLASSIFIEDS, LinkpointIcons.Comms.GroupNotice, "profile_tab_classifieds"),
+            Triple(ProfileTab.NOTES, LinkpointIcons.Action.RenameAnnotate, "profile_tab_notes"),
         ).forEach { (candidateTab, icon, tag) ->
             if (scopedTabs == null || candidateTab in scopedTabs) {
                 ThemedHudChip(

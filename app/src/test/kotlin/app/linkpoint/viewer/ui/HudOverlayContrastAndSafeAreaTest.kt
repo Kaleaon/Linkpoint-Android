@@ -279,6 +279,7 @@ class HudOverlayContrastAndSafeAreaTest {
             "standard" to LayoutPacks.DEFAULT,
             "void" to LayoutPacks.LCARS,
             "brutalist" to LayoutPacks.BRUTALIST,
+            "m3_expressive" to LayoutPacks.M3_EXPRESSIVE,
         )
         val backdrops = listOf(
             "black" to Color.Black,
@@ -296,6 +297,14 @@ class HudOverlayContrastAndSafeAreaTest {
                 val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
                 val tag = "${palette.key}+$modeName"
 
+                val expectedBaseSurface = if (layout == LayoutPacks.M3_EXPRESSIVE) {
+                    cs.surfaceContainerHigh
+                } else {
+                    cs.surfaceContainer
+                }
+                if (hudSurface.copy(alpha = 1f) != expectedBaseSurface.copy(alpha = 1f)) {
+                    failures += "$tag: hudOverlaySurface base RGB ${hudSurface.copy(alpha = 1f)} != expected ${expectedBaseSurface.copy(alpha = 1f)}"
+                }
                 if (layout == LayoutPacks.BRUTALIST) {
                     if (hudSurface.alpha < 1.0f - 0.0001f) {
                         failures += "$tag: Brutalist hudOverlaySurface alpha ${hudSurface.alpha} != 1.0f"
@@ -521,6 +530,8 @@ class HudOverlayContrastAndSafeAreaTest {
             LayoutPacks.LCARS,
             LayoutPacks.WIN95,
             LayoutPacks.SKEUOMORPH,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.BRUTALIST,
         )
         val chatPacks = LayoutPacks.ALL.filter {
             it.navChrome != NavChrome.LIQUID_GLASS &&
@@ -1293,5 +1304,19 @@ class HudOverlayContrastAndSafeAreaTest {
             assertEquals(HudOverlayCornerStyle.CHAMFER, resolveProjectedLookAtFrameStyle(pack, look, cs, extra).cornerStyle)
             assertEquals(HudOverlayCornerStyle.CHAMFER, resolveProjectedWorldLabelFrameStyle(pack, look, cs, extra).cornerStyle)
         }
+    }
+
+    @Test
+    fun hudOverlaySurfaceRequiresResolvedLookWithNoParameterlessOverload() {
+        val themeKt = Class.forName("app.linkpoint.viewer.theme.ThemeKt")
+        val methods = themeKt.declaredMethods.filter { it.name.startsWith("hudOverlaySurface") }
+        assertTrue(
+            "Expected ThemeKt to declare look-aware ColorScheme.hudOverlaySurface(ResolvedLook)",
+            methods.any { it.parameterCount == 2 },
+        )
+        assertTrue(
+            "Parameterless ColorScheme.hudOverlaySurface() must not exist; all overlays must pass ResolvedLook",
+            methods.none { it.parameterCount <= 1 },
+        )
     }
 }
