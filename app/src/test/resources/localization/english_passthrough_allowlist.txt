@@ -236,6 +236,9 @@ string:upload_bulk_detail_text_lsl
 string:upload_bulk_detail_text_slua
 string:sketchpad_brush_size_value
 string:try_on_notice_slot_list_pair
+string:pocket_mode_distance_m
+string:pocket_mode_voice_route_bluetooth
+string:pocket_mode_zero_mb_badge
 [values-es]
 string:enum_attachment_point_pelvis
 string:settings_theme_combo_cyberpunk_vaporwave_label

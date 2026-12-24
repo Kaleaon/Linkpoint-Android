@@ -2394,6 +2394,36 @@ class WorldInputTest {
         collectJob.cancel()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun overlayOpenStateMirrorsSetterAndEmitsTransitions() = runTest {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        assertFalse(controller.overlayOpen)
+        assertFalse(controller.overlayOpenState.value)
+
+        val observed = ArrayList<Boolean>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.overlayOpenState.collect { observed += it }
+        }
+
+        // Hold a movement key so we also confirm opening an overlay still clears held axes.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(controller.axes.value.moveForward > 0.5f)
+
+        controller.overlayOpen = true
+        assertTrue(controller.overlayOpen)
+        assertTrue(controller.overlayOpenState.value)
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+
+        controller.overlayOpen = false
+        assertFalse(controller.overlayOpen)
+        assertFalse(controller.overlayOpenState.value)
+
+        assertEquals(listOf(false, true, false), observed)
+        collectJob.cancel()
+    }
+
     @Test
     fun digitalOrbitBindingsApplyInvertLookXAndInvertLookY() {
         val baseConfig = InputConfig.DEFAULT.withGamepadPreset(GamepadPreset.SL_CAMERA_ORBIT).copy(

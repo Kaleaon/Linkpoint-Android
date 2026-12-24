@@ -526,6 +526,7 @@ enum class WornItemBlockedAction {
     TRASH,
     DELETE,
     EMPTY,
+    SHARE,
 }
 
 /**
@@ -627,6 +628,7 @@ sealed interface SessionNoticeReason {
     ) : SessionNoticeReason
     data class WornItemCannotTrash(val itemName: String? = null) : SessionNoticeReason
     data class WornItemCannotDelete(val itemName: String? = null) : SessionNoticeReason
+    data class WornItemCannotShare(val itemName: String? = null) : SessionNoticeReason
     data class AncestorContainsWornItem(
         val folderName: String,
         val wornItemName: String,
@@ -3519,6 +3521,42 @@ data class InventoryState(
         folderId: UUID,
         activeWornItemIds: Set<UUID>,
     ): Boolean = firstWornDescendantItem(folderId, activeWornItemIds) != null
+
+    /**
+     * Returns the first loaded no-copy item (`!canOwnerCopy`) inside [folderId]'s subtree whose
+     * ID is in [activeWornItemIds], or `null` when no loaded descendant is an actively worn
+     * no-copy item.
+     *
+     * Unloaded subfolders cannot be inspected until synced; this check evaluates loaded subtree
+     * state only.
+     */
+    fun firstWornNoCopyDescendantItem(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): InventoryItem? {
+        if (activeWornItemIds.isEmpty()) return null
+        for (subId in subtreeFolderIds(folderId)) {
+            val folderItems = items[subId] ?: continue
+            for (item in folderItems) {
+                if (!item.canOwnerCopy && item.id in activeWornItemIds) {
+                    return item
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * True when any loaded no-copy item (`!canOwnerCopy`) inside [folderId]'s subtree is in
+     * [activeWornItemIds].
+     *
+     * Unloaded subfolders cannot be inspected until synced; this check evaluates loaded subtree
+     * state only.
+     */
+    fun hasWornNoCopyDescendant(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): Boolean = firstWornNoCopyDescendantItem(folderId, activeWornItemIds) != null
 
     /**
      * Typed counterpart of [destinationValidationError] for localized UI notices.

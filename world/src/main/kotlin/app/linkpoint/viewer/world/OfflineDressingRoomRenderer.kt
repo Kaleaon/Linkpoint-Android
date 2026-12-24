@@ -1411,6 +1411,8 @@ class OfflineDressingRoomRenderer(
     @Volatile
     private var vsyncDirty: Boolean = true
 
+    private var appliedCoreLitMaterialGeneration: Int = -1
+
     private val frameScheduler = DressingRoomFrameScheduler(
         postFrameCallback = { Choreographer.getInstance().postFrameCallback(this) },
         removeFrameCallback = { Choreographer.getInstance().removeFrameCallback(this) },
@@ -1646,12 +1648,19 @@ class OfflineDressingRoomRenderer(
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         deviceTier = nextTier
+        val previousCoreLitGeneration = materials?.coreLitMaterialGeneration
         materials?.updateDeviceTier(nextTier)
+        val coreLitSwapped = materials?.let { mats ->
+            previousCoreLitGeneration != null && mats.coreLitMaterialGeneration != previousCoreLitGeneration
+        } == true
         val _ = pacingCoordinator.updateDeviceTier(nextTier)
         val _ = pacingCoordinator.resetLoadState()
         viewQualityDirty = true
         vsyncDirty = true
         frameScheduler.markViewQualityDirty()
+        if (coreLitSwapped) {
+            frameScheduler.markSceneDirty()
+        }
     }
 
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
@@ -1982,7 +1991,13 @@ class OfflineDressingRoomRenderer(
         if (needLighting) {
             applyStudioLighting(lightingPreset)
         }
-        if (needPose || needScene) {
+        val currentCoreLitGeneration = materials?.coreLitMaterialGeneration
+        val coreLitDirty = currentCoreLitGeneration != null &&
+            WorldRenderOptimization.shouldMarkOfflineSceneDirtyForCoreLitSwap(
+                appliedCoreLitGeneration = appliedCoreLitMaterialGeneration,
+                currentCoreLitGeneration = currentCoreLitGeneration,
+            )
+        if (needPose || needScene || coreLitDirty) {
             val loaded = decodedAssets
             val readyAttachmentIds = resolveReadyOfflineAttachmentIds(
                 scene = offlineScene,
@@ -2161,6 +2176,7 @@ class OfflineDressingRoomRenderer(
     ) {
         val sc = scene ?: return
         val mats = materials ?: return
+        appliedCoreLitMaterialGeneration = mats.coreLitMaterialGeneration
         clearDrawnScene()
 
         val avatarObj = offlineScene.get(hydrated.avatarLocalId)

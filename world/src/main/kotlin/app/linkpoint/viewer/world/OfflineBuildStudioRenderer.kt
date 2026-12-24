@@ -1290,6 +1290,8 @@ class OfflineBuildStudioRenderer(
     @Volatile
     private var sceneTransformsDirty: Boolean = false
 
+    private var appliedCoreLitMaterialGeneration: Int = -1
+
     private val pendingTrim = PendingTrimSignal()
     private val pendingDeviceTier = PendingDeviceTierSignal()
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
@@ -1589,7 +1591,11 @@ class OfflineBuildStudioRenderer(
         if (nextTier == deviceTier) return
         val previousTier = deviceTier
         deviceTier = nextTier
+        val previousCoreLitGeneration = materials?.coreLitMaterialGeneration
         materials?.updateDeviceTier(nextTier)
+        val coreLitSwapped = materials?.let { mats ->
+            previousCoreLitGeneration != null && mats.coreLitMaterialGeneration != previousCoreLitGeneration
+        } == true
         vsyncController.resetLoadState()
         vsyncDirty = true
         profileDirty = true
@@ -1616,7 +1622,7 @@ class OfflineBuildStudioRenderer(
                 engine.destroyTexture(tex)
             },
         )
-        if (evictedTextures > 0) {
+        if (evictedTextures > 0 || coreLitSwapped) {
             reclaimUnusedRetiredMaterials()
         }
         val upgraded = maxOfflineGpuTexturesForTier(nextTier) > maxOfflineGpuTexturesForTier(previousTier) ||
@@ -1828,6 +1834,16 @@ class OfflineBuildStudioRenderer(
                     lightingDirty = false
                     applyStudioLighting(lightingPreset)
                 }
+                val currentCoreLitGeneration = materials?.coreLitMaterialGeneration
+                if (
+                    currentCoreLitGeneration != null &&
+                    WorldRenderOptimization.shouldMarkOfflineSceneDirtyForCoreLitSwap(
+                        appliedCoreLitGeneration = appliedCoreLitMaterialGeneration,
+                        currentCoreLitGeneration = currentCoreLitGeneration,
+                    )
+                ) {
+                    sceneGeometryDirty = true
+                }
                 if (sceneGeometryDirty) {
                     sceneGeometryDirty = false
                     sceneTransformsDirty = false
@@ -2019,6 +2035,7 @@ class OfflineBuildStudioRenderer(
     private fun rebuildPrimScene() {
         val sc = scene ?: return
         val mats = materials ?: return
+        appliedCoreLitMaterialGeneration = mats.coreLitMaterialGeneration
         clearPrimScene()
 
         val lighting = currentLighting()

@@ -4594,7 +4594,7 @@ internal fun LoginCardShell(
                     modifier.stargateTacticalFrame(
                         borderColor = tactical.border,
                         chevronColor = tactical.chevronActive,
-                        chamferSize = layout.cornerLarge,
+                        chamferSize = resolveLoginCardShellChamferSize(layout),
                     )
                 }
 
@@ -4620,6 +4620,10 @@ internal fun LoginCardShell(
         }
     }
 }
+
+internal fun resolveLoginCardShellChamferSize(
+    layout: app.linkpoint.viewer.theme.LayoutPack,
+): Dp = layout.cornerMedium.coerceAtLeast(6.dp)
 
 internal fun resolveLoginCardShellBorder(
     layout: app.linkpoint.viewer.theme.LayoutPack,
