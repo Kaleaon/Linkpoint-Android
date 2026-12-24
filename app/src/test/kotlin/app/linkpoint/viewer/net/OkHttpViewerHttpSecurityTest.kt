@@ -626,8 +626,11 @@ class OkHttpViewerHttpSecurityTest {
 
         // Parcel streams live on arbitrary third-party hosts and are commonly
         // plain HTTP, so the platform base permits cleartext while Linden Lab
-        // grid hosts stay cleartext-denied by the more specific domain-config;
-        // login/caps/splash/updater/MCP additionally enforce HTTPS in code.
+        // and GitHub hosts stay cleartext-denied by the more specific
+        // domain-config. Third-party OpenSim grids (osgrid.org, kitely.com)
+        // are governed per-grid in code (Grid.allowCleartextCaps), never
+        // globally blocked at the OS level. Both Agni and Aditi ViewerAsset
+        // CDNs are explicitly exempted in main and debug.
         val expectedDeniedDomains = setOf(
             "lindenlab.com",
             "secondlife.com",
@@ -637,7 +640,11 @@ class OkHttpViewerHttpSecurityTest {
             "api.github.com",
             "githubusercontent.com",
         )
-        val openSimCleartextCapDomains = setOf("osgrid.org", "kitely.com")
+        val perGridOpenSimDomains = setOf("osgrid.org", "kitely.com")
+        val expectedCdnPermittedDomains = setOf(
+            "asset-cdn.glb.agni.lindenlab.com",
+            "asset-cdn.glb.aditi.lindenlab.com",
+        )
 
         val mainNsc = parseNetworkSecurityConfig("app/src/main/res/xml/network_security_config.xml")
         assertEquals(true, mainNsc.baseCleartextPermitted)
@@ -645,19 +652,21 @@ class OkHttpViewerHttpSecurityTest {
         for (domain in expectedDeniedDomains) {
             assertTrue("Expected $domain in main network_security_config.xml deny list", domain in mainDeniedDomains)
         }
-        for (domain in openSimCleartextCapDomains) {
-            assertFalse("Expected $domain to be absent from main network_security_config.xml deny list", domain in mainDeniedDomains)
+        for (domain in perGridOpenSimDomains) {
+            assertFalse("Expected $domain NOT in main network_security_config.xml deny list", domain in mainDeniedDomains)
         }
         val mainPermittedDomains = mainNsc.domainsByCleartext[true].orEmpty()
-        assertTrue(
-            "Expected asset-cdn.glb.agni.lindenlab.com in main network_security_config.xml permit list",
-            "asset-cdn.glb.agni.lindenlab.com" in mainPermittedDomains,
-        )
-        assertEquals(
-            "Expected includeSubdomains=\"true\" for asset-cdn.glb.agni.lindenlab.com in main network_security_config.xml",
-            true,
-            mainNsc.permittedDomainIncludeSubdomains["asset-cdn.glb.agni.lindenlab.com"],
-        )
+        for (domain in expectedCdnPermittedDomains) {
+            assertTrue(
+                "Expected $domain in main network_security_config.xml permit list",
+                domain in mainPermittedDomains,
+            )
+            assertEquals(
+                "Expected includeSubdomains=\"true\" for $domain in main network_security_config.xml",
+                true,
+                mainNsc.permittedDomainIncludeSubdomains[domain],
+            )
+        }
 
         val debugNsc = parseNetworkSecurityConfig("app/src/debug/res/xml/network_security_config.xml")
         assertEquals(true, debugNsc.baseCleartextPermitted)
@@ -665,19 +674,21 @@ class OkHttpViewerHttpSecurityTest {
         for (domain in expectedDeniedDomains) {
             assertTrue("Expected $domain in debug network_security_config.xml deny list", domain in debugDeniedDomains)
         }
-        for (domain in openSimCleartextCapDomains) {
-            assertFalse("Expected $domain to be absent from debug network_security_config.xml deny list", domain in debugDeniedDomains)
+        for (domain in perGridOpenSimDomains) {
+            assertFalse("Expected $domain NOT in debug network_security_config.xml deny list", domain in debugDeniedDomains)
         }
         val debugPermittedDomains = debugNsc.domainsByCleartext[true].orEmpty()
-        assertTrue(
-            "Expected asset-cdn.glb.agni.lindenlab.com in debug network_security_config.xml permit list",
-            "asset-cdn.glb.agni.lindenlab.com" in debugPermittedDomains,
-        )
-        assertEquals(
-            "Expected includeSubdomains=\"true\" for asset-cdn.glb.agni.lindenlab.com in debug network_security_config.xml",
-            true,
-            debugNsc.permittedDomainIncludeSubdomains["asset-cdn.glb.agni.lindenlab.com"],
-        )
+        for (domain in expectedCdnPermittedDomains) {
+            assertTrue(
+                "Expected $domain in debug network_security_config.xml permit list",
+                domain in debugPermittedDomains,
+            )
+            assertEquals(
+                "Expected includeSubdomains=\"true\" for $domain in debug network_security_config.xml",
+                true,
+                debugNsc.permittedDomainIncludeSubdomains[domain],
+            )
+        }
         assertTrue("127.0.0.1" in debugPermittedDomains)
         assertTrue("localhost" in debugPermittedDomains)
         assertTrue("10.0.2.2" in debugPermittedDomains)
