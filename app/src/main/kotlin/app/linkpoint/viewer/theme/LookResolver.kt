@@ -824,6 +824,7 @@ data class ResolvedLook(
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
+    val cardStackSpacing: Dp,
     val densityTokens: ResolvedDensityTokens,
     val chipsEnabled: Boolean,
     val cornerProfile: CornerProfile,
@@ -846,7 +847,7 @@ data class ResolvedLook(
     val swatchShape: Shape,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
-    val segmentedDividerAlpha: Float = 0.45f,
+    val segmentedDividerAlpha: Float = 1.0f,
     val monoFontFamily: FontFamily,
     val measure: Dp?,
     // Palette-level visual effects resolved from PaletteDef.effects (palette-schema.v2.json)
@@ -1212,6 +1213,20 @@ object LookResolver {
     fun listSpacingFor(layout: LayoutPack): Dp = densityTokensFor(layout).listSpacing
 
     /**
+     * Resolves vertical spacing between stacked cards in list containers.
+     * Preserves `0.dp` for zero-gap quiet/ruled card stacks ([LayoutPacks.PRESS] and
+     * [LayoutPacks.RULE_RAIL]), while all other packs inherit [densityTokensFor]'s `listSpacing`.
+     */
+    fun cardStackSpacingFor(layout: LayoutPack): Dp = if (
+        layout.look.gap == 0.dp &&
+        (layout.look.card == CardStyle.QUIET || layout.look.card == CardStyle.RULE)
+    ) {
+        layout.look.gap
+    } else {
+        densityTokensFor(layout).listSpacing
+    }
+
+    /**
      * Resolves monotonically scaled control & row density tokens from [DensityProfile]
      * (`COMPACT` < `STANDARD` < `COMFORTABLE`), keeping [ResolvedDensityTokens.minTouchTarget]
      * pinned at `>= 48.dp` across every tier.
@@ -1312,9 +1327,15 @@ object LookResolver {
 
     /**
      * Resolves the bottom divider opacity for [SegStyle.TEXT] segmented sub-view bars:
-     * opaque (`1.0f`) for flat [NavChrome.BRUTALIST] chrome, `0.45f` otherwise.
+     * opaque (`1.0f`) for all [SegStyle.TEXT] packs (and [NavChrome.BRUTALIST]) so the
+     * WCAG-calibrated [ResolvedLook.headerDividerColor] preserves `>= 3.0:1` non-text contrast
+     * (WCAG 2.2 AA SC 1.4.11), and `0.45f` for non-text segmented styles.
      */
-    fun segmentedDividerAlphaFor(layout: LayoutPack): Float = if (layout.navChrome == NavChrome.BRUTALIST) 1.0f else 0.45f
+    fun segmentedDividerAlphaFor(layout: LayoutPack): Float = if (layout.look.seg == SegStyle.TEXT || layout.navChrome == NavChrome.BRUTALIST) {
+        1.0f
+    } else {
+        0.45f
+    }
 
     /**
      * Resolves the navigation indicator shape from [LayoutPack.look] and
@@ -2500,8 +2521,8 @@ object LookResolver {
 
     /**
      * Converts a [Dp] corner radius into a [Shape], collapsing non-positive radii (or sharp bevel
-     * overrides) to [RectangleShape], resolving [CutCornerShape] when [isChamfer] is enabled,
-     * and otherwise returning [RoundedCornerShape].
+     * overrides) to [RectangleShape], returning [CutCornerShape] when [isChamfer] is true, and
+     * [RoundedCornerShape] otherwise.
      */
     fun resolveDesktopCornerShape(
         radius: Dp,
@@ -4164,6 +4185,7 @@ object LookResolver {
             sectionTitleChrome = sectionTitleChromeFor(layout),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
+            cardStackSpacing = cardStackSpacingFor(layout),
             densityTokens = densityTokens,
             chipsEnabled = look.chips,
             cornerProfile = layout.cornerProfile,

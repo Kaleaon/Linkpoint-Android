@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -54,6 +55,8 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -64,6 +67,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
@@ -1118,6 +1122,74 @@ class DesktopCameraHudComposeRobolectricTest {
             receivedActions,
         )
         assertEquals(2, toggleClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHud_resolvesChamferedPanelAndButtonShapesForStargateAndCyberpunk() {
+        val stargateHud = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = LayoutPacks.STARGATE.desktopAdaptation,
+            isBevel = LayoutPacks.STARGATE.shadowPolicy == ShadowPolicy.BEVEL,
+            isChamfer = LayoutPacks.STARGATE.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(6.dp), stargateHud.panelShape)
+        assertEquals(CutCornerShape(4.dp), stargateHud.buttonShape)
+
+        val cyberpunkHud = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = CanonicalLayoutPacks.CYBERPUNK.desktopAdaptation,
+            isBevel = CanonicalLayoutPacks.CYBERPUNK.shadowPolicy == ShadowPolicy.BEVEL,
+            isChamfer = CanonicalLayoutPacks.CYBERPUNK.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(CutCornerShape(10.dp), cyberpunkHud.panelShape)
+        assertEquals(CutCornerShape(8.dp), cyberpunkHud.buttonShape)
+
+        val win95Hud = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = LayoutPacks.WIN95.desktopAdaptation,
+            isBevel = true,
+            isChamfer = LayoutPacks.WIN95.look.card == CardStyle.CHAMFER,
+        )
+        assertEquals(RectangleShape, win95Hud.panelShape)
+        assertEquals(RectangleShape, win95Hud.buttonShape)
+
+        val polishedHud = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = LayoutPacks.POLISHED.desktopAdaptation,
+            isBevel = false,
+            isChamfer = LayoutPacks.POLISHED.look.card == CardStyle.CHAMFER,
+        )
+        assertTrue(polishedHud.panelShape is RoundedCornerShape)
+        assertTrue(polishedHud.buttonShape is RoundedCornerShape)
+
+        val packs = listOf(
+            LayoutPacks.STARGATE,
+            CanonicalLayoutPacks.CYBERPUNK,
+            LayoutPacks.WIN95,
+            LayoutPacks.POLISHED,
+        )
+        var currentPack by mutableStateOf(packs.first())
+        var actionCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = currentPack) {
+                DesktopCameraHud(
+                    camMode = CameraMode.ORBIT,
+                    onAction = { actionCount++ },
+                    onClose = {},
+                )
+            }
+        }
+
+        for ((index, pack) in packs.withIndex()) {
+            composeRule.runOnIdle { currentPack = pack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals("Camera HUD orbit button must remain interactive for ${pack.key}", index + 1, actionCount)
+        }
     }
 
     @Test

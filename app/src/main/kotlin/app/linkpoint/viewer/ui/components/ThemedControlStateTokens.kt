@@ -611,10 +611,10 @@ internal fun rememberRetroBevelPolarity(
 internal fun Modifier.retroBevelChrome(
     look: ResolvedLook,
     polarity: RetroBevelPolarity = RetroBevelPolarity.RAISED,
-    doubleBevel: Boolean = true,
-    strokeWidth: Dp = 1.25.dp,
+    doubleBevel: Boolean = look.retroControlBevel.doubleBevel,
+    strokeWidth: Dp = look.retroControlBevel.thickness,
 ): Modifier {
-    if (!look.usesRetroBevelChrome()) return this
+    if (!look.retroControlBevel.enabled) return this
     val sunken = polarity == RetroBevelPolarity.SUNKEN || polarity == RetroBevelPolarity.PRESSED
     return bevel3DFrame(
         sunken = sunken,
@@ -951,7 +951,7 @@ internal fun shouldRouteExplicitCardBorderToRule(
     allowRuleBorderRouting: Boolean = true,
 ): Boolean = useDefaultBorder &&
     allowRuleBorderRouting &&
-    look.cardTopRuleWidth > 0.dp &&
+    (look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp) &&
     border?.brush is SolidColor
 
 internal fun shouldRouteCardBorderColorToRule(
