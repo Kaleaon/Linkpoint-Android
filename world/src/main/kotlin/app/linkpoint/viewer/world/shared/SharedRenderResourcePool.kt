@@ -257,7 +257,11 @@ class SharedRenderResourcePool(
     private val textureEpoch = AtomicLong(0L)
 
     /** Shared bounded LRU background cache for CPU-packed split `KHR_materials_specular` textures. */
-    val splitSpecularPackCache: SplitSpecularPackCache = SplitSpecularPackCache()
+    val splitSpecularPackCache: SplitSpecularPackCache = SplitSpecularPackCache(
+        initialMaxConcurrentWorkers = SharedTextureStreamer.workerCountForDeviceTier(
+            if (isLowRamDevice) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
+        ),
+    )
 
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
 
@@ -374,6 +378,11 @@ class SharedRenderResourcePool(
         )
         val evictedTextures = synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
         notifyTexturesEvicted(evictedTextures)
+        splitSpecularPackCache.resize(
+            newMaxEntries = profile.splitSpecularPackCacheEntries,
+            newMaxBytes = profile.splitSpecularPackCacheBytes,
+        )
+        splitSpecularPackCache.updateWorkerConcurrency(profile.deviceTier)
         textureStreamer.updateWorkerConcurrency(profile.deviceTier)
         textureStreamer.updateMaxReadyForGpuBytes(SharedTextureStreamer.capForTexturePoolBytes(nextTexCap))
         synchronized(geometryLock) {
@@ -796,6 +805,7 @@ class SharedRenderResourcePool(
     fun trimMemory(aggressive: Boolean) {
         textureStagingPool.clear()
         geometryScratchPool.clear()
+        splitSpecularPackCache.trimMemory(aggressive)
         if (aggressive) {
             synchronized(textureLock) {
                 val _ = textureEpoch.incrementAndGet()
