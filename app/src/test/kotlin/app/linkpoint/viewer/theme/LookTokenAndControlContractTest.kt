@@ -4232,10 +4232,12 @@ class LookTokenAndControlContractTest {
                                 assertEquals(wc.shadow.enabled, chrome.shadow.enabled)
                             }
                             if (isSweepDesk) {
-                                assertEquals(wc.borderWidth.coerceAtLeast(2.dp), chrome.borderWidth)
-                                val topRadius = wc.panelRadius.coerceAtLeast(22.dp)
-                                val bottomRadius = (topRadius - 8.dp).coerceAtLeast(14.dp)
-                                val expectedShape = if (isShaded) {
+                                assertEquals(wc.borderWidth.coerceAtLeast(0.dp), chrome.borderWidth)
+                                val topRadius = wc.panelRadius.coerceAtLeast(0.dp)
+                                val bottomRadius = (topRadius - 8.dp).coerceAtLeast(0.dp)
+                                val expectedShape = if (topRadius <= 0.dp) {
+                                    RectangleShape
+                                } else if (isShaded) {
                                     RoundedCornerShape(topRadius)
                                 } else {
                                     RoundedCornerShape(
@@ -5474,5 +5476,78 @@ class LookTokenAndControlContractTest {
         assertTrue(directShaded.isGlassChrome)
         assertEquals(RoundedCornerShape(22.dp), directExpanded.shape)
         assertEquals(RoundedCornerShape(14.dp), directShaded.shape)
+    }
+
+    @Test
+    fun lcarsFloaterChromeHonorsDesktopAdaptationTokensWithoutHardcodedClamps() {
+        val lcarsPack = LayoutPacks.LCARS
+        val scheme = buildLinkpointColorScheme(Palettes.byKey("lcars"), lcarsPack)
+
+        val defaultChrome = LookResolver.resolveFloaterChrome(
+            layout = lcarsPack,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+        )
+        assertEquals(1.dp, defaultChrome.borderWidth)
+        assertEquals(1.dp, defaultChrome.border?.width)
+        assertEquals(
+            RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 14.dp, bottomStart = 14.dp),
+            defaultChrome.shape,
+        )
+
+        val customAdaptation = lcarsPack.desktopAdaptation.copy(
+            windowChrome = lcarsPack.desktopAdaptation.windowChrome.copy(
+                panelRadius = 10.dp,
+                borderWidth = 0.5.dp,
+            ),
+        )
+        val customExpanded = LookResolver.resolveFloaterChrome(
+            layout = lcarsPack,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = customAdaptation,
+        )
+        assertEquals(0.5.dp, customExpanded.borderWidth)
+        assertEquals(0.5.dp, customExpanded.border?.width)
+        assertEquals(
+            RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomEnd = 2.dp, bottomStart = 2.dp),
+            customExpanded.shape,
+        )
+
+        val customShaded = LookResolver.resolveFloaterChrome(
+            layout = lcarsPack,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = true,
+            desktopAdaptation = customAdaptation,
+        )
+        assertEquals(RoundedCornerShape(10.dp), customShaded.shape)
+
+        val sharpAdaptation = lcarsPack.desktopAdaptation.copy(
+            windowChrome = lcarsPack.desktopAdaptation.windowChrome.copy(
+                panelRadius = 0.dp,
+                borderWidth = 3.dp,
+            ),
+        )
+        val sharpExpanded = LookResolver.resolveFloaterChrome(
+            layout = lcarsPack,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = sharpAdaptation,
+        )
+        assertEquals(3.dp, sharpExpanded.borderWidth)
+        assertEquals(RectangleShape, sharpExpanded.shape)
+
+        val lcarsPalette = Palettes.byKey("lcars")
+        val lcarsLook = LookResolver.resolve(
+            lcarsPack,
+            scheme,
+            buildLinkpointExtraColors(lcarsPalette, lcarsPack),
+        )
+        val previewBorder = previewCardBorder(lcarsLook, scheme, lcarsPack)
+        assertEquals(lcarsLook.controlBorderWidth, previewBorder?.width)
     }
 }

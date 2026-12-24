@@ -1394,4 +1394,65 @@ class DesktopFloatersHostTest {
             dr <= tolerance && dg <= tolerance && db <= tolerance,
         )
     }
+
+    @Test
+    fun lcarsCompactFloaterAt216dpUsesOverflowMenuEndToEnd() {
+        host.floatLayoutPanel("friends", LpRect(40, 40, 216, 260))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleBounds = composeRule.onNodeWithTag("floater_title_friends")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected LCARS title width >= 52dp at 216dp, got ${titleBounds.width}",
+            titleBounds.width >= 52.dp,
+        )
+        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_overflow_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_close_friends").assertIsDisplayed()
+
+        // Open overflow menu -> Geometry popover -> Done restores focus
+        composeRule.onNodeWithTag("floater_overflow_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_geometry_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_geometry_done_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_overflow_friends").assertIsFocused()
+
+        // Open overflow menu -> Shade collapses body
+        composeRule.onNodeWithTag("floater_overflow_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_shade_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
+
+        // Open overflow menu -> Minimise hides floater and exposes restore chip
+        composeRule.onNodeWithTag("floater_overflow_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_minimise_friends").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.layoutState.value.panels["friends"]?.minimised == true)
+        composeRule.onNodeWithTag("desktop_floater_friends").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_restore_friends").assertIsDisplayed()
+    }
 }
