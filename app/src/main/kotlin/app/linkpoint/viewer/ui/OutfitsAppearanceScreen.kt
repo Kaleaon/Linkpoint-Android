@@ -1067,13 +1067,13 @@ private fun OutfitsSavedLookbookCardItem(
     onRename: () -> Unit,
     onEditTags: () -> Unit,
     tags: List<OutfitTag>,
+    modifier: Modifier = Modifier,
     dominantColors: List<Int> = emptyList(),
     targetColorArgb: Int? = null,
     onDelete: () -> Unit,
     onFindOriginalItem: (InventoryItem) -> Unit,
     onEditWearableItem: (WornWearable) -> Unit,
     compactMode: Boolean,
-    modifier: Modifier = Modifier,
 ) {
     val wornWearables = if (isExpanded) {
         host.session.wornWearables.collectAsStateWithLifecycle().value

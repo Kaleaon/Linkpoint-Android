@@ -108,6 +108,8 @@ import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveDesktopDropdownMenuItemShape
+import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
+import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlShape
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
@@ -2643,6 +2645,24 @@ class DesktopChromeComposeRobolectricTest {
             lcarsLook.borderStroke(lcarsCs.outlineVariant),
             resolveDesktopBarBorder(lcarsLook, lcarsCs.outlineVariant),
         )
+        assertEquals(
+            "Non-tonal expanded menu trigger must keep look.borderStroke(primary, controlBorderWidth)",
+            lcarsLook.borderStroke(lcarsCs.primary, width = lcarsLook.controlBorderWidth),
+            resolveDesktopMenuBarTriggerBorder(
+                look = lcarsLook,
+                expanded = true,
+                expandedColor = lcarsCs.primary,
+                idleColor = lcarsCs.outlineVariant,
+            ),
+        )
+        assertEquals(
+            "Non-tonal inline chat input must keep look.borderStroke(outlineVariant)",
+            lcarsLook.borderStroke(lcarsCs.outlineVariant),
+            resolveDesktopInlineChatInputBorder(
+                look = lcarsLook,
+                outlineColor = lcarsCs.outlineVariant,
+            ),
+        )
 
         val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
         val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE, m3Cs)
@@ -2657,6 +2677,31 @@ class DesktopChromeComposeRobolectricTest {
         assertNull(
             "M3_EXPRESSIVE desktop bar border must be null instead of falling back to borderStroke",
             resolveDesktopBarBorder(m3Look, m3Cs.outlineVariant),
+        )
+        assertNull(
+            "M3_EXPRESSIVE expanded desktop menu trigger border must be null",
+            resolveDesktopMenuBarTriggerBorder(
+                look = m3Look,
+                expanded = true,
+                expandedColor = m3Cs.primary,
+                idleColor = m3Cs.outlineVariant,
+            ),
+        )
+        assertNull(
+            "M3_EXPRESSIVE collapsed desktop menu trigger border must be null",
+            resolveDesktopMenuBarTriggerBorder(
+                look = m3Look,
+                expanded = false,
+                expandedColor = m3Cs.primary,
+                idleColor = m3Cs.outlineVariant,
+            ),
+        )
+        assertNull(
+            "M3_EXPRESSIVE inline chat input border must be null",
+            resolveDesktopInlineChatInputBorder(
+                look = m3Look,
+                outlineColor = m3Cs.outlineVariant,
+            ),
         )
         assertEquals(
             "M3_EXPRESSIVE active taskbar control border width must be 0dp",
