@@ -404,7 +404,7 @@ data class FramePerformanceTelemetry(
     val gpuDurationP95Ms: Float? = null,
     /** Number of GPU duration samples in the active rolling telemetry window. */
     val gpuDurationSampleCount: Int = 0,
-    /** Explicit measurement source distinguishing Activity Window `FrameMetrics` from 3D `SurfaceView` render-loop GPU wait. */
+    /** Explicit measurement source distinguishing Activity Window `FrameMetrics`, Filament frame-completed callbacks, GLES disjoint timer queries, and legacy 3D `SurfaceView` render-loop GPU wait. */
     val gpuDurationSource: String? = null,
 ) {
     companion object {
@@ -414,6 +414,8 @@ data class FramePerformanceTelemetry(
         const val SOURCE_RENDER_LOOP_FALLBACK: String = "render_loop_fallback"
         const val GPU_SOURCE_WINDOW_FRAME_METRICS: String = "activity_window_frame_metrics"
         const val GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP: String = "surface_view_render_loop_gpu_wait"
+        const val GPU_SOURCE_FILAMENT_FRAME_COMPLETED: String = "filament_frame_completed_callback"
+        const val GPU_SOURCE_GLES_DISJOINT_TIMER_QUERY: String = "gles_disjoint_timer_query"
     }
 }
 

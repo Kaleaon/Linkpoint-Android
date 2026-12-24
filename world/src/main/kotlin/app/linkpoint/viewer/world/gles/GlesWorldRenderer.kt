@@ -15,6 +15,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -898,10 +899,13 @@ class GlesWorldRenderer(
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val performanceHintController = RenderPerformanceHintController.create(context)
     private val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
-    private val frameTelemetry = FramePacingTelemetry()
+    private val frameTelemetry = FramePacingTelemetry(
+        gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_GLES_DISJOINT_TIMER_QUERY,
+    )
     private val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     private val pssSampler = ThrottledPssSampler(frameTelemetry)
     private val gpuTimerRing = GlesGpuTimerRing()
+    private val drainedGpuDurationsScratch = LongArray(GlesGpuTimerRing.DEFAULT_MAX_SLOTS)
     private var frameSyncPhaseNs: Long = 0L
     private var frameAvatarSkinPhaseNs: Long = 0L
     private var frameUiPhaseNs: Long = 0L
@@ -2056,6 +2060,7 @@ class GlesWorldRenderer(
         val dt = if (lastFrameNanos == 0L) 0.016f else ((frameTimeNanos - lastFrameNanos) / 1e9f).coerceIn(0f, 0.1f)
         lastFrameNanos = frameTimeNanos
 
+        val makeCurrentStartNs = System.nanoTime()
         when (val makeCurrentStatus = glContext.makeCurrentWindowStatus()) {
             GlesEglStatus.OK -> Unit
 
@@ -2066,24 +2071,42 @@ class GlesWorldRenderer(
 
             GlesEglStatus.SURFACE_ERROR -> {
                 skipFrameStats.recordDisplayStuffed()
-                val _ = recordGlesSurfaceErrorSkippedFrame(
+                val skippedResult = recordGlesSurfaceErrorSkippedFrame(
                     status = makeCurrentStatus,
+                    framePacing = framePacing,
                     frameTelemetry = frameTelemetry,
+                    performanceHintController = performanceHintController,
+                    batterySaverEnabled = batterySaverEnabled,
+                    thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+                    capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
-                    workNanos = 0L,
+                    workStartNanos = makeCurrentStartNs,
+                    workNanos = (System.nanoTime() - makeCurrentStartNs).coerceAtLeast(0L),
                 )
+                if (skippedResult != null) {
+                    applyPostFrameGovernorResult(skippedResult)
+                }
                 handleSurfaceError()
                 return
             }
 
             GlesEglStatus.NOT_READY -> {
                 skipFrameStats.recordDisplayStuffed()
-                val _ = recordGlesSurfaceErrorSkippedFrame(
+                val skippedResult = recordGlesSurfaceErrorSkippedFrame(
                     status = makeCurrentStatus,
+                    framePacing = framePacing,
                     frameTelemetry = frameTelemetry,
+                    performanceHintController = performanceHintController,
+                    batterySaverEnabled = batterySaverEnabled,
+                    thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+                    capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
-                    workNanos = 0L,
+                    workStartNanos = makeCurrentStartNs,
+                    workNanos = (System.nanoTime() - makeCurrentStartNs).coerceAtLeast(0L),
                 )
+                if (skippedResult != null) {
+                    applyPostFrameGovernorResult(skippedResult)
+                }
                 framePacing.resetPresentedTimestamp()
                 presentationPacing.reset()
                 return
@@ -2100,7 +2123,12 @@ class GlesWorldRenderer(
 
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
-        val measuredGpuExecutionNanos = gpuTimerRing.pollCompleted()
+        val drainedGpuSampleCount = gpuTimerRing.drainCompleted(drainedGpuDurationsScratch)
+        val measuredGpuExecutionNanos = if (drainedGpuSampleCount > 0) {
+            drainedGpuDurationsScratch[drainedGpuSampleCount - 1]
+        } else {
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
+        }
         val telemetry = displayPowerMonitor.telemetry.value
         var swapStartNs = 0L
         var workNanos = 0L
@@ -2141,24 +2169,48 @@ class GlesWorldRenderer(
 
             GlesEglStatus.SURFACE_ERROR -> {
                 skipFrameStats.recordDisplayStuffed()
-                val _ = recordGlesSurfaceErrorSkippedFrame(
+                if (drainedGpuSampleCount > 0) {
+                    frameTelemetry.recordGpuDurationSamples(drainedGpuDurationsScratch, drainedGpuSampleCount)
+                }
+                val skippedResult = recordGlesSurfaceErrorSkippedFrame(
                     status = swapStatus,
+                    framePacing = framePacing,
                     frameTelemetry = frameTelemetry,
+                    performanceHintController = performanceHintController,
+                    batterySaverEnabled = batterySaverEnabled,
+                    thermalPressure = telemetry.powerState.thermalPressure,
+                    capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
+                    workStartNanos = workStartNs,
                     workNanos = workNanos,
                 )
+                if (skippedResult != null) {
+                    applyPostFrameGovernorResult(skippedResult)
+                }
                 handleSurfaceError()
                 return
             }
 
             GlesEglStatus.NOT_READY -> {
                 skipFrameStats.recordDisplayStuffed()
-                val _ = recordGlesSurfaceErrorSkippedFrame(
+                if (drainedGpuSampleCount > 0) {
+                    frameTelemetry.recordGpuDurationSamples(drainedGpuDurationsScratch, drainedGpuSampleCount)
+                }
+                val skippedResult = recordGlesSurfaceErrorSkippedFrame(
                     status = swapStatus,
+                    framePacing = framePacing,
                     frameTelemetry = frameTelemetry,
+                    performanceHintController = performanceHintController,
+                    batterySaverEnabled = batterySaverEnabled,
+                    thermalPressure = telemetry.powerState.thermalPressure,
+                    capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
+                    workStartNanos = workStartNs,
                     workNanos = workNanos,
                 )
+                if (skippedResult != null) {
+                    applyPostFrameGovernorResult(skippedResult)
+                }
                 framePacing.resetPresentedTimestamp()
                 presentationPacing.reset()
                 return
@@ -2190,24 +2242,10 @@ class GlesWorldRenderer(
             geometryBytes = gpuMem.geometryBytes,
             shadowBufferBytes = gpuMem.passBufferBytes,
             isSoftwareGlRenderer = softwareRendererCaps.isSoftwareRenderer,
+            drainedGpuDurationsNanos = drainedGpuDurationsScratch,
+            drainedGpuDurationCount = drainedGpuSampleCount,
         )
-        if (frameResult.vsyncDirty) {
-            vsyncDirty = true
-        }
-        if (frameResult.renderScaleDirty) {
-            renderScaleDirty = true
-        }
-        if (frameResult.budgetTierChanged) {
-            forceSync = true
-        }
-        lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
-            previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
-            userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
-            avatarComplexityScale = frameResult.budget.avatarComplexityScale,
-            deviceTier = deviceTier,
-        ) {
-            forceSync = true
-        }
+        applyPostFrameGovernorResult(frameResult)
 
         frames++
         val fpsSample = app.linkpoint.viewer.world.shared.FpsWindowRollover.evaluate(
@@ -2227,6 +2265,28 @@ class GlesWorldRenderer(
             )
             frames = 0
             fpsClock = frameTimeNanos
+        }
+    }
+
+    private fun applyPostFrameGovernorResult(
+        frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
+    ) {
+        if (frameResult.vsyncDirty) {
+            vsyncDirty = true
+        }
+        if (frameResult.renderScaleDirty) {
+            renderScaleDirty = true
+        }
+        if (frameResult.budgetTierChanged) {
+            forceSync = true
+        }
+        lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
+            userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+            avatarComplexityScale = frameResult.budget.avatarComplexityScale,
+            deviceTier = deviceTier,
+        ) {
+            forceSync = true
         }
     }
 
