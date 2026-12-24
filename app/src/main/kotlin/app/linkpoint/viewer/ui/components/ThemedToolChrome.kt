@@ -649,7 +649,7 @@ private fun clampFrostedHeaderTintAlpha(
     panelEnvelope: List<Color>,
     isLight: Boolean,
 ): Color {
-    val anchorInk = if (isLight) Color.Black else Color.White
+    val anchorInk = ColorContrast.anchorInk(isLight)
     fun passes(alpha: Float): Boolean {
         val tint = accentColor.copy(alpha = alpha)
         return panelEnvelope.all { bg ->
@@ -2139,7 +2139,7 @@ internal fun hudSurfaceColors(
             val isLight = if (containerColorOverride == null) {
                 extra?.isLight ?: (ColorContrast.relativeLuminance(baseBg) >= 0.35)
             } else {
-                ColorContrast.contrastRatio(Color.Black, baseBg) > ColorContrast.contrastRatio(Color.White, baseBg)
+                ColorContrast.highestContrastAnchor(baseBg) == ColorContrast.anchorInk(isLight = true)
             }
             val frostedBaseTint = if (resolved.paletteOverlayEnabled) {
                 applyLiquidGlassOverlayTint(
