@@ -1185,8 +1185,9 @@ internal fun RoleEditorDialog(
                     onValueChange = { abilitySearchQuery = it },
                     placeholder = {
                         Text(
-                            text = stringResource(
-                                R.string.group_role_abilities_search_placeholder,
+                            text = pluralStringResource(
+                                R.plurals.group_role_abilities_search_placeholder,
+                                EDITABLE_GROUP_ABILITIES.size,
                                 EDITABLE_GROUP_ABILITIES.size,
                             ),
                             maxLines = 1,
