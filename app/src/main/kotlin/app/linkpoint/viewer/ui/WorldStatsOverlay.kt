@@ -105,6 +105,7 @@ internal fun WorldStatsAndPerformanceOverlay(
         val look = LocalLinkpointLook.current
         val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
         val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
+        val isCyberpunk = layout.navChrome == NavChrome.CYBERPUNK
         val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
         val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
         val scaledStatsStyle = MaterialTheme.typography.labelSmall
@@ -162,7 +163,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             }
         }
         // Compact telemetry strip (toggled via World Tools -> Stats)
-        if (isPipBoy || isStargate) {
+        if (isPipBoy || isStargate || isCyberpunk) {
             ThemedHudSurface(
                 modifier = modifier
                     .widthIn(max = maxOverlayWidth)
