@@ -576,6 +576,8 @@
     <string name="offline_grid_iar_limit_folders">Archiv überschreitet Ordnerlimit (%1$s)</string>
     <string name="offline_grid_iar_limit_items">Archiv überschreitet Objektlimit (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">Archiv überschreitet entpacktes Gesamtlimit (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Kapazität des lokalen Asset-Speichers erreicht (%1$s); vorhandene Assets bleiben erhalten</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Maximale Anzahl lokaler Assets erreicht (%1$s); vorhandene Assets bleiben erhalten</string>
     <string name="offline_grid_iar_malformed_path">Archiv enthält einen unsicheren oder ungültigen Pfad.</string>
     <string name="offline_grid_iar_open_failed">Das ausgewählte .iar-Archiv konnte nicht geöffnet werden.</string>
     <string name="offline_grid_iar_select_folders">Ordner für den Import auswählen</string>
