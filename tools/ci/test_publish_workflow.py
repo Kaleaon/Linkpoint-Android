@@ -463,6 +463,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         cls._scripts = _load_publish_release_steps()
         cls._check_changes_scripts = _load_publish_job_steps("check-changes")
         cls._verify_scripts = _load_publish_job_steps("verify")
+        cls._verify_physical_lab_scripts = _load_publish_job_steps("verify-physical-lab")
         cls._build_scripts = _load_publish_job_steps("build")
         cls._build_wear_scripts = _load_publish_job_steps("build-wear")
 
@@ -547,6 +548,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             "release": self._scripts,
             "check-changes": self._check_changes_scripts,
             "verify": self._verify_scripts,
+            "verify-physical-lab": self._verify_physical_lab_scripts,
             "build": self._build_scripts,
             "build-wear": self._build_wear_scripts,
         }
@@ -2409,6 +2411,137 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn("remote digest unavailable, fell back to byte size", pub_null.stdout)
         state_null = json.loads(state_file_null.read_text(encoding="utf-8"))
         self.assertFalse(state_null["releases"]["v2.0.0.272"]["isDraft"])
+
+    def test_verify_physical_lab_gate_accepts_fresh_passing_run_on_main(self) -> None:
+        workdir, _state_file, base_env = self._setup_workspace(
+            run_number=300,
+            initial_state={
+                "releases": {},
+                "workflow_runs": {
+                    "physical-device-lab.yml": [
+                        {
+                            "id": 987654321,
+                            "status": "completed",
+                            "conclusion": "success",
+                            "head_branch": "main",
+                            "head_sha": "abcdef0123456789abcdef0123456789abcdef01",
+                            "updated_at": "2026-12-23T12:00:00Z",
+                            "html_url": "https://github.com/Kaleaon/Linkpoint-Android/actions/runs/987654321",
+                        },
+                    ],
+                },
+            },
+        )
+        env = base_env.copy()
+        env.update({
+            "EVENT_NAME": "schedule",
+            "ACTOR": "github-actions[bot]",
+            "MAX_AGE_HOURS": "72",
+            "NOW_UTC": "2026-12-23T18:00:00Z",
+            "OVERRIDE_PHYSICAL_LAB_GATE": "false",
+            "OVERRIDE_PHYSICAL_LAB_REASON": "",
+        })
+        proc, outputs = self._run_step("physical-lab-gate", workdir, env, job="verify-physical-lab")
+        self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+        self.assertEqual(outputs["physical_lab_status"], "fresh")
+        self.assertEqual(outputs["physical_lab_run_id"], "987654321")
+        self.assertEqual(outputs["physical_lab_override"], "false")
+
+    def test_verify_physical_lab_gate_blocks_missing_stale_and_failed_runs(self) -> None:
+        cases = (
+            ("missing", [], "No passing physical-device-lab.yml run found on main (0 recorded runs)"),
+            (
+                "stale",
+                [
+                    {
+                        "id": 111222333,
+                        "status": "completed",
+                        "conclusion": "success",
+                        "head_branch": "main",
+                        "head_sha": "1111111111111111111111111111111111111111",
+                        "updated_at": "2026-12-18T00:00:00Z",
+                        "html_url": "https://github.com/Kaleaon/Linkpoint-Android/actions/runs/111222333",
+                    },
+                ],
+                "exceeding the 72h freshness window",
+            ),
+            (
+                "failed_only",
+                [
+                    {
+                        "id": 444555666,
+                        "status": "completed",
+                        "conclusion": "failure",
+                        "head_branch": "main",
+                        "head_sha": "2222222222222222222222222222222222222222",
+                        "updated_at": "2026-12-23T17:00:00Z",
+                        "html_url": "https://github.com/Kaleaon/Linkpoint-Android/actions/runs/444555666",
+                    },
+                ],
+                "failure",
+            ),
+        )
+        for label, runs, expected_msg in cases:
+            with self.subTest(case=label):
+                workdir, _state_file, base_env = self._setup_workspace(
+                    run_number=301,
+                    initial_state={
+                        "releases": {},
+                        "workflow_runs": {"physical-device-lab.yml": runs},
+                    },
+                )
+                env = base_env.copy()
+                env.update({
+                    "EVENT_NAME": "schedule",
+                    "ACTOR": "github-actions[bot]",
+                    "MAX_AGE_HOURS": "72",
+                    "NOW_UTC": "2026-12-23T18:00:00Z",
+                    "OVERRIDE_PHYSICAL_LAB_GATE": "false",
+                    "OVERRIDE_PHYSICAL_LAB_REASON": "",
+                })
+                proc, _outputs = self._run_step("physical-lab-gate", workdir, env, job="verify-physical-lab")
+                self.assertNotEqual(proc.returncode, 0)
+                combined = proc.stdout + "\n" + proc.stderr
+                self.assertIn("::error::", combined)
+                self.assertIn(expected_msg, combined)
+
+    def test_verify_physical_lab_gate_manual_override_emits_audit_warning_and_schedule_ignores_override(self) -> None:
+        workdir, _state_file, base_env = self._setup_workspace(
+            run_number=302,
+            initial_state={
+                "releases": {},
+                "workflow_runs": {"physical-device-lab.yml": []},
+            },
+        )
+        # Manual workflow_dispatch with explicit override succeeds with audit warning.
+        manual_env = base_env.copy()
+        manual_env.update({
+            "EVENT_NAME": "workflow_dispatch",
+            "ACTOR": "release-captain",
+            "MAX_AGE_HOURS": "72",
+            "NOW_UTC": "2026-12-23T18:00:00Z",
+            "OVERRIDE_PHYSICAL_LAB_GATE": "true",
+            "OVERRIDE_PHYSICAL_LAB_REASON": "Emergency security hotfix while FTL lab is provisioned",
+        })
+        manual_proc, manual_outputs = self._run_step(
+            "physical-lab-gate", workdir, manual_env, job="verify-physical-lab"
+        )
+        self.assertEqual(manual_proc.returncode, 0, msg=f"{manual_proc.stdout}\n{manual_proc.stderr}")
+        self.assertEqual(manual_outputs["physical_lab_status"], "overridden")
+        self.assertEqual(manual_outputs["physical_lab_override"], "true")
+        combined_manual = manual_proc.stdout + "\n" + manual_proc.stderr
+        self.assertIn("::warning::", combined_manual)
+        self.assertIn("release-captain", combined_manual)
+        self.assertIn("Emergency security hotfix", combined_manual)
+
+        # Scheduled event must never honor override.
+        sched_env = manual_env.copy()
+        sched_env["EVENT_NAME"] = "schedule"
+        sched_proc, _sched_outputs = self._run_step(
+            "physical-lab-gate", workdir, sched_env, job="verify-physical-lab"
+        )
+        self.assertNotEqual(sched_proc.returncode, 0)
+        self.assertIn("::error::", sched_proc.stdout + "\n" + sched_proc.stderr)
 
 
 if __name__ == "__main__":

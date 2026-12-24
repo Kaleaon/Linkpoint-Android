@@ -721,9 +721,15 @@ python3 ./tools/ci/report_benchmarks.py \
 python3 ./tools/ci/report_pss_soak.py \
   --validate-baseline tools/ci/pss_soak_baseline.json \
   --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
+python3 ./tools/ci/report_pss_soak.py \
+  --validate-baseline tools/ci/pss_soak_baseline_physical.json \
+  --check-refresh-workflow .github/workflows/physical-device-lab.yml
 python3 ./tools/ci/verify_thermal_stability_report.py \
   --validate-baseline tools/ci/thermal_stability_baseline.json \
   --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
+python3 ./tools/ci/verify_thermal_stability_report.py \
+  --validate-baseline tools/ci/thermal_stability_baseline_physical.json \
+  --check-refresh-workflow .github/workflows/physical-device-lab.yml
 python3 ./tools/ci/report_junit.py \
   --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
   --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
@@ -861,7 +867,7 @@ print(
 ' "$REPO_ROOT"
 fi
 
-ruby -ryaml -rjson -e '
+ruby -ryaml -rjson - "$REPO_ROOT" "$RULESET_ONLY" <<'RUBY'
 repo_root = ARGV[0]
 ruleset_only = ARGV[1] == "true"
 errors = []
@@ -1980,8 +1986,8 @@ else
       errors << "reusable-verify.yml (job lib-lint-debug): needs must be [\"detect-changes\"] so library debug lint runs in parallel (got #{lib_lint_needs.inspect})"
     end
     lib_lint_if = lib_lint_debug_job["if"].to_s
-    unless lib_lint_if.include?("needs.detect-changes.outputs.app == '\''true'\''")
-      errors << "reusable-verify.yml (job lib-lint-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == '\''true'\'' (got #{lib_lint_if.inspect})"
+    unless lib_lint_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job lib-lint-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{lib_lint_if.inspect})"
     end
     lib_lint_steps = lib_lint_debug_job["steps"].is_a?(Array) ? lib_lint_debug_job["steps"] : []
     lib_lint_gradle_step = lib_lint_steps.find do |step|
@@ -2023,8 +2029,8 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"detect-changes\"] so :app:lintDebug runs in parallel independent of app-checks and app-unit-tests (got #{lint_needs.inspect})"
     end
     lint_if = app_lint_debug_job["if"].to_s
-    unless lint_if.include?("needs.detect-changes.outputs.app == '\''true'\''")
-      errors << "reusable-verify.yml (job app-lint-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == '\''true'\'' (got #{lint_if.inspect})"
+    unless lint_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job app-lint-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{lint_if.inspect})"
     end
     lint_steps = app_lint_debug_job["steps"].is_a?(Array) ? app_lint_debug_job["steps"] : []
     lint_gradle_step = lint_steps.find do |step|
@@ -2438,8 +2444,8 @@ release_upload_names = []
   end
 
   job_if = job["if"].to_s.strip
-  unless job_if == "github.ref == '\''refs/heads/main'\''"
-    errors << "publish.yml (job #{job_id}): must guard with if: github.ref == '\''refs/heads/main'\'' (got #{job["if"].inspect})"
+  unless job_if == "github.ref == 'refs/heads/main'"
+    errors << "publish.yml (job #{job_id}): must guard with if: github.ref == 'refs/heads/main' (got #{job["if"].inspect})"
   end
 
   raw_env = job["environment"]
@@ -3277,8 +3283,8 @@ else
         next unless job.is_a?(Hash)
 
         job_if = job["if"].to_s.strip
-        unless job_if.include?("github.ref == '\''refs/heads/main'\''")
-          errors << "ruleset-sync.yml (job #{job_id}): must restrict execution to refs/heads/main via github.ref == '\''refs/heads/main'\'' (got #{job["if"].inspect})"
+        unless job_if.include?("github.ref == 'refs/heads/main'")
+          errors << "ruleset-sync.yml (job #{job_id}): must restrict execution to refs/heads/main via github.ref == 'refs/heads/main' (got #{job["if"].inspect})"
         end
 
         job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
@@ -3459,9 +3465,9 @@ unless ruleset_only
             end
 
             job_if = job["if"].to_s.strip
-            unless job_if.include?("github.repository == '\''Kaleaon/Linkpoint-Android'\''") &&
-                   job_if.include?("github.ref == '\''refs/heads/main'\''")
-              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must guard with github.repository == '\''Kaleaon/Linkpoint-Android'\'' and github.ref == '\''refs/heads/main'\'' (got #{job["if"].inspect})"
+            unless job_if.include?("github.repository == 'Kaleaon/Linkpoint-Android'") &&
+                   job_if.include?("github.ref == 'refs/heads/main'")
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must guard with github.repository == 'Kaleaon/Linkpoint-Android' and github.ref == 'refs/heads/main' (got #{job["if"].inspect})"
             end
             if job_if.match?(/workflow_dispatch[^\n&]*\|\|[^\n&]*refs\/heads\/main|refs\/heads\/main[^\n&]*\|\|[^\n&]*workflow_dispatch/)
               errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must not allow workflow_dispatch to bypass refs/heads/main (got #{job["if"].inspect})"
@@ -3480,14 +3486,15 @@ unless ruleset_only
               end
             end
 
-            if job_id_s == "ftl-baseline-profile" && !job_if.include?("needs.build-benchmark-apks.outputs.run_baseline_profile == '\''true'\''")
-              errors << "physical-device-lab.yml (job #{job_id_s}): must enforce weekly Sunday schedule gate via needs.build-benchmark-apks.outputs.run_baseline_profile == '\''true'\''"
+            if job_id_s == "ftl-baseline-profile" && !job_if.include?("needs.build-benchmark-apks.outputs.run_baseline_profile == 'true'")
+              errors << "physical-device-lab.yml (job #{job_id_s}): must enforce weekly Sunday schedule gate via needs.build-benchmark-apks.outputs.run_baseline_profile == 'true'"
             end
 
             has_pinned_download = false
             has_model_validation = false
             has_os_validation = false
             has_timeout_validation = false
+            has_preflight_diagnostics = false
             has_umask_before_oidc = false
             has_always_shred = false
 
@@ -3528,6 +3535,15 @@ unless ruleset_only
                 has_timeout_validation = true
               end
 
+              if step["id"].to_s.strip == "ftl-preflight" &&
+                 uncommented_run.include?("GCP_WORKLOAD_IDENTITY_PROVIDER") &&
+                 uncommented_run.include?("GCP_SERVICE_ACCOUNT") &&
+                 uncommented_run.include?("GCP_PROJECT_ID") &&
+                 uncommented_run.include?("FTL_RESULTS_BUCKET") &&
+                 uncommented_run.include?("GITHUB_STEP_SUMMARY")
+                has_preflight_diagnostics = true
+              end
+
               if uncommented_run.include?("github-oidc-token.txt") && uncommented_run.include?("gcp-wif-cred.json")
                 umask_idx = uncommented_run.index("umask 077")
                 token_idx = uncommented_run.index("github-oidc-token.txt")
@@ -3551,6 +3567,9 @@ unless ruleset_only
             end
             unless has_model_validation && has_os_validation && has_timeout_validation
               errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must validate DEVICE_MODEL, DEVICE_OS_VERSION, and DEVICE_TIMEOUT before invoking gcloud"
+            end
+            unless has_preflight_diagnostics
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must include ftl-preflight OIDC/environment diagnostics step before FTL dispatch"
             end
             unless has_umask_before_oidc
               errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must set umask 077 before creating temporary OIDC/WIF credential files"
@@ -3604,6 +3623,34 @@ unless ruleset_only
               unless job_steps.any? { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/download-artifact@") }
                 errors << "physical-device-lab.yml (job #{job_id_s}): report job must download raw FTL results via actions/download-artifact"
               end
+              report_scripts = job_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+              if job_id_s == "report-instrumentation"
+                [
+                  ["--baseline tools/ci/pss_soak_baseline_physical.json", "PSS soak physical baseline flag"],
+                  ["--baseline tools/ci/thermal_stability_baseline_physical.json", "thermal stability physical baseline flag"],
+                  ["--fail-on-new", "--fail-on-new flag"],
+                  ["--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json", "PSS soak candidate --write-baseline flag"],
+                  ["--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json", "thermal stability candidate --write-baseline flag"],
+                  ["--validate-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json", "PSS soak candidate --validate-baseline flag"],
+                  ["--validate-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json", "thermal stability candidate --validate-baseline flag"],
+                  ["--require-run-provenance", "--require-run-provenance flag"],
+                  ["--provenance-workflow", "--provenance-workflow flag"],
+                  ["--provenance-run-id", "--provenance-run-id flag"]
+                ].each do |flag_needle, desc|
+                  unless report_scripts.include?(flag_needle)
+                    errors << "physical-device-lab.yml (job report-instrumentation): missing required #{desc} (#{flag_needle})"
+                  end
+                end
+              elsif job_id_s == "report-macrobenchmark"
+                [
+                  ["--baseline tools/ci/macrobenchmark_baseline_physical.json", "macrobenchmark physical baseline flag"],
+                  ["--require-gpu-backed", "--require-gpu-backed flag"]
+                ].each do |flag_needle, desc|
+                  unless report_scripts.include?(flag_needle)
+                    errors << "physical-device-lab.yml (job report-macrobenchmark): missing required #{desc} (#{flag_needle})"
+                  end
+                end
+              end
             end
           end
         end
@@ -3622,7 +3669,7 @@ if ruleset_only
 else
   puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, verification refresh instrumentation task, and uniform actions/cache SHA pin verified."
 end
-' "$REPO_ROOT" "$RULESET_ONLY"
+RUBY
 
 if [ "$RULESET_ONLY" = true ]; then
     exit 0
@@ -3678,6 +3725,20 @@ else
   end
 end
 
+verify_physical_lab_job = publish_jobs["verify-physical-lab"]
+if !verify_physical_lab_job.is_a?(Hash)
+  errors << "publish.yml: missing verify-physical-lab job"
+else
+  vpl_steps = verify_physical_lab_job["steps"].is_a?(Array) ? verify_physical_lab_job["steps"] : []
+  vpl_runs = vpl_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+  unless vpl_runs.include?("workflows/physical-device-lab.yml/runs")
+    errors << "publish.yml (job verify-physical-lab): must query physical-device-lab.yml workflow runs on main"
+  end
+  unless vpl_runs.include?("OVERRIDE_PHYSICAL_LAB_GATE")
+    errors << "publish.yml (job verify-physical-lab): must support audited manual override via OVERRIDE_PHYSICAL_LAB_GATE"
+  end
+end
+
 verify_job = publish_jobs["verify"]
 if verify_job.is_a?(Hash)
   raw_verify_needs = verify_job["needs"]
@@ -3686,10 +3747,13 @@ if verify_job.is_a?(Hash)
                       when String then [raw_verify_needs]
                       else []
                       end
-  %w[check-changes verify-full].each do |required_need|
+  %w[check-changes verify-full verify-physical-lab].each do |required_need|
     unless verify_needs_list.include?(required_need)
       errors << "publish.yml (job verify): must declare needs including #{required_need} (got #{raw_verify_needs.inspect})"
     end
+  end
+  unless verify_job["if"].to_s.include?("needs.verify-physical-lab.result == 'success'")
+    errors << "publish.yml (job verify): if must require needs.verify-physical-lab.result == 'success' (got #{verify_job["if"].inspect})"
   end
   verify_outputs = verify_job["outputs"]
   %w[target_sha verification_mode ci_run_id].each do |out_key|

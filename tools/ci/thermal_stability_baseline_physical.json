@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "provenance": {
+    "commitSha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
+    "timestampUtc": "2026-12-23T12:00:00Z",
+    "deviceProfile": "panther-api34",
+    "gpuMode": "hardware_vulkan_gles"
+  },
+  "defaults": {
+    "softThresholdPct": 15.0,
+    "hardThresholdPct": 35.0,
+    "minDeltaAbs": {
+      "finalEmaFrameTimeMs": 2.5,
+      "maxEmaFrameTimeMs": 4.0,
+      "pacingRatio": 0.1,
+      "jankPercent": 3.0,
+      "p95Ms": 5.0
+    }
+  },
+  "backends": {
+    "filament": {
+      "phases": {
+        "nominal": {
+          "finalEmaFrameTimeMs": 16.5,
+          "maxEmaFrameTimeMs": 26.0,
+          "pacingRatio": 0.99,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 6.0,
+          "p95Ms": 24.0
+        },
+        "elevated": {
+          "finalEmaFrameTimeMs": 25.0,
+          "maxEmaFrameTimeMs": 36.0,
+          "pacingRatio": 1.15,
+          "maxPacingRatio": 1.75,
+          "jankPercent": 10.0,
+          "p95Ms": 34.0
+        },
+        "throttling": {
+          "finalEmaFrameTimeMs": 33.5,
+          "maxEmaFrameTimeMs": 45.0,
+          "pacingRatio": 1.08,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 12.0,
+          "p95Ms": 44.0
+        },
+        "recovery": {
+          "finalEmaFrameTimeMs": 16.5,
+          "maxEmaFrameTimeMs": 25.0,
+          "pacingRatio": 0.99,
+          "maxPacingRatio": 1.25,
+          "jankPercent": 6.0,
+          "p95Ms": 24.0
+        }
+      }
+    },
+    "filament-vulkan": {
+      "phases": {
+        "nominal": {
+          "finalEmaFrameTimeMs": 15.5,
+          "maxEmaFrameTimeMs": 24.0,
+          "pacingRatio": 0.93,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 5.0,
+          "p95Ms": 22.0
+        },
+        "elevated": {
+          "finalEmaFrameTimeMs": 23.5,
+          "maxEmaFrameTimeMs": 34.0,
+          "pacingRatio": 1.1,
+          "maxPacingRatio": 1.75,
+          "jankPercent": 8.0,
+          "p95Ms": 32.0
+        },
+        "throttling": {
+          "finalEmaFrameTimeMs": 32.0,
+          "maxEmaFrameTimeMs": 43.0,
+          "pacingRatio": 1.04,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 10.0,
+          "p95Ms": 42.0
+        },
+        "recovery": {
+          "finalEmaFrameTimeMs": 15.5,
+          "maxEmaFrameTimeMs": 24.0,
+          "pacingRatio": 0.93,
+          "maxPacingRatio": 1.25,
+          "jankPercent": 5.0,
+          "p95Ms": 22.0
+        }
+      }
+    },
+    "gles": {
+      "phases": {
+        "nominal": {
+          "finalEmaFrameTimeMs": 18.0,
+          "maxEmaFrameTimeMs": 28.0,
+          "pacingRatio": 1.08,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 8.0,
+          "p95Ms": 26.0
+        },
+        "elevated": {
+          "finalEmaFrameTimeMs": 27.0,
+          "maxEmaFrameTimeMs": 38.0,
+          "pacingRatio": 1.22,
+          "maxPacingRatio": 1.75,
+          "jankPercent": 12.0,
+          "p95Ms": 36.0
+        },
+        "throttling": {
+          "finalEmaFrameTimeMs": 35.5,
+          "maxEmaFrameTimeMs": 48.0,
+          "pacingRatio": 1.14,
+          "maxPacingRatio": 1.5,
+          "jankPercent": 14.0,
+          "p95Ms": 46.0
+        },
+        "recovery": {
+          "finalEmaFrameTimeMs": 18.0,
+          "maxEmaFrameTimeMs": 27.0,
+          "pacingRatio": 1.08,
+          "maxPacingRatio": 1.25,
+          "jankPercent": 8.0,
+          "p95Ms": 26.0
+        }
+      }
+    }
+  }
+}

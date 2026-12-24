@@ -5967,6 +5967,54 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unprivileged job must not reference secrets.*", result.stderr)
 
+    def test_physical_device_lab_guardrails_reject_missing_ftl_preflight(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "        id: ftl-preflight\n"
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, "        id: ftl-other\n", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must include ftl-preflight OIDC/environment diagnostics step", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_missing_instrumentation_baseline_flags(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/physical-device-lab.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "--baseline tools/ci/pss_soak_baseline_physical.json"
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, "--no-baseline", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing required PSS soak physical baseline flag", result.stderr)
+
+    def test_physical_device_lab_guardrails_reject_physical_baseline_threshold_drift(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/pss_soak_baseline_physical.json"
+        payload = json.loads(baseline.read_text(encoding="utf-8"))
+        payload["defaults"]["softThresholdPct"] = 99.0
+        baseline.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("softThresholdPct", result.stderr + result.stdout)
+
+    def test_publish_guardrails_reject_missing_verify_physical_lab_wiring(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/publish.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = "    needs: [check-changes, verify-full, verify-physical-lab]\n"
+        replacement = "    needs: [check-changes, verify-full]\n"
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must declare needs including verify-physical-lab", result.stderr)
+
 
 def load_tests(
     loader: unittest.TestLoader,

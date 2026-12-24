@@ -350,6 +350,44 @@ jobs:
           name: physical-lab-instrumentation-apks-${{ github.run_id }}
           path: ftl-apks/instrumentation
 
+      - name: Preflight Firebase Test Lab environment and OIDC diagnostics
+        id: ftl-preflight
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          check_cfg() {
+            local label="$1"
+            local val="$2"
+            if [ -n "${val}" ]; then
+              echo "- ${label}: configured"
+            else
+              echo "- ${label}: MISSING"
+              MISSING+=("${label}")
+            fi
+          }
+          {
+            echo "### Physical Device Lab Preflight Diagnostics (Instrumentation)"
+            echo "- Environment: \`physical-device-lab\`"
+            echo "- Target device: \`model=${DEVICE_MODEL}, version=${DEVICE_OS_VERSION}, timeout=${DEVICE_TIMEOUT}\`"
+            check_cfg "secrets.GCP_WORKLOAD_IDENTITY_PROVIDER" "${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+            check_cfg "secrets.GCP_SERVICE_ACCOUNT" "${GCP_SERVICE_ACCOUNT}"
+            check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
+            check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
+            check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
+            exit 1
+          fi
+
       - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
         id: gcp-auth
         env:
@@ -487,13 +525,13 @@ jobs:
           GPU_MODE="hardware_vulkan_gles"
           PSS_SOAK_ARGS=()
           THERMAL_ARGS=()
+          if [ -z "${DEVICE_MODEL}" ] || [ -z "${DEVICE_OS_VERSION}" ]; then
+            echo "::error::Missing validated physical device identity for candidate provenance."
+            exit 1
+          fi
           if [ "${REFRESH_BASELINES}" = "true" ]; then
-            if [ -z "${DEVICE_MODEL}" ] || [ -z "${DEVICE_OS_VERSION}" ]; then
-              echo "::error::Missing validated physical device identity for candidate provenance."
-              exit 1
-            fi
-            PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json)
-            THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json)
+            PSS_SOAK_ARGS+=(--no-fail-on-regression --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" --hard-threshold-pct "${HARD_THRESHOLD_PCT}")
+            THERMAL_ARGS+=(--no-fail-on-regression --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" --hard-threshold-pct "${HARD_THRESHOLD_PCT}")
           fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Instrumentation (PSS Soak & Thermal)" \
@@ -502,8 +540,9 @@ jobs:
           python3 tools/ci/report_pss_soak.py \
             --title "Physical Device Lab — Multi-Teleport PSS Soak (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
-            --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
-            --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+            --baseline tools/ci/pss_soak_baseline_physical.json \
+            --fail-on-new \
+            --write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json \
             --provenance-commit-sha "${GITHUB_SHA}" \
             --provenance-timestamp-utc "${TIMESTAMP_UTC}" \
             --provenance-device-profile "${DEVICE_PROFILE}" \
@@ -517,15 +556,16 @@ jobs:
               --validate-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json \
               --require-run-provenance \
               --check-refresh-workflow .github/workflows/physical-device-lab.yml
-          elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
-            echo "::error::Expected candidate PSS soak baseline artifact in refresh_baselines=true mode."
+          elif [ "${STEP_OUTCOME}" = "success" ]; then
+            echo "::error::Expected candidate PSS soak baseline artifact after successful physical instrumentation run."
             exit 1
           fi
           python3 tools/ci/verify_thermal_stability_report.py \
             --title "Physical Device Lab — Thermal Stability (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
-            --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
-            --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+            --baseline tools/ci/thermal_stability_baseline_physical.json \
+            --fail-on-new \
+            --write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json \
             --provenance-commit-sha "${GITHUB_SHA}" \
             --provenance-timestamp-utc "${TIMESTAMP_UTC}" \
             --provenance-device-profile "${DEVICE_PROFILE}" \
@@ -539,8 +579,8 @@ jobs:
               --validate-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json \
               --require-run-provenance \
               --check-refresh-workflow .github/workflows/physical-device-lab.yml
-          elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
-            echo "::error::Expected candidate thermal stability baseline artifact in refresh_baselines=true mode."
+          elif [ "${STEP_OUTCOME}" = "success" ]; then
+            echo "::error::Expected candidate thermal stability baseline artifact after successful physical instrumentation run."
             exit 1
           fi
 
@@ -618,6 +658,44 @@ jobs:
         with:
           name: physical-lab-benchmark-apks-${{ github.run_id }}
           path: ftl-apks/benchmark
+
+      - name: Preflight Firebase Test Lab environment and OIDC diagnostics
+        id: ftl-preflight
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          check_cfg() {
+            local label="$1"
+            local val="$2"
+            if [ -n "${val}" ]; then
+              echo "- ${label}: configured"
+            else
+              echo "- ${label}: MISSING"
+              MISSING+=("${label}")
+            fi
+          }
+          {
+            echo "### Physical Device Lab Preflight Diagnostics (Macrobenchmark)"
+            echo "- Environment: \`physical-device-lab\`"
+            echo "- Target device: \`model=${DEVICE_MODEL}, version=${DEVICE_OS_VERSION}, timeout=${DEVICE_TIMEOUT}\`"
+            check_cfg "secrets.GCP_WORKLOAD_IDENTITY_PROVIDER" "${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+            check_cfg "secrets.GCP_SERVICE_ACCOUNT" "${GCP_SERVICE_ACCOUNT}"
+            check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
+            check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
+            check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
+            exit 1
+          fi
 
       - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
         id: gcp-auth
@@ -846,6 +924,44 @@ jobs:
         with:
           name: physical-lab-benchmark-apks-${{ github.run_id }}
           path: ftl-apks/benchmark
+
+      - name: Preflight Firebase Test Lab environment and OIDC diagnostics
+        id: ftl-preflight
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          check_cfg() {
+            local label="$1"
+            local val="$2"
+            if [ -n "${val}" ]; then
+              echo "- ${label}: configured"
+            else
+              echo "- ${label}: MISSING"
+              MISSING+=("${label}")
+            fi
+          }
+          {
+            echo "### Physical Device Lab Preflight Diagnostics (Baseline Profile)"
+            echo "- Environment: \`physical-device-lab\`"
+            echo "- Target device: \`model=${DEVICE_MODEL}, version=${DEVICE_OS_VERSION}, timeout=${DEVICE_TIMEOUT}\`"
+            check_cfg "secrets.GCP_WORKLOAD_IDENTITY_PROVIDER" "${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+            check_cfg "secrets.GCP_SERVICE_ACCOUNT" "${GCP_SERVICE_ACCOUNT}"
+            check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
+            check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
+            check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
+            exit 1
+          fi
 
       - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
         id: gcp-auth

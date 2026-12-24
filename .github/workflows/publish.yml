@@ -24,6 +24,16 @@ on:
         required: false
         default: false
         type: boolean
+      override_physical_lab_gate:
+        description: 'Manual release only: bypass the physical device lab freshness gate for an emergency release (audited in summary and release notes)'
+        required: false
+        default: false
+        type: boolean
+      override_physical_lab_reason:
+        description: 'Audit reason for bypassing the physical device lab freshness gate when override_physical_lab_gate is true'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -317,10 +327,176 @@ jobs:
       verify_mockgrid_oar: true
       instrumentation_non_blocking: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
 
+  verify-physical-lab:
+    name: Verify Physical Device Lab Freshness
+    needs: [check-changes]
+    if: ${{ !cancelled() && needs.check-changes.result == 'success' && needs.check-changes.outputs.should_publish == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      physical_lab_status: ${{ steps.physical-lab-gate.outputs.physical_lab_status }}
+      physical_lab_run_id: ${{ steps.physical-lab-gate.outputs.physical_lab_run_id }}
+      physical_lab_override: ${{ steps.physical-lab-gate.outputs.physical_lab_override }}
+    steps:
+      - name: Check physical device lab freshness on main
+        id: physical-lab-gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          MAX_AGE_HOURS: ${{ vars.PHYSICAL_DEVICE_LAB_MAX_AGE_HOURS || '72' }}
+          OVERRIDE_PHYSICAL_LAB_GATE: ${{ github.event_name == 'workflow_dispatch' && inputs.override_physical_lab_gate }}
+          OVERRIDE_PHYSICAL_LAB_REASON: ${{ github.event_name == 'workflow_dispatch' && inputs.override_physical_lab_reason || '' }}
+        run: |
+          set -euo pipefail
+
+          if ! [[ "${MAX_AGE_HOURS:-}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid PHYSICAL_DEVICE_LAB_MAX_AGE_HOURS '${MAX_AGE_HOURS:-}'; expected a positive integer number of hours."
+            exit 1
+          fi
+
+          RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/physical-device-lab.yml/runs?branch=main&per_page=100")"
+
+          LATEST_PASSING_RUN="$(
+            printf '%s' "$RUNS_JSON" | jq -c '
+              (.workflow_runs // [])
+              | map(select(
+                  ((.head_branch // "") == "main")
+                  and ((.event // "") != "pull_request")
+                  and ((.status // "") == "completed")
+                  and ((.conclusion // "") == "success")
+                ))
+              | sort_by(.updated_at // .created_at // "", (.id // 0))
+              | last // empty
+            '
+          )"
+
+          LATEST_MAIN_RUN="$(
+            printf '%s' "$RUNS_JSON" | jq -c '
+              (.workflow_runs // [])
+              | map(select(
+                  ((.head_branch // "") == "main")
+                  and ((.event // "") != "pull_request")
+                  and ((.conclusion // "") != "cancelled")
+                  and ((.status // "") != "cancelled")
+                ))
+              | sort_by(.created_at // "", (.id // 0))
+              | last // empty
+            '
+          )"
+
+          PASSING_RUN_ID=""
+          PASSING_RUN_SHA=""
+          PASSING_RUN_TS=""
+          AGE_HOURS=""
+          GATE_PASSED="false"
+          GATE_REASON=""
+
+          if [ -z "$LATEST_PASSING_RUN" ]; then
+            if [ -n "$LATEST_MAIN_RUN" ]; then
+              LATEST_ID="$(printf '%s' "$LATEST_MAIN_RUN" | jq -r '.id // "unknown"')"
+              LATEST_STATUS="$(printf '%s' "$LATEST_MAIN_RUN" | jq -r '.status // "unknown"')"
+              LATEST_CONCLUSION="$(printf '%s' "$LATEST_MAIN_RUN" | jq -r '.conclusion // "none"')"
+              GATE_REASON="No passing physical-device-lab.yml run found on main within the last ${MAX_AGE_HOURS}h (latest run ${LATEST_ID}: status=${LATEST_STATUS}, conclusion=${LATEST_CONCLUSION})."
+            else
+              GATE_REASON="No passing physical-device-lab.yml run found on main (0 recorded runs)."
+            fi
+          else
+            PASSING_RUN_ID="$(printf '%s' "$LATEST_PASSING_RUN" | jq -r '.id // ""')"
+            PASSING_RUN_SHA="$(printf '%s' "$LATEST_PASSING_RUN" | jq -r '.head_sha // ""')"
+            PASSING_RUN_TS="$(printf '%s' "$LATEST_PASSING_RUN" | jq -r '.updated_at // .created_at // ""')"
+
+            AGE_CHECK="$(
+              PASSING_RUN_TS="$PASSING_RUN_TS" MAX_AGE_HOURS="$MAX_AGE_HOURS" python3 - <<'PY'
+          from datetime import datetime, timezone
+          import os, sys
+
+          raw_ts = os.environ.get("PASSING_RUN_TS", "").strip()
+          max_hours = float(os.environ["MAX_AGE_HOURS"])
+          now_raw = os.environ.get("NOW_UTC", "").strip()
+          if now_raw:
+              now_dt = datetime.fromisoformat(now_raw.replace("Z", "+00:00"))
+          else:
+              now_dt = datetime.now(timezone.utc)
+          if not raw_ts:
+              print("invalid|0.0")
+              sys.exit(0)
+          run_dt = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+          age_hours = max(0.0, (now_dt - run_dt).total_seconds() / 3600.0)
+          status = "fresh" if age_hours <= max_hours else "stale"
+          print(f"{status}|{age_hours:.2f}")
+          PY
+            )"
+            AGE_STATUS="${AGE_CHECK%%|*}"
+            AGE_HOURS="${AGE_CHECK#*|}"
+
+            if [ "$AGE_STATUS" = "fresh" ]; then
+              GATE_PASSED="true"
+              GATE_REASON="Passing physical-device-lab.yml run ${PASSING_RUN_ID} (${PASSING_RUN_SHA}) completed ${AGE_HOURS}h ago (within ${MAX_AGE_HOURS}h freshness window)."
+            elif [ "$AGE_STATUS" = "stale" ]; then
+              GATE_REASON="Latest passing physical-device-lab.yml run ${PASSING_RUN_ID} (${PASSING_RUN_SHA}) completed ${AGE_HOURS}h ago at ${PASSING_RUN_TS}, exceeding the ${MAX_AGE_HOURS}h freshness window."
+            else
+              GATE_REASON="Latest passing physical-device-lab.yml run ${PASSING_RUN_ID} is missing a valid completion timestamp."
+            fi
+          fi
+
+          if [ "$GATE_PASSED" = "true" ]; then
+            echo "${GATE_REASON}"
+            {
+              echo "physical_lab_status=fresh"
+              echo "physical_lab_run_id=${PASSING_RUN_ID}"
+              echo "physical_lab_override=false"
+            } >> "$GITHUB_OUTPUT"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Physical Device Lab Release Gate: Passed"
+                echo "- **Status:** \`fresh\`"
+                echo "- **Latest passing run ID:** \`${PASSING_RUN_ID}\`"
+                echo "- **Verified commit SHA:** \`${PASSING_RUN_SHA}\`"
+                echo "- **Completed at (UTC):** \`${PASSING_RUN_TS}\` (${AGE_HOURS}h ago, limit ${MAX_AGE_HOURS}h)"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
+
+          if [ "${EVENT_NAME:-}" = "workflow_dispatch" ] && [ "${OVERRIDE_PHYSICAL_LAB_GATE:-false}" = "true" ]; then
+            AUDIT_REASON="${OVERRIDE_PHYSICAL_LAB_REASON:-not specified}"
+            echo "::warning::Physical Device Lab freshness gate overridden for manual release by ${ACTOR:-unknown} (reason: ${AUDIT_REASON}): ${GATE_REASON}"
+            {
+              echo "physical_lab_status=overridden"
+              echo "physical_lab_run_id=${PASSING_RUN_ID:-none}"
+              echo "physical_lab_override=true"
+            } >> "$GITHUB_OUTPUT"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Physical Device Lab Release Gate: Overridden (Manual Audit)"
+                echo "- **Actor:** \`${ACTOR:-unknown}\`"
+                echo "- **Audit reason:** ${AUDIT_REASON}"
+                echo "- **Blocked condition:** ${GATE_REASON}"
+                echo "- **Scheduled Publish runs** still enforce the physical device lab freshness gate."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
+
+          echo "::error::Blocking release publication: ${GATE_REASON} Run .github/workflows/physical-device-lab.yml on main or use manual workflow_dispatch with override_physical_lab_gate=true for an audited emergency release."
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Physical Device Lab Release Gate: Blocked"
+              echo "- **Reason:** ${GATE_REASON}"
+              echo "- **Freshness window:** \`${MAX_AGE_HOURS}h\`"
+              echo "- **Resolution:** Run \`.github/workflows/physical-device-lab.yml\` on \`main\` (or use manual \`workflow_dispatch\` with \`override_physical_lab_gate=true\` for an audited emergency release)."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 1
+
   verify:
     name: Verify Release Commit
-    needs: [check-changes, verify-full]
-    if: ${{ !cancelled() && needs.check-changes.result == 'success' && needs.check-changes.outputs.should_publish == 'true' }}
+    needs: [check-changes, verify-full, verify-physical-lab]
+    if: ${{ !cancelled() && needs.check-changes.result == 'success' && needs.check-changes.outputs.should_publish == 'true' && needs.verify-physical-lab.result == 'success' }}
     concurrency:
       group: publish-verify-${{ github.ref }}
       cancel-in-progress: true
@@ -335,6 +511,9 @@ jobs:
       ci_run_id: ${{ steps.gate.outputs.ci_run_id }}
       instrumentation_outcome: ${{ needs.verify-full.outputs.instrumentation_outcome }}
       macrobenchmark_outcome: ${{ needs.verify-full.outputs.macrobenchmark_outcome }}
+      physical_lab_status: ${{ needs.verify-physical-lab.outputs.physical_lab_status }}
+      physical_lab_run_id: ${{ needs.verify-physical-lab.outputs.physical_lab_run_id }}
+      physical_lab_override: ${{ needs.verify-physical-lab.outputs.physical_lab_override }}
     steps:
       - name: Validate release commit verification
         id: gate
@@ -1237,6 +1416,8 @@ jobs:
           INSTRUMENTATION_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
           INSTRUMENTATION_OUTCOME: ${{ needs.verify.outputs.instrumentation_outcome }}
           MACROBENCHMARK_OUTCOME: ${{ needs.verify.outputs.macrobenchmark_outcome }}
+          PHYSICAL_LAB_OVERRIDE: ${{ needs.verify.outputs.physical_lab_override }}
+          PHYSICAL_LAB_OVERRIDE_REASON: ${{ github.event_name == 'workflow_dispatch' && inputs.override_physical_lab_reason || '' }}
         run: |
           set -euo pipefail
           {
@@ -1252,6 +1433,10 @@ jobs:
               fi
               echo ""
               echo "**Instrumentation override:** this manual Publish ran and reported the ${OVERRIDDEN_SUITES} checks, but their failure was explicitly overridden for this release only. Scheduled Publish runs keep the full instrumentation and macrobenchmark gate."
+            fi
+            if [ "${PHYSICAL_LAB_OVERRIDE:-false}" = "true" ]; then
+              echo ""
+              echo "**Physical device lab gate override:** this manual Publish explicitly bypassed the physical device lab freshness gate (reason: ${PHYSICAL_LAB_OVERRIDE_REASON:-not specified}). Scheduled Publish runs continue to require a fresh passing \`.github/workflows/physical-device-lab.yml\` run on \`main\`."
             fi
             echo ""
             echo "**Install:** download \`${APK_FILENAME}\` below and open it on your Android device (for Wear OS watches, sideload \`${WEAR_APK_FILENAME}\` with \`adb install -r ${WEAR_APK_FILENAME}\`). Releases are signed with Linkpoint's private release key (versionCode ${VERSION_CODE}; Wear OS versionCode ${WEAR_VERSION_CODE}). If you are upgrading from an older build signed with the retired \`debug.keystore\`, uninstall the old app once before installing this APK (future releases will update in place)."
