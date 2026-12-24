@@ -320,8 +320,8 @@ class TabletHudDrawerAndOverlaysComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("snapshot_preview_backdrop").assertExists()
             val modalBounds = composeRule.onNodeWithTag("adaptive_centered_modal").getUnclippedBoundsInRoot()
             assertTrue(
-                "SnapshotPreviewSheet modal width (${modalBounds.width}) must stay <= 560.dp",
-                modalBounds.width <= 562.dp,
+                "SnapshotPreviewSheet CREATIVE_STUDIO modal width (${modalBounds.width}) must exceed 560.dp and stay <= 860.dp",
+                modalBounds.width > 560.dp && modalBounds.width <= 862.dp,
             )
             assertTrue(
                 "SnapshotPreviewSheet must not render as adaptive_bottom_sheet",

@@ -1545,7 +1545,7 @@ private fun MoreSectionToggleHeader(
 }
 
 @Composable
-private fun ReportAbuseMoreRoute(host: ViewerHost) {
+internal fun ReportAbuseMoreRoute(host: ViewerHost) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ResponsiveScreenContainer(
         contentModifier = Modifier.testTag("report_abuse_screen_content"),
