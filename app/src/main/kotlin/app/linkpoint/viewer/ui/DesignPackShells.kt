@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedNavigationBarItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioToggleable
@@ -2385,7 +2386,7 @@ internal fun M3ExpressiveShell(
                         NavDestination.COMPACT_ITEMS.forEach { dest ->
                             val active = state.selectedDestination.compactSelection() == dest
                             val interactionSource = remember { MutableInteractionSource() }
-                            NavigationBarItem(
+                            ThemedNavigationBarItem(
                                 selected = active,
                                 onClick = { state.onSelectDestination(dest) },
                                 icon = {
@@ -2413,6 +2414,7 @@ internal fun M3ExpressiveShell(
                                     unselectedTextColor = cs.onSurfaceVariant,
                                 ),
                                 interactionSource = interactionSource,
+                                playInteractionSound = false,
                                 modifier = Modifier
                                     .shellTabFocusRing(interactionSource, navShape)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = false)

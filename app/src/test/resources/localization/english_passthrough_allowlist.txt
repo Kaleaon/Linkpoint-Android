@@ -124,6 +124,7 @@ string:try_on_arc_delta_unknown
 string:try_on_bar_subtitle
 string:try_on_complexity_percent_negative
 string:try_on_complexity_percent_positive
+string:try_on_notice_partial_revert_pair
 string:world_soft_key_hud
 string:settings_settings_theme_style_v
 string:settings_theme_combo_frutiger_aero_glass_label
@@ -237,6 +238,7 @@ string:upload_bulk_detail_text_slua
 string:sketchpad_brush_size_value
 string:try_on_notice_partial_revert_pair
 string:try_on_notice_slot_list_pair
+string:try_on_notice_partial_revert_pair
 string:pocket_mode_distance_m
 string:pocket_mode_voice_route_bluetooth
 string:pocket_mode_zero_mb_badge
