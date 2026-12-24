@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -150,6 +151,16 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 renderer.cancelActiveTouchGestures()
             }
         }
+    }
+
+    val suppressViewportTouches = hud2dEditLayoutMode && !zenMode
+    DisposableEffect(renderer) {
+        onDispose {
+            renderer.setViewportTouchSuppressed(false)
+        }
+    }
+    LaunchedEffect(renderer, suppressViewportTouches) {
+        renderer.setViewportTouchSuppressed(suppressViewportTouches)
     }
 
     val worldDropTarget = remember(renderer, host, worldSnackbarHost, ctx) {
@@ -457,6 +468,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         desktopCameraHudHeightPx = 0
                     }
                 }
+                LaunchedEffect(hasDesktopTaskbar) {
+                    if (hasDesktopTaskbar) {
+                        desktopCameraHudTaskbarWidthPx = 0
+                        desktopCameraHudTaskbarHeightPx = 0
+                    }
+                }
                 val isDesktopViewport = isDesktopHudViewport(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -529,6 +546,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     measuredDesktopCameraHudHeight = with(density) { desktopCameraHudHeightPx.toDp() },
                     extraBottomInsetDp = extraHudPadBottom,
                     bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
+                    hasDesktopTaskbar = hasDesktopTaskbar,
                     measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                     oneHandedUtilityRailVisible = shouldShowOneHandedUtilityRail(
                         isOneHandedActive = effectiveOneHandedMode.isActive,
@@ -1044,6 +1062,7 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         measuredDesktopCameraHudHeight = measuredDesktopCameraHudHeightDp,
         extraBottomInsetDp = extraHudPadBottom,
         bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
+        hasDesktopTaskbar = hasDesktopTaskbar,
     )
     val minimapBounds = if (
         !showArPassthroughHud &&

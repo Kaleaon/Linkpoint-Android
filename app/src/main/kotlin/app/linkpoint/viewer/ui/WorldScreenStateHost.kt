@@ -79,6 +79,7 @@ import app.linkpoint.viewer.world.ArCoreAvailabilityProber
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
 import app.linkpoint.viewer.world.ArCoreFallbackReason
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
+import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -323,6 +324,7 @@ internal class WorldScreenState(
     var sharedMediaTarget by mutableStateOf<SharedMediaTarget?>(null)
     var visualLensTarget by mutableStateOf<VisualLensSessionTarget?>(null)
     var inspectAvatarAttachmentsTarget by mutableStateOf<InspectAvatarAttachmentsTarget?>(null)
+    var arSpatialInspectorSubject by mutableStateOf<ArSpatialInspectorSubject?>(null)
     var quickBuyTarget by mutableStateOf<PickHit?>(null)
     var buildStudioTarget by mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null)
     var selectedScriptDebugObjectId by mutableStateOf<UUID?>(null)
@@ -681,6 +683,7 @@ internal class WorldScreenState(
         sharedMediaTarget != null ||
         visualLensTarget != null ||
         inspectAvatarAttachmentsTarget != null ||
+        arSpatialInspectorSubject != null ||
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
@@ -1600,6 +1603,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
+    val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, pocketModeEnabled) { renderer.pocketModeEnabled = pocketModeEnabled }
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
@@ -1800,10 +1805,12 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
         renderer,
         cameraPassthroughState.isArCoreActive,
         cameraPassthroughState.liveLightMatchEnabled,
+        arSpatialInspectorSubject,
     ) {
+        val passthroughAllowed = arSpatialInspectorSubject == null
         renderer.setArCorePassthroughConfig(
-            enabled = cameraPassthroughState.isArCoreActive,
-            liveLightMatchEnabled = cameraPassthroughState.liveLightMatchEnabled,
+            enabled = passthroughAllowed && cameraPassthroughState.isArCoreActive,
+            liveLightMatchEnabled = passthroughAllowed && cameraPassthroughState.liveLightMatchEnabled,
         )
     }
     LaunchedEffect(renderer, hudLoupeModeEnabled, hudMacroRecordModeEnabled) {
@@ -2287,15 +2294,23 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
     layout = layoutVal
     layoutState = layoutStateVal
 
-    val syncWorldRenderState = remember(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
+    val syncWorldRenderState = remember(
+        owner,
+        isActive,
+        renderer,
+        keepWorldInBackground,
+        batterySaver,
+        arSpatialInspectorSubject,
+    ) {
         { resumed: Boolean, started: Boolean, inPip: Boolean ->
             isLifecycleResumed = resumed
-            val shouldRenderVisible = PictureInPicturePolicy.shouldRenderWorldViewport(
-                isActive = isActive,
-                isResumed = resumed,
-                isStarted = started,
-                isInPictureInPictureMode = inPip,
-            )
+            val shouldRenderVisible = arSpatialInspectorSubject == null &&
+                PictureInPicturePolicy.shouldRenderWorldViewport(
+                    isActive = isActive,
+                    isResumed = resumed,
+                    isStarted = started,
+                    isInPictureInPictureMode = inPip,
+                )
             host.worldInput.worldActive = shouldRenderVisible && !inPip
             if (shouldRenderVisible) {
                 if (inPip) {

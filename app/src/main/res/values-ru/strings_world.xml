@@ -1867,6 +1867,14 @@
     <string name="world_build_studio_features_section_physics">Физика</string>
     <string name="world_build_studio_features_section_projector">Проектор света</string>
     <string name="world_build_studio_features_section_reflection_probe">Зонд отражений</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">Макс. дистанция</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">Лимит: %1$sм</string>
+    <string name="world_build_studio_filter_movable_chip">Перемещаемые</string>
+    <string name="world_build_studio_filter_my_objects_chip">Мои объекты</string>
+    <string name="world_build_studio_filter_rejected_generic">Пропущено активными фильтрами выбора</string>
+    <string name="world_build_studio_filter_rejected_not_movable">Пропущено: объект заблокирован или неперемещаем</string>
+    <string name="world_build_studio_filter_rejected_not_owned">Пропущено: объект вам не принадлежит</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">Пропущено: объект дальше лимита выбора (%1$sм)</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Исправьте недопустимые числовые поля перед применением</string>
     <string name="world_build_studio_flag_locked">Заблокирован</string>
     <string name="world_build_studio_flag_phantom">Фантомный</string>
@@ -1883,13 +1891,14 @@
     <string name="world_build_studio_grid_frame_world">Мир</string>
     <string name="world_build_studio_grid_options">Параметры сетки</string>
     <string name="world_build_studio_grid_options_saved_status">Параметры сетки сохранены</string>
-    <string name="world_build_studio_grid_options_title">Параметры сетки</string>
+    <string name="world_build_studio_grid_options_title">Параметры сетки и выбора</string>
     <string name="world_build_studio_grid_precision_dec_cd">Уменьшить точность</string>
     <string name="world_build_studio_grid_precision_inc_cd">Увеличить точность</string>
     <string name="world_build_studio_grid_reference_label">Опорный объект</string>
     <string name="world_build_studio_grid_reference_none">Выберите прим в качестве опорного</string>
     <string name="world_build_studio_grid_rotation_step_label">Шаг вращения (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">Введите значение от 0,01 до 359,99</string>
+    <string name="world_build_studio_grid_section_title">Сетка</string>
     <string name="world_build_studio_grid_snap_off">Привязка</string>
     <string name="world_build_studio_grid_snap_on">Привязка: %1$sм</string>
     <string name="world_build_studio_grid_sub_units_label">Привязка к долям</string>
@@ -1901,6 +1910,7 @@
     <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
     <string name="world_build_studio_legacy_tint_color">Цвет оттенка</string>
+    <string name="world_build_studio_limit_select_distance_label">Ограничить дистанцию выбора</string>
     <string name="world_build_studio_link">Связать</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">Связано %1$d прим (корень #%2$d)</item>
@@ -1938,6 +1948,9 @@
     <string name="world_build_studio_mapping">Проекция</string>
     <string name="world_build_studio_mapping_default">По умолчанию</string>
     <string name="world_build_studio_mapping_planar">Планарная</string>
+    <string name="world_build_studio_max_select_distance_label">Макс. дистанция выбора (м)</string>
+    <string name="world_build_studio_max_select_distance_range_error">Введите значение от 1 до 256</string>
+    <string name="world_build_studio_max_select_distance_range_hint">Диапазон: от 1 до 256 м от аватара</string>
     <string name="world_build_studio_media_active_title">Активное медиа · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Активное медиа · Авторазмер</string>
     <string name="world_build_studio_media_align_uv">Выровнять UV</string>
@@ -2205,6 +2218,11 @@
         <item quantity="many">Остановлены скрипты (%1$d) в %2$s</item>
         <item quantity="other">Остановлены скрипты (%1$d) в %2$s</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">Выбирать только перемещаемые объекты</string>
+    <string name="world_build_studio_select_movable_only_summary">Пропускать заблокированные и неперемещаемые объекты</string>
+    <string name="world_build_studio_select_owned_only_label">Выбирать только мои объекты</string>
+    <string name="world_build_studio_select_owned_only_summary">Игнорировать примы других жителей</string>
+    <string name="world_build_studio_selection_filters_section_title">Фильтры выбора</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">Выбран %1$d прим · #%2$d</item>
         <item quantity="few">Выбраны %1$d прима · Корень #%2$d</item>
