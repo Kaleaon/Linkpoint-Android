@@ -641,7 +641,10 @@ internal fun NonWorldSplitHost(
             }
         },
         secondaryContent = { paneModifier ->
-            CompositionLocalProvider(LocalNonWorldSplitSelection provides selectionState) {
+            CompositionLocalProvider(
+                LocalNonWorldSplitSelection provides selectionState,
+                LocalInSplitCockpitPane provides true,
+            ) {
                 Box(
                     modifier = paneModifier.testTag("non_world_split_secondary_pane"),
                 ) {

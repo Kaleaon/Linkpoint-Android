@@ -2111,6 +2111,8 @@ internal fun PipBoyInventoryTerminalBody(
         val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val splitSelection = LocalNonWorldSplitSelection.current
         val isSplitHostActive = splitSelection?.isSplitDetailPaneActive == true
+        val isSplitSecondaryPaneVisible =
+            splitSelection?.isSplitSecondaryPaneVisible == true || isSplitHostActive
         val dockInventoryThumbTabsAtBottom = shouldDockInventoryThumbTabsAtBottom(
             useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
             inSplitPane = LocalInSplitCockpitPane.current,
@@ -2120,7 +2122,7 @@ internal fun PipBoyInventoryTerminalBody(
                 .fillMaxSize()
                 .testTag("inventory_screen_content"),
         ) {
-            val isWidePipBoy = !isSplitHostActive && maxWidth >= PIPBOY_TERMINAL_WIDE_MIN_WIDTH
+            val isWidePipBoy = !isSplitSecondaryPaneVisible && maxWidth >= PIPBOY_TERMINAL_WIDE_MIN_WIDTH
             LaunchedEffect(imeOpen, isWidePipBoy) {
                 if (imeOpen && !isWidePipBoy) {
                     pipBoyInspectorExpanded = false

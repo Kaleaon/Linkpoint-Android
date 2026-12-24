@@ -16301,11 +16301,10 @@ class ViewerSession(
     // poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
     // for it. Same sentinel set the mesh/material/anim/settings/sound
     // fetchers refuse.
-    private fun isSentinelTextAssetId(assetId: UUID): Boolean =
-        assetId == Messages.NULL_UUID ||
-            assetId == FaceAppearance.BLANK_ID ||
-            AvatarTextureSlots.isInvisibleTexture(assetId) ||
-            AvatarTextureSlots.isBomSentinel(assetId)
+    private fun isSentinelTextAssetId(assetId: UUID): Boolean = assetId == Messages.NULL_UUID ||
+        assetId == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        AvatarTextureSlots.isBomSentinel(assetId)
 
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
         if (isSentinelTextAssetId(assetId)) {
@@ -33761,6 +33760,19 @@ class ViewerSession(
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): ByteArray {
+        // The null UUID and the blank/invisible/BoM texture sentinels can
+        // never name a task prim or a task-inventory item: refuse before
+        // sending a TransferRequest the simulator can only reject (or, for
+        // a poisoned record, misroute). A sentinel owner falls back to the
+        // agent like a null/masked owner, and a sentinel asset id is
+        // treated as masked -- the transfer is identified by task + item,
+        // exactly as when the simulator masks the asset UUID to UUID(0, 0).
+        if (isSentinelTextAssetId(taskId)) {
+            throw java.io.IOException("This task item has no readable task ID.")
+        }
+        if (isSentinelTextAssetId(itemId)) {
+            throw java.io.IOException("This task item has no readable item ID.")
+        }
         requireConnected()
         val c = circuit ?: throw java.io.IOException("Not connected to simulator")
         val transferId = UUID.randomUUID()
@@ -33769,8 +33781,9 @@ class ViewerSession(
         var completed = false
         try {
             val effectiveOwner =
-                ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L } ?: agentId
-            val effectiveAsset = assetId ?: UUID(0L, 0L)
+                ownerId?.takeUnless { isSentinelTextAssetId(it) } ?: agentId
+            val effectiveAsset =
+                assetId?.takeUnless { isSentinelTextAssetId(it) } ?: UUID(0L, 0L)
             c.send(
                 Messages.transferSimInvItemRequest(
                     transferId = transferId,
@@ -33863,7 +33876,9 @@ class ViewerSession(
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): ParsedNotecard {
-        val readableAssetId = assetId?.takeIf { it != Messages.NULL_UUID }
+        // A sentinel asset id is masked, not readable: fall back to the
+        // task transfer instead of failing the ViewerAsset fetch.
+        val readableAssetId = assetId?.takeUnless { isSentinelTextAssetId(it) }
         if (readableAssetId != null) {
             return fetchNotecardByAssetId(readableAssetId)
         }
