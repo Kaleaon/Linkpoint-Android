@@ -199,12 +199,15 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                 return lenSq > 1e-8 ? (n * inversesqrt(lenSq)) : vec3(0.0, 0.0, 1.0);
             }
 
-            ${d.highp} float computeSignedCoc(vec2 uv) {
-                ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, uv).r;
-                ${d.highp} float linearD = linearizeDepth(rawDepth);
+            ${d.highp} float computeSignedCocFromLinearDepth(${d.highp} float linearD) {
                 ${d.highp} float distDelta = abs(linearD - uDofFocusDistance);
                 ${d.highp} float signDir = (linearD < uDofFocusDistance) ? -1.0 : 1.0;
                 return signDir * clamp((distDelta / max(uDofFocusDistance, 0.5)) * uDofCocScale, 0.0, 1.0);
+            }
+
+            ${d.highp} float computeSignedCoc(vec2 uv) {
+                ${d.highp} float rawDepth = ${d.texFn}(uDepthTex, uv).r;
+                return computeSignedCocFromLinearDepth(linearizeDepth(rawDepth));
             }
 
             float computeCoc(vec2 uv) {
@@ -359,7 +362,7 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                     ${d.outAssign} = vec4(sum * (0.65 / 12.0), 1.0);
                 } else if (uPassMode == 3 || uPassMode == 4) {
                     ${d.highp} float centerDepth = linearizeDepth(${d.texFn}(uDepthTex, vUv).r);
-                    float centerSignedCoc = computeSignedCoc(vUv);
+                    float centerSignedCoc = computeSignedCocFromLinearDepth(centerDepth);
                     float centerCoc = abs(centerSignedCoc);
                     vec2 stepVec = uTexelSize * (0.65 + centerCoc * 2.6);
                     vec3 centerRaw = ${d.texFn}(uSceneTex, vUv).rgb;
@@ -368,25 +371,29 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                     vec3 sum = centerCol * totalWeight;
 
                     vec2 uvP1 = clamp(vUv + stepVec * 1.3846, vec2(0.001), vec2(0.999));
-                    float wP1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvP1).r), computeSignedCoc(uvP1));
+                    ${d.highp} float depthP1 = linearizeDepth(${d.texFn}(uDepthTex, uvP1).r);
+                    float wP1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, depthP1, computeSignedCocFromLinearDepth(depthP1));
                     vec3 tapP1 = ${d.texFn}(uSceneTex, uvP1).rgb;
                     sum += ((uPassMode == 3) ? decodeSceneInput(tapP1) : tapP1) * wP1;
                     totalWeight += wP1;
 
                     vec2 uvM1 = clamp(vUv - stepVec * 1.3846, vec2(0.001), vec2(0.999));
-                    float wM1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvM1).r), computeSignedCoc(uvM1));
+                    ${d.highp} float depthM1 = linearizeDepth(${d.texFn}(uDepthTex, uvM1).r);
+                    float wM1 = 0.316216 * dofTapWeight(centerDepth, centerSignedCoc, depthM1, computeSignedCocFromLinearDepth(depthM1));
                     vec3 tapM1 = ${d.texFn}(uSceneTex, uvM1).rgb;
                     sum += ((uPassMode == 3) ? decodeSceneInput(tapM1) : tapM1) * wM1;
                     totalWeight += wM1;
 
                     vec2 uvP2 = clamp(vUv + stepVec * 3.2308, vec2(0.001), vec2(0.999));
-                    float wP2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvP2).r), computeSignedCoc(uvP2));
+                    ${d.highp} float depthP2 = linearizeDepth(${d.texFn}(uDepthTex, uvP2).r);
+                    float wP2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, depthP2, computeSignedCocFromLinearDepth(depthP2));
                     vec3 tapP2 = ${d.texFn}(uSceneTex, uvP2).rgb;
                     sum += ((uPassMode == 3) ? decodeSceneInput(tapP2) : tapP2) * wP2;
                     totalWeight += wP2;
 
                     vec2 uvM2 = clamp(vUv - stepVec * 3.2308, vec2(0.001), vec2(0.999));
-                    float wM2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, linearizeDepth(${d.texFn}(uDepthTex, uvM2).r), computeSignedCoc(uvM2));
+                    ${d.highp} float depthM2 = linearizeDepth(${d.texFn}(uDepthTex, uvM2).r);
+                    float wM2 = 0.070270 * dofTapWeight(centerDepth, centerSignedCoc, depthM2, computeSignedCocFromLinearDepth(depthM2));
                     vec3 tapM2 = ${d.texFn}(uSceneTex, uvM2).rgb;
                     sum += ((uPassMode == 3) ? decodeSceneInput(tapM2) : tapM2) * wM2;
                     totalWeight += wM2;

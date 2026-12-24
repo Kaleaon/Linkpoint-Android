@@ -1059,6 +1059,7 @@ internal fun InventoryActionBottomSheet(
                     caps = caps,
                     rlvaAllowsShare = rlvaAllowsShare,
                     onShare = onShare,
+                    activeWornItemIds = activeWornItemIds,
                 )
 
                 InventoryActionSheetLinkItems(

@@ -670,6 +670,9 @@
     <plurals name="upload_local_texture_promoted_status">
         <item quantity="other">\"%1$s\" 업로드 완료, %2$d개 프림을 서버 텍스처 UUID로 업데이트했습니다.</item>
     </plurals>
+    <plurals name="upload_local_texture_promotion_shortfall_status">
+        <item quantity="other">\"%1$s\" 업로드 완료, 그러나 바인딩된 프림 %3$d개 중 %2$d개에만 서버 텍스처 UUID가 전송되었습니다 — 나머지는 그리드에서 업데이트되지 않았습니다.</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">사운드 클립 녹음</string>
     <string name="upload_mic_discard_body">지금 닫으면 저장하지 않은 사운드 클립이 삭제됩니다.</string>
