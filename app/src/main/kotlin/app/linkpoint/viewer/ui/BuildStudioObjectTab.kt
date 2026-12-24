@@ -45,6 +45,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.BuildTransformClipboard
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -913,7 +914,7 @@ internal fun BuildStudioAddItemDialog(
                                     }
                                 },
                         ) {
-                            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Column(Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)) {
                                 Text(
                                     invItem.name,
                                     style = MaterialTheme.typography.bodyMedium,
