@@ -2307,6 +2307,50 @@ internal fun resolveBevel3DColors(
     )
 }
 
+internal fun DrawScope.drawMiteredBevelRing(
+    width: Float,
+    height: Float,
+    inset: Float,
+    thickness: Float,
+    topLeftColor: Color,
+    bottomRightColor: Color,
+    topLeftPath: Path,
+    bottomRightPath: Path,
+) {
+    val left = inset
+    val top = inset
+    val right = width - inset
+    val bottom = height - inset
+    val innerLeft = left + thickness
+    val innerTop = top + thickness
+    val innerRight = right - thickness
+    val innerBottom = bottom - thickness
+
+    // Unified top + left mitered bevel polygon: seamless top-left corner,
+    // 45-degree mitered joins at top-right and bottom-left corners.
+    topLeftPath.rewind()
+    topLeftPath.moveTo(left, bottom)
+    topLeftPath.lineTo(left, top)
+    topLeftPath.lineTo(right, top)
+    topLeftPath.lineTo(innerRight, innerTop)
+    topLeftPath.lineTo(innerLeft, innerTop)
+    topLeftPath.lineTo(innerLeft, innerBottom)
+    topLeftPath.close()
+    drawPath(path = topLeftPath, color = topLeftColor)
+
+    // Unified bottom + right mitered bevel polygon: seamless bottom-right corner,
+    // 45-degree mitered joins meeting top-left at top-right and bottom-left corners.
+    bottomRightPath.rewind()
+    bottomRightPath.moveTo(right, top)
+    bottomRightPath.lineTo(right, bottom)
+    bottomRightPath.lineTo(left, bottom)
+    bottomRightPath.lineTo(innerLeft, innerBottom)
+    bottomRightPath.lineTo(innerRight, innerBottom)
+    bottomRightPath.lineTo(innerRight, innerTop)
+    bottomRightPath.close()
+    drawPath(path = bottomRightPath, color = bottomRightColor)
+}
+
 internal class Bevel3DFrameNode(
     private var sunken: Boolean,
     private var lightEdge: Color?,
@@ -2441,50 +2485,6 @@ internal class Bevel3DFrameNode(
                 )
             }
         }
-    }
-
-    private fun DrawScope.drawMiteredBevelRing(
-        width: Float,
-        height: Float,
-        inset: Float,
-        thickness: Float,
-        topLeftColor: Color,
-        bottomRightColor: Color,
-        topLeftPath: Path,
-        bottomRightPath: Path,
-    ) {
-        val left = inset
-        val top = inset
-        val right = width - inset
-        val bottom = height - inset
-        val innerLeft = left + thickness
-        val innerTop = top + thickness
-        val innerRight = right - thickness
-        val innerBottom = bottom - thickness
-
-        // Unified top + left mitered bevel polygon: seamless top-left corner,
-        // 45-degree mitered joins at top-right and bottom-left corners.
-        topLeftPath.rewind()
-        topLeftPath.moveTo(left, bottom)
-        topLeftPath.lineTo(left, top)
-        topLeftPath.lineTo(right, top)
-        topLeftPath.lineTo(innerRight, innerTop)
-        topLeftPath.lineTo(innerLeft, innerTop)
-        topLeftPath.lineTo(innerLeft, innerBottom)
-        topLeftPath.close()
-        drawPath(path = topLeftPath, color = topLeftColor)
-
-        // Unified bottom + right mitered bevel polygon: seamless bottom-right corner,
-        // 45-degree mitered joins meeting top-left at top-right and bottom-left corners.
-        bottomRightPath.rewind()
-        bottomRightPath.moveTo(right, top)
-        bottomRightPath.lineTo(right, bottom)
-        bottomRightPath.lineTo(left, bottom)
-        bottomRightPath.lineTo(innerLeft, innerBottom)
-        bottomRightPath.lineTo(innerRight, innerBottom)
-        bottomRightPath.lineTo(innerRight, innerTop)
-        bottomRightPath.close()
-        drawPath(path = bottomRightPath, color = bottomRightColor)
     }
 
     private fun DrawScope.drawRoundedBevelRing(
