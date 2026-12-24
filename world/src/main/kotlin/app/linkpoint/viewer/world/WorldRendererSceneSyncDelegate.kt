@@ -2806,6 +2806,7 @@ internal class WorldRendererSceneSyncDelegate(
             val extAnisotropyKhr = extPbr?.anisotropyKhr
             val useBomSkinSubsurface = isNonPbrBomSkinFace(
                 isBom = isBom,
+                bomSlot = effectiveResolvedBase.bomSlot,
                 pbr = resolved,
                 legacyMaterial = legacyMat,
                 hud = hud,

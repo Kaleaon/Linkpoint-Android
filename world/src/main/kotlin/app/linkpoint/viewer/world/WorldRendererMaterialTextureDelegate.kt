@@ -294,13 +294,16 @@ internal class WorldRendererMaterialTextureDelegate(
                     (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT) != isLitRefractionAllowed()
                 val bomSkinSssEligible = isNonPbrBomSkinFace(
                     isBom = isBom,
+                    bomSlot = resolvedBase.bomSlot,
                     pbr = pbr,
                     legacyMaterial = legacyMat,
                     hud = hud,
                     fullbright = app?.fullbright == true,
                     shininess = app?.shininess ?: 0,
                 )
-                val bomSkinSssTierChanged = bomSkinSssEligible && (
+                val appliedBomSss = d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS ||
+                    d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+                val bomSkinSssTierChanged = (!bomSkinSssEligible && appliedBomSss) || bomSkinSssEligible && (
                     (d.appliedShaderPath[i] == "prim_lit" && isAvatarSkinSubsurfaceAllowed(masked = false)) ||
                         (d.appliedShaderPath[i] == "prim_lit_mask" && isAvatarSkinSubsurfaceAllowed(masked = true)) ||
                         (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS && !isAvatarSkinSubsurfaceAllowed(masked = false)) ||
