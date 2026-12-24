@@ -100,7 +100,6 @@ class UiSemanticTokenGuardrailTest {
         "GesturesScreen.kt" to 1,
         "LookCompareOverlay.kt" to 1,
         "MapScreen.kt" to 1,
-        "PeopleScreens.kt" to 2,
         "PhototoolsDrawer.kt" to 2,
         "PresenceAndLogsUi.kt" to 1,
         "Root.kt" to 2,
@@ -139,6 +138,7 @@ class UiSemanticTokenGuardrailTest {
     private val iconTintAssignmentLineRegex = Regex("""\btint\s*=""")
     private val selfTintedSemanticFillHelperExemptFiles = setOf(
         "components/AccessibleControls.kt",
+        "components/ThemedInlineStatusBanner.kt",
     )
 
     /**
@@ -431,7 +431,7 @@ class UiSemanticTokenGuardrailTest {
 
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
-        "components/AccessibleControls.kt",
+        "components/AccessibleModalOverlayHost.kt",
     )
 
     private val rawDropdownMenuExemptFiles = setOf(

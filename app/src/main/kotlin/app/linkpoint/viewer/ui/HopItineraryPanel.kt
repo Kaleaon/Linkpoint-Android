@@ -20,10 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
@@ -562,7 +561,7 @@ private fun HopItineraryStopRow(
             Icon(
                 imageVector = when {
                     isVisited -> LinkpointIcons.Action.SelectChecked
-                    isDeferred -> Icons.Filled.Schedule
+                    isDeferred -> LinkpointIcons.Status.PresenceAway
                     else -> Icons.Filled.CheckBoxOutlineBlank
                 },
                 contentDescription = stringResource(
@@ -614,10 +613,11 @@ private fun HopItineraryStopRow(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("hop_stop_teleport_${stop.id}"),
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             Icon(
-                imageVector = Icons.Filled.Explore,
+                imageVector = LinkpointIcons.World.Compass,
                 contentDescription = stringResource(R.string.hop_itinerary_teleport_stop_cd, stop.title),
-                tint = if (canTeleport) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                tint = if (canTeleport) cs.primary else stateTokens.iconButtonDisabledContentColor,
             )
         }
 

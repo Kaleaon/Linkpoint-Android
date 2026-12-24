@@ -649,7 +649,7 @@ private fun clampFrostedHeaderTintAlpha(
     panelEnvelope: List<Color>,
     isLight: Boolean,
 ): Color {
-    val anchorInk = if (isLight) Color.Black else Color.White // guardrail-allow-hardcoded-color: WCAG contrast anchor
+    val anchorInk = ColorContrast.anchorInk(isLight)
     fun passes(alpha: Float): Boolean {
         val tint = accentColor.copy(alpha = alpha)
         return panelEnvelope.all { bg ->
@@ -2139,9 +2139,7 @@ internal fun hudSurfaceColors(
             val isLight = if (containerColorOverride == null) {
                 extra?.isLight ?: (ColorContrast.relativeLuminance(baseBg) >= 0.35)
             } else {
-                val blackAnchor = Color.Black // guardrail-allow-hardcoded-color: WCAG luminance anchor
-                val whiteAnchor = Color.White // guardrail-allow-hardcoded-color: WCAG luminance anchor
-                ColorContrast.contrastRatio(blackAnchor, baseBg) > ColorContrast.contrastRatio(whiteAnchor, baseBg)
+                ColorContrast.highestContrastAnchor(baseBg) == ColorContrast.anchorInk(isLight = true)
             }
             val frostedBaseTint = if (resolved.paletteOverlayEnabled) {
                 applyLiquidGlassOverlayTint(
@@ -3325,11 +3323,25 @@ internal fun resolveMacAquaHudChipGel(
         cornerRadius = 24.dp,
     )
     if (enabled) return resolved
-    val disabledBase = resolved.base.copy(alpha = 0.38f)
-    return resolved.copy(
-        base = disabledBase,
-        contentColor = colorScheme.onSurface.copy(alpha = 0.38f),
-        specularPeakSurface = macAquaGelSpecularPeak(disabledBase, resolved.highlight),
+    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+    val disabledBase = ColorContrast.blend(
+        surfaceOpaque,
+        resolved.base.copy(alpha = 1f),
+        ThemedControlStateTokens.DISABLED_ALPHA,
+    )
+    return resolveMacAquaGelStyle(
+        containerColor = disabledBase,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight.copy(alpha = specularHighlight.alpha * 0.55f),
+        foreground = ColorContrast.blend(
+            resolved.contentColor ?: colorScheme.onSurface,
+            disabledBase,
+            0.32f,
+        ),
+        alternateForeground = colorScheme.onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 24.dp,
     )
 }
 
@@ -3498,8 +3510,15 @@ fun ThemedHudChip(
     } else {
         null
     }
+    val stateTokens = rememberThemedControlStateTokens()
     val effectiveFg = macAquaChipGel?.contentColor
-        ?: if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
+        ?: if (enabled) {
+            fg
+        } else if (isActive) {
+            stateTokens.chipDisabledSelectedContentColor
+        } else {
+            stateTokens.chipDisabledContentColor
+        }
     val skeuomorphChipElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && enabled) {
         if (isActive) {
             (resolvedLook.cardElevation * 0.35f).coerceAtLeast(1.dp)

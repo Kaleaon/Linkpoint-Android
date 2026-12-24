@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.GraphicEq
@@ -978,7 +977,7 @@ private fun bulkIconForKind(kind: UploadAssetKind?): ImageVector = when (kind) {
     UploadAssetKind.IMAGE -> LinkpointIcons.Inventory.Texture
     UploadAssetKind.SOUND -> Icons.Filled.GraphicEq
     UploadAssetKind.ANIMATION -> LinkpointIcons.Avatar.Walk
-    UploadAssetKind.MATERIAL -> Icons.Filled.AutoAwesome
+    UploadAssetKind.MATERIAL -> LinkpointIcons.System.EffectsSparkle
     UploadAssetKind.TEXT -> LinkpointIcons.Inventory.Notecard
     UploadAssetKind.MESH, null -> LinkpointIcons.Status.Warning
 }

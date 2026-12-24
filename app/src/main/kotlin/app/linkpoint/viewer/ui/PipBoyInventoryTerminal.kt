@@ -568,7 +568,7 @@ internal fun PipBoyInventoryCommandBar(
                             }
                         }
                     },
-                    leadingIcon = { Icon(LinkpointIcons.System.Sliders, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(LinkpointIcons.System.SlidersHorizontal, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     shape = look.badgeShape,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1594,7 +1594,10 @@ internal fun PipBoyInventoryThumbTabs(
                     shape = look.navIndicatorShape,
                     containerColor = if (selected) cs.primary else Color.Transparent,
                     contentColor = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-                    border = LocalLinkpointLook.current.borderStroke(color = if (selected) cs.primary else cs.primary.copy(alpha = 0.45f), width = ruleWidth),
+                    border = look.borderStroke(
+                        color = if (selected) cs.primary else cs.primary.copy(alpha = 0.45f),
+                        width = ruleWidth,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
                         .linkpointBringIntoViewOnFocus()
@@ -2555,7 +2558,7 @@ internal fun InventoryUtilityChipRow(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = LinkpointIcons.System.Sliders,
+                        imageVector = LinkpointIcons.System.SlidersHorizontal,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

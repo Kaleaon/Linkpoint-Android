@@ -204,7 +204,7 @@ jobs:
 
       - name: Restore Gradle configuration cache (core-and-mockgrid)
         id: restore-config-cache
-        if: github.event_name != 'pull_request' || needs.preflight.outputs.spotless != 'true' || needs.preflight.outputs.spotless_full == 'true'
+        if: github.event_name != 'pull_request' || needs.detect-changes.outputs.spotless != 'true' || needs.detect-changes.outputs.spotless_full == 'true'
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: core-and-mockgrid-spotless-${{ needs.detect-changes.outputs.spotless }}-core-${{ needs.detect-changes.outputs.core }}-mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}
@@ -651,7 +651,7 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
         with:
-          include-ndk: true
+          include-ndk: false
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0

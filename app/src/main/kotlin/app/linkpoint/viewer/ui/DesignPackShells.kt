@@ -1475,14 +1475,7 @@ internal fun resolveStargateTabChromeColors(
         ) {
             Triple(dualSurfaceBorder, activeBg, defaultActiveContent)
         } else {
-            val borderAnchor = if (
-                ColorContrast.contrastRatio(Color.White, outerBg) >= // guardrail-allow-hardcoded-color: WCAG contrast anchor
-                ColorContrast.contrastRatio(Color.Black, outerBg) // guardrail-allow-hardcoded-color: WCAG contrast anchor
-            ) {
-                Color.White // guardrail-allow-hardcoded-color: WCAG contrast anchor
-            } else {
-                Color.Black // guardrail-allow-hardcoded-color: WCAG contrast anchor
-            }
+            val borderAnchor = ColorContrast.highestContrastAnchor(outerBg)
             val adjustedContainer = ColorContrast.ensureMinContrast(
                 fg = activeBg,
                 bg = borderAnchor,

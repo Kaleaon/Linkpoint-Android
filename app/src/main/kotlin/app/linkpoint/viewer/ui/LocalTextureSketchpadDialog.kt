@@ -84,6 +84,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -552,10 +553,11 @@ internal fun LocalTextureSketchpadDialog(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("sketchpad_clear_btn"),
                 ) {
+                    val stateTokens = rememberThemedControlStateTokens()
                     Icon(
                         Icons.Filled.DeleteSweep,
                         contentDescription = stringResource(R.string.sketchpad_clear_cd),
-                        tint = if (canClear) cs.error else cs.onSurface.copy(alpha = 0.38f),
+                        tint = if (canClear) cs.error else stateTokens.destructiveDisabledContentColor,
                     )
                 }
                 ThemedIconButton(
