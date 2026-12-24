@@ -24,6 +24,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
@@ -633,7 +634,9 @@ class WorldChatBarTest {
         val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
         val stringsWorld = read("src/main/res/values/strings_world.xml")
 
-        assertTrue("WorldChatBar must collect chatUnreadState", chatBar.contains("host.session.chatUnreadState.collectAsStateWithLifecycle()"))
+        assertTrue("WorldChatBar must collect unreadLocalChat", chatBar.contains("host.session.unreadLocalChat.collectAsStateWithLifecycle()"))
+        assertFalse("WorldChatBar must not collect aggregate chatUnreadState at root", "host.session.chatUnreadState" in chatBar)
+        assertFalse("WorldChatBar must not allocate full-history localLines list", "val localLines =" in chatBar)
         assertTrue("WorldChatBar must call markLocalChatRead()", chatBar.contains("host.session.markLocalChatRead()"))
         assertTrue("WorldChatBar must format unread badge with formatShellBadgeCount", chatBar.contains("formatShellBadgeCount("))
         assertTrue("WorldChatBar must check rememberReducedMotionEnabled()", chatBar.contains("rememberReducedMotionEnabled()"))
@@ -1810,5 +1813,250 @@ class WorldChatBarTest {
                 )
             }
         }
+    }
+
+    private class CountingChatList(private val delegate: List<ChatEntry>) : AbstractList<ChatEntry>() {
+        var reads: Long = 0L
+            private set
+
+        override val size: Int
+            get() = delegate.size
+
+        override fun get(index: Int): ChatEntry {
+            reads++
+            return delegate[index]
+        }
+    }
+
+    @Test
+    fun collectRecentLocalLinesPreservesChronologicalOrderFiltersImAndMutedAndBoundsTailReads() {
+        val mutedSender = UUID.randomUUID()
+        val normalSender = UUID.randomUUID()
+        val entries = (1L..1_000L).map { id ->
+            val kind = when {
+                id % 5L == 0L -> ChatKind.IM
+                id % 7L == 0L -> ChatKind.OBJECT_IM
+                id % 11L == 0L -> ChatKind.SYSTEM
+                else -> ChatKind.LOCAL
+            }
+            val sender = if (id % 6L == 0L) mutedSender else normalSender
+            testChatEntry(
+                id = id,
+                kind = kind,
+                fromId = if (kind == ChatKind.SYSTEM) null else sender,
+                fromName = if (kind == ChatKind.SYSTEM) "System" else "Sender $id",
+                text = "Line $id",
+            )
+        }
+        val mutedIds = setOf(mutedSender)
+        val expected = entries
+            .filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM }
+            .filter { it.fromId == null || it.fromId !in mutedIds }
+            .takeLast(WORLD_CHAT_MINI_FEED_LIMIT)
+
+        val counting = CountingChatList(entries)
+        val actual = collectRecentLocalLines(counting, mutedIds)
+
+        assertEquals(expected, actual)
+        assertEquals(WORLD_CHAT_MINI_FEED_LIMIT, actual.size)
+        assertTrue(
+            "Expected bounded tail scan (<= 40 reads on 1,000 entries), got ${counting.reads}",
+            counting.reads <= 40L,
+        )
+        assertTrue(collectRecentLocalLines(emptyList(), mutedIds).isEmpty())
+        assertTrue(collectRecentLocalLines(entries, mutedIds, limit = 0).isEmpty())
+    }
+
+    @Test
+    fun nearbyChatToastQueueHandlesLargeBurstsRingBufferEvictionAndTailOnlyReads() {
+        val mutedSender = UUID.randomUUID()
+        val normalSender = UUID.randomUUID()
+        val queue = NearbyChatToastQueue()
+
+        val initial = (1L..1_000L).map { id ->
+            testChatEntry(id = id, kind = ChatKind.LOCAL, fromId = normalSender, text = "History $id")
+        }
+        assertTrue(queue.ingest(initial, mutedIds = setOf(mutedSender), nowMs = 1_000L).isEmpty())
+
+        // Burst of 20 mixed entries (> 12 mini-feed limit) still reaches toast queue via allChat.
+        val burstEntries = (1_001L..1_020L).map { id ->
+            val kind = if (id % 4L == 0L) ChatKind.IM else ChatKind.LOCAL
+            val from = if (id == 1_019L) mutedSender else normalSender
+            testChatEntry(id = id, kind = kind, fromId = from, text = "Burst $id")
+        }
+        val withBurst = CountingChatList(initial + burstEntries)
+        val afterBurst = queue.ingest(withBurst, mutedIds = setOf(mutedSender), nowMs = 2_000L)
+        assertEquals(listOf(1_015L, 1_017L, 1_018L), afterBurst.map { it.entry.id })
+        assertTrue(
+            "Expected tail-only scan for 20-entry burst (<= 60 reads), got ${withBurst.reads}",
+            withBurst.reads <= 60L,
+        )
+
+        // Ring-buffer eviction drops oldest 50 head entries and appends 1 new local entry.
+        val evictedWindow = (initial + burstEntries).drop(50) +
+            testChatEntry(id = 1_021L, kind = ChatKind.LOCAL, fromId = normalSender, text = "After eviction")
+        val countingEvicted = CountingChatList(evictedWindow)
+        val afterEviction = queue.ingest(countingEvicted, mutedIds = setOf(mutedSender), nowMs = 3_000L)
+        assertEquals(listOf(1_017L, 1_018L, 1_021L), afterEviction.map { it.entry.id })
+        assertTrue(
+            "Expected O(1) tail scan after ring-buffer eviction (<= 5 reads), got ${countingEvicted.reads}",
+            countingEvicted.reads <= 5L,
+        )
+    }
+
+    @Test
+    fun worldChatBarTailFirstMicrobenchmarkComparesBaselineFullScanAt1000Entries() {
+        val mutedSender = UUID.randomUUID()
+        val normalSender = UUID.randomUUID()
+        val mutedIds = setOf(mutedSender)
+        val historySize = 1_000
+        val arrivalCount = 500
+
+        fun buildEntry(id: Long): ChatEntry {
+            val kind = when {
+                id % 5L == 0L -> ChatKind.IM
+                id % 9L == 0L -> ChatKind.OBJECT_IM
+                id % 13L == 0L -> ChatKind.SYSTEM
+                else -> ChatKind.LOCAL
+            }
+            val fromId = when {
+                kind == ChatKind.SYSTEM -> null
+                id % 11L == 0L -> mutedSender
+                else -> normalSender
+            }
+            return testChatEntry(
+                id = id,
+                kind = kind,
+                fromId = fromId,
+                fromName = if (kind == ChatKind.SYSTEM) "System" else "Resident ${id % 20L}",
+                text = "Message $id",
+            )
+        }
+
+        val initialWindow = ArrayList<ChatEntry>(historySize).apply {
+            for (id in 1L..historySize.toLong()) {
+                this += buildEntry(id)
+            }
+        }
+        val arrivalSnapshots = ArrayList<List<ChatEntry>>(arrivalCount)
+        val rolling = ArrayList(initialWindow)
+        for (step in 1..arrivalCount) {
+            val _ = rolling.removeAt(0)
+            rolling += buildEntry(historySize.toLong() + step.toLong())
+            arrivalSnapshots += ArrayList(rolling)
+        }
+
+        fun runBaselinePass(countVisits: Boolean): Pair<Long, Long> {
+            val toastLastSeen = longArrayOf(initialWindow.maxOf { it.id })
+            val toastActive = ArrayList<NearbyChatToastItem>()
+            val coalescerLastSeen = longArrayOf(initialWindow.maxOf { it.id })
+            var totalVisits = 0L
+            var checksum = 0L
+            val t0 = System.nanoTime()
+            for (step in 0 until arrivalCount) {
+                val raw = arrivalSnapshots[step]
+                val entries: List<ChatEntry> = if (countVisits) CountingChatList(raw) else raw
+                val localLines = ArrayList<ChatEntry>(entries.size)
+                for (i in 0 until entries.size) {
+                    val e = entries[i]
+                    if (isWorldChatLocalKind(e.kind) && (e.fromId == null || e.fromId !in mutedIds)) {
+                        localLines += e
+                    }
+                }
+                val recent = if (localLines.size <= WORLD_CHAT_MINI_FEED_LIMIT) {
+                    localLines
+                } else {
+                    localLines.subList(localLines.size - WORLD_CHAT_MINI_FEED_LIMIT, localLines.size)
+                }
+                val nowMs = 10_000L + step * 100L
+                val _ = toastActive.removeAll { it.expiresAtMs <= nowMs }
+                for (i in 0 until localLines.size) {
+                    val e = localLines[i]
+                    if (e.id <= toastLastSeen[0]) continue
+                    toastLastSeen[0] = e.id
+                    if (!e.outgoing && e.text.isNotBlank()) {
+                        toastActive += NearbyChatToastItem(e, nowMs + NearbyChatToastQueue.DEFAULT_TIMEOUT_MS)
+                    }
+                }
+                while (toastActive.size > NearbyChatToastQueue.DEFAULT_MAX_VISIBLE) {
+                    val _ = toastActive.removeAt(0)
+                }
+                for (i in 0 until localLines.size) {
+                    val e = localLines[i]
+                    if (e.id <= coalescerLastSeen[0]) continue
+                    coalescerLastSeen[0] = e.id
+                }
+                if (countVisits) {
+                    totalVisits += (entries as CountingChatList).reads + (localLines.size.toLong() * 2L)
+                }
+                checksum += recent.size + toastActive.size
+                assertTrue(recent.size <= WORLD_CHAT_MINI_FEED_LIMIT)
+            }
+            val elapsed = System.nanoTime() - t0
+            assertTrue(checksum > 0L)
+            return elapsed to totalVisits
+        }
+
+        fun runTailFirstPass(countVisits: Boolean): Pair<Long, Long> {
+            val toastQueue = NearbyChatToastQueue()
+            val coalescer = ChatAnnouncementCoalescer(throttleMs = 1_500L)
+            assertTrue(toastQueue.ingest(initialWindow, mutedIds = mutedIds, nowMs = 1_000L).isEmpty())
+            assertFalse(coalescer.ingest(initialWindow, mutedIds = mutedIds, entryFilter = { isWorldChatLocalKind(it.kind) }))
+            var totalVisits = 0L
+            var checksum = 0L
+            val t0 = System.nanoTime()
+            for (step in 0 until arrivalCount) {
+                val raw = arrivalSnapshots[step]
+                val entries: List<ChatEntry> = if (countVisits) CountingChatList(raw) else raw
+                val recent = collectRecentLocalLines(entries, mutedIds)
+                val nowMs = 10_000L + step * 100L
+                val activeToasts = toastQueue.ingest(entries, mutedIds = mutedIds, nowMs = nowMs)
+                if (coalescer.ingest(entries, mutedIds = mutedIds, entryFilter = { isWorldChatLocalKind(it.kind) })) {
+                    val announced = coalescer.flush(nowMs)
+                    if (announced != null) checksum += announced.length
+                }
+                if (countVisits) {
+                    totalVisits += (entries as CountingChatList).reads
+                }
+                checksum += recent.size + activeToasts.size
+                assertTrue(recent.size <= WORLD_CHAT_MINI_FEED_LIMIT)
+            }
+            val elapsed = System.nanoTime() - t0
+            assertTrue(checksum > 0L)
+            return elapsed to totalVisits
+        }
+
+        // Warmup
+        repeat(3) {
+            val _ = runBaselinePass(countVisits = false)
+            val _ = runTailFirstPass(countVisits = false)
+        }
+
+        val (baselineNanos, _) = runBaselinePass(countVisits = false)
+        val (tailFirstNanos, _) = runTailFirstPass(countVisits = false)
+        val (_, baselineVisits) = runBaselinePass(countVisits = true)
+        val (_, tailFirstVisits) = runTailFirstPass(countVisits = true)
+
+        val baselineVisitsPerMsg = baselineVisits.toDouble() / arrivalCount
+        val tailFirstVisitsPerMsg = tailFirstVisits.toDouble() / arrivalCount
+        val baselineMs = baselineNanos / 1_000_000.0
+        val tailFirstMs = tailFirstNanos / 1_000_000.0
+        val speedup = baselineMs / tailFirstMs.coerceAtLeast(0.001)
+
+        println(
+            "BENCHMARK world_chat_bar_tail_scans_1000x500: " +
+                "baseline=${"%.2f".format(baselineMs)}ms (${"%.1f".format(baselineVisitsPerMsg)} visits/msg) " +
+                "tail_first=${"%.2f".format(tailFirstMs)}ms (${"%.1f".format(tailFirstVisitsPerMsg)} visits/msg) " +
+                "speedup=${"%.1f".format(speedup)}x",
+        )
+
+        assertTrue(
+            "Expected baseline to visit > 2,000 entries/msg, got $baselineVisitsPerMsg",
+            baselineVisitsPerMsg > 2_000.0,
+        )
+        assertTrue(
+            "Expected tail-first to visit < 40 entries/msg, got $tailFirstVisitsPerMsg",
+            tailFirstVisitsPerMsg < 40.0,
+        )
     }
 }
