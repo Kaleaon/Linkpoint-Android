@@ -1875,7 +1875,14 @@
     <string name="world_build_studio_grid_units_label">Unidades (m)</string>
     <string name="world_build_studio_grid_units_range_error">Introduce un valor entre 0,01 y 5,0</string>
     <string name="world_build_studio_hide_uuid">Ocultar UUID</string>
+    <string name="world_build_studio_hole_size_x">Tamaño del agujero X</string>
+    <string name="world_build_studio_hole_size_y">Tamaño del agujero Y</string>
     <string name="world_build_studio_hollow">Hueco</string>
+    <string name="world_build_studio_hollow_shape">Forma del hueco</string>
+    <string name="world_build_studio_hollow_shape_circle">Círculo</string>
+    <string name="world_build_studio_hollow_shape_default">Predeterminada</string>
+    <string name="world_build_studio_hollow_shape_square">Cuadrado</string>
+    <string name="world_build_studio_hollow_shape_triangle">Triángulo</string>
     <string name="world_build_studio_inspect">Inspeccionar</string>
     <string name="world_build_studio_invalid_number_error">Número no válido</string>
     <string name="world_build_studio_invalid_uuid_error">Ingrese un UUID válido de 36 caracteres o elija el Inventario.</string>
@@ -2092,9 +2099,11 @@
     <string name="world_build_studio_prev_part">Parte anterior</string>
     <string name="world_build_studio_price_l">Precio (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Esculpido</string>
     <string name="world_build_studio_profile_cut_begin">Inicio de corte de perfil</string>
     <string name="world_build_studio_profile_cut_end">Fin de corte de perfil</string>
     <string name="world_build_studio_quick_permissions">Permisos rápidos</string>
+    <string name="world_build_studio_radius_offset">Desplazamiento del radio</string>
     <string name="world_build_studio_read">Leer</string>
     <string name="world_build_studio_region_pos_section">Posición regional (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Posición regional %1$s, %2$s, %3$s</string>
@@ -2102,6 +2111,7 @@
     <string name="world_build_studio_remove_from_object_title">¿Retirarse del objeto?</string>
     <string name="world_build_studio_repeat_u">Repito U</string>
     <string name="world_build_studio_repeat_v">Repito V</string>
+    <string name="world_build_studio_revolutions">Vueltas</string>
     <string name="world_build_studio_rgb_channels">R %1$d  V %2$d  A %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>
     <string name="world_build_studio_rot_y">Rot. Y</string>
@@ -2187,6 +2197,18 @@
         <item quantity="many">Se detuvieron %1$d scripts en %2$s</item>
         <item quantity="other">Se detuvieron %1$d scripts en %2$s</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Aplicar parámetros de esculpido</string>
+    <string name="world_build_studio_sculpt_invert">Invertir</string>
+    <string name="world_build_studio_sculpt_map_label">Textura del mapa de esculpido</string>
+    <string name="world_build_studio_sculpt_map_pick">Elegir textura</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Elegir textura del mapa de esculpido</string>
+    <string name="world_build_studio_sculpt_mirror">Reflejar</string>
+    <string name="world_build_studio_sculpt_status_updated">Actualización de parámetros de esculpido enviada</string>
+    <string name="world_build_studio_sculpt_stitching">Tipo de unión</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Cilindro</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Plano</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Esfera</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Toro</string>
     <string name="world_build_studio_select_movable_only_label">Seleccionar solo objetos movibles</string>
     <string name="world_build_studio_select_movable_only_summary">Omitir objetos bloqueados o no movibles</string>
     <string name="world_build_studio_select_owned_only_label">Seleccionar solo mis objetos</string>
@@ -2198,6 +2220,7 @@
         <item quantity="other">%1$d prims seleccionados · Root #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Venta de conjunto</string>
+    <string name="world_build_studio_shape_mesh_read_only">Los objetos de malla subidos tienen geometría de solo lectura y no se pueden modificar aquí.</string>
     <string name="world_build_studio_shininess">Brillo especular</string>
     <string name="world_build_studio_shininess_high">Alto</string>
     <string name="world_build_studio_shininess_low">Bajo</string>
@@ -2218,6 +2241,7 @@
     <string name="world_build_studio_size_x">Tamaño X</string>
     <string name="world_build_studio_size_y">Tamaño Y</string>
     <string name="world_build_studio_size_z">Tamaño Z</string>
+    <string name="world_build_studio_skew">Sesgo</string>
     <string name="world_build_studio_specular_color">Color especular</string>
     <string name="world_build_studio_specular_map">Mapa especular</string>
     <string name="world_build_studio_specular_uv">UV especular</string>

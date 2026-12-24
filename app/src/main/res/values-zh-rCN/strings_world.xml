@@ -1713,7 +1713,14 @@
     <string name="world_build_studio_grid_units_label">单位 (m)</string>
     <string name="world_build_studio_grid_units_range_error">请输入 0.01 到 5.0 之间的数值</string>
     <string name="world_build_studio_hide_uuid">隐藏 UUID</string>
+    <string name="world_build_studio_hole_size_x">孔洞尺寸 X</string>
+    <string name="world_build_studio_hole_size_y">孔洞尺寸 Y</string>
     <string name="world_build_studio_hollow">镂空</string>
+    <string name="world_build_studio_hollow_shape">镂空形状</string>
+    <string name="world_build_studio_hollow_shape_circle">圆形</string>
+    <string name="world_build_studio_hollow_shape_default">默认</string>
+    <string name="world_build_studio_hollow_shape_square">正方形</string>
+    <string name="world_build_studio_hollow_shape_triangle">三角形</string>
     <string name="world_build_studio_inspect">检查</string>
     <string name="world_build_studio_invalid_number_error">无效数字</string>
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
@@ -1928,9 +1935,11 @@
     <string name="world_build_studio_prev_part">上一个部件</string>
     <string name="world_build_studio_price_l">价格(L$)</string>
     <string name="world_build_studio_prim_number">图元 #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">雕塑体</string>
     <string name="world_build_studio_profile_cut_begin">轮廓切割起点</string>
     <string name="world_build_studio_profile_cut_end">轮廓切割终点</string>
     <string name="world_build_studio_quick_permissions">快速权限</string>
+    <string name="world_build_studio_radius_offset">半径偏移</string>
     <string name="world_build_studio_read">读取</string>
     <string name="world_build_studio_region_pos_section">区域坐标 (m)</string>
     <string name="world_build_studio_region_pos_subtitle">区域坐标 %1$s, %2$s, %3$s</string>
@@ -1938,6 +1947,7 @@
     <string name="world_build_studio_remove_from_object_title">从对象中移除吗 ?</string>
     <string name="world_build_studio_repeat_u">重复 U 时</string>
     <string name="world_build_studio_repeat_v">重复五号</string>
+    <string name="world_build_studio_revolutions">旋转圈数</string>
     <string name="world_build_studio_rgb_channels">红 %1$d  绿 %2$d  蓝 %3$d</string>
     <string name="world_build_studio_rot_x">烂X</string>
     <string name="world_build_studio_rot_y">烂 Y</string>
@@ -2007,6 +2017,18 @@
     <plurals name="world_build_studio_scripts_stop_all_status">
         <item quantity="other">已停止 %2$s 中的 %1$d 个脚本</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">应用雕塑参数</string>
+    <string name="world_build_studio_sculpt_invert">反转</string>
+    <string name="world_build_studio_sculpt_map_label">雕塑贴图纹理</string>
+    <string name="world_build_studio_sculpt_map_pick">选择纹理</string>
+    <string name="world_build_studio_sculpt_map_picker_title">选择雕塑贴图纹理</string>
+    <string name="world_build_studio_sculpt_mirror">镜像</string>
+    <string name="world_build_studio_sculpt_status_updated">已发送雕塑参数更新</string>
+    <string name="world_build_studio_sculpt_stitching">缝合类型</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">圆柱</string>
+    <string name="world_build_studio_sculpt_stitching_plane">平面</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">球体</string>
+    <string name="world_build_studio_sculpt_stitching_torus">圆环体</string>
     <string name="world_build_studio_select_movable_only_label">仅选择可移动物体</string>
     <string name="world_build_studio_select_movable_only_summary">跳过已锁定或不可移动的物体</string>
     <string name="world_build_studio_select_owned_only_label">仅选择我的物体</string>
@@ -2016,6 +2038,7 @@
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">套装销售</string>
+    <string name="world_build_studio_shape_mesh_read_only">已上传的网格对象的形状几何体为只读，无法在此修改。</string>
     <string name="world_build_studio_shininess">光泽度</string>
     <string name="world_build_studio_shininess_high">高</string>
     <string name="world_build_studio_shininess_low">低</string>
@@ -2036,6 +2059,7 @@
     <string name="world_build_studio_size_x">大小 X</string>
     <string name="world_build_studio_size_y">大小 Y</string>
     <string name="world_build_studio_size_z">大小 Z</string>
+    <string name="world_build_studio_skew">斜切</string>
     <string name="world_build_studio_specular_color">高光颜色</string>
     <string name="world_build_studio_specular_map">高光贴图</string>
     <string name="world_build_studio_specular_uv">高光 UV</string>
