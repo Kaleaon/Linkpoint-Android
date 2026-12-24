@@ -229,6 +229,24 @@ class SharedRenderResourcePoolTest {
                     ),
                 )
                 assertNull(pool.streamState(bomId))
+                // Direct streamer reads/requeue fail closed too, not just
+                // the pool wrapper: no track, no ready-for-GPU entry.
+                assertNull(pool.textureStreamer.streamState(bomId))
+                assertFalse(pool.textureStreamer.isVisibleTrack(bomId))
+                assertNull(pool.textureStreamer.peekReadyEntry(bomId))
+                pool.textureStreamer.requeueReadyForGpu(
+                    PriorityTextureLoadQueue.Request(
+                        id = bomId,
+                        priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                        distanceSq = 1f,
+                        targetMaxDimension = 128,
+                        highPriority = false,
+                        generation = 1L,
+                    ),
+                )
+                assertNull(pool.textureStreamer.pollNextReadyForGpu())
+                assertEquals(0L, pool.textureStreamer.readyForGpuBytes)
+                assertEquals(0, pool.stats().readyForGpuCount)
                 // Fetcher peeks fail closed for sentinel ids too.
                 assertNull(fetcher.peek(bomId))
                 assertNull(fetcher.peekMip(bomId))
