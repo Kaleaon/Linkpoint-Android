@@ -397,10 +397,12 @@ def check_xml_localization(
                         has_target_script = (
                             script_regex.search(text) is not None if script_regex is not None else False
                         )
-                        is_passthrough = text.strip() == base_entry.stripped_text or (
-                            base_entry.has_ascii_letters
-                            and not has_target_script
-                            and normalize_for_passthrough_comparison(text) == base_entry.normalized_text
+                        is_passthrough = base_entry.has_ascii_letters and (
+                            text.strip() == base_entry.stripped_text
+                            or (
+                                not has_target_script
+                                and normalize_for_passthrough_comparison(text) == base_entry.normalized_text
+                            )
                         )
                         if is_passthrough:
                             violations.append(

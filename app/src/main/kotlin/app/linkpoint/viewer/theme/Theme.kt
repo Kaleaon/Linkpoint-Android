@@ -375,15 +375,37 @@ fun ColorScheme.hudDisabledOverlaySurface(
 ): Color = hudOverlaySurface(look = look, baseColor = baseColor)
 
 /**
- * Returns a look-aware HUD overlay border color using [ResolvedLook.hudOverlayBorderAlpha].
- * Resolves to crisp opaque `1.0f` borders in Brutalist mode and token-driven translucent borders
- * in other layout packs.
+ * Returns a look-aware, contrast-verified HUD overlay border color using
+ * [ResolvedLook.hudOverlayBorderAlpha].
+ *
+ * Clamps [baseColor] via [ColorContrast.ensureMinContrastAgainstAll] against [surfaceBackground]
+ * composited over worst-case `#000000` and `#FFFFFF` 3D viewport backdrops so the resolved border
+ * achieves at least [ColorContrast.WCAG_AA_CHROME] (`3.0:1`) while preserving hue identity.
+ * Resolves to crisp opaque `1.0f` borders in Brutalist, Cyberpunk, and wireframe HUD packs and
+ * token-driven translucent borders in other layout packs.
  */
 fun ColorScheme.hudOverlayBorderColor(
     look: ResolvedLook,
     baseColor: Color = outlineVariant,
     minAlpha: Float = look.hudOverlayBorderAlpha,
-): Color = baseColor.copy(alpha = look.hudOverlayBorderAlpha.coerceAtLeast(minAlpha))
+    surfaceBackground: Color = hudOverlaySurface(look),
+): Color {
+    val effectiveAlpha = look.hudOverlayBorderAlpha.coerceAtLeast(minAlpha).coerceIn(0f, 1f)
+    val backgrounds = if (surfaceBackground.alpha >= 1f) {
+        listOf(surfaceBackground.copy(alpha = 1f))
+    } else {
+        listOf(
+            ColorContrast.compositeOver(surfaceBackground, Color.Black),
+            ColorContrast.compositeOver(surfaceBackground, Color.White),
+        )
+    }
+    val clamped = ColorContrast.ensureMinContrastAgainstAll(
+        fg = baseColor,
+        backgrounds = backgrounds,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return clamped.copy(alpha = effectiveAlpha)
+}
 
 /**
  * Maximum translucent alpha permitted when tinting a surface with a `*Container` token.

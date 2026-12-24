@@ -54,6 +54,12 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuItemColors
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemColors
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemColors
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -72,8 +78,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,9 +123,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
@@ -3324,6 +3334,7 @@ fun ThemedIconButton(
     colors: IconButtonColors? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    sound: UiInteractionSound = UiInteractionSound.BUTTON_TAP,
     checked: Boolean? = null,
     stateDescription: String? = null,
     activeContainer: Boolean = checked == true,
@@ -3436,7 +3447,7 @@ fun ThemedIconButton(
                 checked = checked,
                 onCheckedChange = {
                     if (playInteractionSound) {
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                        performUiAudio(sound)
                     }
                     onClick()
                 },
@@ -3465,7 +3476,7 @@ fun ThemedIconButton(
                         role = Role.Button,
                         onClick = {
                             if (playInteractionSound) {
-                                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                performUiAudio(sound)
                             }
                             onClick()
                         },
@@ -3478,7 +3489,7 @@ fun ThemedIconButton(
             IconButton(
                 onClick = {
                     if (playInteractionSound) {
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                        performUiAudio(sound)
                     }
                     onClick()
                 },
@@ -3893,6 +3904,80 @@ fun ThemedDropdownMenu(
         border = surfacePolicy.surfaceBorder,
         content = content,
     )
+}
+
+/**
+ * Scope exposed to [ThemedPopup] content so explicit close controls (such as a popover Done button)
+ * can invoke the same one-shot close-audio and dismissal path as Escape, Back, or outside-tap.
+ */
+interface ThemedPopupScope {
+    fun dismiss()
+}
+
+/**
+ * Audio-wired wrapper around Compose [Popup] that integrates [rememberModalTransitionAudioController],
+ * one-shot dismissal guards, [ProvideModalTransitionAudioScope], and Escape/Back dismissal,
+ * mirroring [ThemedDropdownMenu].
+ *
+ * Set [autoEmitOpen] to `true` for standalone popovers that own their open cue
+ * ([UiInteractionSound.DRAWER_OPEN]), or keep `false` when the trigger button already plays its
+ * own tap cue.
+ */
+@Composable
+fun ThemedPopup(
+    onDismissRequest: () -> Unit,
+    alignment: Alignment = Alignment.TopStart,
+    offset: IntOffset = IntOffset(0, 0),
+    properties: PopupProperties = PopupProperties(focusable = true),
+    playTransitionSound: Boolean = true,
+    autoEmitOpen: Boolean = false,
+    lifecycleKey: Any? = Unit,
+    content: @Composable ThemedPopupScope.() -> Unit,
+) {
+    val transitionAudio = rememberModalTransitionAudioController(
+        playTransitionSound = playTransitionSound,
+        canDismiss = properties.dismissOnBackPress || properties.dismissOnClickOutside,
+        lifecycleKey = lifecycleKey,
+        autoEmitOpen = autoEmitOpen,
+    )
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    var dismissDispatched by remember(lifecycleKey) { mutableStateOf(false) }
+    val handleDismissRequest: () -> Unit = {
+        if (!dismissDispatched) {
+            dismissDispatched = true
+            transitionAudio.emitCloseOnce()
+            currentOnDismissRequest()
+        }
+    }
+    val currentHandleDismiss by rememberUpdatedState(handleDismissRequest)
+    val popupScope = remember {
+        object : ThemedPopupScope {
+            override fun dismiss() {
+                currentHandleDismiss()
+            }
+        }
+    }
+    Popup(
+        alignment = alignment,
+        offset = offset,
+        onDismissRequest = handleDismissRequest,
+        properties = properties,
+    ) {
+        Box(
+            modifier = Modifier.onPreviewKeyEvent { keyEvent ->
+                if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, properties.dismissOnBackPress)) {
+                    handleDismissRequest()
+                    true
+                } else {
+                    false
+                }
+            },
+        ) {
+            ProvideModalTransitionAudioScope(transitionAudio) {
+                popupScope.content()
+            }
+        }
+    }
 }
 
 /**
@@ -4369,6 +4454,90 @@ fun ThemedCircularProgressIndicator(
  */
 @Composable
 fun themedOpaqueContainerColors(tone: ContainerTone): ContrastSafeContainerColors = MaterialTheme.colorScheme.opaqueContainerColors(tone)
+
+/**
+ * Audio-wired wrapper around Material 3 [NavigationBarItem].
+ *
+ * Emits [sound] (defaulting to [UiInteractionSound.TAB_SWITCH]) when [playInteractionSound] is
+ * `true` (suppressing re-selection when [suppressWhenSelected] is `true`). Pass
+ * `playInteractionSound = false` when destination-change audio is dispatched centrally by the
+ * shell router (for example `Root.kt`) to prevent double playback.
+ */
+@Composable
+fun RowScope.ThemedNavigationBarItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: (@Composable () -> Unit)? = null,
+    alwaysShowLabel: Boolean = true,
+    colors: NavigationBarItemColors = NavigationBarItemDefaults.colors(),
+    interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
+    sound: UiInteractionSound = UiInteractionSound.TAB_SWITCH,
+    suppressWhenSelected: Boolean = true,
+) {
+    val performUiAudio = rememberUiAudioPerformer()
+    NavigationBarItem(
+        selected = selected,
+        onClick = {
+            if (playInteractionSound && (!suppressWhenSelected || !selected)) {
+                performUiAudio(sound)
+            }
+            onClick()
+        },
+        icon = icon,
+        modifier = modifier,
+        enabled = enabled,
+        label = label,
+        alwaysShowLabel = alwaysShowLabel,
+        colors = colors,
+        interactionSource = interactionSource,
+    )
+}
+
+/**
+ * Audio-wired wrapper around Material 3 [NavigationRailItem].
+ *
+ * Emits [sound] (defaulting to [UiInteractionSound.TAB_SWITCH]) when [playInteractionSound] is
+ * `true` (suppressing re-selection when [suppressWhenSelected] is `true`). Pass
+ * `playInteractionSound = false` when destination-change audio is dispatched centrally by the
+ * shell router (for example `Root.kt`) to prevent double playback.
+ */
+@Composable
+fun ThemedNavigationRailItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: (@Composable () -> Unit)? = null,
+    alwaysShowLabel: Boolean = true,
+    colors: NavigationRailItemColors = NavigationRailItemDefaults.colors(),
+    interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
+    sound: UiInteractionSound = UiInteractionSound.TAB_SWITCH,
+    suppressWhenSelected: Boolean = true,
+) {
+    val performUiAudio = rememberUiAudioPerformer()
+    NavigationRailItem(
+        selected = selected,
+        onClick = {
+            if (playInteractionSound && (!suppressWhenSelected || !selected)) {
+                performUiAudio(sound)
+            }
+            onClick()
+        },
+        icon = icon,
+        modifier = modifier,
+        enabled = enabled,
+        label = label,
+        alwaysShowLabel = alwaysShowLabel,
+        colors = colors,
+        interactionSource = interactionSource,
+    )
+}
 
 /**
  * Returns a subtle translucent container tint capped at [MAX_SUBTLE_CONTAINER_TINT_ALPHA] (`0.22f`)

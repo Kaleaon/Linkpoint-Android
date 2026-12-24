@@ -541,8 +541,8 @@ internal fun FloaterWindowFrame(
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                 val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
                 val wc = look.desktopAdaptation.windowChrome
-                val titleBarCornerRadius = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
-                    if (shaded) layout.cornerSmall else layout.cornerLarge
+                val titleBarCornerRadius = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
+                    (if (shaded) layout.cornerSmall else layout.cornerLarge).coerceAtLeast(0.dp)
                 } else {
                     (if (shaded) wc.panelRadius * 0.8f else wc.panelRadius)
                         .takeIf { it > 0.dp }
@@ -864,6 +864,7 @@ internal fun FloaterWindowFrame(
                                                 contentDescription = null,
                                             )
                                         },
+                                        playInteractionSound = false,
                                         stateDescription = geometryStateDescription,
                                         onClick = {
                                             onFocus()
@@ -959,7 +960,7 @@ internal fun FloaterWindowFrame(
                                     contentDescription = geometryCd,
                                     stateDescription = geometryStateDescription,
                                     chromeTestTag = "floater_geometry_chrome_$panelId",
-                                    sound = UiInteractionSound.SELECTION_TICK,
+                                    sound = if (geometryPopoverOpen) UiInteractionSound.DRAWER_CLOSE else null,
                                     onClick = {
                                         onFocus()
                                         if (geometryPopoverOpen) {

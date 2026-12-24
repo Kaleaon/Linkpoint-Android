@@ -4128,4 +4128,100 @@ class UiSemanticTokenGuardrailTest {
             hits,
         )
     }
+
+    private val pipBoyLowAlphaAccentCopyRegex = Regex(
+        """\b(?:(?:cs|colorScheme|MaterialTheme\.colorScheme)\.)?(?:primary|primaryContainer|resolvedAccent)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?""",
+    )
+    private val pipBoyChromeStrokeContextRegex = Regex(
+        """\b(?:borderStroke|borderColor|themedBorder|ThemedHorizontalDivider|ThemedVerticalDivider|drawRect|drawLine|dimAccent)\b""",
+    )
+    private val pipBoyContextMarkerRegex = Regex("""\b(?:isPipBoy|PipBoy\w*|PIP_BOY|pipBoy\w*)\b""")
+    private val pipBoyLowAlphaStrokeExemptionRegex = Regex("""//\s*guardrail-allow-pipboy-low-alpha-stroke:\s*\S+""")
+    private val pipBoyLowAlphaStrokeMinAlpha = 0.70f
+
+    private fun findUnclampedPipBoyLowAlphaStrokes(
+        relPath: String,
+        lines: List<String>,
+    ): List<Pair<Int, String>> {
+        val isDedicatedPipBoyFile = relPath.substringAfterLast('/').startsWith("PipBoy")
+        val hits = mutableListOf<Pair<Int, String>>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+            if (pipBoyLowAlphaStrokeExemptionRegex.find(line) != null) return@forEachIndexed
+            val match = pipBoyLowAlphaAccentCopyRegex.find(line) ?: return@forEachIndexed
+            val alphaValue = match.groupValues[1].toFloatOrNull() ?: return@forEachIndexed
+            if (alphaValue >= pipBoyLowAlphaStrokeMinAlpha) return@forEachIndexed
+
+            val hasStrokeContext = if (pipBoyChromeStrokeContextRegex.find(line) != null) {
+                true
+            } else if (trimmed.startsWith("val ") || trimmed.startsWith("var ")) {
+                false
+            } else {
+                val strokeStart = (idx - 3).coerceAtLeast(0)
+                var found = false
+                for (ctxIdx in (idx - 1) downTo strokeStart) {
+                    val prevTrimmed = lines[ctxIdx].trim()
+                    if (prevTrimmed.endsWith(")") && !prevTrimmed.endsWith("),")) break
+                    if (pipBoyChromeStrokeContextRegex.find(lines[ctxIdx]) != null) {
+                        found = true
+                        break
+                    }
+                }
+                found
+            }
+            if (!hasStrokeContext) return@forEachIndexed
+
+            val hasPipBoyContext = isDedicatedPipBoyFile || (idx - 12).coerceAtLeast(0).let { start ->
+                (start..idx).any { ctxIdx -> pipBoyContextMarkerRegex.find(lines[ctxIdx]) != null }
+            }
+            if (!hasPipBoyContext) return@forEachIndexed
+
+            hits += (idx + 1) to trimmed
+        }
+        return hits
+    }
+
+    @Test
+    fun pipBoyUiFilesUseContrastTokensInsteadOfLowAlphaPrimaryStrokes() {
+        val uiDir = resolveUiDir()
+        val auditedSharedFiles = setOf(
+            "DesignPackShells.kt",
+            "PeopleScreens.kt",
+            "components/ThemedSegmentedSubViewBar.kt",
+        )
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val isDedicatedPipBoyFile = relPath.substringAfterLast('/').startsWith("PipBoy")
+            if (!isDedicatedPipBoyFile && relPath !in auditedSharedFiles) continue
+            val lines = readSourceLines(file)
+            for ((lineNo, snippet) in findUnclampedPipBoyLowAlphaStrokes(relPath, lines)) {
+                violations += "$relPath:$lineNo: $snippet"
+            }
+        }
+        assertTrue(
+            "Found unclamped low-alpha (< $pipBoyLowAlphaStrokeMinAlpha) primary/primaryContainer/resolvedAccent " +
+                "stroke in Pip-Boy UI files. Use PipBoyRuntimeContrastTokens (inactiveBorder, sectionDivider, " +
+                "telemetryIdleBar, badgeBorder) instead:\n" + violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun pipBoyLowAlphaStrokeGuardrailFlagsReintroducedHardcodedStrokes() {
+        val syntheticPipBoyLines = listOf(
+            "val dimAccent = resolvedAccent.copy(alpha = 0.45f)",
+            "ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.45f))",
+            "val border = look.borderStroke(color = cs.primary.copy(alpha = 0.55f), width = 1.dp)",
+            "borderColor = if (isPipBoyInverted) cs.onPrimary else cs.primaryContainer.copy(alpha = 0.4f)",
+            "ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.7f))",
+            "val glowColor = cs.primary.copy(alpha = 0.045f)",
+        )
+        val hits = findUnclampedPipBoyLowAlphaStrokes("PipBoyInventoryTerminal.kt", syntheticPipBoyLines)
+        assertEquals(
+            "Expected lines 1..4 to be flagged and lines 5..6 (0.7f divider, glow fill) to pass, got: $hits",
+            listOf(1, 2, 3, 4),
+            hits.map { it.first },
+        )
+    }
 }
