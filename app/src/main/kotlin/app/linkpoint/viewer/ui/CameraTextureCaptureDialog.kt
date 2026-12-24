@@ -44,7 +44,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -98,23 +97,18 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.SkinSlider
-import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
-import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -1191,14 +1185,6 @@ private fun PbrParamSliderRow(
     enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
-    val hapticTracker = remember {
-        SliderHapticTracker(initialValue = value, valueRange = valueRange, steps = 0)
-    }
-    SideEffect {
-        hapticTracker.sync(value, valueRange, 0)
-    }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1216,16 +1202,9 @@ private fun PbrParamSliderRow(
                 color = cs.onSurfaceVariant,
             )
         }
-        SkinSlider(
+        ThemedSlider(
             value = value,
-            onValueChange = { next ->
-                if (!enabled) return@SkinSlider
-                if (hapticTracker.onUserValueChange(next, valueRange, 0)) {
-                    performHaptic(HapticEffect.SLIDER_STEP)
-                    performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                }
-                onValueChange(next)
-            },
+            onValueChange = onValueChange,
             valueRange = valueRange,
             enabled = enabled,
             modifier = Modifier
@@ -1256,6 +1235,7 @@ internal fun CameraColorEyedropperDialog(
     onColorSelected: (SampledSrgbColor) -> Unit,
     onDismiss: () -> Unit,
     onFallbackToViewport: (() -> Unit)? = null,
+    onFallbackToManualPicker: (() -> Unit)? = null,
     cameraSessionBinder: CameraColorSessionBinder? = null,
     isCameraPermissionPermanentlyDenied: Boolean = false,
     onOpenAppSettings: (() -> Unit)? = null,
@@ -1421,6 +1401,7 @@ internal fun CameraColorEyedropperDialog(
                     cameraError = cameraError,
                     onRequestCameraPermission = onRequestCameraPermission,
                     onFallbackToViewport = onFallbackToViewport,
+                    onFallbackToManualPicker = onFallbackToManualPicker,
                     isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
                     onOpenAppSettings = onOpenAppSettings,
                 )
@@ -1643,6 +1624,7 @@ private fun CameraEyedropperFallbackContent(
     cameraError: String?,
     onRequestCameraPermission: () -> Unit,
     onFallbackToViewport: (() -> Unit)?,
+    onFallbackToManualPicker: (() -> Unit)? = null,
     isCameraPermissionPermanentlyDenied: Boolean = false,
     onOpenAppSettings: (() -> Unit)? = null,
 ) {
@@ -1713,6 +1695,23 @@ private fun CameraEyedropperFallbackContent(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.world_build_studio_viewport_eyedropper_label))
+                    }
+                }
+                if (onFallbackToManualPicker != null) {
+                    ThemedButton(
+                        onClick = onFallbackToManualPicker,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("camera_eyedropper_fallback_manual_btn"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.ThemeStudio,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.outfits_color_manual_swatch_fallback))
                     }
                 }
             }

@@ -196,6 +196,7 @@ internal data class WorldHudLayoutMetrics(
     val minimapClearance: WorldMinimapAndBannerClearance,
     val resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement>,
     val effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+    val oneHandedLayout: WorldHudOneHandedLayoutGeometry? = null,
     val bottomCenterBandBottomPadding: Dp = bottomCenterClearance,
     val showMacroStrip: Boolean = false,
     val hudTapMacros: List<HudTapMacro> = emptyList(),
@@ -323,6 +324,7 @@ internal class WorldScreenState(
     var selectedPickPresentation by mutableStateOf(WorldPickPresentation.ACTION_SHEET)
     var sharedMediaTarget by mutableStateOf<SharedMediaTarget?>(null)
     var visualLensTarget by mutableStateOf<VisualLensSessionTarget?>(null)
+    var inspectAvatarAttachmentsTarget by mutableStateOf<InspectAvatarAttachmentsTarget?>(null)
     var arSpatialInspectorSubject by mutableStateOf<ArSpatialInspectorSubject?>(null)
     var quickBuyTarget by mutableStateOf<PickHit?>(null)
     var buildStudioTarget by mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null)
@@ -449,6 +451,7 @@ internal class WorldScreenState(
     }
     var hudPanExpanded by mutableStateOf(false)
     var hudLowerOffsetActive by mutableStateOf(false)
+    var isSuppressingHudForSnapshot by mutableStateOf(false)
     var hudScalePercent by mutableIntStateOf((renderer.hudScaleFactor * 100f).roundToInt())
     var detachedSessionHuds by mutableStateOf<List<HudOption>>(emptyList())
     var touchJoystickState by mutableStateOf(TouchJoystickState.NEUTRAL)
@@ -681,6 +684,7 @@ internal class WorldScreenState(
     val anyOverlayOpen: Boolean get() = selectedPick != null ||
         sharedMediaTarget != null ||
         visualLensTarget != null ||
+        inspectAvatarAttachmentsTarget != null ||
         arSpatialInspectorSubject != null ||
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
@@ -1129,7 +1133,11 @@ internal class WorldScreenState(
     }
     val previewCameraRailAction: (CameraRail) -> Unit = { rail ->
         performHaptic(HapticEffect.CHIP_TAP)
-        val started = renderer.cameraRig.startCameraRail(rail = rail, recordingActive = false)
+        val started = renderer.cameraRig.startCameraRail(
+            rail = rail,
+            recordingActive = false,
+            restorePoseOnEnd = true,
+        )
         if (!started) {
             performHaptic(HapticEffect.REJECT)
         }
@@ -1261,14 +1269,14 @@ internal class WorldScreenState(
             setBusy(true)
             val savedComparison = host.cinematicLookComparison.value
             val suppressSplitForCapture = savedComparison.splitWipeEnabled || savedComparison.bypassActive
-            val hudSnapshot = if (hideHudBeforeSnapshotCapture) {
-                renderer.suppressAllHudsTemporarily().also {
-                    displayedHud = null
-                }
-            } else {
-                null
-            }
+            var hudSnapshot: app.linkpoint.viewer.world.MultiHudState.HudVisibilitySnapshot? = null
             try {
+                if (hideHudBeforeSnapshotCapture) {
+                    isSuppressingHudForSnapshot = true
+                    hudSnapshot = renderer.suppressAllHudsTemporarily().also {
+                        displayedHud = null
+                    }
+                }
                 if (suppressSplitForCapture) {
                     renderer.cinematicLookComparison = savedComparison.copy(
                         splitWipeEnabled = false,
@@ -1364,6 +1372,7 @@ internal class WorldScreenState(
                     renderer.restoreTemporaryHudSuppression(hudSnapshot)
                     displayedHud = renderer.displayedHudId
                 }
+                isSuppressingHudForSnapshot = false
                 setBusy(false)
             }
         }

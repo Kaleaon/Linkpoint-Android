@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">明確な一時的な</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="other">一時的に非表示にした %1$d 件の項目を復元しますか？直後に元に戻せます。</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">一時的な非表示をすべて解除しますか？</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="other">一時的な非表示 %1$d 件を解除しました</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">%1$s の UUID をコピー</string>
     <string name="blacklist_empty">オブジェクト、アバター、またはアセットがブラックリストされていない。</string>
     <string name="blacklist_empty_filtered">現在のフィルターにブラックリストされたエントリがマッチしません。</string>
     <string name="blacklist_filter_all">すべて</string>
@@ -8,6 +16,9 @@
     <string name="blacklist_filter_temporary">定休日:無休</string>
     <string name="blacklist_play_sound">サウンドを再生</string>
     <string name="blacklist_restore">店舗情報</string>
+    <string name="blacklist_restore_permanent_confirm_message">%1$s を永久ブラックリストから削除しますか？すぐに再表示されます。</string>
+    <string name="blacklist_restore_permanent_confirm_title">永久ブラックリストの項目を復元しますか？</string>
+    <string name="blacklist_restored_snackbar">%1$s を復元しました</string>
     <string name="blacklist_scope_permanent">パーカー</string>
     <string name="blacklist_scope_temporary">定休日:無休</string>
     <string name="blacklist_search_label">名前、UUID、または地域別に検索</string>
@@ -20,6 +31,7 @@
         <item quantity="other">%1$d一時的</item>
     </plurals>
     <string name="blacklist_type_all">すべての種類</string>
+    <string name="blacklist_unnamed_entry">名称未設定の%1$s</string>
     <string name="calendar_duration_custom_label">カスタム（分）</string>
     <string name="calendar_duration_label">時間</string>
     <string name="calendar_duration_minutes_chip">%1$d分</string>
@@ -275,7 +287,10 @@
     <string name="hypergrid_hop_issue_both">My Suitcase 外 · エクスポート権限なし</string>
     <string name="hypergrid_hop_issue_no_export">エクスポート権限なし</string>
     <string name="hypergrid_hop_issue_outside_suitcase">My Suitcase 外</string>
+    <string name="hypergrid_hop_issue_unresolved_link">未解決の衣装リンク（対象が未読み込み）</string>
     <string name="hypergrid_hop_more_items">その他の対象アイテム: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">My Suitcase に移動できませんでした: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">%1$s 件を My Suitcase に移動しました（%2$s 件失敗またはロック中）</string>
     <string name="hypergrid_hop_teleport_anyway">このままテレポート</string>
     <string name="hypergrid_hop_warning_body">装着中の一部アイテムは My Suitcase 外にあるかエクスポート権限がないため、%1$s へ持ち込めない場合があります。</string>
     <string name="hypergrid_hop_warning_title">Hypergrid 衣装チェック</string>
@@ -464,6 +479,18 @@
     <string name="offline_build_li_download">ダウンロード: %1$s</string>
     <string name="offline_build_li_physics">物理: %1$s</string>
     <string name="offline_build_li_server">サーバー: %1$s</string>
+    <string name="offline_build_outbox_conflict_overwrite">リモートを上書き</string>
+    <string name="offline_build_outbox_conflict_pause">競合時に一時停止</string>
+    <string name="offline_build_outbox_conflict_policy_label">同期時の競合解決</string>
+    <string name="offline_build_outbox_conflict_skip">競合をスキップ</string>
+    <string name="offline_build_outbox_dialog_subtitle">次回のグリッドログイン向けに現在のシーンを .pfs アーカイブにまとめます</string>
+    <string name="offline_build_outbox_dialog_title">ビルドをオフライン送信トレイに追加</string>
+    <string name="offline_build_outbox_error_empty_scene">オフライン送信トレイに追加する前に、少なくとも1つのプリムを追加してください。</string>
+    <string name="offline_build_outbox_error_project_name_required">キューに追加する前にプロジェクト名を入力してください。</string>
+    <string name="offline_build_outbox_no_account_notice">ビルドを送信トレイに追加する前に、オフラインハブで保存済みアカウントを選択してください。</string>
+    <string name="offline_build_outbox_preflight_note">土地の適格性、権限、アップロード料金は再接続後のレズ前に検証されます。</string>
+    <string name="offline_build_outbox_project_name_label">プロジェクト名</string>
+    <string name="offline_build_outbox_target_region_label">対象リージョン（任意）</string>
     <string name="offline_build_shape_box">ボックス</string>
     <string name="offline_build_shape_cylinder">シリンダー</string>
     <string name="offline_build_shape_prism">プリズム</string>

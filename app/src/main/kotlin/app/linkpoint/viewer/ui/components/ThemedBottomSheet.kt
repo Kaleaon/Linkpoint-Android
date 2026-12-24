@@ -19,10 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -67,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -276,134 +276,14 @@ internal fun adaptiveSheetScrimColorFor(
 /**
  * Pure, JVM-testable resolver for pack-matched top sheet corner geometry across all 21 packs.
  */
-internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
-    CardStyle.FLAT -> RectangleShape
-
-    CardStyle.CAP -> RoundedCornerShape(
-        topStart = 24.dp,
-        topEnd = 10.dp,
-        bottomStart = 0.dp,
-        bottomEnd = 0.dp,
-    )
-
-    CardStyle.CHAMFER -> CutCornerShape(
-        topStart = 8.dp,
-        topEnd = 8.dp,
-        bottomStart = 0.dp,
-        bottomEnd = 0.dp,
-    )
-
-    CardStyle.BOX, CardStyle.CRT -> if (pack.cornerSmall == 0.dp) {
-        RectangleShape
-    } else {
-        RoundedCornerShape(
-            topStart = pack.cornerMedium,
-            topEnd = pack.cornerMedium,
-            bottomStart = 0.dp,
-            bottomEnd = 0.dp,
-        )
-    }
-
-    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerMedium == 0.dp) {
-        RectangleShape
-    } else {
-        RoundedCornerShape(
-            topStart = pack.cornerMedium,
-            topEnd = pack.cornerMedium,
-            bottomStart = 0.dp,
-            bottomEnd = 0.dp,
-        )
-    }
-
-    CardStyle.BEVEL -> if (LookResolver.isSharpBevel(pack)) {
-        RectangleShape
-    } else {
-        RoundedCornerShape(
-            topStart = pack.cornerLarge,
-            topEnd = pack.cornerLarge,
-            bottomStart = 0.dp,
-            bottomEnd = 0.dp,
-        )
-    }
-
-    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> if (pack.isSharpCorners) {
-        RectangleShape
-    } else {
-        RoundedCornerShape(
-            topStart = pack.cornerLarge,
-            topEnd = pack.cornerLarge,
-            bottomStart = 0.dp,
-            bottomEnd = 0.dp,
-        )
-    }
-}
+internal fun sheetTopShapeFor(pack: LayoutPack): Shape = LookResolver.sheetTopShapeFor(pack)
 
 /**
  * Pure, JVM-testable resolver for leading-edge sheet corner geometry (`topStart` and `bottomStart`
  * shaped, trailing `topEnd` and `bottomEnd` flat `0.dp`) used by trailing side sheets across all
  * 21 layout packs.
  */
-internal fun sheetLeadingEdgeShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
-    CardStyle.FLAT -> RectangleShape
-
-    CardStyle.CAP -> RoundedCornerShape(
-        topStart = 24.dp,
-        topEnd = 0.dp,
-        bottomEnd = 0.dp,
-        bottomStart = 10.dp,
-    )
-
-    CardStyle.CHAMFER -> CutCornerShape(
-        topStart = 8.dp,
-        topEnd = 0.dp,
-        bottomEnd = 0.dp,
-        bottomStart = 8.dp,
-    )
-
-    CardStyle.BOX, CardStyle.CRT -> if (pack.cornerSmall == 0.dp) {
-        RectangleShape
-    } else {
-        RoundedCornerShape(
-            topStart = pack.cornerMedium,
-            topEnd = 0.dp,
-            bottomEnd = 0.dp,
-            bottomStart = pack.cornerMedium,
-        )
-    }
-
-    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerMedium == 0.dp) {
-        RectangleShape
-    } else {
-        RoundedCornerShape(
-            topStart = pack.cornerMedium,
-            topEnd = 0.dp,
-            bottomEnd = 0.dp,
-            bottomStart = pack.cornerMedium,
-        )
-    }
-
-    CardStyle.BEVEL -> if (LookResolver.isSharpBevel(pack)) {
-        RectangleShape
-    } else {
-        RoundedCornerShape(
-            topStart = pack.cornerLarge,
-            topEnd = 0.dp,
-            bottomEnd = 0.dp,
-            bottomStart = pack.cornerLarge,
-        )
-    }
-
-    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> if (pack.isSharpCorners) {
-        RectangleShape
-    } else {
-        RoundedCornerShape(
-            topStart = pack.cornerLarge,
-            topEnd = 0.dp,
-            bottomEnd = 0.dp,
-            bottomStart = pack.cornerLarge,
-        )
-    }
-}
+internal fun sheetLeadingEdgeShapeFor(pack: LayoutPack): Shape = LookResolver.sheetLeadingEdgeShapeFor(pack)
 
 /**
  * Pure, JVM-testable resolver selecting pack-native corner geometry for each
@@ -448,12 +328,12 @@ internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = w
         pack.navChrome == NavChrome.PIP_BOY || pack.navChrome == NavChrome.BOTTOM_TERMINAL ->
             SheetDragHandleStyle.TERMINAL_RULE
 
-        pack.cornerSmall == 0.dp -> SheetDragHandleStyle.SHARP_BAR
+        pack.isSharpCorners || pack.cornerSmall == 0.dp -> SheetDragHandleStyle.SHARP_BAR
 
         else -> SheetDragHandleStyle.ROUNDED_PILL
     }
 
-    CardStyle.RULE, CardStyle.QUIET -> if (pack.cornerSmall == 0.dp) {
+    CardStyle.RULE, CardStyle.QUIET -> if (pack.isSharpCorners) {
         SheetDragHandleStyle.SHARP_BAR
     } else {
         SheetDragHandleStyle.ROUNDED_PILL
@@ -465,12 +345,16 @@ internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = w
         SheetDragHandleStyle.ROUNDED_PILL
     }
 
-    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
+    CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> if (pack.isSharpCorners) {
+        SheetDragHandleStyle.SHARP_BAR
+    } else {
         SheetDragHandleStyle.ROUNDED_PILL
+    }
 }
 
 /**
- * Resolves the clip shape for [SheetDragHandleStyle.ROUNDED_PILL] via [ResolvedLook.badgeShape],
+ * Resolves the clip shape for [SheetDragHandleStyle.ROUNDED_PILL] via [ResolvedLook.badgeShape]
+ * and [SheetDragHandleStyle.CHAMFERED_BAR] via [LookResolver.sheetChamferDragHandleShape],
  * keeping pack-native geometry routed through [LookResolver].
  */
 internal fun sheetDragHandleShapeFor(
@@ -479,7 +363,7 @@ internal fun sheetDragHandleShapeFor(
 ): Shape? = when (style) {
     SheetDragHandleStyle.ROUNDED_PILL -> resolvedLook.badgeShape
 
-    SheetDragHandleStyle.CHAMFERED_BAR -> CutCornerShape(2.dp)
+    SheetDragHandleStyle.CHAMFERED_BAR -> LookResolver.sheetChamferDragHandleShape
 
     SheetDragHandleStyle.SHARP_BAR,
     SheetDragHandleStyle.LCARS_DUAL_CAPSULE,
@@ -524,7 +408,7 @@ internal fun ThemedSheetDragHandle(
                 Modifier
                     .width(44.dp)
                     .height(4.dp)
-                    .clip(CutCornerShape(2.dp))
+                    .clip(sheetDragHandleShapeFor(style, resolvedLook) ?: LookResolver.sheetChamferDragHandleShape)
                     .background(color),
             )
 
@@ -650,11 +534,17 @@ fun ThemedDockedSheetSurface(
         suppressTonalElevation = tokens.panelStyle.suppressTonalElevation,
     )
 
+    val isFrostedHost = resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = false,
+        glassEnabled = glassEnabled,
+    ) == ChromeSurfaceDecorationKind.FROSTED
+
     Surface(
         modifier = baseSurfaceModifier,
         shape = sheetShape,
         color = tokens.surfaceColor,
-        contentColor = tokens.contentColor,
+        contentColor = if (isFrostedHost) resolvedLook.liquidGlassForeground else tokens.contentColor,
         border = tokens.border,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
@@ -701,7 +591,16 @@ fun ThemedDockedSheetSurface(
                     ),
                 )
             }
-            content()
+            if (isFrostedHost) {
+                CompositionLocalProvider(
+                    LocalFrostedBackdropHost provides true,
+                    LocalContentColor provides resolvedLook.liquidGlassForeground,
+                ) {
+                    content()
+                }
+            } else {
+                content()
+            }
         }
     }
 }

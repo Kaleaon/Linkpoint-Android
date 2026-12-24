@@ -8,7 +8,7 @@ under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
-     components/ThemedDialog.kt and components/AccessibleControls.kt.
+     components/ThemedDialog.kt and components/AccessibleModalOverlayHost.kt.
   2. Raw Material IconButton(...) and DropdownMenuItem(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
      components/ThemedControls.kt.
