@@ -1091,8 +1091,12 @@ class SharedTextureCacheCoordinator<T : Any>(
      */
     fun touch(id: UUID) {
         if (id == FaceAppearance.NULL_ID) return
-        for (variant in ASSET_KEY_VARIANTS) {
-            lru.recordTouch(LruEntryKey.Asset(TextureCacheKey(id, variant.colorSpace, variant.usage, variant.allowCompactRgb565)))
+        // BoM sentinel ids never name a fetchable asset: do not refresh stale
+        // asset variants in the LRU. Media keyed by a sentinel id still touches.
+        if (!AvatarTextureSlots.isBomSentinel(id)) {
+            for (variant in ASSET_KEY_VARIANTS) {
+                lru.recordTouch(LruEntryKey.Asset(TextureCacheKey(id, variant.colorSpace, variant.usage, variant.allowCompactRgb565)))
+            }
         }
         if (hasAnyMediaResident(id)) {
             lru.recordTouch(LruEntryKey.Media(id))
