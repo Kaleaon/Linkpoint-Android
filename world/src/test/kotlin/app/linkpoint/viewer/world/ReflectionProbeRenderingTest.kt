@@ -476,8 +476,8 @@ class ReflectionProbeRenderingTest {
     @Test
     fun planarMirrorPassScopeUnbindsBeforePanoramaAndStereoRenderCallbacks() {
         val panoramaEvents = mutableListOf<String>()
-        PlanarMirrorPassScope.renderPanoramaPass(
-            unbindPlanarMirror = { panoramaEvents += "unbindPlanarMirror" },
+        PlanarReflectionPassScope.renderPanoramaPass(
+            unbindPlanarReflection = { panoramaEvents += "unbindPlanarMirror" },
             renderPanoramaView = { panoramaEvents += "renderPanoramaView" },
         )
         assertEquals(
@@ -486,8 +486,8 @@ class ReflectionProbeRenderingTest {
         )
 
         val stereoEvents = mutableListOf<String>()
-        PlanarMirrorPassScope.renderStereoPass(
-            unbindPlanarMirror = { stereoEvents += "unbindPlanarMirror" },
+        PlanarReflectionPassScope.renderStereoPass(
+            unbindPlanarReflection = { stereoEvents += "unbindPlanarMirror" },
             renderStereoEyes = {
                 stereoEvents += "renderLeftEye"
                 stereoEvents += "renderRightEye"
@@ -541,8 +541,8 @@ class ReflectionProbeRenderingTest {
         }
 
         // First panorama/stereo unbind clears binding and writes once; repeated unbinds are no-ops.
-        PlanarMirrorPassScope.renderPanoramaPass(
-            unbindPlanarMirror = { unbindForNonMonoPass() },
+        PlanarReflectionPassScope.renderPanoramaPass(
+            unbindPlanarReflection = { unbindForNonMonoPass() },
             renderPanoramaView = { assertFalse(bindingState.hasBoundMirror) },
         )
         assertEquals(1, gpuUnbindWrites)
@@ -553,8 +553,8 @@ class ReflectionProbeRenderingTest {
 
         // Subsequent panorama faces / stereo frames skip redundant GPU writes.
         repeat(5) {
-            PlanarMirrorPassScope.renderStereoPass(
-                unbindPlanarMirror = { unbindForNonMonoPass() },
+            PlanarReflectionPassScope.renderStereoPass(
+                unbindPlanarReflection = { unbindForNonMonoPass() },
                 renderStereoEyes = { assertFalse(bindingState.hasBoundMirror) },
             )
         }

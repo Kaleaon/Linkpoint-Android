@@ -411,9 +411,9 @@ fun PoserDrawer(
                 sliderModifier = Modifier.testTag("poser_roll_slider"),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.world_poser_reset_joint_chip),
