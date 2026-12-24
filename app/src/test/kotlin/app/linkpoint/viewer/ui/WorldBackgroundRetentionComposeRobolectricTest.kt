@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -155,6 +156,7 @@ class WorldBackgroundRetentionComposeRobolectricTest {
         var observedToken: Any? = null
         var observedActive: Boolean? = null
         var viewportCompositionCount = 0
+        var viewportDisposalCount = 0
 
         try {
             composeRule.setContent {
@@ -173,6 +175,9 @@ class WorldBackgroundRetentionComposeRobolectricTest {
                                 val token = remember {
                                     viewportCompositionCount++
                                     Any()
+                                }
+                                DisposableEffect(token) {
+                                    onDispose { viewportDisposalCount++ }
                                 }
                                 observedToken = token
                                 observedActive = isWorldVisible
@@ -207,6 +212,17 @@ class WorldBackgroundRetentionComposeRobolectricTest {
             assertSame("Returning to WORLD must reuse the same remembered viewport instance", initialToken, observedToken)
             assertEquals("Returning to WORLD must restore isWorldVisible = true", true, observedActive)
             assertEquals(1, viewportCompositionCount)
+            assertEquals(0, viewportDisposalCount)
+
+            composeRule.runOnIdle { host.setKeepWorldSceneInBackground(false) }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle { val _ = host.requestAppNavigation(tab = "CHAT") }
+            composeRule.waitForIdle()
+            assertEquals("Retention disabled must dispose the viewport on tab switch", 1, viewportDisposalCount)
+            composeRule.runOnIdle { val _ = host.requestAppNavigation(tab = "WORLD") }
+            composeRule.waitForIdle()
+            assertTrue("Returning with retention disabled must mount a new viewport", initialToken !== observedToken)
+            assertEquals(2, viewportCompositionCount)
         } finally {
             host.setKeepWorldSceneInBackground(previousRetention)
             host.setDesktopFloatersEnabled(previousFloaters)
@@ -220,11 +236,13 @@ class WorldBackgroundRetentionComposeRobolectricTest {
         val renderer = RecordingLifecycleWorldRenderEngine()
         var mounted by mutableStateOf(true)
         var active by mutableStateOf(true)
+        var stateRef: WorldScreenState? = null
 
         composeRule.setContent {
             if (mounted) {
                 val state = rememberTestWorldScreenState(app = app, renderer = renderer, initialIsActive = active)
                 state.isActive = active
+                stateRef = state
                 with(state) {
                     SyncSessionAndHudSettings()
                     WorldEngineLifecycleEffects()
@@ -236,6 +254,15 @@ class WorldBackgroundRetentionComposeRobolectricTest {
         assertTrue("Active resumed world viewport must start renderer", renderer.startCount >= 1)
         assertTrue("Active resumed world viewport must enable worldActive input", host.worldInput.worldActive)
         assertEquals("Active viewport must not destroy renderer", 0, renderer.destroyCount)
+
+        // Exercise the actual lifecycle callback for a started, non-resumed PiP viewport.
+        val startCountBeforePip = renderer.startCount
+        composeRule.runOnIdle { checkNotNull(stateRef).syncWorldRenderState(false, true, true) }
+        assertTrue("A visible PiP viewport must keep rendering", renderer.startCount > startCountBeforePip)
+        assertFalse("PiP rendering must not enable world input", host.worldInput.worldActive)
+        assertEquals(0, renderer.destroyCount)
+        composeRule.runOnIdle { checkNotNull(stateRef).syncWorldRenderState(true, true, false) }
+        assertTrue(host.worldInput.worldActive)
 
         val stopCountBeforePark = renderer.stopCount
         active = false

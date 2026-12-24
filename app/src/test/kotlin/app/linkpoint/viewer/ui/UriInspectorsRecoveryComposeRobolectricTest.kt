@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.ViewerAgentVerb
@@ -586,17 +587,54 @@ class UriInspectorsRecoveryComposeRobolectricTest {
                 node.children.forEach { child -> collectUngroupedSelectableNodes(child, violations) }
             }
 
-            val roots = composeRule.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
-            assertTrue("Expected all four extracted URI dialogs to be mounted in their dialog roots", roots.size >= 4)
-
-            val violations = mutableListOf<String>()
-            roots.forEach { root ->
-                collectUngroupedSelectableNodes(root, violations)
+            fun assertGroupedRoots() {
+                val roots = composeRule.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
+                assertTrue("Expected all four extracted URI dialogs to be mounted in their dialog roots", roots.size >= 4)
+                val violations = mutableListOf<String>()
+                roots.forEach { root -> collectUngroupedSelectableNodes(root, violations) }
+                assertTrue(
+                    "Extracted URI dialogs must wrap any tab/radio/selectable controls in selectableGroup(), found ungrouped: $violations",
+                    violations.isEmpty(),
+                )
             }
-            assertTrue(
-                "Extracted URI dialogs must wrap any tab/radio/selectable controls in selectableGroup(), found ungrouped: $violations",
-                violations.isEmpty(),
-            )
+            assertGroupedRoots()
+            composeRule.runOnIdle {
+                host.groupInspectorState.value = UriGroupInspectorState.Loaded(
+                    GroupProfile(
+                        groupId = groupId,
+                        name = "Builders Guild",
+                        charter = "Community building group",
+                        memberTitle = "Member",
+                        founderId = Messages.NULL_UUID,
+                        insigniaId = Messages.NULL_UUID,
+                        openEnrollment = true,
+                        membershipFee = 250,
+                        memberCount = 42,
+                        roleCount = 3,
+                    ),
+                )
+                host.parcelInspectorState.value = UriParcelInspectorState.Loaded(
+                    ParcelDirectoryInfo(
+                        parcelId = parcelId,
+                        ownerId = Messages.NULL_UUID,
+                        name = "Test Plaza",
+                        description = "Community sandbox parcel",
+                        actualArea = 4096,
+                        billableArea = 4096,
+                        flags = 0,
+                        globalX = 256_040f,
+                        globalY = 256_050f,
+                        globalZ = 25f,
+                        simName = "Sandbox",
+                        snapshotId = Messages.NULL_UUID,
+                        dwell = 12f,
+                        salePrice = 0,
+                        auctionId = 0,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            assertGroupedRoots()
         } finally {
             host.pendingTeleportPrompt.value = null
             host.dismissGroupInspector()
