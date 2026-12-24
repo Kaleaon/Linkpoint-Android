@@ -63,6 +63,7 @@ internal fun GroupNoticeCard(
     host: ViewerHost,
     exportScope: CoroutineScope,
     showGroupName: Boolean = true,
+    digestScoped: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val hostSnack = LocalSnackbarHostState.current
@@ -196,8 +197,10 @@ internal fun GroupNoticeCard(
                                                 val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
                                             },
                                         ) {
-                                            host.session.acceptGroupNoticeAttachment(notice)
-                                            host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.ACCEPTED)
+                                            if (!digestScoped || host.isDigestNoticeActionAllowed(notice.groupId, notice.id)) {
+                                                host.session.acceptGroupNoticeAttachment(notice)
+                                                host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.ACCEPTED)
+                                            }
                                         }
                                     },
                                     enabled = isConnected,
@@ -216,8 +219,10 @@ internal fun GroupNoticeCard(
                                                 val _ = exportScope.launch { val _ = hostSnack?.showSnackbar(msg) }
                                             },
                                         ) {
-                                            host.session.declineGroupNoticeAttachment(notice)
-                                            host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.DECLINED)
+                                            if (!digestScoped || host.isDigestNoticeActionAllowed(notice.groupId, notice.id)) {
+                                                host.session.declineGroupNoticeAttachment(notice)
+                                                host.recordDigestAttachmentState(notice.id, NoticeAttachmentState.DECLINED)
+                                            }
                                         }
                                     },
                                     enabled = isConnected,

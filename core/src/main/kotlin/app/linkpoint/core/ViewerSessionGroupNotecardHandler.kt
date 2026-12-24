@@ -122,9 +122,13 @@ internal class ViewerSessionGroupNotecardHandler(
     fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean {
         with(session) {
             cancelGroupNoticeDigestRefresh()
-            if (_state.value != ConnectionState.CONNECTED || circuit == null) {
-                return false
-            }
+            val refreshCircuit = circuit ?: return false
+            if (_state.value != ConnectionState.CONNECTED) return false
+            val refreshAgent = agentId
+            val refreshSession = sessionId
+            fun isOriginalConnection(): Boolean =
+                _state.value == ConnectionState.CONNECTED && circuit === refreshCircuit &&
+                    agentId == refreshAgent && sessionId == refreshSession
             val eligibleGroups = _groups.value.filter { it.acceptNotices }
             if (eligibleGroups.isEmpty()) {
                 _groupNoticeDigestRefresh.value = GroupNoticeDigestRefreshState(
@@ -150,18 +154,17 @@ internal class ViewerSessionGroupNotecardHandler(
                 try {
                     for ((index, group) in eligibleGroups.withIndex()) {
                         currentCoroutineContext().ensureActive()
-                        if (_state.value != ConnectionState.CONNECTED || circuit == null) {
-                            break
-                        }
+                        if (!isOriginalConnection()) break
                         if (index > 0 && pacingMs > 0L) {
                             delay(pacingMs)
                         }
                         currentCoroutineContext().ensureActive()
-                        val activeCircuit = circuit
-                        if (_state.value != ConnectionState.CONNECTED || activeCircuit == null) {
+                        if (!isOriginalConnection() ||
+                            _groups.value.none { it.id == group.id && it.acceptNotices }
+                        ) {
                             break
                         }
-                        activeCircuit.send(Messages.groupNoticesListRequest(agentId, sessionId, group.id))
+                        refreshCircuit.send(Messages.groupNoticesListRequest(refreshAgent, refreshSession, group.id))
                         completed = index + 1
                         if (groupNoticeDigestJob.get() === launchedJob) {
                             _groupNoticeDigestRefresh.update { cur ->
@@ -173,9 +176,7 @@ internal class ViewerSessionGroupNotecardHandler(
                             }
                         }
                     }
-                    finishedAll = completed == eligibleGroups.size &&
-                        _state.value == ConnectionState.CONNECTED &&
-                        circuit != null
+                    finishedAll = completed == eligibleGroups.size && isOriginalConnection()
                 } catch (ce: CancellationException) {
                     throw ce
                 } finally {

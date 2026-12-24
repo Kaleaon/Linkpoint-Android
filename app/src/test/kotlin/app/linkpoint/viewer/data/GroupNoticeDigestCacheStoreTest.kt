@@ -26,6 +26,31 @@ class GroupNoticeDigestCacheStoreTest {
     private val scopeAditiA = "aditi_$hashA"
 
     @Test
+    fun publishedSnapshotHidesDepartedMutedAndUnresolvedGroupRowsAndMarkers() {
+        val allowed = UUID.randomUUID()
+        val departed = UUID.randomUUID()
+        val allowedId = UUID.randomUUID().toString()
+        val departedId = UUID.randomUUID().toString()
+        val snapshot = GroupNoticeDigestSnapshot(
+            savedAtMs = 1L,
+            notices = listOf(
+                CachedGroupNoticeEntry(allowedId, allowed.toString(), "Allowed", "Allowed notice", "Sender", 1L),
+                CachedGroupNoticeEntry(departedId, departed.toString(), "Departed", "Private notice", "Sender", 2L),
+            ),
+            readNoticeIds = listOf(allowedId, departedId),
+            attachmentStates = mapOf(allowedId to "ACCEPTED", departedId to "DECLINED"),
+        )
+        val visible = snapshot.forEligibleGroups(setOf(allowed))
+        assertEquals(listOf(allowedId), visible.notices.map { it.noticeId })
+        assertEquals(listOf(allowedId), visible.readNoticeIds)
+        assertEquals(mapOf(allowedId to "ACCEPTED"), visible.attachmentStates)
+        val unresolved = snapshot.forEligibleGroups(emptySet())
+        assertTrue(unresolved.notices.isEmpty())
+        assertTrue(unresolved.readNoticeIds.isEmpty())
+        assertTrue(unresolved.attachmentStates.isEmpty())
+    }
+
+    @Test
     fun roundTripPersistsNoticesReadMarkersAndAttachmentStatesAtomically() {
         val root = tempFolder.newFolder("digest_cache")
         val store = GroupNoticeDigestCacheStore(rootDir = root)

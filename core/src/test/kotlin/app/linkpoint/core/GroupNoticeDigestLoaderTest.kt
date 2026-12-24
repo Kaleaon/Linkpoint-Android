@@ -261,6 +261,72 @@ class GroupNoticeDigestLoaderTest {
     }
 
     @Test
+    fun refreshDoesNotRequestDepartedGroupAfterPacingDelay() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        CapturingUdpReceiver().use { receiver ->
+            val session = ViewerSession(http = noHttp, scope = scope)
+            val first = GroupInfo(id = UUID.randomUUID(), name = "First", acceptNotices = true)
+            val departed = GroupInfo(id = UUID.randomUUID(), name = "Departed", acceptNotices = true)
+            val circuit = configureConnectedSession(session, scope, receiver.address, listOf(first, departed))
+            try {
+                assertTrue(session.refreshGroupNoticeDigest(throttleMs = 1_000L))
+                val deadline = System.currentTimeMillis() + 1_000L
+                while (receiver.requestedGroups.isEmpty() && System.currentTimeMillis() < deadline) {
+                    delay(10L)
+                }
+                assertEquals(listOf(first.id), receiver.requestedGroups.map { it.first })
+                session._groups.value = listOf(first)
+                val finishDeadline = System.currentTimeMillis() + 3_000L
+                while (session.groupNoticeDigestRefresh.value.isRefreshing && System.currentTimeMillis() < finishDeadline) {
+                    delay(10L)
+                }
+                assertFalse(session.groupNoticeDigestRefresh.value.isRefreshing)
+                assertNull(session.groupNoticeDigestRefresh.value.lastRefreshedAtMs)
+                assertEquals(listOf(first.id), receiver.requestedGroups.map { it.first })
+            } finally {
+                circuit.close(sendCloseCircuit = false)
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun refreshNeverSendsOldGroupRequestsOnReplacementCircuit() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        CapturingUdpReceiver().use { original ->
+            CapturingUdpReceiver().use { replacement ->
+                val session = ViewerSession(http = noHttp, scope = scope)
+                val first = GroupInfo(id = UUID.randomUUID(), name = "First", acceptNotices = true)
+                val second = GroupInfo(id = UUID.randomUUID(), name = "Second", acceptNotices = true)
+                val oldCircuit = configureConnectedSession(session, scope, original.address, listOf(first, second))
+                var newCircuit: Circuit? = null
+                try {
+                    assertTrue(session.refreshGroupNoticeDigest(throttleMs = 1_000L))
+                    val deadline = System.currentTimeMillis() + 1_000L
+                    while (original.requestedGroups.isEmpty() && System.currentTimeMillis() < deadline) {
+                        delay(10L)
+                    }
+                    assertEquals(listOf(first.id), original.requestedGroups.map { it.first })
+                    // Replace the connected circuit without an observable disconnected state.
+                    newCircuit = configureConnectedSession(session, scope, replacement.address, listOf(first, second))
+                    val finishDeadline = System.currentTimeMillis() + 3_000L
+                    while (session.groupNoticeDigestRefresh.value.isRefreshing && System.currentTimeMillis() < finishDeadline) {
+                        delay(10L)
+                    }
+                    assertFalse(session.groupNoticeDigestRefresh.value.isRefreshing)
+                    assertNull(session.groupNoticeDigestRefresh.value.lastRefreshedAtMs)
+                    assertTrue(replacement.requestedGroups.isEmpty())
+                    assertEquals(listOf(first.id), original.requestedGroups.map { it.first })
+                } finally {
+                    oldCircuit.close(sendCloseCircuit = false)
+                    newCircuit?.close(sendCloseCircuit = false)
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
     fun refreshWithZeroEligibleGroupsCompletesImmediately() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val clockNow = AtomicLong(1_700_000_999_000L)
