@@ -34,8 +34,8 @@ Prunes superseded caches so active repository cache usage stays well below the
      caches on ``refs/heads/main``: group by ``<scope>``, retain only the newest
      entry per scope, and delete older entries.
    - PR-branch ``gradle-config-cache-v3-Linux-<scope>-<hash>-<sha>-<attempt>``
-     caches on ``refs/pull/*/merge``: group by ``(ref, <scope>)``, retain only
-     the newest entry per PR ref and scope, and delete older entries.
+     caches on ``refs/pull/*/merge``: delete unconditionally now that all
+     configuration-cache saves are restricted to non-PR runs.
    - Legacy ``gradle-config-cache-v2-Linux-app-build-`` entries on
      ``refs/heads/main``: delete unconditionally.
    - All other ``gradle-config-cache-v2-Linux-<scope>-<hash>`` scopes on
@@ -327,7 +327,7 @@ def select_caches_to_delete(
 
     # 5. Configuration caches:
     #    - main v3 scopes: group by scope, keep newest entry per scope, prune older entries.
-    #    - PR merge ref v3 scopes: group by (ref, scope), keep newest entry, prune older entries.
+    #    - PR merge ref v3 scopes: delete unconditionally now that config-cache saves are non-PR only.
     #    - main legacy app-build v2: delete unconditionally.
     #    - all other main v2 scopes: group by scope, keep newest entry per scope, prune older hashes.
     v3_configs_by_scope: dict[str, list[CacheEntry]] = {}
@@ -354,18 +354,12 @@ def select_caches_to_delete(
         for entry in ordered_v2[:-1]:
             mark(entry, f"superseded-gradle-config-cache-v2:{scope}")
 
-    pr_v3_configs_by_ref_scope: dict[tuple[str, str], list[CacheEntry]] = {}
     for entry in entries:
         if not PR_MERGE_REF_RE.match(entry.ref):
             continue
         scope_v3 = _extract_v3_config_cache_scope(entry.key)
         if scope_v3 is not None:
-            pr_v3_configs_by_ref_scope.setdefault((entry.ref, scope_v3), []).append(entry)
-
-    for (_ref, scope), scoped_entries in pr_v3_configs_by_ref_scope.items():
-        ordered_pr_v3 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
-        for entry in ordered_pr_v3[:-1]:
-            mark(entry, f"superseded-pr-gradle-config-cache-v3:{scope}")
+            mark(entry, f"pr-gradle-config-cache-v3:{scope_v3}")
 
     return sorted(candidates_by_id.values(), key=lambda c: (c.reason, c.key, c.cache_id))
 
