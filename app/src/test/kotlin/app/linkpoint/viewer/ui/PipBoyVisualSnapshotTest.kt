@@ -433,6 +433,107 @@ class PipBoyVisualSnapshotTest {
     }
 
     @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640dpPipBoyChatSubViewTopDocked() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        host.subViews.reset()
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                isCompactHeight = true,
+                selectedDestination = NavDestination.CHAT,
+                title = "Comms",
+                subtitle = "Ahern Sandbox",
+            ) {
+                val suppressTop = shouldSuppressTopSubViewBar(
+                    navChrome = LocalLinkpointLayout.current.navChrome,
+                    screenKey = ScreenSubViewRegistry.SCREEN_CHAT,
+                    useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+                    inSplitPane = LocalInSplitCockpitPane.current,
+                )
+                Column(Modifier.fillMaxSize()) {
+                    if (!suppressTop) {
+                        SubViewBarHost(
+                            host = host,
+                            screenKey = ScreenSubViewRegistry.SCREEN_CHAT,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ThemedToolPanel(
+                            title = "Local Channel",
+                            subtitle = "Start Rail + Top-Docked Sub-Views",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Sub-view tabs dock at top when shell_pipboy_rail is active.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640dpPipBoyPeopleHubTopDocked() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        host.subViews.reset()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                isCompactHeight = true,
+                selectedDestination = NavDestination.FRIENDS,
+                title = "People",
+                subtitle = "Ahern Sandbox",
+            ) {
+                PeopleHubScreen(host = host)
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640dpPipBoyInventoryTopDocked() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        setSessionFlow(host.session, "_inventory", sampleInventoryState())
+        host.subViews.reset()
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                isCompactHeight = true,
+                selectedDestination = NavDestination.INVENTORY,
+                title = "Inventory",
+                subtitle = "Ahern Sandbox",
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun tablet1024dpPipBoyWideRailShell() {
         val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host

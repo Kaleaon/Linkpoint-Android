@@ -104,6 +104,23 @@ class ViewportTouchController(
     private var mouseLastX = 0f
     private var mouseLastY = 0f
     private var mouseMovedBeyondSlop = false
+    private var touchInputSuppressed = false
+
+    /** True while external viewport touch suppression (such as 2D HUD edit mode) is active. */
+    val isTouchInputSuppressed: Boolean
+        get() = touchInputSuppressed
+
+    /**
+     * Suppress or re-enable viewport touch handling. Enabling suppression immediately cancels
+     * any in-flight gesture and ignores subsequent [MotionEvent] sequences until cleared.
+     */
+    fun setTouchInputSuppressed(suppressed: Boolean) {
+        if (touchInputSuppressed == suppressed) return
+        touchInputSuppressed = suppressed
+        if (suppressed) {
+            dispatchCancel()
+        }
+    }
 
     /** True while an active drag, pinch, HUD grab, HUD loupe, gizmo grab, stylus side-button press, or mouse-button drag is in progress. */
     val isPointerGestureActive: Boolean
@@ -118,6 +135,9 @@ class ViewportTouchController(
         v: View,
         e: MotionEvent,
     ): Boolean {
+        if (touchInputSuppressed) {
+            return true
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val idx = e.actionIndex
@@ -213,6 +233,7 @@ class ViewportTouchController(
         buttonState: Int,
         metaState: Int,
     ): Boolean {
+        if (touchInputSuppressed) return false
         val gesture = resolveMouseGesture(buttonState, metaState)
             ?: if (isPlainPrimaryMouseClick(buttonState, metaState) && shouldConsumePrimaryMouseClickForRecapture(v)) {
                 ActiveMouseGesture.POINTER_RECAPTURE_CLICK
@@ -257,6 +278,7 @@ class ViewportTouchController(
         y: Float,
         metaState: Int? = null,
     ) {
+        if (touchInputSuppressed) return
         var gesture = activeMouseGesture
         if (gesture == ActiveMouseGesture.NONE) return
         if (metaState != null && gesture.isAltPrimary && (metaState and KeyEvent.META_ALT_ON) != 0) {
@@ -310,6 +332,7 @@ class ViewportTouchController(
         x: Float,
         y: Float,
     ) {
+        if (touchInputSuppressed) return
         val gesture = activeMouseGesture
         val movedBeyondSlop = mouseMovedBeyondSlop ||
             hypot((x - mouseDownX).toDouble(), (y - mouseDownY).toDouble()).toFloat() > touchSlopPx
@@ -363,6 +386,7 @@ class ViewportTouchController(
         toolType: Int = MotionEvent.TOOL_TYPE_FINGER,
         buttonState: Int = 0,
     ) {
+        if (touchInputSuppressed) return
         cancelPendingSingleTap()
         val worldSv = v as? WorldSurfaceView
         if (isStylusPrimaryButtonEvent(toolType, buttonState)) {
@@ -421,6 +445,7 @@ class ViewportTouchController(
         eventTimeMs: Long,
         syncOwned: () -> Unit = {},
     ) {
+        if (touchInputSuppressed) return
         if (stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID) return
         if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) return
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) return
@@ -447,6 +472,7 @@ class ViewportTouchController(
         viewHeight: Int = v.height.coerceAtLeast(1),
         lookup: (pointerId: Int) -> Pair<Float, Float>?,
     ) {
+        if (touchInputSuppressed) return
         if (stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID) return
         if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
             val coords = lookup(hudLoupePointerId)
@@ -490,6 +516,7 @@ class ViewportTouchController(
         syncOwned: () -> Unit = {},
         invokePerformClick: () -> Unit = { v.performClick() },
     ) {
+        if (touchInputSuppressed) return
         if (stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID) {
             if (pointerId == stylusPrimaryButtonPointerId) {
                 stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
@@ -547,6 +574,7 @@ class ViewportTouchController(
         eventTimeMs: Long,
         invokePerformClick: () -> Unit = { v.performClick() },
     ) {
+        if (touchInputSuppressed) return
         if (stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID) {
             stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
             handleCancel()
@@ -595,6 +623,7 @@ class ViewportTouchController(
         y: Float,
         eventTimeMs: Long,
     ): Int {
+        if (touchInputSuppressed) return 0
         val ownedCount = tapDetector.onPointerDown(pointerId, x, y, eventTimeMs)
         if (ownedCount == 1) {
             lastDownTimeMs = eventTimeMs
@@ -609,6 +638,9 @@ class ViewportTouchController(
         viewHeight: Int = 1000,
         lookup: (pointerId: Int) -> Pair<Float, Float>?,
     ): ViewportTapDetector.MoveResult {
+        if (touchInputSuppressed) {
+            return ViewportTapDetector.MoveResult(isDragging = false, isPinching = false)
+        }
         val hudEditActive = isHudEditActive()
         val passthroughActive = !hudEditActive && isCameraPassthroughActive()
         val move = tapDetector.onPointersMove(lookup)
@@ -759,6 +791,7 @@ class ViewportTouchController(
         eventTimeMs: Long,
         invokePerformClick: () -> Unit = { v.performClick() },
     ): Boolean {
+        if (touchInputSuppressed) return false
         val worldSv = v as? WorldSurfaceView
         val touchExploration = worldSv?.isTouchExplorationEnabled() == true
         val upTimeMs = if (touchExploration) lastDownTimeMs else eventTimeMs

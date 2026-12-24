@@ -1349,6 +1349,8 @@ fun BuildStudioSheet(
                         onRequestDelete = { showDeleteConfirm = true },
                         onOpenRezStudioPlan = { showRezStudioPlanWizard = true },
                         onOpenImportOxp = { showOxpImportWizard = true },
+                        gridSettings = gridSettings,
+                        onUpdateGridSettings = host::updateBuildGridSettings,
                         onStatus = ::setStatus,
                     )
                 }

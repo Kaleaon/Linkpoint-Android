@@ -7,8 +7,6 @@ import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
-import app.linkpoint.core.scene.toLocalScenePrim
-import app.linkpoint.core.scene.toSimObject
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsExportResult
@@ -134,20 +132,7 @@ internal class OfflineBuildStudioController(
                         val project = recovery.project
                         if (project != null && !userEditedBeforeInit.get()) {
                             retainProjectMetadata(project)
-                            val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
-                                project = project,
-                                assetStore = studioLocalAssetStore,
-                            )
-                            val restoredObjects = project.prims.map { it.toSimObject() }
-                            withContext(mainDispatcher) {
-                                if (!userEditedBeforeInit.get()) {
-                                    state.replaceSceneObjects(
-                                        prims = restoredObjects,
-                                        clearHistory = true,
-                                        notifyMutation = false,
-                                    )
-                                }
-                            }
+                            restoreProjectIntoState(project, guardUserEdits = true)
                         }
                     }
                 }
@@ -237,18 +222,7 @@ internal class OfflineBuildStudioController(
                     val project = result.project
                     if (project != null) {
                         retainProjectMetadata(project)
-                        val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
-                            project = project,
-                            assetStore = studioLocalAssetStore,
-                        )
-                        val restoredObjects = project.prims.map { it.toSimObject() }
-                        withContext(mainDispatcher) {
-                            state.replaceSceneObjects(
-                                prims = restoredObjects,
-                                clearHistory = true,
-                                notifyMutation = false,
-                            )
-                        }
+                        restoreProjectIntoState(project, guardUserEdits = false)
                         dirty.set(false)
                     }
                     val statusAfter = runCatching { store.inspectRecovery() }
@@ -309,18 +283,7 @@ internal class OfflineBuildStudioController(
                 withContext(ioDispatcher) {
                     val limits = tierDefaultsProvider().pfsReadLimits
                     val imported = PrimforgeProjectCodec.read(input = input, limits = limits)
-                    val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
-                        project = imported.project,
-                        assetStore = studioLocalAssetStore,
-                    )
-                    val restoredObjects = imported.project.prims.map { it.toSimObject() }
-                    withContext(mainDispatcher) {
-                        state.replaceSceneObjects(
-                            prims = restoredObjects,
-                            clearHistory = true,
-                            notifyMutation = false,
-                        )
-                    }
+                    restoreProjectIntoState(imported.project, guardUserEdits = false)
                     retainProjectMetadata(imported.project)
                     dirty.set(true)
                     val store = projectStore()
@@ -391,13 +354,35 @@ internal class OfflineBuildStudioController(
         retainedNonTextureAssets = project.assets.filterValues { it.kind != PfsAssetKind.TEXTURE }
     }
 
+    private suspend fun restoreProjectIntoState(
+        project: PrimforgeProject,
+        guardUserEdits: Boolean,
+    ) {
+        val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
+            project = project,
+            assetStore = studioLocalAssetStore,
+        )
+        val restored = LocalScenePrimMapper.restoreSceneSnapshot(project.prims)
+        withContext(mainDispatcher) {
+            if (!guardUserEdits || !userEditedBeforeInit.get()) {
+                state.replaceSceneObjects(
+                    prims = restored.objects,
+                    clearHistory = true,
+                    notifyMutation = false,
+                    inspectInfoByLocalId = restored.inspectInfoByLocalId,
+                    taskInventoryByLocalId = restored.taskInventoryByLocalId,
+                    faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+                )
+            }
+        }
+    }
+
     private fun buildProjectSnapshot(projectName: String): PrimforgeProject {
-        val prims = state.scene.snapshot()
-            .sortedBy { it.localId }
-            .map { it.toLocalScenePrim() }
+        val prims = state.buildLocalScenePrims()
         val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
             prims = prims,
             textureStore = studioLocalAssetStore,
+            pbrMaterials = retainedPbrMaterials,
         )
         val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(retainedNonTextureAssets.size + textureAssets.size)
         mergedAssets.putAll(retainedNonTextureAssets)
@@ -413,6 +398,7 @@ internal class OfflineBuildStudioController(
             projectName
         }
         val manifest = baseManifest?.copy(
+            schemaVersion = PrimforgeProjectCodec.CURRENT_SCHEMA_VERSION,
             projectName = effectiveName,
             updatedAtUtc = Instant.now().toString(),
         ) ?: PfsManifest(projectName = effectiveName)

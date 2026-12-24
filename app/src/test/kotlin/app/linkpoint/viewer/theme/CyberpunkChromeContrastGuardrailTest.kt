@@ -6,7 +6,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarBackdropColor
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderColors
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.resolveCyberpunkFloaterTickColors
 import app.linkpoint.viewer.ui.resolveCyberpunkRadarColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
 import app.linkpoint.viewer.ui.resolveHud2dSnapGridContrastColors
@@ -35,6 +38,9 @@ import org.junit.Test
  *    and whisper/chat/shout polar rings against `resolved.tileSurface`
  * 9. `World3dHudSafeRectGuide` dashed safe-area frame and corner ticks against their halos
  * 10. `Hud2dSnapGridOverlay` outer frame, interior grid lines, corner ticks, and active snap crosshair against their halos
+ * 11. `FloaterWindowFrame` focused, unfocused, and shaded Cyberpunk dual-zone corner ticks against titlebar and window surfaces
+ * 12. `DesktopTaskbarWindowPill` (focused, open, minimized) and `DesktopTaskbarToggleButton` (active, inactive)
+ *     borders against both their control container and the taskbar backdrop
  */
 class CyberpunkChromeContrastGuardrailTest {
 
@@ -177,6 +183,106 @@ class CyberpunkChromeContrastGuardrailTest {
             checkContrast(failures, "$tag 2d snap grid interior line", snapGridColors.gridLine, snapGridColors.gridLineHalo)
             checkContrast(failures, "$tag 2d snap grid corner tick", snapGridColors.cornerTick, snapGridColors.cornerTickHalo)
             checkContrast(failures, "$tag 2d snap grid active snap crosshair", snapGridColors.activeSnap, snapGridColors.activeSnapHalo)
+
+            // 11. FloaterWindowFrame Cyberpunk dual-zone corner ticks (focused, unfocused, and shaded)
+            for (isFocused in listOf(true, false)) {
+                val focusLabel = if (isFocused) "focused" else "unfocused"
+
+                val unshadedChrome = LookResolver.resolveFloaterChrome(
+                    layout = layout,
+                    colorScheme = cs,
+                    isActive = isFocused,
+                    isShaded = false,
+                )
+                val unshadedTitleBarBg = ColorContrast.compositeOver(
+                    foreground = unshadedChrome.titleBarBackground,
+                    background = unshadedChrome.windowSurface.copy(alpha = 1f),
+                )
+                val unshadedTicks = resolveCyberpunkFloaterTickColors(
+                    colorScheme = cs,
+                    windowSurface = unshadedChrome.windowSurface,
+                    titleBarBackground = unshadedChrome.titleBarBackground,
+                    isFocused = isFocused,
+                    shaded = false,
+                )
+                checkContrast(failures, "$tag floater $focusLabel top ticks", unshadedTicks.topColor, unshadedTitleBarBg)
+                checkContrast(failures, "$tag floater $focusLabel bottom ticks", unshadedTicks.bottomColor, unshadedChrome.windowSurface)
+
+                val shadedChrome = LookResolver.resolveFloaterChrome(
+                    layout = layout,
+                    colorScheme = cs,
+                    isActive = isFocused,
+                    isShaded = true,
+                )
+                val shadedTitleBarBg = ColorContrast.compositeOver(
+                    foreground = shadedChrome.titleBarBackground,
+                    background = shadedChrome.windowSurface.copy(alpha = 1f),
+                )
+                val shadedTicks = resolveCyberpunkFloaterTickColors(
+                    colorScheme = cs,
+                    windowSurface = shadedChrome.windowSurface,
+                    titleBarBackground = shadedChrome.titleBarBackground,
+                    isFocused = isFocused,
+                    shaded = true,
+                )
+                checkContrast(failures, "$tag floater $focusLabel shaded top ticks", shadedTicks.topColor, shadedTitleBarBg)
+                checkContrast(failures, "$tag floater $focusLabel shaded bottom ticks", shadedTicks.bottomColor, shadedTitleBarBg)
+            }
+
+            // 12. DesktopTaskbarWindowPill (focused, open, minimized) and DesktopTaskbarToggleButton (active, inactive) borders
+            val taskbarBackdrop = resolveDesktopTaskbarBackdropColor(
+                colorScheme = cs,
+                surfaceTreatment = resolved.surfaceTreatment,
+                isSharpBevel = LookResolver.isSharpBevel(layout),
+                glassEnabled = false,
+            )
+            val focusedPillChrome = resolveDesktopTaskbarControlBorderColors(
+                colorScheme = cs,
+                containerColor = cs.primaryContainer,
+                taskbarBackdrop = taskbarBackdrop,
+                isActive = true,
+                isMinimized = false,
+            )
+            checkContrast(failures, "$tag taskbar pill focused border (inner)", focusedPillChrome.borderColor, focusedPillChrome.containerColor)
+            checkContrast(failures, "$tag taskbar pill focused border (backdrop)", focusedPillChrome.borderColor, taskbarBackdrop)
+
+            val openPillChrome = resolveDesktopTaskbarControlBorderColors(
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerHigh,
+                taskbarBackdrop = taskbarBackdrop,
+                isActive = false,
+                isMinimized = false,
+            )
+            checkContrast(failures, "$tag taskbar pill open border (inner)", openPillChrome.borderColor, openPillChrome.containerColor)
+            checkContrast(failures, "$tag taskbar pill open border (backdrop)", openPillChrome.borderColor, taskbarBackdrop)
+
+            val minimizedPillChrome = resolveDesktopTaskbarControlBorderColors(
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerLow,
+                taskbarBackdrop = taskbarBackdrop,
+                isActive = false,
+                isMinimized = true,
+            )
+            checkContrast(failures, "$tag taskbar pill minimized border (inner)", minimizedPillChrome.borderColor, minimizedPillChrome.containerColor)
+            checkContrast(failures, "$tag taskbar pill minimized border (backdrop)", minimizedPillChrome.borderColor, taskbarBackdrop)
+
+            val activeToggleChrome = resolveDesktopTaskbarControlBorderColors(
+                colorScheme = cs,
+                containerColor = cs.primaryContainer,
+                taskbarBackdrop = taskbarBackdrop,
+                isActive = true,
+            )
+            checkContrast(failures, "$tag taskbar toggle active border (inner)", activeToggleChrome.borderColor, activeToggleChrome.containerColor)
+            checkContrast(failures, "$tag taskbar toggle active border (backdrop)", activeToggleChrome.borderColor, taskbarBackdrop)
+
+            val inactiveToggleChrome = resolveDesktopTaskbarControlBorderColors(
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerHigh,
+                taskbarBackdrop = taskbarBackdrop,
+                isActive = false,
+            )
+            checkContrast(failures, "$tag taskbar toggle inactive border (inner)", inactiveToggleChrome.borderColor, inactiveToggleChrome.containerColor)
+            checkContrast(failures, "$tag taskbar toggle inactive border (backdrop)", inactiveToggleChrome.borderColor, taskbarBackdrop)
         }
 
         assertTrue(
@@ -401,6 +507,73 @@ class CyberpunkChromeContrastGuardrailTest {
             assertTrue(
                 "$paletteKey 2d snap grid active snap crosshair contrast must be >= 3.0:1",
                 ColorContrast.contrastRatio(snapGridColors.activeSnap, snapGridColors.activeSnapHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val focusedFloaterChrome = LookResolver.resolveFloaterChrome(
+                layout = layout,
+                colorScheme = cs,
+                isActive = true,
+                isShaded = false,
+            )
+            val focusedTitleBarBg = ColorContrast.compositeOver(
+                foreground = focusedFloaterChrome.titleBarBackground,
+                background = focusedFloaterChrome.windowSurface.copy(alpha = 1f),
+            )
+            val focusedFloaterTicks = resolveCyberpunkFloaterTickColors(
+                colorScheme = cs,
+                windowSurface = focusedFloaterChrome.windowSurface,
+                titleBarBackground = focusedFloaterChrome.titleBarBackground,
+                isFocused = true,
+                shaded = false,
+            )
+            assertEquals("$paletteKey floater focused top tick must be opaque", 1f, focusedFloaterTicks.topColor.alpha, 0f)
+            assertEquals("$paletteKey floater focused bottom tick must be opaque", 1f, focusedFloaterTicks.bottomColor.alpha, 0f)
+            assertTrue(
+                "$paletteKey floater focused top tick contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(focusedFloaterTicks.topColor, focusedTitleBarBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey floater focused bottom tick contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(focusedFloaterTicks.bottomColor, focusedFloaterChrome.windowSurface.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val taskbarBackdrop = resolveDesktopTaskbarBackdropColor(
+                colorScheme = cs,
+                surfaceTreatment = resolved.surfaceTreatment,
+                isSharpBevel = LookResolver.isSharpBevel(layout),
+                glassEnabled = false,
+            )
+            val focusedPillChrome = resolveDesktopTaskbarControlBorderColors(
+                colorScheme = cs,
+                containerColor = cs.primaryContainer,
+                taskbarBackdrop = taskbarBackdrop,
+                isActive = true,
+                isMinimized = false,
+            )
+            val minimizedPillChrome = resolveDesktopTaskbarControlBorderColors(
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerLow,
+                taskbarBackdrop = taskbarBackdrop,
+                isActive = false,
+                isMinimized = true,
+            )
+            assertEquals("$paletteKey taskbar focused pill border must be opaque", 1f, focusedPillChrome.borderColor.alpha, 0f)
+            assertEquals("$paletteKey taskbar minimized pill border must be opaque", 1f, minimizedPillChrome.borderColor.alpha, 0f)
+            assertTrue(
+                "$paletteKey taskbar focused pill border inner contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(focusedPillChrome.borderColor, focusedPillChrome.containerColor.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey taskbar focused pill border backdrop contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(focusedPillChrome.borderColor, taskbarBackdrop.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey taskbar minimized pill border inner contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(minimizedPillChrome.borderColor, minimizedPillChrome.containerColor.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey taskbar minimized pill border backdrop contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(minimizedPillChrome.borderColor, taskbarBackdrop.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
             )
         }
     }

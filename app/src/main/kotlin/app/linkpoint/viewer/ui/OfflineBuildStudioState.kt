@@ -21,6 +21,7 @@ import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrameBasis
 import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.OfflineLandImpactEstimator
@@ -34,6 +35,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import java.util.UUID
@@ -232,18 +234,32 @@ internal class OfflineBuildStudioState(
 
     /**
      * Replaces all scene objects with [prims] (for example when restoring an autosaved or imported
-     * `.pfs` project), advancing [nextLocalId] past any restored IDs and resetting selection.
+     * `.pfs` project), clearing stale metadata/inventory/overrides, restoring optional metadata
+     * and per-face PBR overrides, advancing [nextLocalId] past any restored IDs, and resetting
+     * selection.
      */
     fun replaceSceneObjects(
         prims: List<SimObject>,
         clearHistory: Boolean = true,
         notifyMutation: Boolean = false,
+        inspectInfoByLocalId: Map<Long, ObjectInspectInfo> = emptyMap(),
+        taskInventoryByLocalId: Map<Long, List<TaskInventoryItem>> = emptyMap(),
+        faceMaterialOverridesByLocalId: Map<Long, Map<Int, MaterialOverride>> = emptyMap(),
     ) {
         scene.clear()
         committedSnapshots.clear()
+        inspectInfoMap.clear()
+        taskInventoryMap.clear()
         for (prim in prims) {
             scene.putObject(prim)
             committedSnapshots[prim.localId] = prim
+            inspectInfoByLocalId[prim.localId]?.let { inspectInfoMap[prim.localId] = it }
+            taskInventoryByLocalId[prim.localId]?.takeIf { it.isNotEmpty() }?.let {
+                taskInventoryMap[prim.localId] = it
+            }
+            faceMaterialOverridesByLocalId[prim.localId]?.forEach { (faceIndex, override) ->
+                scene.setLocalFaceOverride(prim.localId, faceIndex, override)
+            }
         }
         val maxId = prims.maxOfOrNull { it.localId } ?: (FIRST_LOCAL_ID - 1L)
         nextLocalId = (maxId + 1L).coerceAtLeast(FIRST_LOCAL_ID)
@@ -262,6 +278,21 @@ internal class OfflineBuildStudioState(
             revision++
         }
     }
+
+    /**
+     * Captures the current offline scene as sorted [LocalScenePrim] records including live
+     * inspect metadata, staged task inventory, media entries, and per-face PBR overrides.
+     */
+    fun buildLocalScenePrims(): List<LocalScenePrim> = scene.snapshot()
+        .sortedBy { it.localId }
+        .map { obj ->
+            LocalScenePrimMapper.toLocalScenePrim(
+                obj = obj,
+                inspectInfo = inspectInfoMap[obj.localId],
+                taskInventory = taskInventoryMap[obj.localId].orEmpty(),
+                faceMaterialOverrides = scene.overridesFor(obj.localId)?.toMap().orEmpty(),
+            )
+        }
 
     var revision: Long by mutableLongStateOf(0L)
         private set

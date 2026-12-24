@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui.components
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -20,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -34,9 +38,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.mcp.McpPendingApproval
+import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportPhase
+import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.QuickReplySendResult
 import app.linkpoint.viewer.QuickReplyToastCandidate
@@ -51,9 +63,11 @@ import app.linkpoint.viewer.ui.DevicePostureKind
 import app.linkpoint.viewer.ui.HingeBoundsPx
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
 import app.linkpoint.viewer.ui.LocalWindowPosture
+import app.linkpoint.viewer.ui.McpApprovalOverlayCard
 import app.linkpoint.viewer.ui.OfflineOutboxReadyBanner
 import app.linkpoint.viewer.ui.TopOverlayStack
 import app.linkpoint.viewer.ui.WindowPostureState
+import app.linkpoint.viewer.ui.crystal.TeleportModalSheetContent
 import app.linkpoint.viewer.ui.resolveMinHingeGapDp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -617,6 +631,324 @@ class HingeSafeOverlayFrameComposeRobolectricTest {
         assertTrue(
             "FLAT snackbar should span full width minus 24dp padding (got ${flatWidthPx}px)",
             flatWidthPx >= 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun topOverlayStackAndQuickReplyPreserveHeightFocusAndDraftWithImeInTabletopPosture() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val conversationKey = "im:tabletop-ime"
+        offerQuickReplyToast(
+            controller = app.host.quickReplyToasts,
+            conversationKey = conversationKey,
+            title = "Nova Resident",
+            text = "Are you ready for the event in the upper sandbox?",
+        )
+
+        val hinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = hinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        lateinit var density: Density
+        var hostView: View? = null
+
+        try {
+            composeRule.setContent {
+                density = LocalDensity.current
+                hostView = LocalView.current
+                CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            HingeSafeOverlayFrame(
+                                verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                                paneContentAlignment = Alignment.TopCenter,
+                                modifier = Modifier.fillMaxSize(),
+                                paneTestTag = "top_overlay_stack_pane",
+                            ) { overlayMetrics ->
+                                TopOverlayStack(
+                                    host = app.host,
+                                    privacyShield = PrivacyShieldState(),
+                                    maxHeightDp = if (
+                                        overlayMetrics.isConstrained &&
+                                        overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                                    ) {
+                                        overlayMetrics.paneHeightDp
+                                    } else {
+                                        Dp.Unspecified
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            val fieldTag = "quick_reply_field_$conversationKey"
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(fieldTag).performClick()
+            composeRule.onNodeWithTag(fieldTag).performTextInput("Heading there now")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(fieldTag).assertIsFocused()
+            val _ = composeRule.onNodeWithTag(fieldTag).assertTextContains("Heading there now")
+
+            val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+            val imeHeightPx = with(density) { 300.dp.roundToPx() }
+            composeRule.runOnUiThread {
+                val imeInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+            }
+            composeRule.waitForIdle()
+
+            val stackBounds = composeRule.onNodeWithTag("top_overlay_stack").getUnclippedBoundsInRoot()
+            val stackBottomPx = with(density) { stackBounds.bottom.toPx() }
+            val stackHeightDp = stackBounds.bottom - stackBounds.top
+            assertTrue(
+                "TopOverlayStack bottom ($stackBottomPx px) must stay above tabletop hinge top (${hinge.top}px)",
+                stackBottomPx <= hinge.top + 1f,
+            )
+            assertTrue(
+                "TopOverlayStack must retain usable height >= 120.dp with 300dp IME open (got $stackHeightDp)",
+                stackHeightDp >= 120.dp,
+            )
+            val _ = composeRule.onNodeWithTag(fieldTag).assertIsFocused()
+            val _ = composeRule.onNodeWithTag(fieldTag).assertTextContains("Heading there now")
+        } finally {
+            app.host.quickReplyToasts.clear()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun teleportModalSheetAvoidsBookHingeAndClampsExpandedHistoryInTabletopPosture() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val teleport = TeleportSessionState(
+            active = true,
+            destination = "Sandbox Plaza (128, 128, 25)",
+            regionName = "Sandbox Plaza",
+            phase = TeleportPhase.CONTACTING,
+            stepPercent = 55,
+            statusText = "Connecting to destination simulator",
+        )
+        val now = System.currentTimeMillis()
+        val recentLocations = (1..8).map { index ->
+            TeleportHistoryEntry(
+                regionName = "Region Destination $index",
+                regionHandle = ((1000L + index) * 256L shl 32) or (1000L * 256L),
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                timestampMs = now - index * 60_000L,
+            )
+        }
+
+        var posture by mutableStateOf(bookPosture)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                            paneContentAlignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize(),
+                            paneTestTag = "teleport_banner_overlay_pane",
+                        ) { overlayMetrics ->
+                            TeleportModalSheetContent(
+                                teleport = teleport,
+                                onRetry = {},
+                                onRetryHome = {},
+                                onCancel = {},
+                                recentLocations = recentLocations,
+                                reducedMotion = true,
+                                maxHeightDp = if (
+                                    overlayMetrics.isConstrained &&
+                                    overlayMetrics.postureKind == DevicePostureKind.TABLETOP
+                                ) {
+                                    overlayMetrics.paneHeightDp
+                                } else {
+                                    Dp.Unspecified
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // BOOK LTR
+        composeRule.waitForIdle()
+        val ltrBannerBounds = composeRule.onNodeWithTag("teleport_status_banner").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "TeleportModalSheet BOOK LTR",
+            ltrBannerBounds,
+            density,
+            bookHinge,
+            bookPosture,
+            LayoutDirection.Ltr,
+        )
+
+        // BOOK RTL
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val rtlBannerBounds = composeRule.onNodeWithTag("teleport_status_banner").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "TeleportModalSheet BOOK RTL",
+            rtlBannerBounds,
+            density,
+            bookHinge,
+            bookPosture,
+            LayoutDirection.Rtl,
+        )
+
+        // TABLETOP with expanded history dropdown
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletopPosture
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_banner_history_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("teleport_banner_history_dropdown").assertIsDisplayed()
+        val tabletopBannerBounds = composeRule.onNodeWithTag("teleport_status_banner").getUnclippedBoundsInRoot()
+        val bannerBottomPx = with(density) { tabletopBannerBounds.bottom.toPx() }
+        assertTrue(
+            "TeleportModalSheet bottom ($bannerBottomPx px) must stay above tabletop hinge top (${tabletopHinge.top}px)",
+            bannerBottomPx <= tabletopHinge.top + 1f,
+        )
+
+        val dropdownVisibleBounds = composeRule.onNodeWithTag("teleport_banner_history_dropdown")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "Expanded teleport history dropdown visible bottom (${dropdownVisibleBounds.bottom}px) must stay above tabletop hinge top (${tabletopHinge.top}px)",
+            dropdownVisibleBounds.bottom <= tabletopHinge.top + 1f,
+        )
+        assertTrue(
+            "Expanded teleport history dropdown must remain visibly rendered above the hinge (height=${dropdownVisibleBounds.height}px)",
+            dropdownVisibleBounds.height > 0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun mcpApprovalOverlayCardAvoidsBookHingeAndAllowsTouchPassThrough() {
+        val hinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = hinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val now = System.currentTimeMillis()
+        val pendingApproval = McpPendingApproval(
+            id = "mcp-req-book-1",
+            clientName = "Test Assistant",
+            toolName = "teleport_to_region",
+            toolTitle = "Teleport to Sandbox",
+            category = McpToolCategory.NAVIGATION,
+            argumentsSummary = "Region: Sandbox Plaza (128, 128, 25)",
+            createdAtMs = now,
+            expiresAtMs = now + 60_000L,
+            canApproveForSession = true,
+        )
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var backgroundClicks by mutableIntStateOf(0)
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        ThemedButton(
+                            onClick = { backgroundClicks++ },
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .testTag("underlying_mcp_screen_button"),
+                        ) {
+                            Text("Underlying Control")
+                        }
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                            paneContentAlignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize(),
+                            paneTestTag = "mcp_approval_overlay_pane",
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                McpApprovalOverlayCard(
+                                    pending = pendingApproval,
+                                    queueCount = 1,
+                                    onDecision = { _, _ -> },
+                                    onKillSwitch = {},
+                                    modifier = Modifier.widthIn(max = 460.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // BOOK LTR
+        composeRule.waitForIdle()
+        val ltrCardBounds = composeRule.onNodeWithTag("mcp_approval_card").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "McpApprovalOverlayCard BOOK LTR",
+            ltrCardBounds,
+            density,
+            hinge,
+            bookPosture,
+            LayoutDirection.Ltr,
+        )
+
+        // Touches outside card bounds must pass through to underlying controls
+        val _ = composeRule.onNodeWithTag("underlying_mcp_screen_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, backgroundClicks)
+
+        // BOOK RTL
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val rtlCardBounds = composeRule.onNodeWithTag("mcp_approval_card").getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            "McpApprovalOverlayCard BOOK RTL",
+            rtlCardBounds,
+            density,
+            hinge,
+            bookPosture,
+            LayoutDirection.Rtl,
         )
     }
 }

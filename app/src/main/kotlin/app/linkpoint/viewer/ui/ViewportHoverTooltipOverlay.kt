@@ -153,21 +153,25 @@ fun ViewportHoverTooltipOverlay(
                     cutPx = cornerSizePx,
                 )
                 drawPath(path = framePath, color = frameStyle.fillColor)
-                drawPath(
-                    path = framePath,
-                    color = frameStyle.borderColor,
-                    style = Stroke(width = borderWidth),
-                )
+                if (borderWidth > 0f) {
+                    drawPath(
+                        path = framePath,
+                        color = frameStyle.borderColor,
+                        style = Stroke(width = borderWidth),
+                    )
+                }
             }
 
             HudOverlayCornerStyle.SHARP -> {
                 drawRect(color = frameStyle.fillColor, topLeft = topLeft, size = pillSize)
-                drawRect(
-                    color = frameStyle.borderColor,
-                    topLeft = topLeft,
-                    size = pillSize,
-                    style = Stroke(width = borderWidth),
-                )
+                if (borderWidth > 0f) {
+                    drawRect(
+                        color = frameStyle.borderColor,
+                        topLeft = topLeft,
+                        size = pillSize,
+                        style = Stroke(width = borderWidth),
+                    )
+                }
             }
 
             HudOverlayCornerStyle.ROUNDED -> {
@@ -186,13 +190,15 @@ fun ViewportHoverTooltipOverlay(
                 } else {
                     val radius = CornerRadius(cornerSizePx, cornerSizePx)
                     drawRoundRect(color = frameStyle.fillColor, topLeft = topLeft, size = pillSize, cornerRadius = radius)
-                    drawRoundRect(
-                        color = frameStyle.borderColor,
-                        topLeft = topLeft,
-                        size = pillSize,
-                        cornerRadius = radius,
-                        style = Stroke(width = borderWidth),
-                    )
+                    if (borderWidth > 0f) {
+                        drawRoundRect(
+                            color = frameStyle.borderColor,
+                            topLeft = topLeft,
+                            size = pillSize,
+                            cornerRadius = radius,
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
                 }
             }
         }
@@ -252,8 +258,12 @@ internal fun resolveViewportHoverTooltipFrameStyle(
     layout.collapsesToZeroCornerRadius -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
         fillColor = colorScheme.hudOverlaySurface(look),
-        borderColor = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f),
-        borderWidthDp = 1.dp,
+        borderColor = if (look.look.card == CardStyle.TONAL) {
+            Color.Transparent
+        } else {
+            colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f)
+        },
+        borderWidthDp = if (look.look.card == CardStyle.TONAL) 0.dp else 1.dp,
         cornerSizeDp = 0.dp,
         textColor = colorScheme.onSurface,
     )
@@ -286,8 +296,12 @@ internal fun resolveViewportHoverTooltipFrameStyle(
     else -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.ROUNDED,
         fillColor = colorScheme.hudOverlaySurface(look),
-        borderColor = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f),
-        borderWidthDp = 1.dp,
+        borderColor = if (look.look.card == CardStyle.TONAL) {
+            Color.Transparent
+        } else {
+            colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f)
+        },
+        borderWidthDp = if (look.look.card == CardStyle.TONAL) 0.dp else 1.dp,
         cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
         textColor = colorScheme.onSurface,
     )
@@ -324,7 +338,7 @@ internal fun buildChamferedRectPath(
 
 internal data class MinimapResidentCalloutChrome(
     val containerColor: Color,
-    val border: BorderStroke,
+    val border: BorderStroke?,
 )
 
 internal fun resolveMinimapResidentCalloutChrome(
@@ -337,7 +351,11 @@ internal fun resolveMinimapResidentCalloutChrome(
     } else {
         colorScheme.hudOverlaySurface(look)
     },
-    border = look.panelBorder ?: look.borderStroke(color = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f)),
+    border = if (look.look.card == CardStyle.TONAL) {
+        null
+    } else {
+        look.panelBorder ?: look.borderStroke(color = colorScheme.hudOverlayBorderColor(look, minAlpha = 0.65f))
+    },
 )
 
 @Composable
