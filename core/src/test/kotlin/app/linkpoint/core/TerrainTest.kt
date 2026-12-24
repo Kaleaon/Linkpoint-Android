@@ -476,8 +476,11 @@ class TerrainTest {
         val detail0 = UUID.fromString("40000000-0000-0000-0000-000000000001")
         val details = listOf(detail0, bomUpper, invisible, Messages.NULL_UUID)
         val w = buildRegionHandshakePrefix(
-            "BomTerrainSim", owner, details,
-            floatArrayOf(5f, 6f, 7f, 8f), floatArrayOf(30f, 31f, 32f, 33f),
+            "BomTerrainSim",
+            owner,
+            details,
+            floatArrayOf(5f, 6f, 7f, 8f),
+            floatArrayOf(30f, 31f, 32f, 33f),
         )
             .uuid(UUID.fromString("00000000-0000-0000-0000-000000000040"))
             .s32(7).s32(1).str1("Colo").str1("SKU").str1("PBR")

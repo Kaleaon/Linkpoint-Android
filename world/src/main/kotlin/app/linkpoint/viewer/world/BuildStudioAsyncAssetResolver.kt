@@ -110,10 +110,9 @@ class BuildStudioAsyncAssetResolver(
     private val attemptedSculpts = HashSet<UUID>()
 
     /** BoM/invisible sentinels (and NULL) name no material, mesh, or sculpt map. */
-    private fun isSentinelAssetId(assetId: UUID): Boolean =
-        assetId == FaceAppearance.NULL_ID ||
-            AvatarTextureSlots.isInvisibleTexture(assetId) ||
-            AvatarTextureSlots.isBomSentinel(assetId)
+    private fun isSentinelAssetId(assetId: UUID): Boolean = assetId == FaceAppearance.NULL_ID ||
+        AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        AvatarTextureSlots.isBomSentinel(assetId)
 
     /**
      * Pure in-memory lookup for a glTF PBR base material.

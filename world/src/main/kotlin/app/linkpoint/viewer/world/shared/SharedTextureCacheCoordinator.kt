@@ -172,15 +172,13 @@ class SharedTextureCacheCoordinator<T : Any>(
     // Bakes-on-Mesh sentinel ids name a baked avatar slot, never a fetchable
     // asset: asset paths fail closed for them exactly like the null UUID.
     // Media textures keep the null-only rule (media lookup runs first).
-    private fun isNonFetchableTextureId(id: UUID): Boolean =
-        id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
+    private fun isNonFetchableTextureId(id: UUID): Boolean = id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
 
     // Active-frame protection must not shield a stale null/BoM asset entry:
     // faces bound to a sentinel id are active every frame, so id-only
     // protection would keep such an entry resident forever. Media entries
     // keyed by a sentinel id stay protected (null-only media rule).
-    private fun isActiveFrameProtected(key: LruEntryKey, activeIds: Set<UUID>): Boolean =
-        key.id in activeIds && !(key is LruEntryKey.Asset && isNonFetchableTextureId(key.id))
+    private fun isActiveFrameProtected(key: LruEntryKey, activeIds: Set<UUID>): Boolean = key.id in activeIds && !(key is LruEntryKey.Asset && isNonFetchableTextureId(key.id))
 
     private fun enqueueReadyEvent(id: UUID, usage: TextureUsage) {
         if (isNonFetchableTextureId(id)) return
@@ -709,9 +707,8 @@ class SharedTextureCacheCoordinator<T : Any>(
         return null
     }
 
-    fun isResidentFull(id: UUID): Boolean =
-        id != FaceAppearance.NULL_ID &&
-            (hasAnyMediaResident(id) || (!AvatarTextureSlots.isBomSentinel(id) && residentFullIds.contains(id)))
+    fun isResidentFull(id: UUID): Boolean = id != FaceAppearance.NULL_ID &&
+        (hasAnyMediaResident(id) || (!AvatarTextureSlots.isBomSentinel(id) && residentFullIds.contains(id)))
 
     fun isResidentFull(
         id: UUID,
