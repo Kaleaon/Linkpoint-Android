@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -2431,6 +2432,8 @@ fun SkinSlider(
         ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
     }
     val chamferPath = remember { Path() }
+    val bevelTopLeftPath = remember { Path() }
+    val bevelBottomRightPath = remember { Path() }
 
     val sliderRipple = remember { ripple() }
     CompositionLocalProvider(LocalIndication provides sliderRipple) {
@@ -2886,36 +2889,28 @@ fun SkinSlider(
                             )
                             if (insetFill) {
                                 val top = centerY - h / 2f
-                                val bottom = top + h
-                                val halfStroke = strokePx / 2f
-                                val rightX = (size.width - halfStroke).coerceAtLeast(halfStroke)
-                                val darkEdge = cs.scrim.copy(alpha = 0.58f)
-                                val lightEdge = lp.specularHighlight.copy(alpha = 0.72f)
-                                // Sunken 3D beveled groove: dark top and left edges, light bottom and right edges
-                                drawLine(
-                                    color = darkEdge,
-                                    start = Offset(0f, top + halfStroke),
-                                    end = Offset(size.width, top + halfStroke),
-                                    strokeWidth = strokePx,
-                                )
-                                drawLine(
-                                    color = darkEdge,
-                                    start = Offset(halfStroke, top),
-                                    end = Offset(halfStroke, bottom),
-                                    strokeWidth = strokePx,
-                                )
-                                drawLine(
-                                    color = lightEdge,
-                                    start = Offset(0f, bottom - halfStroke),
-                                    end = Offset(size.width, bottom - halfStroke),
-                                    strokeWidth = strokePx,
-                                )
-                                drawLine(
-                                    color = lightEdge,
-                                    start = Offset(rightX, top),
-                                    end = Offset(rightX, bottom),
-                                    strokeWidth = strokePx,
-                                )
+                                val clampedStroke = strokePx.coerceAtMost(minOf(size.width, h) / 2f)
+                                if (size.width > 0f && h > 0f && clampedStroke > 0f) {
+                                    val bevelColors = resolveBevel3DColors(
+                                        isLight = lp.isLight,
+                                        specularHighlight = lp.specularHighlight,
+                                        surfaceBright = cs.surfaceBright,
+                                        scrim = cs.scrim,
+                                    )
+                                    // Sunken 3D beveled groove: dark top and left edges, light bottom and right edges
+                                    translate(top = top) {
+                                        drawMiteredBevelRing(
+                                            width = size.width,
+                                            height = h,
+                                            inset = 0f,
+                                            thickness = clampedStroke,
+                                            topLeftColor = bevelColors.outerDark,
+                                            bottomRightColor = bevelColors.outerLight,
+                                            topLeftPath = bevelTopLeftPath,
+                                            bottomRightPath = bevelBottomRightPath,
+                                        )
+                                    }
+                                }
                             } else {
                                 drawRect(
                                     color = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
