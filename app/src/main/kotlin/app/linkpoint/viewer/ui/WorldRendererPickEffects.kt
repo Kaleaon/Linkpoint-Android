@@ -43,12 +43,27 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
                 val liveObj = targetId?.let { host.session.scene.findByFullId(it) } ?: hit.obj
                 val mediaEnabled = host.audioSettings.value.mediaOn
                 val mediaImpl = targetId?.let { host.session.mediaImplFor(it, hit.faceIndex) }
+                val (isOwner, isGroupMember) = host.session.mediaActorRelationFor(liveObj, targetId)
                 val firstClickMedia = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
                     obj = liveObj,
                     pickedFaceIndex = hit.faceIndex,
                     mediaImpl = mediaImpl,
                     settingAllows = mediaEnabled,
+                    isOwner = isOwner,
+                    isGroupMember = isGroupMember,
                 )
+                val focusMedia = if (firstClickMedia == null) {
+                    SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(
+                        obj = liveObj,
+                        pickedFaceIndex = hit.faceIndex,
+                        mediaImpl = mediaImpl,
+                        settingAllows = mediaEnabled,
+                        isOwner = isOwner,
+                        isGroupMember = isGroupMember,
+                    )
+                } else {
+                    null
+                }
                 if (firstClickMedia != null) {
                     LinkpointHaptics.perform(
                         view = surfaceViewRef ?: hostWindowView,
@@ -60,8 +75,8 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
                     quickBuyTarget = null
                     activeTool = ActiveWorldTool.NONE
                     sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = firstClickMedia.faceIndex)
-                } else if (mediaEnabled && targetId != null && liveObj.mediaEntries.getOrNull(hit.faceIndex) != null) {
-                    host.session.focusObjectMedia(targetId, hit.faceIndex)
+                } else if (focusMedia != null && targetId != null) {
+                    host.session.focusObjectMedia(targetId, focusMedia.faceIndex)
                     LinkpointHaptics.perform(
                         view = surfaceViewRef ?: hostWindowView,
                         effect = HapticEffect.VIEWPORT_PICK,
