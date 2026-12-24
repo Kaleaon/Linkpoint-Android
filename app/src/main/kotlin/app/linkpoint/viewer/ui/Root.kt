@@ -846,10 +846,6 @@ internal fun Main(
     RootPendingNavigationEffects(host = host, onNavigate = { destination = it })
 
     var desktopMoreModalOpen by rememberSaveable { mutableStateOf(false) }
-    val desktopFloatersModeActive = resolveSplitCockpitMode(
-        windowClass = windowClass,
-        desktopFloatersEnabled = desktopFloatersEnabled,
-    ) == SplitCockpitMode.DESKTOP_FLOATERS
     val currentDesktopFloatersMode by rememberUpdatedState(desktopFloatersModeActive)
     val isDesktopFloatersMode: () -> Boolean = { currentDesktopFloatersMode }
 
