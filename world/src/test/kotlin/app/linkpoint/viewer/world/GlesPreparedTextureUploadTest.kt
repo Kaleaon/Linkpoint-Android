@@ -580,4 +580,364 @@ class GlesPreparedTextureUploadTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun linearSlotRejectsSrgbMippedPreparedChainInPlannerAndCompatibility() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = RecordingGlesTextureGlOps(),
+            )
+            val raw = makeBottomUpRgbaData(width = 16, height = 16, usage = TextureUsage.SRGB_COLOR)
+            val stripped = SharedTextureStreamer.stripRawLevels(raw)
+
+            // 1. CPU-built sRGB-mipped RGBA8 chain must be rejected for a LINEAR slot.
+            val srgbMippedRgba = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = raw,
+                allowCompactRgb565 = false,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = false,
+                    supportsSrgb8A8 = false,
+                    supportsRgb565 = true,
+                    enabled = true,
+                ),
+            )!!
+            assertTrue(srgbMippedRgba.hasFullMipChain)
+            assertTrue(srgbMippedRgba.isSrgbMipped)
+            assertFalse(srgbMippedRgba.isCompactedRgb565)
+
+            assertNull(
+                "planPreparedUncompressedUpload must reject sRGB-mipped RGBA8 chain for LINEAR slot",
+                GlesTextureCache.planPreparedUncompressedUpload(
+                    data = stripped,
+                    prepared = srgbMippedRgba,
+                    useRgb565 = false,
+                    maxTextureSize = 2048,
+                    isEs3 = true,
+                    colorSpace = TextureColorSpace.LINEAR,
+                ),
+            )
+            cache.beginFrame(compactBudgetSnapshot(preferRgb565 = false))
+            val rgbaEntry = pool.putTexture(UUID.randomUUID(), stripped, srgbMippedRgba)
+            assertFalse(
+                "isUploadCompatible must reject sRGB-mipped RGBA8 chain for LINEAR slot",
+                cache.isUploadCompatible(stripped, rgbaEntry, TextureColorSpace.LINEAR, allowCompactRgb565 = false),
+            )
+
+            // 2. CPU-built sRGB-mipped RGB565 chain must also be rejected for a LINEAR slot.
+            val srgbMippedRgb565 = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = raw,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = true,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                    enabled = true,
+                ),
+            )!!
+            assertTrue(srgbMippedRgb565.hasFullMipChain)
+            assertTrue(srgbMippedRgb565.isSrgbMipped)
+            assertTrue(srgbMippedRgb565.isCompactedRgb565)
+
+            assertNull(
+                "planPreparedUncompressedUpload must reject sRGB-mipped RGB565 chain for LINEAR slot",
+                GlesTextureCache.planPreparedUncompressedUpload(
+                    data = stripped,
+                    prepared = srgbMippedRgb565,
+                    useRgb565 = true,
+                    maxTextureSize = 2048,
+                    isEs3 = true,
+                    colorSpace = TextureColorSpace.LINEAR,
+                ),
+            )
+            cache.beginFrame(compactBudgetSnapshot(preferRgb565 = true))
+            val rgb565Entry = pool.putTexture(UUID.randomUUID(), stripped, srgbMippedRgb565)
+            assertFalse(
+                "isUploadCompatible must reject sRGB-mipped RGB565 chain for LINEAR slot",
+                cache.isUploadCompatible(stripped, rgb565Entry, TextureColorSpace.LINEAR, allowCompactRgb565 = true),
+            )
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun srgbSlotOnEs2OrRgb565RequiresFullSrgbMipChainForDirectPreparedUpload() {
+        val raw = makeBottomUpRgbaData(width = 16, height = 16, usage = TextureUsage.SRGB_COLOR)
+        val stripped = SharedTextureStreamer.stripRawLevels(raw)
+        val level0Rgba = TextureOps.flipRgbaVertical(raw.levels[0], 16, 16)
+        val level0Rgb565 = TextureOps.flipAndPackRgb565NativeOrder(raw.levels[0], 16, 16)
+
+        // Single-level RGBA8 (hasFullMipChain = false) rejected for ES 2.0 SRGB POT slot.
+        val singleLevelRgba = PreparedFilamentTexture(
+            format = PreparedFilamentPixelFormat.RGBA8,
+            levels = listOf(level0Rgba),
+            isCompactedRgb565 = false,
+            hasFullMipChain = false,
+            isSrgbMipped = false,
+        )
+        assertNull(
+            "ES 2.0 SRGB slot must reject single-level prepared RGBA8 instead of calling glGenerateMipmap",
+            GlesTextureCache.planPreparedUncompressedUpload(
+                data = stripped,
+                prepared = singleLevelRgba,
+                useRgb565 = false,
+                maxTextureSize = 2048,
+                isEs3 = false,
+                colorSpace = TextureColorSpace.SRGB,
+            ),
+        )
+
+        // Multi-level RGBA8 with isSrgbMipped = false rejected for ES 2.0 SRGB POT slot.
+        val fullRgbaChain = TextureOps.buildSrgbMipChain(raw.levels[0], 16, 16, flipSourceVertically = true, packRgb565 = false)
+        val linearMippedRgba = PreparedFilamentTexture(
+            format = PreparedFilamentPixelFormat.RGBA8,
+            levels = fullRgbaChain,
+            isCompactedRgb565 = false,
+            hasFullMipChain = true,
+            isSrgbMipped = false,
+        )
+        assertNull(
+            "ES 2.0 SRGB slot must reject non-sRGB-mipped prepared RGBA8 chain",
+            GlesTextureCache.planPreparedUncompressedUpload(
+                data = stripped,
+                prepared = linearMippedRgba,
+                useRgb565 = false,
+                maxTextureSize = 2048,
+                isEs3 = false,
+                colorSpace = TextureColorSpace.SRGB,
+            ),
+        )
+
+        // Full sRGB-mipped RGBA8 chain accepted for ES 2.0 SRGB POT slot.
+        val validEs2Srgb = PreparedFilamentTexture(
+            format = PreparedFilamentPixelFormat.RGBA8,
+            levels = fullRgbaChain,
+            isCompactedRgb565 = false,
+            hasFullMipChain = true,
+            isSrgbMipped = true,
+        )
+        assertNotNull(
+            GlesTextureCache.planPreparedUncompressedUpload(
+                data = stripped,
+                prepared = validEs2Srgb,
+                useRgb565 = false,
+                maxTextureSize = 2048,
+                isEs3 = false,
+                colorSpace = TextureColorSpace.SRGB,
+            ),
+        )
+
+        // Single-level RGB565 and non-sRGB-mipped RGB565 rejected for ES 3.0 SRGB RGB565 slot.
+        val singleLevelRgb565 = PreparedFilamentTexture(
+            format = PreparedFilamentPixelFormat.RGB565,
+            levels = listOf(level0Rgb565),
+            isCompactedRgb565 = true,
+            hasFullMipChain = false,
+            isSrgbMipped = false,
+        )
+        assertNull(
+            "RGB565 SRGB slot must reject single-level prepared RGB565",
+            GlesTextureCache.planPreparedUncompressedUpload(
+                data = stripped,
+                prepared = singleLevelRgb565,
+                useRgb565 = true,
+                maxTextureSize = 2048,
+                isEs3 = true,
+                colorSpace = TextureColorSpace.SRGB,
+            ),
+        )
+        val fullRgb565Chain = TextureOps.buildSrgbMipChain(raw.levels[0], 16, 16, flipSourceVertically = true, packRgb565 = true)
+        val linearMippedRgb565 = PreparedFilamentTexture(
+            format = PreparedFilamentPixelFormat.RGB565,
+            levels = fullRgb565Chain,
+            isCompactedRgb565 = true,
+            hasFullMipChain = true,
+            isSrgbMipped = false,
+        )
+        assertNull(
+            "RGB565 SRGB slot must reject non-sRGB-mipped prepared RGB565 chain",
+            GlesTextureCache.planPreparedUncompressedUpload(
+                data = stripped,
+                prepared = linearMippedRgb565,
+                useRgb565 = true,
+                maxTextureSize = 2048,
+                isEs3 = true,
+                colorSpace = TextureColorSpace.SRGB,
+            ),
+        )
+
+        // Full sRGB-mipped RGB565 chain accepted for ES 3.0 SRGB RGB565 slot.
+        val validRgb565Srgb = PreparedFilamentTexture(
+            format = PreparedFilamentPixelFormat.RGB565,
+            levels = fullRgb565Chain,
+            isCompactedRgb565 = true,
+            hasFullMipChain = true,
+            isSrgbMipped = true,
+        )
+        assertNotNull(
+            GlesTextureCache.planPreparedUncompressedUpload(
+                data = stripped,
+                prepared = validRgb565Srgb,
+                useRgb565 = true,
+                maxTextureSize = 2048,
+                isEs3 = true,
+                colorSpace = TextureColorSpace.SRGB,
+            ),
+        )
+    }
+
+    @Test
+    fun togglingPreferCompactRgb565FalseToTrueReusesStrippedLosslessRgba8WithoutReDecode() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glOps = RecordingGlesTextureGlOps()
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            // Prepare stripped lossless top-down RGBA8 while preferCompactOpaqueRgb565 = false.
+            val srgbRaw = makeBottomUpRgbaData(width = 16, height = 16, usage = TextureUsage.SRGB_COLOR)
+            val srgbPrepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = srgbRaw,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = false,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                    enabled = true,
+                ),
+            )!!
+            assertFalse(srgbPrepared.isCompactedRgb565)
+            val srgbStripped = SharedTextureStreamer.stripRawLevels(srgbRaw)
+            assertTrue(srgbStripped.levels.isEmpty())
+            val srgbId = UUID.randomUUID()
+            val srgbEntry = pool.putTexture(srgbId, srgbStripped, srgbPrepared)
+
+            // Toggle preferCompactOpaqueRgb565 -> true.
+            cache.beginFrame(compactBudgetSnapshot(preferRgb565 = true))
+            assertTrue(
+                "Stripped lossless RGBA8 entry must remain compatible when RGB565 compaction turns on",
+                cache.isUploadCompatible(srgbStripped, srgbEntry, TextureColorSpace.SRGB, allowCompactRgb565 = true),
+            )
+
+            val uploadedSrgb = cache.get(srgbId, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true)
+            assertNotNull("Expected lossless RGBA8 level-0 fallback upload to succeed without re-decode", uploadedSrgb)
+            assertTrue(uploadedSrgb!!.glId > 0)
+            assertTrue(uploadedSrgb.isTopDown)
+            assertFalse(uploadedSrgb.isSrgb)
+            assertEquals("SRGB RGB565 fallback must build CPU sRGB mips instead of calling glGenerateMipmap", 0, glOps.generateMipmapCalls)
+            val expectedSrgbMips = TextureOps.buildSrgbMipChain(
+                rgba = srgbPrepared.levels[0],
+                w = 16,
+                h = 16,
+                flipSourceVertically = false,
+                packRgb565 = true,
+            )
+            assertEquals(expectedSrgbMips.size, glOps.texImage2DCalls.size)
+            for (level in expectedSrgbMips.indices) {
+                val call = glOps.texImage2DCalls[level]
+                assertEquals(level, call.level)
+                assertEquals(GLES20.GL_RGB, call.internalFormat)
+                assertEquals(GLES20.GL_UNSIGNED_SHORT_5_6_5, call.type)
+                assertArrayEquals(expectedSrgbMips[level], call.payload)
+            }
+            assertNull("Fallback must not trigger a re-decode request on TextureFetcher", fetcher.requestedTargetDimension(srgbId))
+
+            // Also verify LINEAR slot toggles false -> true cleanly via level-0 RGB565 packing + GPU mipmaps.
+            glOps.reset()
+            val linRaw = makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA)
+            val linPrepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = linRaw,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = false,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                    enabled = true,
+                ),
+            )!!
+            val linStripped = SharedTextureStreamer.stripRawLevels(linRaw)
+            val linId = UUID.randomUUID()
+            val _ = pool.putTexture(linId, linStripped, linPrepared)
+            val uploadedLin = cache.get(linId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = true)
+            assertNotNull(uploadedLin)
+            assertTrue(uploadedLin!!.isTopDown)
+            assertFalse(uploadedLin.isSrgb)
+            assertEquals(1, glOps.texImage2DCalls.size)
+            assertEquals(GLES20.GL_UNSIGNED_SHORT_5_6_5, glOps.texImage2DCalls[0].type)
+            assertArrayEquals(TextureOps.packRgb565NativeOrder(linPrepared.levels[0], 64), glOps.texImage2DCalls[0].payload)
+            assertEquals(1, glOps.generateMipmapCalls)
+            assertNull("Linear fallback must not trigger a re-decode request on TextureFetcher", fetcher.requestedTargetDimension(linId))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun togglingPreferCompactRgb565TrueToFalseOnStrippedRgb565RejectsAndTriggersReDecode() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { "http://127.0.0.1:9999/asset" })
+            val glOps = RecordingGlesTextureGlOps()
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            // Prepare stripped lossy RGB565 while preferCompactOpaqueRgb565 = true.
+            val raw = makeBottomUpRgbaData(width = 16, height = 16, usage = TextureUsage.SRGB_COLOR)
+            val preparedRgb565 = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = raw,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = true,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                    enabled = true,
+                ),
+            )!!
+            assertTrue(preparedRgb565.isCompactedRgb565)
+            val stripped = SharedTextureStreamer.stripRawLevels(raw)
+            val id = UUID.randomUUID()
+            val entry = pool.putTexture(id, stripped, preparedRgb565)
+
+            // Toggle preferCompactOpaqueRgb565 -> false: lossy RGB565 must be rejected and purged for re-decode.
+            cache.beginFrame(compactBudgetSnapshot(preferRgb565 = false))
+            assertFalse(
+                "Stripped lossy RGB565 entry must be rejected when full RGBA8 precision is required",
+                cache.isUploadCompatible(stripped, entry, TextureColorSpace.SRGB, allowCompactRgb565 = true),
+            )
+
+            val result = cache.get(id, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true)
+            assertNull("Incompatible stripped RGB565 entry must not upload when RGBA8 is required", result)
+            assertNull("Incompatible stripped RGB565 entry must be purged from the shared pool", pool.peekTexture(id))
+            assertTrue("Incompatible stripped RGB565 entry must not invoke glTexImage2D", glOps.texImage2DCalls.isEmpty())
+            assertNotNull(
+                "Purged incompatible entry must trigger a clean re-decode request",
+                fetcher.requestedTargetDimension(id, TextureUsage.SRGB_COLOR),
+            )
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 }

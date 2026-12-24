@@ -131,7 +131,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                             host.session.standUp()
                         } else {
                             val hit = renderer.pickCenter()
-                            val targetId = resolveSitTargetId(hit)
+                            val targetId = resolveSitTargetId(hit, host.session.scene)
                             if (hit != null && targetId != null) {
                                 val sitOffset = WorldPicker.localSitOffset(hit, host.session.scene)
                                 host.session.sitOn(targetId, sitOffset)

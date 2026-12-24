@@ -1148,7 +1148,6 @@ class ViewportTouchControllerTest {
             cameraRig = rig,
             touchSlopPx = 16f,
             doubleTapTimeoutMs = 250L,
-            hudLoupeLongPressMs = 320L,
             postDelayedAction = { _, _, r -> scheduled += r },
             cancelDelayedAction = { _, r -> scheduled.remove(r) },
             isDoubleTapEnabled = { doubleTapEnabled },
