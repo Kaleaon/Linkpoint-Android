@@ -141,10 +141,18 @@ private fun AdaptiveInlineActionButton(action: AdaptiveActionItem) {
         return
     }
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     val resolvedTint = action.iconTint ?: when {
-        !action.enabled -> cs.onSurfaceVariant.copy(alpha = 0.38f)
+        !action.enabled -> if (action.destructive) {
+            stateTokens.destructiveDisabledContentColor
+        } else {
+            stateTokens.iconButtonDisabledContentColor
+        }
+
         action.destructive -> cs.error
+
         action.selected == true -> cs.primary
+
         else -> LocalContentColor.current
     }
     ThemedIconButton(
@@ -189,15 +197,29 @@ private fun AdaptiveOverflowMenuItem(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     val fg = when {
-        !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+        !action.enabled -> if (action.destructive) {
+            stateTokens.destructiveDisabledContentColor
+        } else {
+            stateTokens.dropdownDisabledContentColor
+        }
+
         action.destructive -> cs.error
+
         else -> cs.onSurface
     }
     val iconFg = action.iconTint ?: when {
-        !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+        !action.enabled -> if (action.destructive) {
+            stateTokens.destructiveDisabledContentColor
+        } else {
+            stateTokens.dropdownDisabledContentColor
+        }
+
         action.destructive -> cs.error
+
         action.selected == true -> cs.primary
+
         else -> cs.onSurfaceVariant
     }
     val resolvedTag = action.overflowTestTag ?: action.testTag
