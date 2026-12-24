@@ -520,8 +520,9 @@ internal fun WorldToolsTeleportHistoryPanel(
                     .testTag("world_tools_teleport_history_empty"),
             )
         } else {
+            val densityTokens = LocalLinkpointLook.current.densityTokens
             Column(
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 for ((index, entry) in entries.withIndex()) {
