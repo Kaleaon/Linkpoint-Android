@@ -1569,6 +1569,47 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(1, closeClicks)
     }
 
+    @Test
+    fun resolveFloaterSurfaceBorder_omitsDuplicateBorderForFrostedChromeAndRetainsOpaqueFallback() {
+        val capturedExpanded = mutableListOf<ResolvedFloaterChrome>()
+        val capturedShaded = mutableListOf<ResolvedFloaterChrome>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("liquid_glass"),
+                layout = LayoutPacks.LIQUID_GLASS,
+            ) {
+                val look = LocalLinkpointLook.current
+                capturedExpanded += look.resolveFloaterChrome(isActive = true, isShaded = false)
+                capturedExpanded += look.resolveFloaterChrome(isActive = false, isShaded = false)
+                capturedShaded += look.resolveFloaterChrome(isActive = true, isShaded = true)
+                capturedShaded += look.resolveFloaterChrome(isActive = false, isShaded = true)
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (chrome in capturedExpanded + capturedShaded) {
+            assertNotNull("LIQUID_GLASS floater chrome should define a fallback border", chrome.border)
+            assertNull(
+                "Frosted chrome must omit duplicate outer BorderStroke so AGSL rim draws alone",
+                resolveFloaterSurfaceBorder(
+                    chrome = chrome,
+                    isGlossChrome = false,
+                    isFrostedChrome = true,
+                ),
+            )
+            assertEquals(
+                "Opaque fallback (isFrostedChrome = false) must retain chrome.border",
+                chrome.border,
+                resolveFloaterSurfaceBorder(
+                    chrome = chrome,
+                    isGlossChrome = false,
+                    isFrostedChrome = false,
+                ),
+            )
+        }
+    }
+
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
         val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot

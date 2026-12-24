@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -21,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -66,6 +69,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
@@ -4423,6 +4429,105 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
         composeRule.waitForIdle()
         assertEquals(2, camHudClicks)
+    }
+
+    @Test
+    fun desktopWorkspaceShell_liquidGlassDecouplesImeInsetsFromOverlayHeightAndPreventsDoubleShift() {
+        var hostView: View? = null
+        var densityValue = 1f
+        var capturedOverlayInsetsBottom = 0.dp
+        val sentMessages = mutableListOf<String>()
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            densityValue = LocalDensity.current.density
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("liquid_glass"),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LIQUID_GLASS,
+                        state = makeDesktopState(
+                            selectedDestination = NavDestination.CHAT,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = defaultDesktopFloaters(),
+                                onSendNearbyChat = { sentMessages += it },
+                            ),
+                        ),
+                    ) {
+                        val overlayInsets = LocalShellOverlayInsets.current
+                        capturedOverlayInsetsBottom = overlayInsets.calculateBottomPadding()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(overlayInsets)
+                                .testTag("desktop_liquid_glass_ime_content"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootView = requireNotNull(hostView)
+        val baselineOverlayBottom = capturedOverlayInsetsBottom
+        val baselineContentBounds = composeRule
+            .onNodeWithTag("desktop_liquid_glass_ime_content")
+            .getUnclippedBoundsInRoot()
+        val baselineTaskbarBounds = composeRule
+            .onNodeWithTag("desktop_taskbar")
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Baseline bottom overlay inset must cover taskbar height ($baselineOverlayBottom)",
+            baselineOverlayBottom >= LayoutPacks.LIQUID_GLASS.desktopAdaptation.taskbar.height,
+        )
+
+        // Dispatch a 240dp soft keyboard IME inset and verify single-IME shift (no double counting).
+        val imeHeightDp = 240.dp
+        val imeHeightPx = (imeHeightDp.value * densityValue).toInt()
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(rootView, insets)
+        }
+        composeRule.waitForIdle()
+
+        val imeOverlayBottom = capturedOverlayInsetsBottom
+        val imeContentBounds = composeRule
+            .onNodeWithTag("desktop_liquid_glass_ime_content")
+            .getUnclippedBoundsInRoot()
+        val imeTaskbarBounds = composeRule
+            .onNodeWithTag("desktop_taskbar")
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "LocalShellOverlayInsets bottom padding must stay equal to non-IME taskbar height " +
+                "(baseline=$baselineOverlayBottom, ime=$imeOverlayBottom)",
+            kotlin.math.abs((imeOverlayBottom - baselineOverlayBottom).value) <= 1f,
+        )
+
+        val taskbarLiftDp = baselineTaskbarBounds.bottom - imeTaskbarBounds.bottom
+        assertTrue(
+            "DesktopTaskbar must remain visible and lift by one IME height ($imeHeightDp), actual lift=$taskbarLiftDp",
+            kotlin.math.abs((taskbarLiftDp - imeHeightDp).value) <= 2f,
+        )
+
+        val contentShiftDp = baselineContentBounds.bottom - imeContentBounds.bottom
+        assertTrue(
+            "Destination content must shift up by exactly one IME height ($imeHeightDp), actual shift=$contentShiftDp",
+            kotlin.math.abs((contentShiftDp - imeHeightDp).value) <= 2f,
+        )
+
+        // Inline chat input in DesktopTaskbar remains visible and interactive while IME is open.
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Above keyboard")
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("Above keyboard"), sentMessages)
     }
 
     private fun readTextStyle(
