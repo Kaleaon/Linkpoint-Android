@@ -7208,21 +7208,8 @@ class ViewerHost(
                 .distinctUntilChanged()
                 .collect { entries ->
                     if (entries == null) return@collect
-                    val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
-                    val residentName = activeSessionResidentName.trim()
-                        .ifEmpty { session.selfName?.trim().orEmpty() }
-                        .ifEmpty { prefs.rememberedName.trim() }
-                    if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
-                    val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
-                    val merged = withContext(Dispatchers.IO) {
-                        outfitLookbookStore.syncOutfitMetadataPreservingTags(accountScope, entries)
-                    }
-                    outfitTagsByFolder.value = merged
-                        .asSequence()
-                        .filter { it.tags.isNotEmpty() }
-                        .associate { it.folderId to it.tags }
-                    outfitThumbnailRevision.value += 1L
-                    scheduleAppSearchOutfitsSync(accountScope)
+                    val accountScope = resolveActiveAccountScopeOrNull() ?: return@collect
+                    syncOutfitMetadataAsync(entries, accountScope)?.join()
                 }
         }
         scope.launch {
@@ -7259,9 +7246,19 @@ class ViewerHost(
                 .distinctUntilChanged()
                 .collectLatest { trigger ->
                     val folderId = trigger?.first ?: return@collectLatest
-                    delay(750L)
-                    withContext(Dispatchers.IO) {
-                        val _ = captureOutfitAppearanceSnapshot(folderId)
+                    val (accountScope, canonicalGridKey) = resolveActiveLookbookScopeOrNull() ?: return@collectLatest
+                    val job = scheduleOutfitAppearanceSnapshotCapture(
+                        folderId = folderId,
+                        accountScope = accountScope,
+                        canonicalGridKey = canonicalGridKey,
+                        delayMs = 750L,
+                    )
+                    try {
+                        job.join()
+                    } finally {
+                        if (job.isActive) {
+                            job.cancel()
+                        }
                     }
                 }
         }
@@ -8926,6 +8923,141 @@ class ViewerHost(
         return prefs.canonicalAccountScope(gridKey, residentName)
     }
 
+    private fun resolveActiveLookbookScopeOrNull(): Pair<String, String>? {
+        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey.trim() }
+        val residentName = activeSessionResidentName.trim()
+            .ifEmpty { session.selfName?.trim().orEmpty() }
+            .ifEmpty { prefs.rememberedName.trim() }
+        if (gridKey.isEmpty() || residentName.isEmpty()) return null
+        val customGrids = prefs.loadCustomGrids()
+        val accountScope = prefs.canonicalAccountScope(gridKey, residentName, customGrids)
+        val canonicalGridKey = prefs.canonicalGridCacheKey(gridKey, customGrids)
+        return accountScope to canonicalGridKey
+    }
+
+    private val lookbookWriteJobsLock = Any()
+    private val pendingLookbookWriteJobsByAccount = HashMap<String, MutableSet<Job>>()
+
+    internal fun trackLookbookWriteJob(
+        accountScope: String,
+        block: suspend (OutfitLookbookStore.WriteEpoch) -> Unit,
+    ): Job {
+        val normalizedScope = accountScope.trim()
+        val epoch = outfitLookbookStore.currentWriteEpoch(normalizedScope)
+        val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            block(epoch)
+        }
+        synchronized(lookbookWriteJobsLock) {
+            val _ = pendingLookbookWriteJobsByAccount
+                .getOrPut(normalizedScope) { LinkedHashSet() }
+                .add(job)
+        }
+        val _ = job.invokeOnCompletion {
+            synchronized(lookbookWriteJobsLock) {
+                val jobs = pendingLookbookWriteJobsByAccount[normalizedScope]
+                if (jobs != null) {
+                    val _ = jobs.remove(job)
+                    if (jobs.isEmpty()) {
+                        val _ = pendingLookbookWriteJobsByAccount.remove(normalizedScope)
+                    }
+                }
+            }
+        }
+        val _ = job.start()
+        return job
+    }
+
+    private fun cancelPendingLookbookWritesForAccount(accountScope: String) {
+        val normalizedScope = accountScope.trim()
+        if (normalizedScope.isEmpty()) return
+        val jobsToCancel = synchronized(lookbookWriteJobsLock) {
+            pendingLookbookWriteJobsByAccount.remove(normalizedScope)?.toList().orEmpty()
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    private fun cancelPendingLookbookWritesForGrid(gridCacheKey: String) {
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        val jobsToCancel = synchronized(lookbookWriteJobsLock) {
+            val matchingScopes = pendingLookbookWriteJobsByAccount.keys.filter { scopeKey ->
+                OutfitLookbookStore.matchesGrid(scopeKey, safeGrid)
+            }
+            val collected = ArrayList<Job>()
+            for (scopeKey in matchingScopes) {
+                pendingLookbookWriteJobsByAccount.remove(scopeKey)?.let { collected.addAll(it) }
+            }
+            collected
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    private fun cancelAllPendingLookbookWrites() {
+        val jobsToCancel = synchronized(lookbookWriteJobsLock) {
+            val collected = ArrayList<Job>()
+            for (jobs in pendingLookbookWriteJobsByAccount.values) {
+                collected.addAll(jobs)
+            }
+            pendingLookbookWriteJobsByAccount.clear()
+            collected
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    internal fun syncOutfitMetadataAsync(
+        entries: List<CachedOutfitMetadata>,
+        accountScope: String? = resolveActiveAccountScopeOrNull(),
+    ): Job? {
+        val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return trackLookbookWriteJob(targetScope) { epoch ->
+            val merged = outfitLookbookStore.syncOutfitMetadataPreservingTagsOrNull(
+                accountScope = targetScope,
+                entries = entries,
+                expectedEpoch = epoch,
+            ) ?: return@trackLookbookWriteJob
+            if (!currentCoroutineContext().isActive) return@trackLookbookWriteJob
+            if (outfitLookbookStore.currentWriteEpoch(targetScope) != epoch) return@trackLookbookWriteJob
+            outfitTagsByFolder.value = merged
+                .asSequence()
+                .filter { it.tags.isNotEmpty() }
+                .associate { it.folderId to it.tags }
+            outfitThumbnailRevision.value += 1L
+            scheduleAppSearchOutfitsSync(targetScope)
+        }
+    }
+
+    internal fun scheduleOutfitAppearanceSnapshotCapture(
+        folderId: UUID,
+        accountScope: String,
+        canonicalGridKey: String,
+        delayMs: Long = 750L,
+    ): Job {
+        val targetScope = accountScope.trim()
+        val targetGridKey = canonicalGridKey.trim()
+        return trackLookbookWriteJob(targetScope) { epoch ->
+            if (delayMs > 0L) {
+                delay(delayMs)
+            }
+            if (!currentCoroutineContext().isActive) return@trackLookbookWriteJob
+            if (session.state.value != ConnectionState.CONNECTED) return@trackLookbookWriteJob
+            val currentScope = resolveActiveLookbookScopeOrNull()
+            if (currentScope != null && (currentScope.first != targetScope || currentScope.second != targetGridKey)) {
+                return@trackLookbookWriteJob
+            }
+            val _ = captureOutfitAppearanceSnapshot(
+                folderId = folderId,
+                accountScope = targetScope,
+                canonicalGridKey = targetGridKey,
+                expectedEpoch = epoch,
+            )
+        }
+    }
+
     private val inventorySnapshotJobsLock = Any()
     private val pendingInventorySnapshotJobsByAccount = HashMap<String, MutableSet<Job>>()
 
@@ -9110,6 +9242,7 @@ class ViewerHost(
             activeGridCacheKey.value = targetKey
             return
         }
+        cancelPendingLookbookWritesForGrid(caches.activeGridKey())
         outboundChatQueue.clear()
         clearSessionNotifications()
         if (updateLindenSession && session.state.value != ConnectionState.CONNECTED) {
@@ -9409,6 +9542,7 @@ class ViewerHost(
                 } finally {
                     clearInMemoryAssetCaches(clearStagedSoundFiles = true)
                 }
+                cancelPendingLookbookWritesForGrid(activeKey)
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 val _ = trackJournalStore.clearGrid(activeKey)
@@ -9452,6 +9586,7 @@ class ViewerHost(
                         } finally {
                             clearInMemoryAssetCaches(clearStagedSoundFiles = true)
                         }
+                        cancelAllPendingLookbookWrites()
                         val _ = outfitLookbookStore.clearAllGrids()
                         val _ = snapshotJournalStore.clearAllThumbnails()
                         val _ = trackJournalStore.clearAllGrids()
@@ -9528,6 +9663,7 @@ class ViewerHost(
                 webViewStorage.clearGridStorage(targetKey)
             }
             caches.clearGrid(targetKey)
+            cancelPendingLookbookWritesForGrid(targetKey)
             val _ = outfitLookbookStore.clearGrid(targetKey)
             val _ = snapshotJournalStore.clearThumbnailsForGrid(targetKey)
             val _ = trackJournalStore.clearGrid(targetKey)
@@ -15031,6 +15167,7 @@ class ViewerHost(
                                 for (accountScope in exclusiveScopesToPurge) {
                                     cancelPendingAppSearchSyncsForAccount(accountScope)
                                     val _ = appSearchIndexManager.clearAccount(accountScope)
+                                    cancelPendingLookbookWritesForAccount(accountScope)
                                     val _ = outfitLookbookStore.clearAccount(accountScope)
                                     val _ = snapshotJournalStore.clearAccount(accountScope)
                                     val _ = trackJournalStore.clearAccount(accountScope)
@@ -15069,7 +15206,14 @@ class ViewerHost(
                                         val _ = appSearchIndexManager.clearAccount(accountScope)
                                     }
                                 }
+                                cancelPendingLookbookWritesForGrid(removedCacheKey)
                                 val _ = outfitLookbookStore.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!OutfitLookbookStore.matchesGrid(accountScope, removedCacheKey)) {
+                                        cancelPendingLookbookWritesForAccount(accountScope)
+                                        val _ = outfitLookbookStore.clearAccount(accountScope)
+                                    }
+                                }
                                 val _ = snapshotJournalStore.clearGrid(removedCacheKey)
                                 val _ = trackJournalStore.clearGrid(removedCacheKey)
                                 parcelAudio.clearInMemoryTrackJournalIfGridMatches(removedCacheKey)
@@ -16400,26 +16544,39 @@ class ViewerHost(
      * non-HUD attachments from [session.scene] and persists them for [folderId] under the active
      * canonical account scope so the offline 3D dressing room can reconstruct this outfit later.
      */
-    fun captureOutfitAppearanceSnapshot(folderId: UUID): Boolean {
+    fun captureOutfitAppearanceSnapshot(
+        folderId: UUID,
+        accountScope: String? = null,
+        canonicalGridKey: String? = null,
+        expectedEpoch: OutfitLookbookStore.WriteEpoch? = null,
+    ): Boolean {
         val selfId = session.selfId ?: return false
         val selfAvatar = session.scene.findByFullId(selfId) ?: return false
         val appearance = session.scene.avatarAppearance(selfId)
-        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
-        val residentName = activeSessionResidentName.trim()
-            .ifEmpty { session.selfName?.trim().orEmpty() }
-            .ifEmpty { prefs.rememberedName.trim() }
-        if (gridKey.isEmpty() || residentName.isEmpty()) return false
-        val customGrids = prefs.loadCustomGrids()
-        val accountScope = prefs.canonicalAccountScope(gridKey, residentName, customGrids)
-        val canonicalGridKey = prefs.canonicalGridCacheKey(gridKey, customGrids)
+        val resolvedScope: String
+        val resolvedGridKey: String
+        val explicitScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
+        val explicitGridKey = canonicalGridKey?.trim()?.takeIf { it.isNotEmpty() }
+        if (explicitScope != null && explicitGridKey != null) {
+            resolvedScope = explicitScope
+            resolvedGridKey = explicitGridKey
+        } else {
+            val activeScope = resolveActiveLookbookScopeOrNull() ?: return false
+            resolvedScope = explicitScope ?: activeScope.first
+            resolvedGridKey = explicitGridKey ?: activeScope.second
+        }
         val snapshot = OutfitAppearanceSnapshot.captureFromScene(
             folderId = folderId,
-            gridKey = canonicalGridKey,
+            gridKey = resolvedGridKey,
             selfAvatar = selfAvatar,
             appearance = appearance,
             scene = session.scene,
         ) ?: return false
-        val ok = outfitLookbookStore.saveAppearanceSnapshot(accountScope, snapshot)
+        val ok = outfitLookbookStore.saveAppearanceSnapshot(
+            accountScope = resolvedScope,
+            snapshot = snapshot,
+            expectedEpoch = expectedEpoch,
+        )
         if (ok) {
             outfitThumbnailRevision.value += 1L
         }
@@ -17575,6 +17732,7 @@ class ViewerHost(
         } else {
             null
         }
+        cancelPendingLookbookWritesForAccount(removedScope)
         val _ = outfitLookbookStore.clearAccount(removedScope)
         val _ = snapshotJournalStore.clearAccount(removedScope)
         val _ = trackJournalStore.clearAccount(removedScope)
@@ -18796,15 +18954,3 @@ internal fun resolveMeshCapability(caps: Map<String, String>): String? = app.lin
  * instead of invoking session requests that require an active connection.
  */
 internal fun isViewerUriRouterConnected(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED
-
-/**
- * Resolves the texture/sculpt fetch capability URL from [caps], preferring `GetTexture` and
- * falling back to `ViewerAsset` (matching `ViewerSession.kt` and SL Viewer `lltexturefetch.cpp`).
- */
-internal fun resolveTextureCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveTextureCapability(caps)
-
-/**
- * Resolves the mesh fetch capability URL from [caps], preferring `GetMesh2`, then `GetMesh`, and
- * falling back to `ViewerAsset` (matching SL Viewer `llmeshrepository.cpp`).
- */
-internal fun resolveMeshCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveMeshCapability(caps)
