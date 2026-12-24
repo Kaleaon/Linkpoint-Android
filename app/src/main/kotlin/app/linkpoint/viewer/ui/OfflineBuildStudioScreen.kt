@@ -81,8 +81,6 @@ import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.toLocalScenePrim
-import app.linkpoint.core.scene.toSimObject
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
@@ -392,9 +390,20 @@ internal fun OfflineBuildStudioScreen(
                                 input = input,
                                 limits = tierDefaults.pfsReadLimits,
                             )
-                            val restored = parsed.project.prims.map { it.toSimObject() }
+                            val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
+                                project = parsed.project,
+                                assetStore = effectiveLocalAssetStore,
+                            )
+                            val restored = LocalScenePrimMapper.restoreSceneSnapshot(parsed.project.prims)
                             withContext(Dispatchers.Main.immediate) {
-                                state.replaceSceneObjects(restored, clearHistory = true, notifyMutation = false)
+                                state.replaceSceneObjects(
+                                    prims = restored.objects,
+                                    clearHistory = true,
+                                    notifyMutation = false,
+                                    inspectInfoByLocalId = restored.inspectInfoByLocalId,
+                                    taskInventoryByLocalId = restored.taskInventoryByLocalId,
+                                    faceMaterialOverridesByLocalId = restored.faceMaterialOverridesByLocalId,
+                                )
                             }
                             parsed
                         }
@@ -449,12 +458,10 @@ internal fun OfflineBuildStudioScreen(
                     if (controller != null) {
                         controller.exportPfs(output)
                     } else {
-                        val prims = state.scene.snapshot()
-                            .sortedBy { it.localId }
-                            .map { it.toLocalScenePrim() }
+                        val prims = state.buildLocalScenePrims()
                         val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
-                            prims,
-                            effectiveTextureStore,
+                            prims = prims,
+                            textureStore = effectiveTextureStore,
                         )
                         PrimforgeProjectCodec.write(
                             project = PrimforgeProject(

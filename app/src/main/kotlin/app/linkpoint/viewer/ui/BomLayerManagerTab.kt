@@ -109,10 +109,12 @@ fun BomLayerManagerTab(
     modifier: Modifier = Modifier,
     onBackToOutfits: (() -> Unit)? = null,
 ) {
+    LocalOutfitsRecompositionObserver.current?.onBomLayerManagerTabComposed()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val liveMap by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-    val objectProps by host.session.objectProperties.collectAsStateWithLifecycle()
+    val initialLocalProps = remember(host) { host.filterLocalAttachmentObjectProperties() }
+    val localAttachmentProps by host.localAttachmentObjectProperties.collectAsStateWithLifecycle(initialValue = initialLocalProps)
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
@@ -122,7 +124,7 @@ fun BomLayerManagerTab(
     val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
     val isSyncActive = syncState.isActive
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val materialRevision by host.materials.completionRevision.collectAsStateWithLifecycle()
     val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsStateWithLifecycle()
     val activeBomBindings by host.session.localTextures.activeBomBindings.collectAsStateWithLifecycle()
@@ -169,13 +171,13 @@ fun BomLayerManagerTab(
     }
     val cofItems = cofId?.let { inv.items[it] }.orEmpty()
     val selfId = host.session.selfId
-    val meObj = remember(selfId, structuralRevision, appearanceRevision) {
+    val meObj = remember(selfId, selfAttachmentRevision, appearanceRevision) {
         selfId?.let { host.session.scene.findByFullId(it) }
     }
-    val selfAttachments = remember(meObj, structuralRevision, appearanceRevision) {
+    val selfAttachments = remember(meObj, selfAttachmentRevision, appearanceRevision) {
         meObj?.let { host.session.scene.bodyAttachmentsOf(it.localId) }.orEmpty()
     }
-    val wornHuds = remember(meObj, structuralRevision, appearanceRevision) {
+    val wornHuds = remember(meObj, selfAttachmentRevision, appearanceRevision) {
         meObj?.let { host.session.scene.wornHudCandidates(it.localId) }.orEmpty()
     }
     val allSelfAttachments = remember(selfAttachments, wornHuds) {
@@ -184,7 +186,7 @@ fun BomLayerManagerTab(
     val appearanceState = remember(selfId, appearanceRevision) {
         selfId?.let { host.session.scene.avatarAppearance(it) }
     }
-    val hiddenClassicSlots = remember(selfAttachments, structuralRevision, materialRevision, meshDecodeRevision) {
+    val hiddenClassicSlots = remember(selfAttachments, selfAttachmentRevision, materialRevision, meshDecodeRevision) {
         resolveBomHiddenClassicSlots(
             attachments = selfAttachments,
             scene = host.session.scene,
@@ -239,15 +241,24 @@ fun BomLayerManagerTab(
         cofItems,
         inv,
         allSelfAttachments,
-        objectProps,
+        localAttachmentProps,
         meObj,
         wornLayerIds,
         wornAttachmentIds,
-        structuralRevision,
+        selfAttachmentRevision,
         materialRevision,
         meshDecodeRevision,
     ) {
-        buildBomAttachmentSummaries(host, cofItems, inv, allSelfAttachments, objectProps, meObj?.localId, wornLayerIds, wornAttachmentIds)
+        buildBomAttachmentSummaries(
+            host,
+            cofItems,
+            inv,
+            allSelfAttachments,
+            localAttachmentProps,
+            meObj?.localId,
+            wornLayerIds,
+            wornAttachmentIds,
+        )
     }
     val attachedTargetIds = remember(attachmentSummaries, wornAttachmentIds) {
         buildSet {

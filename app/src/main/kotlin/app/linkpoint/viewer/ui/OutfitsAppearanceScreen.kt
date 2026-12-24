@@ -167,6 +167,12 @@ internal interface OutfitsRecompositionObserver {
     fun onHeroHeaderComposed() {}
     fun onWornSubViewComposed() {}
     fun onSavedSubViewComposed() {}
+    fun onAvatarHealthSheetComposed() {}
+    fun onBomLayerManagerTabComposed() {}
+    fun onBomWearablesStatusCardComposed() {}
+    fun onTryOnSandboxBannerHostComposed() {}
+    fun onTryOnDiffRefreshed() {}
+    fun onWorldWornHudSheetComposed() {}
 }
 
 internal val LocalOutfitsRecompositionObserver =

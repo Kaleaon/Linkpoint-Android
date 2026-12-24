@@ -289,7 +289,10 @@
     <string name="hypergrid_hop_issue_both">Fuori dalla Mia Valigia · Permesso di esportazione mancante</string>
     <string name="hypergrid_hop_issue_no_export">Permesso di esportazione mancante</string>
     <string name="hypergrid_hop_issue_outside_suitcase">Fuori dalla Mia Valigia</string>
+    <string name="hypergrid_hop_issue_unresolved_link">Collegamento abito non risolto (destinazione non caricata)</string>
     <string name="hypergrid_hop_more_items">Altri elementi segnalati: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">Impossibile spostare gli elementi in La mia valigia: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">%1$s spostati in La mia valigia; %2$s non riusciti o bloccati</string>
     <string name="hypergrid_hop_teleport_anyway">Teletrasporta comunque</string>
     <string name="hypergrid_hop_warning_body">Alcuni elementi indossati potrebbero non viaggiare verso %1$s perché fuori dalla Mia Valigia o privi di permesso di esportazione.</string>
     <string name="hypergrid_hop_warning_title">Verifica outfit Hypergrid</string>
