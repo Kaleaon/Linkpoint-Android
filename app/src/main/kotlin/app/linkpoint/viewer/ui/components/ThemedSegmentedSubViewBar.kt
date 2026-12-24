@@ -436,6 +436,7 @@ fun ThemedSegmentedSubViewBar(
                             else -> if (look.uppercaseLabels) rawLabel.uppercase(currentLocale) else rawLabel
                         }
                         val displayLabel = if (isPipBoy && selected) "> $baseLabel" else baseLabel
+                        val stateTokens = rememberThemedControlStateTokens()
                         val macAquaTabGel = if (isMacAquaFill && selected) {
                             resolveMacAquaSegmentedTabGel(
                                 containerColor = activeContainer,
@@ -445,19 +446,26 @@ fun ThemedSegmentedSubViewBar(
                                 onSurface = cs.onSurface,
                                 specularHighlight = lp.specularHighlight,
                                 enabled = enabled,
+                                surface = cs.surface,
                             )
                         } else {
                             null
                         }
                         val segBg = if (selected) {
-                            if (enabled) activeContainer else activeContainer.copy(alpha = 0.38f)
+                            if (enabled) activeContainer else stateTokens.chipDisabledSelectedContainerColor
                         } else {
                             inactiveContainer
                         }
                         val baseFg = if (selected) activeContent else inactiveContent
                         val segFg = macAquaTabGel?.contentColor
-                            ?: if (enabled) baseFg else baseFg.copy(alpha = 0.38f)
-                        val underlineColor = if (enabled) activeContent else activeContent.copy(alpha = 0.38f)
+                            ?: if (enabled) {
+                                baseFg
+                            } else if (selected) {
+                                stateTokens.chipDisabledSelectedContentColor
+                            } else {
+                                stateTokens.chipDisabledContentColor
+                            }
+                        val underlineColor = if (enabled) activeContent else stateTokens.chipDisabledSelectedBorderColor
                         val minTouchHeight = if (isPipBoy) {
                             densityTokens.minTouchTarget.coerceAtLeast(48.dp)
                         } else {
@@ -689,6 +697,7 @@ internal fun resolveMacAquaSegmentedTabGel(
     onSurface: Color,
     specularHighlight: Color,
     enabled: Boolean = true,
+    surface: Color = Color.Unspecified,
 ): MacAquaGelStyle {
     val resolved = resolveMacAquaGelStyle(
         containerColor = containerColor.copy(alpha = 1f),
@@ -701,11 +710,31 @@ internal fun resolveMacAquaSegmentedTabGel(
         cornerRadius = 999.dp,
     )
     if (enabled) return resolved
-    val disabledBase = resolved.base.copy(alpha = 0.38f)
-    return resolved.copy(
-        base = disabledBase,
-        contentColor = resolved.contentColor?.copy(alpha = 0.38f),
-        specularPeakSurface = macAquaGelSpecularPeak(disabledBase, resolved.highlight),
+    val blendTarget = if (surface != Color.Unspecified) {
+        surface.copy(alpha = 1f)
+    } else if (ColorContrast.relativeLuminance(resolved.base) > 0.5) {
+        Color(0xFFF2F2F2)
+    } else {
+        Color(0xFF1C1C1C)
+    }
+    val disabledBase = ColorContrast.blend(
+        blendTarget,
+        resolved.base.copy(alpha = 1f),
+        ThemedControlStateTokens.DISABLED_ALPHA,
+    )
+    return resolveMacAquaGelStyle(
+        containerColor = disabledBase,
+        primary = primary,
+        scrim = scrim,
+        specularHighlight = specularHighlight.copy(alpha = specularHighlight.alpha * 0.55f),
+        foreground = ColorContrast.blend(
+            resolved.contentColor ?: onSurface,
+            disabledBase,
+            0.32f,
+        ),
+        alternateForeground = onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 999.dp,
     )
 }
 
