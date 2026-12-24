@@ -228,6 +228,32 @@ internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { Paddi
 internal val LocalShellTopOverlayInsetReporter = staticCompositionLocalOf<((Dp) -> Unit)?> { null }
 
 /**
+ * Shared compact-height chrome policy for the active navigation shell.
+ *
+ * Defaults to a non-compact portrait policy (`useStartRail = false`) and is provided by
+ * [LinkpointRoot] (and [PipBoyConsoleShell]) from the resolved [ShellCompactHeightPolicy] so
+ * downstream sub-view bars stay aligned with whether the shell renders a start rail or bottom dock.
+ */
+internal val LocalShellCompactHeightPolicy = compositionLocalOf {
+    ShellCompactHeightPolicy(
+        isCompactHeight = false,
+        useStartRail = false,
+        hideBottomBar = false,
+        collapseHeaderToSingleLine = false,
+        mergeHeaderIntoRail = false,
+    )
+}
+
+/**
+ * Indicates whether the current composable subtree is hosted inside a docked [AdaptiveSplitCockpitPane].
+ *
+ * Defaults to `false` for full-screen shell destinations and is set to `true` inside
+ * [AdaptiveSplitCockpitPane] so pane-hosted screens keep sub-view tabs docked at the top edge
+ * even on `720dp..839dp` Book-posture foldables where the outer shell rail is inactive.
+ */
+internal val LocalInSplitCockpitPane = compositionLocalOf { false }
+
+/**
  * Returns a copy of this [PaddingValues] with [extraBottom] added to its bottom padding.
  * When [extraBottom] is `0.dp`, returns this instance unchanged.
  */
@@ -1130,6 +1156,25 @@ internal fun shouldCollectShellTelemetry(
         else -> false
     }
 }
+
+/**
+ * Resolves whether the Polished bottom-dock shell should lift [MoreScreen] subscreen
+ * navigation into its top app bar instead of letting [MoreScreen] render an inline header.
+ *
+ * When [ShellCompactHeightPolicy.mergeHeaderIntoRail] is true (wide compact-height viewports
+ * such as landscape phones), the shell omits its top bar in favor of compact rail actions, so
+ * shell hosting must be disabled to keep the inline More back button, title, and return chip
+ * visible.
+ */
+internal fun shouldHostMoreHeaderInShell(
+    effectiveNavChrome: NavChrome,
+    isDesktopShellActive: Boolean,
+    zenMode: Boolean,
+    compactPolicy: ShellCompactHeightPolicy,
+): Boolean = effectiveNavChrome == NavChrome.BOTTOM_DOCK &&
+    !isDesktopShellActive &&
+    !zenMode &&
+    !compactPolicy.mergeHeaderIntoRail
 
 @Composable
 internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
@@ -2269,6 +2314,7 @@ internal fun DecoratedScrollableShellRail(
     baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
     baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
     baseHeaderHeight: Dp = 0.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
@@ -2303,6 +2349,7 @@ internal fun DecoratedScrollableShellRail(
             baseItemHeight = baseItemHeight,
             baseSubItemHeight = baseSubItemHeight,
             baseHeaderHeight = baseHeaderHeight,
+            minHeaderHeight = minHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
@@ -2769,10 +2816,16 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
     }
 }
 
+internal val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
+
 /**
  * Shared rail-header action section for wide compact-height viewports (`state.isWide &&
  * state.isCompactHeight`) where the top header bar is omitted and global header actions
  * (Balance, Notifications, Theme & Layout, My Profile, Log Out) fold into the start rail.
+ *
+ * When [topContent] is provided, it renders centered above the overflow trigger inside a single
+ * semantic heading [Column] so narrow slim rails (such as LCARS `76.dp`) give badges the full
+ * rail width while keeping the `48.dp` overflow touch target intact.
  */
 @Composable
 internal fun ShellCompactRailHeaderSection(
@@ -2782,6 +2835,8 @@ internal fun ShellCompactRailHeaderSection(
     triggerTestTag: String = "shell_rail_header_actions_button",
     menuTestTag: String = "shell_rail_header_actions_menu",
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    topContent: (@Composable ColumnScope.() -> Unit)? = null,
+    topContentSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ) {
     val unreadCount by state.host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
@@ -2825,21 +2880,56 @@ internal fun ShellCompactRailHeaderSection(
         ),
     )
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .linkpointHeading()
-            .testTag(headerTestTag),
-        horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        leadingContent?.invoke(this)
-        ThemedOverflowActionMenu(
-            actions = railHeaderActions,
-            contentDescription = stringResource(R.string.inventory_preview_more_actions),
-            triggerTestTag = triggerTestTag,
-            menuTestTag = menuTestTag,
-        )
+    if (topContent != null) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(topContentSpacing),
+        ) {
+            topContent()
+            if (leadingContent != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    leadingContent()
+                    ThemedOverflowActionMenu(
+                        actions = railHeaderActions,
+                        contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                        triggerTestTag = triggerTestTag,
+                        menuTestTag = menuTestTag,
+                    )
+                }
+            } else {
+                ThemedOverflowActionMenu(
+                    actions = railHeaderActions,
+                    contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                    triggerTestTag = triggerTestTag,
+                    menuTestTag = menuTestTag,
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leadingContent?.invoke(this)
+            ThemedOverflowActionMenu(
+                actions = railHeaderActions,
+                contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                triggerTestTag = triggerTestTag,
+                menuTestTag = menuTestTag,
+            )
+        }
     }
 
     if (showLogoutConfirm) {
@@ -2867,18 +2957,16 @@ internal fun ShellCompactMergedHeaderContent(
     merged: Boolean,
     content: @Composable () -> Unit,
 ) {
-    if (merged) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+    Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+        if (merged) {
             ShellTopBarFrame(
                 host = host,
                 applyStatusBarsPadding = false,
             ) {}
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                content()
-            }
         }
-    } else {
-        content()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            content()
+        }
     }
 }
 

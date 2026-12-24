@@ -45,10 +45,12 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -86,6 +88,19 @@ private fun DetailMetadataRow(
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun DetailHydratingSkeleton(
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        SkeletonDetail(modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -302,7 +317,9 @@ internal fun InventoryDetailInspector(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(inv) {
-        selectionState.pruneStaleInventory(inv)
+        if (inv.rootId != null || inv.folders.isNotEmpty()) {
+            selectionState.pruneStaleInventory(inv)
+        }
     }
 
     val selectedId = selectionState.selectedInventoryItemId
@@ -320,6 +337,10 @@ internal fun InventoryDetailInspector(
             .fillMaxSize()
             .testTag("detail_inspector_inventory"),
     ) {
+        if (selectionState.isDetailHydrating || (selectedId != null && selectedItem == null)) {
+            DetailHydratingSkeleton()
+            return@Column
+        }
         if (selectedItem == null) {
             val totalItems = remember(inv) { inv.items.values.sumOf { it.size } }
             val wornCount = remember(wornWearables, wornAttachmentIds) {
@@ -411,8 +432,9 @@ internal fun InventoryDetailInspector(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("detail_inventory_rename_input"),
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        ThemedFlowActionRow(
+                            horizontalSpacing = densityTokens.listSpacing,
+                            verticalSpacing = densityTokens.listSpacing,
                         ) {
                             ThemedButton(
                                 onClick = {
@@ -668,7 +690,9 @@ internal fun OutfitsDetailInspector(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(inv) {
-        selectionState.pruneStaleInventory(inv)
+        if (inv.rootId != null || inv.folders.isNotEmpty()) {
+            selectionState.pruneStaleInventory(inv)
+        }
     }
 
     val folderId = selectionState.selectedOutfitFolderId
@@ -679,6 +703,10 @@ internal fun OutfitsDetailInspector(
             .fillMaxSize()
             .testTag("detail_inspector_outfits"),
     ) {
+        if (selectionState.isDetailHydrating || (folderId != null && folder == null)) {
+            DetailHydratingSkeleton()
+            return@Column
+        }
         if (folder == null) {
             val wornCount = remember(wornWearables, wornAttachmentIds) {
                 wornWearables.values.sumOf { it.size } + wornAttachmentIds.size
@@ -699,6 +727,10 @@ internal fun OutfitsDetailInspector(
 
         val items = remember(inv, folder.id) {
             inv.items[folder.id].orEmpty().filter { it.assetType != InventoryActionLogic.ASSET_LINK_FOLDER }
+        }
+        if (isConnected && folder.id !in inv.loaded && items.isEmpty()) {
+            DetailHydratingSkeleton()
+            return@Column
         }
         val isPinned = folder.id in pinnedIds
         val tags = outfitTagsByFolder[folder.id].orEmpty()
@@ -882,6 +914,10 @@ internal fun ObjectsDetailInspector(
             .fillMaxSize()
             .testTag("detail_inspector_objects"),
     ) {
+        if (selectionState.isDetailHydrating || (selectionState.selectedObjectLocalId != null && selected == null)) {
+            DetailHydratingSkeleton()
+            return@Column
+        }
         if (selected == null) {
             val objectCount = remember(sceneRevision) { host.session.scene.size }
             DetailEmptySummaryCard(
@@ -1168,6 +1204,7 @@ internal fun ParcelDetailInspector(
     modifier: Modifier = Modifier,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val connState by host.session.state.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val region by host.session.region.collectAsStateWithLifecycle()
     val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
@@ -1179,6 +1216,10 @@ internal fun ParcelDetailInspector(
             .testTag("detail_inspector_parcel"),
     ) {
         val currentParcel = parcel
+        if (selectionState.isDetailHydrating || (currentParcel == null && connState == ConnectionState.CONNECTING)) {
+            DetailHydratingSkeleton()
+            return@Column
+        }
         if (currentParcel == null) {
             DetailEmptySummaryCard(
                 message = stringResource(R.string.split_detail_empty_parcel),

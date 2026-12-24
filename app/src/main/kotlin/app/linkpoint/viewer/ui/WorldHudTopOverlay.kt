@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -654,7 +655,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     // into a compact reachable vertical rail inward of the active thumb's movement/action stack.
                     val movementPadMeasuredWidthDp = with(density) { movementPadWidthPx.toDp() }
                     val actionClusterMeasuredWidthDp = with(density) { actionClusterWidthPx.toDp() }
-                    val outerStackWidthDp = if (!zenMode) {
+                    val fallbackOuterStackWidthDp = if (!zenMode) {
                         maxOf(
                             movementPadMeasuredWidthDp,
                             actionClusterMeasuredWidthDp,
@@ -664,23 +665,40 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         0.dp
                     }
                     val edgePadding = 12.dp + extraHudPadH
-                    val railStartPadding = if (effectiveOneHandedMode == OneHandedHudMode.LEFT_THUMB) {
-                        edgePadding + outerStackWidthDp
-                    } else {
-                        edgePadding
+                    val solvedRail = oneHandedLayout?.utilityRailBounds
+                    val railLeftPadding = when {
+                        zenMode -> edgePadding
+
+                        effectiveOneHandedMode == OneHandedHudMode.LEFT_THUMB && solvedRail != null ->
+                            solvedRail.left.dp.coerceAtLeast(edgePadding)
+
+                        effectiveOneHandedMode == OneHandedHudMode.LEFT_THUMB ->
+                            edgePadding + fallbackOuterStackWidthDp
+
+                        else -> edgePadding
                     }
-                    val railEndPadding = if (effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB) {
-                        edgePadding + outerStackWidthDp
-                    } else {
-                        edgePadding
+                    val railRightPadding = when {
+                        zenMode -> edgePadding
+
+                        effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB && solvedRail != null ->
+                            (maxWidth - solvedRail.right.dp).coerceAtLeast(edgePadding)
+
+                        effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB ->
+                            edgePadding + fallbackOuterStackWidthDp
+
+                        else -> edgePadding
                     }
-                    val railHorizontalAlignment = if (effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB) {
-                        Alignment.End
-                    } else {
-                        Alignment.Start
-                    }
-                    val maxRailHeight = (maxHeight - hudBottomClearance - 24.dp - extraHudPadTop)
-                        .coerceAtLeast(HUD_MIN_TOUCH_TARGET * 2)
+                    val railHorizontalAlignment = bottomSlots.physicalMovementPadHorizontalAlignment
+                    val railMaxWidth = solvedRail?.width?.dp?.coerceAtLeast(HUD_ONE_HANDED_UTILITY_RAIL_MIN_WIDTH)
+                        ?: HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH
+                    val effectiveBannerHeight = with(density) { topBannerHeightPx.toDp() }
+                        .coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT)
+                    val liveMaxRailHeight = (
+                        maxHeight - hudBottomClearance - hudTopClearance - effectiveBannerHeight - HUD_SLOT_VERTICAL_GUTTER * 2
+                        ).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+                    val maxRailHeight = oneHandedLayout?.maxUtilityRailHeightDp?.dp?.let { solvedMax ->
+                        minOf(solvedMax.coerceAtLeast(HUD_MIN_TOUCH_TARGET), liveMaxRailHeight)
+                    } ?: liveMaxRailHeight
                     val look = LocalLinkpointLook.current
                     val scriptDebugState by host.session.scriptDebugState.collectAsStateWithLifecycle()
                     val mcpKillSwitchVisible = mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged
@@ -716,15 +734,15 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     )
                     Column(
                         modifier = Modifier
-                            .align(bottomSlots.movementPadAlignment)
-                            .padding(
-                                start = railStartPadding,
-                                end = railEndPadding,
+                            .align(bottomSlots.physicalMovementPadAlignment)
+                            .absolutePadding(
+                                left = railLeftPadding,
+                                right = railRightPadding,
                                 bottom = hudBottomClearance,
                             )
                             .widthIn(
                                 min = HUD_ONE_HANDED_UTILITY_RAIL_MIN_WIDTH,
-                                max = HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH,
+                                max = railMaxWidth,
                             )
                             .heightIn(max = maxRailHeight)
                             .onSizeChanged { oneHandedUtilityRailHeightPx = it.height }
@@ -994,6 +1012,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                 zenMode = zenMode,
                 imeVisible = imeVisible,
+                oneHandedLayout = oneHandedLayout,
+                measuredBannerHeight = with(density) { topBannerHeightPx.toDp() },
             )
             if (activeTopBanner != null) {
                 WorldTopCenterBannerSlot(

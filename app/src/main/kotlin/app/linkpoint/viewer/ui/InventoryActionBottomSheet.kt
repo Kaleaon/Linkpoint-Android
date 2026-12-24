@@ -114,6 +114,10 @@ internal fun InventoryActionBottomSheet(
     onChangeThumbnail: ((InventoryTarget) -> Unit)? = null,
     aisThumbnailSupportedOverride: Boolean? = null,
     mutationBusy: Boolean = false,
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    onMoveToOtherPane: ((InventoryTarget, InventoryOtherPaneTarget) -> Unit)? = null,
+    onCopyToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
+    onPasteLinkToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -1059,6 +1063,7 @@ internal fun InventoryActionBottomSheet(
                     caps = caps,
                     rlvaAllowsShare = rlvaAllowsShare,
                     onShare = onShare,
+                    activeWornItemIds = activeWornItemIds,
                 )
 
                 InventoryActionSheetLinkItems(
@@ -1214,6 +1219,63 @@ internal fun InventoryActionBottomSheet(
                         leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
                         modifier = Modifier.audioClickable(role = Role.Button) { onMove(target) },
                     )
+                }
+
+                if (otherPaneTarget != null) {
+                    val destFolder = otherPaneTarget.folder
+                    val destLabel = otherPaneTarget.displayLabel.ifBlank {
+                        destFolder.name.ifBlank { stringResource(R.string.social_info_my_inventory) }
+                    }
+                    val destFolderName = destFolder.name.ifBlank { stringResource(R.string.social_info_my_inventory) }
+                    val canMoveDirectly = when (target) {
+                        is InventoryTarget.Item -> caps.canMove && target.item.parentId != destFolder.id
+
+                        is InventoryTarget.Folder ->
+                            caps.canMove &&
+                                target.folder.id != destFolder.id &&
+                                target.folder.parentId != destFolder.id &&
+                                destFolder.id !in inv.navigationPathTo(target.folder.id) &&
+                                target.folder.id !in inv.navigationPathTo(destFolder.id)
+                    }
+                    if (canMoveDirectly && onMoveToOtherPane != null) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_action_move_to_pane, destLabel)) },
+                            supportingContent = { Text(destFolderName) },
+                            leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .audioClickable(enabled = !mutationBusy && isConnected, role = Role.Button) {
+                                    onMoveToOtherPane(target, otherPaneTarget)
+                                }
+                                .testTag("inventory_sheet_move_to_other_pane"),
+                        )
+                    }
+                    if (caps.canCopy && target is InventoryTarget.Item && onCopyToOtherPane != null) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_action_copy_to_pane, destLabel)) },
+                            supportingContent = { Text(destFolderName) },
+                            leadingContent = { Icon(LinkpointIcons.Action.Copy, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .audioClickable(enabled = !mutationBusy && isConnected, role = Role.Button) {
+                                    onCopyToOtherPane(target.item, otherPaneTarget)
+                                }
+                                .testTag("inventory_sheet_copy_to_other_pane"),
+                        )
+                    }
+                    if (caps.canCreateLink && target is InventoryTarget.Item && onPasteLinkToOtherPane != null) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_action_link_to_pane, destLabel)) },
+                            supportingContent = { Text(destFolderName) },
+                            leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .audioClickable(enabled = !mutationBusy && isConnected, role = Role.Button) {
+                                    onPasteLinkToOtherPane(target.item, otherPaneTarget)
+                                }
+                                .testTag("inventory_sheet_link_to_other_pane"),
+                        )
+                    }
                 }
 
                 InventoryActionSheetDestructiveActions(

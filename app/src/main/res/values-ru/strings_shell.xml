@@ -287,7 +287,7 @@
     <string name="experiences_refresh_cd">Обновить список впечатлений</string>
     <string name="experiences_retry">Повторить</string>
     <string name="experiences_search_label">Поиск по названию, владельцу или UUID</string>
-    <string name="experiences_unsupported_body">Эта сеть не предоставляет AgentExperiences или UpdateAgentExperiences. Впечатления Second Life недоступны в OpenSim и локальных сетях.</string>
+    <string name="experiences_unsupported_body">Эта сеть не предоставляет GetExperiences или ExperiencePreferences. Впечатления Second Life недоступны в OpenSim и локальных сетях.</string>
     <string name="experiences_unsupported_title">Впечатления не поддерживаются в этой сети</string>
     <string name="experiences_view_allowed">Показать разрешённые</string>
     <string name="experiences_view_blocked">Показать заблокированные</string>
@@ -296,7 +296,10 @@
     <string name="hypergrid_hop_issue_both">Вне Моего чемодана · Нет права экспорта</string>
     <string name="hypergrid_hop_issue_no_export">Нет права экспорта</string>
     <string name="hypergrid_hop_issue_outside_suitcase">Вне Моего чемодана</string>
+    <string name="hypergrid_hop_issue_unresolved_link">Неразрешённая ссылка наряда (объект не загружен)</string>
     <string name="hypergrid_hop_more_items">Ещё отмеченных предметов: %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">Не удалось перенести предметы в Мой чемодан: %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">Перенесено в Мой чемодан: %1$s; ошибок или блокировок: %2$s</string>
     <string name="hypergrid_hop_teleport_anyway">Телепортироваться всё равно</string>
     <string name="hypergrid_hop_warning_body">Некоторые надетые предметы могут не перенестись на %1$s, так как находятся вне Моего чемодана или не имеют права экспорта.</string>
     <string name="hypergrid_hop_warning_title">Проверка наряда Hypergrid</string>
@@ -587,6 +590,7 @@
     <string name="offline_grid_iar_malformed_path">Архив содержит небезопасный или некорректный путь.</string>
     <string name="offline_grid_iar_open_failed">Не удалось открыть выбранный архив .iar.</string>
     <string name="offline_grid_iar_select_folders">Выберите папки для импорта</string>
+    <string name="offline_grid_iar_server_required">Запустите локальный сервер грида перед импортом архива .iar.</string>
     <string name="offline_grid_iar_summary">Версия %1$s · Папки: %2$s · Предметы: %3$s · Ассеты: %4$s</string>
     <string name="offline_grid_iar_working">Чтение архива .iar…</string>
     <string name="offline_grid_pfs_open_btn">Открыть .pfs</string>
