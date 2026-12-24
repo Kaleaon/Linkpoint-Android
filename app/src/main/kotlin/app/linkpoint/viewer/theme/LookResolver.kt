@@ -808,6 +808,7 @@ data class ResolvedLook(
     // Liquid Glass translucent + damped AGSL contrast-verified tokens
     val liquidGlassForeground: Color,
     val liquidGlassSecondaryForeground: Color,
+    val liquidGlassAccent: Color,
     val liquidGlassRimBorder: Color,
     val liquidGlassActivePillBorder: Color,
     // Profile, login, preview card, and shared chrome tokens
@@ -3510,6 +3511,11 @@ object LookResolver {
             liquidGlassChromeEnvelope,
             ColorContrast.WCAG_AA_TEXT,
         )
+        val liquidGlassAccent = ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.primary,
+            liquidGlassChromeEnvelope,
+            ColorContrast.WCAG_AA_TEXT,
+        )
         val liquidGlassRimBorder = ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.outlineVariant,
             liquidGlassChromeEnvelope,
@@ -3955,6 +3961,7 @@ object LookResolver {
             focusRingExtraInset = focusRingExtraInsetFor(layout),
             liquidGlassForeground = liquidGlassForeground,
             liquidGlassSecondaryForeground = liquidGlassSecondaryForeground,
+            liquidGlassAccent = liquidGlassAccent,
             liquidGlassRimBorder = liquidGlassRimBorder,
             liquidGlassActivePillBorder = liquidGlassActivePillBorder,
             avatarClipShape = avatarClipShapeFor(layout),
