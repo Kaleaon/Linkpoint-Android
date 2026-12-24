@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,6 +32,7 @@ import app.linkpoint.core.tools.LslClientBridgeController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -132,7 +132,7 @@ fun LslBridgeControlsContent(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (showEnableToggle) {
             ThemedSwitchRow(
@@ -158,7 +158,7 @@ fun LslBridgeControlsContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(LocalLinkpointDensity.current.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -303,7 +303,7 @@ fun LslBridgeControlsContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(LocalLinkpointDensity.current.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedSectionTitle(stringResource(R.string.lsl_bridge_setup_guide_title))
                         Text(
@@ -315,7 +315,7 @@ fun LslBridgeControlsContent(
                             text = LslClientBridgeController.LINKPOINT_BRIDGE_LSL_SCRIPT.lineSequence()
                                 .take(8)
                                 .joinToString("\n"),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                             color = cs.onSurface,
                         )
                         ThemedButton(

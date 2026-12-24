@@ -135,6 +135,7 @@ internal fun FolderRow(
                                 text = stringResource(R.string.inventory_suitcase_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }

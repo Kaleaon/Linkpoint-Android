@@ -3078,7 +3078,10 @@ internal fun HeaderActionIcons(
                     }.testTag("topbar_alt_monitor_badge"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        vertical = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
@@ -6005,6 +6008,7 @@ private fun RuleAndRailShell(
                             val railTabStyle = if (isCompressed) {
                                 baseLabelStyle.copy(
                                     letterSpacing = 0.2.sp,
+                                    // guardrail-allow-hardcoded-font-size: compressed two-line rail tab tight leading
                                     lineHeight = if (allowCompressedTwoLines) 13.sp else baseLabelStyle.lineHeight,
                                 )
                             } else {

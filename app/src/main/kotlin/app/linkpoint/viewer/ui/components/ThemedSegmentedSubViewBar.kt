@@ -734,9 +734,9 @@ internal fun resolveMacAquaSegmentedTabGel(
     val blendTarget = if (surface != Color.Unspecified) {
         surface.copy(alpha = 1f)
     } else if (ColorContrast.relativeLuminance(resolved.base) > 0.5) {
-        Color(0xFFF2F2F2)
+        ColorContrast.blend(ColorContrast.anchorInk(isLight = false), ColorContrast.anchorInk(isLight = true), 0.05f)
     } else {
-        Color(0xFF1C1C1C)
+        ColorContrast.blend(ColorContrast.anchorInk(isLight = true), ColorContrast.anchorInk(isLight = false), 0.11f)
     }
     val disabledBase = ColorContrast.blend(
         blendTarget,

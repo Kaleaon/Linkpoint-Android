@@ -800,7 +800,7 @@ internal fun PipBoyDecorativeGlyph(
     fontWeight: FontWeight? = null,
     letterSpacing: TextUnit = TextUnit.Unspecified,
     color: Color = MaterialTheme.colorScheme.primary,
-    overflow: TextOverflow = TextOverflow.Clip,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
     testTagValue: String? = null,
 ) {
     Text(
@@ -810,7 +810,7 @@ internal fun PipBoyDecorativeGlyph(
         letterSpacing = letterSpacing,
         color = color,
         maxLines = 1,
-        overflow = overflow,
+        overflow = if (overflow == TextOverflow.Clip) TextOverflow.Ellipsis else overflow,
         softWrap = false,
         modifier = modifier.clearAndSetSemantics {
             if (testTagValue != null) {

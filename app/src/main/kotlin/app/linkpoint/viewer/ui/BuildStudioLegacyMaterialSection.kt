@@ -35,6 +35,7 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -61,14 +62,15 @@ internal fun LegacyMaterialChannelSelector(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
         modifier = modifier.fillMaxWidth().testTag("build_legacy_channel_selector"),
     ) {
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(density.microSpacing),
-            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+            horizontalSpacing = density.microSpacing,
+            verticalSpacing = density.microSpacing,
         ) {
             for (channel in LegacyMaterialChannel.entries) {
                 ThemedChip(
@@ -82,7 +84,6 @@ internal fun LegacyMaterialChannelSelector(
                         )
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_legacy_channel_${channel.testTagSuffix}"),
                 )
@@ -193,7 +194,7 @@ internal fun BuildStudioLegacyMapCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = if (uuidError != null) cs.error.copy(alpha = 0.7f) else cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = if (uuidError != null) cs.error else cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_map_card"),
     ) {
         Column(
@@ -330,7 +331,7 @@ internal fun BuildStudioLegacyUvCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_uv_card"),
     ) {
         Column(
@@ -452,7 +453,7 @@ internal fun BuildStudioLegacyReflectanceCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_reflectance_card"),
     ) {
         Column(

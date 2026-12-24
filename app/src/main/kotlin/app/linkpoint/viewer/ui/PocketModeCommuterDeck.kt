@@ -308,6 +308,7 @@ internal fun PocketModeCommuterDeckContent(
                     fontWeight = FontWeight.Medium,
                     color = cs.primary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("pocket_mode_data_badge"),
                 )
             }
@@ -665,6 +666,7 @@ internal fun PocketModeCommuterDeckContent(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }

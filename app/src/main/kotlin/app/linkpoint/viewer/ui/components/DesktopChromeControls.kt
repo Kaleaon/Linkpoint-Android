@@ -889,7 +889,7 @@ internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape
                 (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT || look.look.card == CardStyle.RULE)
             ) -> RectangleShape
 
-    look.cornerProfile == CornerProfile.SHARP && look.look.card == CardStyle.QUIET -> RoundedCornerShape(2.dp)
+    look.cornerProfile == CornerProfile.SHARP && look.look.card == CardStyle.QUIET -> look.badgeShape
 
     else -> CircleShape
 }
@@ -1028,13 +1028,15 @@ internal fun resolveDesktopTaskbarControlBorderColors(
             borderColor = dualBorder,
         )
     }
+    val lightInk = ColorContrast.anchorInk(isLight = false)
+    val darkInk = ColorContrast.anchorInk(isLight = true)
     val borderAnchor = if (
-        ColorContrast.contrastRatio(Color.White, opaqueBackdrop) >=
-        ColorContrast.contrastRatio(Color.Black, opaqueBackdrop)
+        ColorContrast.contrastRatio(lightInk, opaqueBackdrop) >=
+        ColorContrast.contrastRatio(darkInk, opaqueBackdrop)
     ) {
-        Color.White
+        lightInk
     } else {
-        Color.Black
+        darkInk
     }
     val adjustedContainer = ColorContrast.ensureMinContrast(
         fg = opaqueContainer,
