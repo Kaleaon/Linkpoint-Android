@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -239,7 +238,7 @@ internal fun ViewportGizmoOverlay(
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.inventory_bulk_move),
-                        icon = Icons.Filled.OpenWith,
+                        icon = LinkpointIcons.Action.MoveObject,
                         selected = state.mode == GizmoMode.TRANSLATE,
                         role = Role.RadioButton,
                         onClick = { onModeChange(GizmoMode.TRANSLATE) },
@@ -281,7 +280,7 @@ internal fun ViewportGizmoOverlay(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.world_build_studio_grid_snap_off),
-                    icon = Icons.Filled.GridOn,
+                    icon = LinkpointIcons.World.GridNetwork,
                     checked = state.snapEnabled,
                     role = Role.Switch,
                     onClick = onSnapToggle,

@@ -9,10 +9,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material3.*
@@ -31,6 +28,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -95,6 +93,9 @@ internal fun ColumnScope.InventoryContentListSection(
     val bulkPastWorn = stringResource(R.string.inventory_bulk_past_worn)
     val bulkPastDetached = stringResource(R.string.inventory_bulk_past_detached)
     val ctx = LocalContext.current
+    val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+    val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
+        gridCapabilityProfile.platform == GridPlatform.LOCAL
     with(uiState) {
         val errText = error
         if (folders.isEmpty() && items.isEmpty() && !loading && errText != null) {
@@ -293,6 +294,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         folder = f,
                         inv = inv,
                         showLocation = visible.isGlobalSearch,
+                        isOpenSimGrid = isOpenSimGrid,
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = f.id in selectionState.selectedIds,
                         isHighlighted = f.id == highlightedEntryId,
@@ -484,7 +486,7 @@ internal fun InventoryBulkActionBar(
                             .testTag("inventory_bulk_move"),
                     ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.DriveFileMove,
+                            LinkpointIcons.Inventory.FolderImport,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
