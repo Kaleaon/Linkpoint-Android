@@ -127,6 +127,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
@@ -175,6 +176,7 @@ import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
+import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -2277,7 +2279,7 @@ internal fun RadarScreenContent(
                 if (windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)) {
                     Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
                         val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
-                        radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false, plotPaneWidth, false, null)
+                        radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false, 120.dp, false, null)
                         ThemedVerticalDivider()
                         nearbyList(Modifier.weight(1f).fillMaxHeight(), false, availH < 460.dp)
                     }
@@ -2604,11 +2606,11 @@ private fun RadarPlotPanel(
         }
 
         if (portraitLayout) {
-            val portraitGap = minOf(listSpacing, 1.dp)
+            val portraitGap = minOf(listSpacing, 2.dp)
             val horizontalGap = minOf(look.densityTokens.sectionSpacing, 8.dp)
             val isScaledText = LocalDensity.current.fontScale > 1.15f
             Column(
-                modifier = mod.padding(horizontal = 10.dp),
+                modifier = mod.padding(horizontal = 10.dp, vertical = 1.dp),
                 verticalArrangement = Arrangement.spacedBy(portraitGap),
             ) {
                 Row(
@@ -2638,7 +2640,7 @@ private fun RadarPlotPanel(
                                     borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                                 ) {
                                     FlowRow(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                         horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
                                         verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                                     ) {
@@ -2671,7 +2673,7 @@ private fun RadarPlotPanel(
                                 borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                             ) {
                                 FlowRow(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
                                     verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                                 ) {
@@ -2705,7 +2707,7 @@ private fun RadarPlotPanel(
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
                         if (!isObjectMode && !chipBelowScope) {
@@ -2778,11 +2780,13 @@ private fun RadarPlotPanel(
             }
         } else {
             BoxWithConstraints(modifier = mod) {
+                val fontScale = LocalDensity.current.fontScale
                 val hPad = 10.dp
                 val vPad = 6.dp
                 val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
                 val innerH = (maxHeight - vPad * 2).coerceAtLeast(0.dp)
-                val useSidecarRow = maxWidth >= maxHeight * 1.1f
+                val useSidecarRow = maxWidth >= maxHeight * 1.1f ||
+                    maxHeight < (220.dp * fontScale.coerceAtLeast(1f))
                 val panelGap = if (useSidecarRow) minOf(listSpacing, 6.dp) else listSpacing
                 val metadataGap = minOf(listSpacing, 4.dp)
 
@@ -3207,6 +3211,8 @@ private fun RadarPlotCanvas(
     val lp = LocalLinkpoint.current
     val navChrome = LocalLinkpointLayout.current.navChrome
     val crtEnabled = LocalCrtEffectsEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val highContrast = rememberHighContrastEnabled()
     val primary = cs.primary
     val secondary = cs.secondary
     val tertiary = cs.tertiary
@@ -3258,6 +3264,32 @@ private fun RadarPlotCanvas(
                 tertiary = tertiary,
                 okColor = okColor,
                 radarSurfaceColor = radarSurfaceColor,
+            )
+        } else {
+            null
+        }
+    }
+    val artDecoRadarColors = remember(
+        navChrome,
+        lp.metallic,
+        primary,
+        secondary,
+        tertiary,
+        okColor,
+        radarSurfaceColor,
+        reducedMotion,
+        highContrast,
+    ) {
+        if (navChrome == NavChrome.LEFT_RAIL) {
+            resolveArtDecoRadarColors(
+                metallic = lp.metallic,
+                primary = primary,
+                secondary = secondary,
+                tertiary = tertiary,
+                okColor = okColor,
+                radarSurfaceColor = radarSurfaceColor,
+                reducedMotion = reducedMotion,
+                highContrast = highContrast,
             )
         } else {
             null
@@ -3463,6 +3495,7 @@ private fun RadarPlotCanvas(
                 NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
                 NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).crosshair
                 NavChrome.TOP_PIVOT -> primary.copy(alpha = 0.45f)
+                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).crosshair
                 else -> outline.copy(alpha = 0.40f)
             }
             drawLine(
@@ -3493,12 +3526,14 @@ private fun RadarPlotCanvas(
             radarSurfaceColor = radarSurfaceColor,
             cyberpunkRadarColors = cyberpunkRadarColors,
             pipBoyTokens = pipBoyTokens,
+            artDecoRadarColors = artDecoRadarColors,
         )
 
         // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
         drawCircle(
             color = when (navChrome) {
                 NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
+                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).shoutRing
                 NavChrome.PIP_BOY -> shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
                 else -> shoutRingColor.copy(alpha = 0.45f)
             },
@@ -3510,10 +3545,10 @@ private fun RadarPlotCanvas(
             ),
         )
         drawCircle(
-            color = if (navChrome == NavChrome.CYBERPUNK) {
-                requireNotNull(cyberpunkRadarColors).chatRing
-            } else {
-                chatRingColor.copy(alpha = 0.55f)
+            color = when (navChrome) {
+                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).chatRing
+                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).chatRing
+                else -> chatRingColor.copy(alpha = 0.55f)
             },
             radius = chatRadius,
             center = scopeCenter,
@@ -3522,6 +3557,7 @@ private fun RadarPlotCanvas(
         drawCircle(
             color = when (navChrome) {
                 NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
+                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).whisperRing
                 NavChrome.PIP_BOY -> whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
                 else -> whisperRingColor.copy(alpha = 0.65f)
             },
@@ -3810,11 +3846,14 @@ private fun RadarNearbyFilterHeader(
                 pluralStringResource(R.plurals.radar_avatar_census, displayedNearby.size, displayedNearby.size, inChatCount)
             }
         }
+        val headerDensity = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                .padding(horizontal = horizontalPadding, vertical = if (isPortrait) 2.dp else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(
+                if (isPortrait) headerDensity.microSpacing else headerDensity.listSpacing,
+            ),
         ) {
             Text(
                 text = censusText,

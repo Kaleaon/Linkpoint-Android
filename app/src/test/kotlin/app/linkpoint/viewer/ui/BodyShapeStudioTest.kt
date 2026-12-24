@@ -4461,11 +4461,11 @@ class BodyShapeStudioTest {
             // Default Body category contains only active sliders -> no classic-morph note.
             val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
 
-            // Searching for an unmapped classic-morph-only slider displays the note.
+            // Searching for a classic facial vertex morph slider no longer displays the no-preview note.
             composeRule.onNodeWithTag("shape_slider_search").performTextReplacement("Eyelash Length")
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithText("Eyelash Length (Eyes)").assertIsDisplayed()
-            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(1)
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
 
             // Searching for an active slider keeps the note absent.
             composeRule.onNodeWithTag("shape_slider_search").performTextReplacement("Height")
@@ -4513,7 +4513,7 @@ class BodyShapeStudioTest {
             val _ = composeRule.onNodeWithText(hoverSummary).assertIsDisplayed()
             val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
 
-            // Switch to Eyes category: exactly 2 classic-morph-only sliders (Eyelash Length, Eye Pop) show the note.
+            // Switch to Eyes category: classic vertex morph sliders (Eyelash Length, Eye Pop) no longer show the note.
             val _ = listNode.performScrollToNode(hasTestTag("appearance_shape_category_row"))
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_shape_category_row")
@@ -4522,7 +4522,7 @@ class BodyShapeStudioTest {
             composeRule.waitForIdle()
             val _ = listNode.performScrollToNode(hasTestTag("appearance_slider_518"))
             composeRule.waitForIdle()
-            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(2)
+            val _ = composeRule.onAllNodesWithText(noPreviewNote).assertCountEquals(0)
 
             // Switch back to Body category: note disappears on active sliders.
             val _ = listNode.performScrollToNode(hasTestTag("appearance_shape_category_row"))
