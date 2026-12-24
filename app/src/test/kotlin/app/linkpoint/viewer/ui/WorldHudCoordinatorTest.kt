@@ -3,8 +3,10 @@ package app.linkpoint.viewer.ui
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -3836,5 +3838,242 @@ class WorldHudCoordinatorTest {
                 scriptDebugUnreadCount = 0,
             ),
         )
+    }
+
+    @Test
+    fun resolveWorldHudFoldableSafePaneMetricsHandlesFlatBookLtrRtlAndTabletop() {
+        val flat = resolveWorldHudFoldableSafePaneMetrics(
+            posture = WindowPostureState.FLAT,
+            viewportWidthDp = 720.dp,
+            viewportHeightDp = 900.dp,
+        )
+        assertFalse("FLAT posture must remain unconstrained", flat.isConstrained)
+        assertEquals(DevicePostureKind.FLAT, flat.postureKind)
+        assertEquals(720.dp, flat.topPaneWidthDp)
+        assertEquals(900.dp, flat.topPaneHeightDp)
+        assertEquals(720.dp, flat.bottomPaneWidthDp)
+        assertEquals(900.dp, flat.bottomPaneHeightDp)
+
+        val widthsAndHinges = listOf(
+            Triple(600.dp, HingeBoundsPx(left = 288, top = 0, right = 312, bottom = 900), FoldingFeature.OcclusionType.FULL),
+            Triple(720.dp, HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900), FoldingFeature.OcclusionType.FULL),
+            Triple(840.dp, HingeBoundsPx(left = 420, top = 0, right = 420, bottom = 900), FoldingFeature.OcclusionType.NONE),
+        )
+        for ((widthDp, hinge, occlusion) in widthsAndHinges) {
+            val posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = hinge,
+                isSeparating = true,
+                occlusionType = occlusion,
+            )
+            val minGap = resolveMinHingeGapDp(posture)
+            val rawGap = (hinge.right - hinge.left).toFloat()
+            val effectiveGap = maxOf(rawGap, minGap)
+            val expectedHalfWidth = (widthDp.value - effectiveGap) * 0.5f
+
+            val ltr = resolveWorldHudFoldableSafePaneMetrics(
+                posture = posture,
+                viewportWidthDp = widthDp,
+                viewportHeightDp = 900.dp,
+                layoutDirection = LayoutDirection.Ltr,
+                density = 1f,
+            )
+            assertTrue("BOOK LTR ($widthDp) must be constrained", ltr.isBookConstrained)
+            assertEquals(expectedHalfWidth, ltr.topPaneWidthDp.value, 0.5f)
+            assertEquals(expectedHalfWidth, ltr.bottomPaneWidthDp.value, 0.5f)
+            assertTrue("BOOK LTR pane must sit right of hinge", ltr.bottomSafePanePx.leftPx >= hinge.right.toFloat() - 0.5f)
+
+            val rtl = resolveWorldHudFoldableSafePaneMetrics(
+                posture = posture,
+                viewportWidthDp = widthDp,
+                viewportHeightDp = 900.dp,
+                layoutDirection = LayoutDirection.Rtl,
+                density = 1f,
+            )
+            assertTrue("BOOK RTL ($widthDp) must be constrained", rtl.isBookConstrained)
+            assertEquals(expectedHalfWidth, rtl.topPaneWidthDp.value, 0.5f)
+            assertEquals(0f, rtl.bottomSafePanePx.leftPx, 0.01f)
+            assertTrue("BOOK RTL pane must stay left of hinge", rtl.bottomSafePanePx.rightPx <= hinge.left.toFloat() + 0.5f)
+        }
+
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val tabletop = resolveWorldHudFoldableSafePaneMetrics(
+            posture = tabletopPosture,
+            viewportWidthDp = 600.dp,
+            viewportHeightDp = 800.dp,
+            density = 1f,
+        )
+        assertTrue("TABLETOP posture must be constrained", tabletop.isTabletopConstrained)
+        assertEquals(600.dp, tabletop.topPaneWidthDp)
+        assertEquals(390.dp, tabletop.topPaneHeightDp)
+        assertEquals(600.dp, tabletop.bottomPaneWidthDp)
+        assertEquals(390.dp, tabletop.bottomPaneHeightDp)
+        assertEquals(410.dp, tabletop.bottomPaneTopDp)
+    }
+
+    @Test
+    fun computeDockedToolHostLayoutRespectsBookWidthAndTabletopHeightAndPreservesFlat() {
+        // FLAT posture remains verbatim
+        val flatLayout = computeDockedToolHostLayout(
+            viewportWidthDp = 720.dp,
+            viewportHeightDp = 900.dp,
+            hudTopClearance = 66.dp,
+        )
+        val flatWithMetrics = computeDockedToolHostLayout(
+            viewportWidthDp = 720.dp,
+            viewportHeightDp = 900.dp,
+            hudTopClearance = 66.dp,
+            foldableSafePanes = resolveWorldHudFoldableSafePaneMetrics(
+                posture = WindowPostureState.FLAT,
+                viewportWidthDp = 720.dp,
+                viewportHeightDp = 900.dp,
+            ),
+        )
+        assertEquals(flatLayout, flatWithMetrics)
+
+        // BOOK posture across 600dp, 720dp, and 840dp in both LTR and RTL (including expandedFullWidth for Places)
+        val bookCases = listOf(
+            600.dp to HingeBoundsPx(left = 288, top = 0, right = 312, bottom = 900),
+            720.dp to HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            840.dp to HingeBoundsPx(left = 408, top = 0, right = 432, bottom = 900),
+        )
+        for ((widthDp, hinge) in bookCases) {
+            val posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = hinge,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+            )
+            for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                val panes = resolveWorldHudFoldableSafePaneMetrics(
+                    posture = posture,
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = 900.dp,
+                    layoutDirection = direction,
+                    density = 1f,
+                )
+                val standard = computeDockedToolHostLayout(
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = 900.dp,
+                    hudTopClearance = 66.dp,
+                    expandedFullWidth = false,
+                    foldableSafePanes = panes,
+                )
+                val expandedPlaces = computeDockedToolHostLayout(
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = 900.dp,
+                    hudTopClearance = 66.dp,
+                    expandedFullWidth = true,
+                    foldableSafePanes = panes,
+                )
+                val maxAllowedInPane = panes.bottomPaneWidthDp - HUD_DOCKED_SIDE_DRAWER_MARGIN * 2
+                assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, standard.placement)
+                assertTrue(
+                    "Standard drawer ($widthDp $direction) width=${standard.widthDp} must fit inside trailing pane ($maxAllowedInPane)",
+                    standard.widthDp <= maxAllowedInPane,
+                )
+                assertTrue(
+                    "Expanded Places drawer ($widthDp $direction) width=${expandedPlaces.widthDp} must fit inside trailing pane ($maxAllowedInPane)",
+                    expandedPlaces.widthDp <= maxAllowedInPane,
+                )
+                assertTrue(
+                    "trailingReservedWidthDp (${standard.trailingReservedWidthDp}) must stay <= pane width (${panes.bottomPaneWidthDp}) so endEdgePadding never lands on the hinge",
+                    standard.trailingReservedWidthDp <= panes.bottomPaneWidthDp,
+                )
+                assertTrue(
+                    "Expanded Places trailingReservedWidthDp (${expandedPlaces.trailingReservedWidthDp}) must stay <= pane width (${panes.bottomPaneWidthDp})",
+                    expandedPlaces.trailingReservedWidthDp <= panes.bottomPaneWidthDp,
+                )
+            }
+        }
+
+        // TABLETOP posture constrains drawer height to the lower pane below the horizontal hinge
+        val tabletopPanes = resolveWorldHudFoldableSafePaneMetrics(
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+            ),
+            viewportWidthDp = 600.dp,
+            viewportHeightDp = 800.dp,
+            density = 1f,
+        )
+        val tabletopDrawer = computeDockedToolHostLayout(
+            viewportWidthDp = 600.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = 66.dp,
+            foldableSafePanes = tabletopPanes,
+        )
+        assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, tabletopDrawer.placement)
+        assertEquals(HUD_DOCKED_SIDE_DRAWER_MARGIN, tabletopDrawer.topClearanceDp)
+        assertTrue(
+            "TABLETOP drawer height (${tabletopDrawer.maxHeightDp}) + vertical margins must stay within lower pane (${tabletopPanes.bottomPaneHeightDp})",
+            tabletopDrawer.topClearanceDp + tabletopDrawer.maxHeightDp + HUD_DOCKED_SIDE_DRAWER_MARGIN <= tabletopPanes.bottomPaneHeightDp,
+        )
+    }
+
+    @Test
+    fun computeTopBannerSlotLayoutAndChatBarMaxWidthCapToBookSafePaneAndPreserveFlat() {
+        val flatBanner = computeTopBannerSlotLayout(
+            viewportWidthDp = 720.dp,
+            minimapVisible = false,
+            minimapWidthDp = 0.dp,
+        )
+        assertEquals(460.dp, flatBanner.maxWidthDp)
+
+        val flatChat = computeChatBarMaxWidthDp(
+            viewportWidthDp = 720.dp,
+            viewportHeightDp = 900.dp,
+        )
+        assertEquals(680.dp, flatChat)
+
+        val bookCases = listOf(
+            600.dp to HingeBoundsPx(left = 288, top = 0, right = 312, bottom = 900),
+            720.dp to HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            840.dp to HingeBoundsPx(left = 408, top = 0, right = 432, bottom = 900),
+        )
+        for ((widthDp, hinge) in bookCases) {
+            val posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = hinge,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+            )
+            for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                val panes = resolveWorldHudFoldableSafePaneMetrics(
+                    posture = posture,
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = 900.dp,
+                    layoutDirection = direction,
+                    density = 1f,
+                )
+                val bannerLayout = computeTopBannerSlotLayout(
+                    viewportWidthDp = widthDp,
+                    minimapVisible = false,
+                    minimapWidthDp = 0.dp,
+                    safePaneWidthDp = panes.topPaneWidthDp,
+                )
+                assertEquals(
+                    "Top banner maxWidth in BOOK ($widthDp $direction) must cap to safe pane minus 24dp margins",
+                    panes.topPaneWidthDp - 24.dp,
+                    bannerLayout.maxWidthDp,
+                )
+                val chatWidth = computeChatBarMaxWidthDp(
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = 900.dp,
+                    safePaneWidthDp = panes.bottomPaneWidthDp,
+                )
+                assertTrue(
+                    "Chat bar width ($chatWidth) in BOOK ($widthDp $direction) must fit inside safe pane (${panes.bottomPaneWidthDp - 16.dp})",
+                    chatWidth <= panes.bottomPaneWidthDp - 16.dp,
+                )
+            }
+        }
     }
 }

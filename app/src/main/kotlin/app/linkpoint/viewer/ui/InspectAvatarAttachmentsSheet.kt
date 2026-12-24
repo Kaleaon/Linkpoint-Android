@@ -924,7 +924,15 @@ private fun InspectedAttachmentCard(
                     }
                 }
 
-                // Wrapping action buttons with 48dp minimum touch targets
+                // Wrapping action buttons with 48dp minimum touch targets (full-width stacked below 360dp)
+                val isUltraCompact = rememberIsUltraCompactWidth()
+                val actionButtonModifier = if (isUltraCompact) {
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                } else {
+                    Modifier.defaultMinSize(minHeight = 48.dp)
+                }
                 ThemedFlowActionRow(
                     horizontalSpacing = 8.dp,
                     verticalSpacing = 8.dp,
@@ -935,8 +943,7 @@ private fun InspectedAttachmentCard(
                         },
                         enabled = item.creatorId != null,
                         variant = ThemedButtonVariant.PRIMARY,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                        modifier = actionButtonModifier
                             .testTag("inspect_attachment_creator_profile_${item.localId}"),
                     ) {
                         Text(
@@ -951,8 +958,7 @@ private fun InspectedAttachmentCard(
                         },
                         enabled = item.ownerId != null,
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                        modifier = actionButtonModifier
                             .testTag("inspect_attachment_owner_profile_${item.localId}"),
                     ) {
                         Text(
@@ -965,8 +971,7 @@ private fun InspectedAttachmentCard(
                         onClick = onDerenderTemp,
                         enabled = item.fullId != null && !item.isDerendered,
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                        modifier = actionButtonModifier
                             .testTag("inspect_attachment_derender_temp_${item.localId}"),
                     ) {
                         Icon(
@@ -986,8 +991,7 @@ private fun InspectedAttachmentCard(
                         enabled = item.fullId != null,
                         variant = ThemedButtonVariant.TEXT,
                         colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                        modifier = actionButtonModifier
                             .testTag("inspect_attachment_blacklist_${item.localId}"),
                     ) {
                         Text(
