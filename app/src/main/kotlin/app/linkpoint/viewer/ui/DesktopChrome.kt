@@ -60,6 +60,7 @@ import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopDockAlignment
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -259,6 +260,7 @@ internal fun DesktopMenuBar(
     val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
         desktopAdaptation = state.look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
+        isChamfer = state.layout.look.card == CardStyle.CHAMFER,
     )
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
@@ -427,6 +429,7 @@ internal fun DesktopMenuButtonsRow(
                 val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
                     desktopAdaptation = look.desktopAdaptation,
                     isSharpBevel = isSharpBevel,
+                    isChamfer = layout.look.card == CardStyle.CHAMFER,
                 )
                 val controlShape = menuBarChrome.controlShape
                 val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(
@@ -667,6 +670,7 @@ internal fun DesktopMenuTelemetryStrip(
     val controlShape = LookResolver.resolveDesktopMenuBarChrome(
         desktopAdaptation = look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
+        isChamfer = look.look.card == CardStyle.CHAMFER,
     ).controlShape
     Row(
         modifier = Modifier
@@ -777,6 +781,7 @@ internal fun DesktopTaskbar(
     val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(
         desktopAdaptation = state.look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
+        isChamfer = state.layout.look.card == CardStyle.CHAMFER,
     )
     val dockHorizontalArrangement = when (taskbarChrome.dockAlignment) {
         DesktopDockAlignment.LEFT -> Arrangement.spacedBy(compactGap, Alignment.Start)

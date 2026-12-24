@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
@@ -206,6 +207,7 @@ internal fun DesktopCameraHud(
         desktopAdaptation = look.desktopAdaptation,
         isBevel = isBevel,
         flatOverlayChrome = look.flatOverlayChrome,
+        isChamfer = layout.look.card == CardStyle.CHAMFER,
     )
     val buttonShape: Shape = if (isBevel) {
         hudChrome.buttonShape

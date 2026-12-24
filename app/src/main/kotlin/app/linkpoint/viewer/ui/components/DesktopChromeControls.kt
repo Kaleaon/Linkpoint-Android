@@ -323,7 +323,8 @@ internal fun DesktopMenuBarTrigger(
     minWidth: Dp = DESKTOP_MIN_TARGET_SIZE,
     minHeight: Dp = DESKTOP_MIN_TARGET_SIZE,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     containerColor: Color = if (expanded) {
         MaterialTheme.colorScheme.primaryContainer
@@ -447,6 +448,7 @@ internal fun DesktopMenuBarTrigger(
 internal fun resolveDesktopDropdownMenuItemShape(look: ResolvedLook): Shape = LookResolver.resolveDesktopCornerShape(
     radius = look.desktopAdaptation.menuBar.dropdownRadius,
     forceSharp = LookResolver.isSharpBevel(look),
+    isChamfer = look.look.card == CardStyle.CHAMFER,
 )
 
 /**
@@ -575,7 +577,8 @@ internal fun DesktopStatusActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -619,7 +622,8 @@ internal fun DesktopInlineChatInput(
     height: Dp,
     modifier: Modifier = Modifier,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     frameModifier: Modifier? = null,
     submitFrameModifier: Modifier = Modifier,
@@ -890,7 +894,8 @@ internal fun DesktopTaskbarWindowPill(
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     frameModifier: Modifier? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -1037,7 +1042,8 @@ internal fun DesktopTaskbarToggleButton(
     modifier: Modifier = Modifier,
     height: Dp = 26.dp,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
     activeIndicatorTestTag: String? = null,
