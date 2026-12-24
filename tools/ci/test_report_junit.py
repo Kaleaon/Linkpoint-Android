@@ -1584,6 +1584,225 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertEqual(rc, 0, err.getvalue())
             self.assertIn("[report_junit] OK: validated", out.getvalue())
 
+    def test_no_poll_event_queue_get_fails_latency_gate_while_unsupported_stays_non_failing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(results_dir)
+            os.makedirs(latency_dir)
+
+            baseline_path = os.path.join(tmp, "latency_baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                report_junit.json.dump(
+                    {
+                        "schemaVersion": 1,
+                        "defaults": {
+                            "softThresholdPct": 50.0,
+                            "hardThresholdPct": 150.0,
+                            "minDeltaMs": 250.0,
+                            "minDeltaRelCap": 0.15,
+                        },
+                        "metrics": {
+                            "OpenSimLiveTest.streamsAndDecodesRegionContent::login": {"elapsedMs": 84.0},
+                            "OpenSimLiveTest.streamsAndDecodesRegionContent::event_queue_get": {
+                                "elapsedMs": 884.0,
+                                "p50Ms": 884.0,
+                                "p95Ms": 884.0,
+                            },
+                        },
+                    },
+                    f,
+                )
+
+            with open(os.path.join(latency_dir, "report.json"), "w", encoding="utf-8") as f:
+                report_junit.json.dump(
+                    {
+                        "suite": "OpenSimLiveTest",
+                        "testName": "streamsAndDecodesRegionContent",
+                        "status": "PASS",
+                        "totalElapsedMs": 1200,
+                        "operations": [
+                            {"name": "login", "elapsedMs": 82.5, "status": "OK"},
+                            {
+                                "name": "event_queue_get",
+                                "elapsedMs": 0.0,
+                                "status": "NO_POLL",
+                                "note": "No EventQueueGet poll completed during streamsAndDecodesRegionContent",
+                            },
+                            {
+                                "name": "ais3_cof",
+                                "elapsedMs": 0.0,
+                                "status": "UNSUPPORTED",
+                                "note": "InventoryAPIv3 capability not advertised by simulator",
+                            },
+                        ],
+                    },
+                    f,
+                )
+
+            reports = report_junit.parse_latency_reports([latency_dir])
+            baseline_doc = report_junit.load_latency_baseline(baseline_path)
+            rows = report_junit.compare_latency_against_baseline(reports, baseline_doc)
+            by_key = {row["key"]: row for row in rows}
+
+            eq_row = by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::event_queue_get"]
+            self.assertEqual(eq_row["status"], "MISSING")
+            self.assertEqual(eq_row["operationStatus"], "NO_POLL")
+            self.assertIsNone(eq_row["currentMs"])
+            self.assertEqual(eq_row["baselineMs"], 884.0)
+            self.assertEqual(
+                by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::ais3_cof"]["status"],
+                "UNSUPPORTED",
+            )
+            self.assertEqual(
+                by_key["OpenSimLiveTest.streamsAndDecodesRegionContent::login"]["status"],
+                "PASS",
+            )
+
+            summary_path = os.path.join(tmp, "summary.md")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 1)
+            annotations = out.getvalue()
+            self.assertIn("Missing Live Latency Telemetry", annotations)
+            self.assertIn("NO_POLL", annotations)
+            self.assertNotIn("ais3_cof", annotations)
+            with open(summary_path, encoding="utf-8") as f:
+                summary = f.read()
+            self.assertIn("`MISSING (NO_POLL)`", summary)
+            self.assertIn("`UNSUPPORTED`", summary)
+
+            # Without NO_POLL (valid event_queue_get + UNSUPPORTED ais3_cof), gate passes.
+            with open(os.path.join(latency_dir, "report.json"), "w", encoding="utf-8") as f:
+                report_junit.json.dump(
+                    {
+                        "suite": "OpenSimLiveTest",
+                        "testName": "streamsAndDecodesRegionContent",
+                        "status": "PASS",
+                        "totalElapsedMs": 1200,
+                        "operations": [
+                            {"name": "login", "elapsedMs": 82.5, "status": "OK"},
+                            {
+                                "name": "event_queue_get",
+                                "elapsedMs": 860.0,
+                                "p50Ms": 860.0,
+                                "p95Ms": 860.0,
+                                "status": "OK",
+                            },
+                            {
+                                "name": "ais3_cof",
+                                "elapsedMs": 0.0,
+                                "status": "UNSUPPORTED",
+                            },
+                        ],
+                    },
+                    f,
+                )
+            out_ok = io.StringIO()
+            with contextlib.redirect_stdout(out_ok):
+                rc_ok = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                    "--summary-file", os.path.join(tmp, "summary_ok.md"),
+                ])
+            self.assertEqual(rc_ok, 0, out_ok.getvalue())
+
+    def test_write_latency_baseline_aggregates_multi_sample_nested_directories_by_median(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            samples_root = os.path.join(tmp, "opensim-live-latency-samples")
+            for idx, (login_ms, handshake_ms) in enumerate(((100.0, 4.5), (140.0, 2.0), (110.0, 3.2)), start=1):
+                sample_dir = os.path.join(samples_root, f"sample-{idx}")
+                os.makedirs(sample_dir)
+                with open(os.path.join(sample_dir, "OpenSimLiveTest-logsIn.json"), "w", encoding="utf-8") as f:
+                    report_junit.json.dump(
+                        {
+                            "suite": "OpenSimLiveTest",
+                            "testName": "logsInAndStreamsTheRegion",
+                            "status": "PASS",
+                            "totalElapsedMs": 500,
+                            "operations": [
+                                {"name": "login", "elapsedMs": login_ms},
+                                {"name": "region_handshake", "elapsedMs": handshake_ms},
+                                {"name": "event_queue_get", "elapsedMs": 0.0, "status": "UNSUPPORTED"},
+                            ],
+                        },
+                        f,
+                    )
+
+            candidate_path = os.path.join(tmp, "candidate.json")
+            rc = report_junit.main([
+                "--latency-dir", samples_root,
+                "--require-latency-samples", "3",
+                "--write-latency-baseline", candidate_path,
+                "--commit-sha", "d" * 40,
+                "--commit-branch", "main",
+                "--provenance-workflow", "OpenSim Live Latency Baseline Refresh",
+                "--provenance-run-id", "987654321",
+                "--summary-file", os.path.join(tmp, "summary.md"),
+            ])
+            self.assertEqual(rc, 0)
+            invalid_sample = os.path.join(samples_root, "sample-2", "OpenSimLiveTest-logsIn.json")
+            with open(invalid_sample, encoding="utf-8") as f:
+                raw = report_junit.json.load(f)
+            raw["operations"][-1]["status"] = "NO_POLL"
+            with open(invalid_sample, "w", encoding="utf-8") as f:
+                report_junit.json.dump(raw, f)
+            with self.assertRaisesRegex(ValueError, "NO_POLL"):
+                report_junit.validate_latency_sample_set([samples_root], 3, None)
+            doc = report_junit.load_latency_baseline(candidate_path, require_run_provenance=True)
+            assert doc is not None
+            self.assertEqual(
+                doc["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::login"]["elapsedMs"],
+                110.0,
+            )
+            self.assertEqual(
+                doc["metrics"]["OpenSimLiveTest.logsInAndStreamsTheRegion::region_handshake"]["elapsedMs"],
+                3.2,
+            )
+            self.assertNotIn(
+                "OpenSimLiveTest.logsInAndStreamsTheRegion::event_queue_get",
+                doc["metrics"],
+            )
+
+    def test_missing_junit_xml_on_failure_emits_error_annotation_with_log_tail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_results = os.path.join(tmp, "empty-results")
+            os.makedirs(empty_results, exist_ok=True)
+            log_path = os.path.join(tmp, "thermal-stability-gradle.log")
+            with open(log_path, "w", encoding="utf-8") as f:
+                f.write("Starting Gradle daemon...\nFAILURE: Build failed with an exception.\nEmulator crashed with exit code 1\n")
+            summary_path = os.path.join(tmp, "summary.md")
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_junit.main([
+                    "--title", "Thermal Stability Baseline Refresh Instrumentation Tests",
+                    "--results-dir", empty_results,
+                    "--step-outcome", "failure",
+                    "--log-file", log_path,
+                    "--log-title", "Thermal Stability Gradle Console Log (tail)",
+                    "--log-on-failure-only",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+            stdout_text = stdout_buf.getvalue()
+            self.assertIn("::error title=Thermal Stability Baseline Refresh Instrumentation Tests::", stdout_text)
+            self.assertIn("No JUnit XML reports found after step outcome 'failure'", stdout_text)
+            self.assertIn("Emulator crashed with exit code 1", stdout_text)
+            with open(summary_path, encoding="utf-8") as f:
+                summary_text = f.read()
+            self.assertIn("### Thermal Stability Gradle Console Log (tail)", summary_text)
+            self.assertIn("Emulator crashed with exit code 1", summary_text)
+
 
 if __name__ == "__main__":
     unittest.main()
