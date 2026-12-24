@@ -217,6 +217,7 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.LslBridgeStatusSnapshot
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.PoseStandController
@@ -1680,6 +1681,9 @@ class ViewerHost(
     private var studioLocalAssetStoreRef: StudioLocalAssetStore? = null
 
     @Volatile
+    private var studioBuildSyncManifestStoreRef: FileStudioBuildSyncManifestStore? = null
+
+    @Volatile
     private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
     @Volatile
@@ -1961,6 +1965,13 @@ class ViewerHost(
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC,
+                purgePriority = 17,
+                bytesUsedProvider = { studioBuildSyncManifestStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { studioBuildSyncManifestStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -2056,7 +2067,10 @@ class ViewerHost(
     val mapTileLoader: MapTileLoader = MapTileLoader(
         http = assetHttp,
         diskCacheProvider = caches::activeMapTileDiskCache,
-        maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries.coerceAtLeast(32),
+        maxMemoryEntries = prefs.deviceTierDefaults.worldMapTileBitmapCacheEntries,
+        maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
+        maxTileDimensionPx = mapTileMaxDimensionPx(deviceTier),
+        preferRgb565 = deviceTier == DeviceTier.CONSTRAINED,
     )
     val cacheOverview = MutableStateFlow(caches.initialOverview())
     internal val cacheOperationCoordinator = CacheOperationCoordinator(scope = scope)
@@ -2307,6 +2321,15 @@ class ViewerHost(
      * memory pressure.
      */
     internal val poserCaptureTrimEvent: StateFlow<MemoryTrimEvent> = _poserCaptureTrimEvent.asStateFlow()
+
+    private val _snapshotPreviewTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open snapshot preview sheets can
+     * drop before-frame bitmaps on moderate/normal trim and release idle preview bitmaps on
+     * aggressive trim.
+     */
+    val snapshotPreviewTrimEvent: StateFlow<MemoryTrimEvent> = _snapshotPreviewTrimEvent.asStateFlow()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -3334,6 +3357,7 @@ class ViewerHost(
         rootDir = File(app.filesDir, "offline_outbox"),
         maxCachedPeersPerAccount = prefs.deviceTierDefaults.offlineOutboxMaxCachedPeersPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.offlineOutboxMaxBytes,
+        maxStagedBuildBytes = prefs.deviceTierDefaults.offlineOutboxStagedBuildsMaxBytes,
     ).also { offlineOutboxStoreRef = it }
         internal set(value) {
             field = value
@@ -3341,7 +3365,7 @@ class ViewerHost(
         }
     val studioBuildSyncManifestStore = FileStudioBuildSyncManifestStore(
         rootDir = File(app.filesDir, "studio_build_sync"),
-    )
+    ).also { studioBuildSyncManifestStoreRef = it }
     internal var offlineOutboxGatewayOverride: OfflineOutboxSyncGateway? = null
     val pendingOutboxItems = MutableStateFlow<List<OfflineOutboxItem>>(emptyList())
     val outboxReviewBannerVisible = MutableStateFlow(false)
@@ -3608,6 +3632,10 @@ class ViewerHost(
     /** Opt-in Lovense Standard API local bridge configuration — strictly OFF by default. */
     val lovenseConfig = MutableStateFlow(prefs.loadLovenseConfig())
     val lovenseStatus: StateFlow<LovenseStatusSnapshot> get() = session.lovenseStatus
+
+    /** Firestorm-compatible LSL Client Bridge configuration and live connection status. */
+    val lslBridgeConfig = MutableStateFlow(prefs.loadLslBridgeConfig())
+    val lslBridgeStatus: StateFlow<LslBridgeStatusSnapshot> get() = session.lslBridgeStatus
 
     /** Policy controlling which object owners may issue RLVa `@commands` — defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]. */
     val rlvaOwnerVerificationMode = MutableStateFlow(prefs.rlvaOwnerVerificationMode)
@@ -5970,6 +5998,7 @@ class ViewerHost(
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
         session.setRlvaEnabled(prefs.rlvaEnabled)
         session.configureLovense(lovenseConfig.value)
+        session.configureLslBridge(lslBridgeConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
         ReactivePreloadingPolicy.bindPredictivePreloader(scope, effectivePredictivePreloading, predictivePreloader)
@@ -6477,20 +6506,11 @@ class ViewerHost(
                                 gridScope = prefs.activeGridCacheKey,
                             )
                             _hudTapMacros.value = multiHudState.hudTapMacros
-                            val savedHover = prefs.avatarHoverHeight(selfId)
-                            if (kotlin.math.abs(savedHover) > 0.005f) {
-                                localHoverHeight.value = savedHover
-                                session.setLocalHoverHeight(
-                                    zMeters = savedHover,
-                                    syncToGrid = true,
-                                )
-                            } else {
-                                val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
-                                    ?.takeIf { it.isFinite() }
-                                    ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
-                                    ?: 0f
-                                localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
-                            }
+                            val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
+                                ?.takeIf { it.isFinite() }
+                                ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                                ?: 0f
+                            localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                         }
                         val accountKey = activeAccountKey()
                         val legacyAccount = legacyActiveAccountKey()
@@ -6721,14 +6741,16 @@ class ViewerHost(
                 }
             }
         }
-        // Synchronize UI hover sliders to authoritative server AvatarAppearance.hoverHeight.z
-        // whenever no local hover override is pending.
+        // Synchronize UI hover sliders and persisted preference to authoritative server
+        // AvatarAppearance.hoverHeight.z whenever no local hover override is pending.
         scope.launch {
             session.authoritativeSelfHoverHeight.collect { update ->
                 val (_, serverHoverZ) = update ?: return@collect
                 if (!session.hasPendingHoverHeightOverride) {
                     val clamped = serverHoverZ.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
-                    localHoverHeight.value = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
+                    val snapped = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
+                    session.selfId?.let { prefs.setAvatarHoverHeight(it, snapped) }
+                    localHoverHeight.value = snapped
                 }
             }
         }
@@ -8681,10 +8703,51 @@ class ViewerHost(
         retryActiveRecovery()
     }
 
-    /** Cancels any active or exhausted auto-reconnect loop without tearing down unrelated local grid state. */
+    /** Cancels any active or exhausted auto-reconnect loop and tears down its foreground service and continuity state. */
     fun cancelAutoReconnect() {
-        autoReconnectController.cancel()
-        autoReconnectController.resetIfExhausted()
+        val wasAutoReconnectActive = autoReconnectController.isActive
+        val currentReconnectState = autoReconnectState.value
+        val _ = executeCancelAutoReconnect(
+            wasAutoReconnectActive = wasAutoReconnectActive,
+            autoReconnectState = currentReconnectState,
+            connectionState = session.state.value,
+            clearUserWantsConnected = { userWantsConnected = false },
+            cancelController = { autoReconnectController.cancel() },
+            resetExhausted = { autoReconnectController.resetIfExhausted() },
+            cancelReconnectLogin = {
+                loginJob?.cancel()
+                loginJob = null
+                loginUi.value = LoginUi.Idle
+            },
+            refreshActiveGrid = { refreshActiveGrid() },
+            drainOutboundChat = { outboundChatQueue.drainAll().map { it.clientId } },
+            clearContinuityState = {
+                session.clearReconnectSnapshot()
+                session.clearVoiceContinuity()
+                chatTranslationController.resetSessionState()
+                chatIntelligenceController.resetSessionState()
+                voiceLiveCaptions.resetForDisconnect()
+                parcelAudio.resetMeteredAudioOverride()
+                parcelAudio.clearReconnectMediaContinuity()
+                clearUntilRelogGroupSnoozes()
+            },
+            cancelConnectionAndStopService = {
+                scope.launch {
+                    session.cancelConnection()
+                    stopViewerService()
+                    syncActiveGridSelection()
+                }
+            },
+            stopServiceAndSyncGrid = {
+                stopViewerService()
+                syncActiveGridSelection()
+            },
+            failTrackedDirectReplies = { drainedIds ->
+                backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
+                    clearSessionNotifications()
+                }
+            },
+        )
     }
 
     fun clearLoginPrompt() {
@@ -9352,6 +9415,7 @@ class ViewerHost(
                             CacheBucket.GLTF_ASSETS -> {
                                 materials.clear()
                                 legacyMaterials.clear()
+                                sharedRenderPool.splitSpecularPackCache.clear()
                                 activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                             }
 
@@ -11937,6 +12001,36 @@ class ViewerHost(
         session.configureLovense(updated)
     }
 
+    fun setLslBridgeEnabled(enabled: Boolean) {
+        prefs.lslBridgeEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(enabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeFlightAssist(enabled: Boolean) {
+        prefs.lslBridgeFlightAssistEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(flightAssistEnabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeMoveLock(enabled: Boolean) {
+        prefs.lslBridgeMoveLockEnabled = enabled
+        val updated = lslBridgeConfig.value.copy(moveLockEnabled = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun setLslBridgeMoveLockAutoRelease(enabled: Boolean) {
+        prefs.lslBridgeMoveLockAutoRelease = enabled
+        val updated = lslBridgeConfig.value.copy(moveLockAutoRelease = enabled).normalized()
+        lslBridgeConfig.value = updated
+        session.configureLslBridge(updated)
+    }
+
+    fun reconnectLslBridge(): Boolean = session.reconnectLslBridge()
+
     fun updateLovenseEndpoint(
         host: String,
         httpPort: Int,
@@ -12056,6 +12150,13 @@ class ViewerHost(
         soundController.updateCacheLimits(profile.soundPcmCacheBytes)
         backgroundCache.updateCacheLimits(profile.backgroundPendingWriteBytes)
         streamingCache.updateCacheLimits(profile.coilMemoryCacheBytes)
+        mapTileLoader.updateCacheLimits(maxMemoryBytes = profile.mapTileCacheBytes)
+    }
+
+    private fun mapTileMaxDimensionPx(tier: DeviceTier): Int = if (tier == DeviceTier.CONSTRAINED) {
+        MapTileLoader.CONSTRAINED_MAX_TILE_DIMENSION_PX
+    } else {
+        MapTileLoader.DEFAULT_MAX_TILE_DIMENSION_PX
     }
 
     fun setVramBudgetMb(mb: Int) {
@@ -14390,6 +14491,7 @@ class ViewerHost(
         offlineOutboxStore.updateLimits(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
+            maxStagedBuildBytes = nextDefaults.offlineOutboxStagedBuildsMaxBytes,
         )
         offlineInventorySnapshotStore.updateLimits(
             maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
@@ -14458,6 +14560,12 @@ class ViewerHost(
             vramBudgetMb.value = resolvedVramMb
         }
         applyRenderMemoryBudget(resolvedVramMb)
+        mapTileLoader.updateCacheLimits(
+            maxMemoryEntries = nextDefaults.worldMapTileBitmapCacheEntries,
+            maxMemoryBytes = memoryBudgetProfile.mapTileCacheBytes,
+            maxTileDimensionPx = mapTileMaxDimensionPx(newTier),
+            preferRgb565 = newTier == DeviceTier.CONSTRAINED,
+        )
         val streamingTier = AssetStreamingTier.fromDeviceTier(newTier)
         sculpts.updateTierLimits(streamingTier)
         meshes.updateTierLimits(streamingTier)
@@ -15035,6 +15143,7 @@ class ViewerHost(
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
                                     hopItineraryController.clearAccount(accountScope)
+                                    studioBuildSyncManifestStore.clearAccount(accountScope)
                                     cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                     offlineInventorySnapshotStore.clearAccount(accountScope)
                                 }
@@ -15079,6 +15188,10 @@ class ViewerHost(
                                 lindenLedger.clearGrid(removedCacheKey)
                                 landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
+                                studioBuildSyncManifestStore.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    studioBuildSyncManifestStore.clearAccount(accountScope)
+                                }
                                 hopItineraryController.clearGrid(removedCacheKey)
                                 for (accountScope in exclusiveScopesToPurge) {
                                     if (!HopItineraryStore.matchesGrid(accountScope, removedCacheKey)) {
@@ -15723,6 +15836,10 @@ class ViewerHost(
         )
         _poserCaptureTrimEvent.value = MemoryTrimEvent(
             sequence = _poserCaptureTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _snapshotPreviewTrimEvent.value = MemoryTrimEvent(
+            sequence = _snapshotPreviewTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L
@@ -16412,6 +16529,7 @@ class ViewerHost(
             selfAvatar = selfAvatar,
             appearance = appearance,
             scene = session.scene,
+            legacyMaterialLookup = legacyMaterials::peek,
         ) ?: return false
         val ok = outfitLookbookStore.saveAppearanceSnapshot(accountScope, snapshot)
         if (ok) {
@@ -17578,6 +17696,7 @@ class ViewerHost(
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
         hopItineraryController.clearAccount(removedScope)
+        studioBuildSyncManifestStore.clearAccount(removedScope)
         cancelPendingInventorySnapshotWritesForAccount(removedScope)
         offlineInventorySnapshotStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
@@ -18523,6 +18642,45 @@ internal suspend fun cleanupCancelledReconnectAttempt(
     cancelSessionConnection()
     resetLoginUi()
     return true
+}
+
+internal fun executeCancelAutoReconnect(
+    wasAutoReconnectActive: Boolean,
+    autoReconnectState: AutoReconnectState,
+    connectionState: ConnectionState,
+    clearUserWantsConnected: () -> Unit,
+    cancelController: () -> Unit,
+    resetExhausted: () -> Unit,
+    cancelReconnectLogin: () -> Unit,
+    refreshActiveGrid: () -> Unit,
+    drainOutboundChat: () -> List<String>,
+    clearContinuityState: () -> Unit,
+    cancelConnectionAndStopService: () -> Unit,
+    stopServiceAndSyncGrid: () -> Unit,
+    failTrackedDirectReplies: (List<String>) -> Unit,
+): Boolean {
+    val wasAutoReconnectExhausted = autoReconnectState is AutoReconnectState.Exhausted
+    if ((wasAutoReconnectActive || wasAutoReconnectExhausted) && connectionState != ConnectionState.CONNECTED) {
+        clearUserWantsConnected()
+        cancelController()
+        resetExhausted()
+        if (wasAutoReconnectActive) {
+            cancelReconnectLogin()
+        }
+        refreshActiveGrid()
+        val drainedIds = drainOutboundChat()
+        clearContinuityState()
+        if (connectionState != ConnectionState.DISCONNECTED) {
+            cancelConnectionAndStopService()
+        } else {
+            stopServiceAndSyncGrid()
+        }
+        failTrackedDirectReplies(drainedIds)
+        return true
+    }
+    cancelController()
+    resetExhausted()
+    return false
 }
 
 internal fun upsertSavedLookPreset(
