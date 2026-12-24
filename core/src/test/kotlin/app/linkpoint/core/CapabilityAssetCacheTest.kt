@@ -1804,7 +1804,7 @@ class CapabilityAssetCacheTest {
             }
         }
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val meshFetcher = MeshFetcher(
                 http = http,
@@ -2208,7 +2208,7 @@ class CapabilityAssetCacheTest {
     fun capabilityAssetCacheAndMeshFetcherRecordHttpBytesInAndKbps() = runBlocking {
         val payload = ByteArray(16_384) { (it and 0x7F).toByte() }
         val http = RecordingHttp { HttpResponse(200, payload) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -2258,7 +2258,7 @@ class CapabilityAssetCacheTest {
             val _ = httpCalls.incrementAndGet()
             HttpResponse(200, checker128)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             // 1) In-memory raw promotion path (diskCache = null):
             //    partial-target fetch (64px) populates rawMemLru; promoting to full resolution (128px) misses

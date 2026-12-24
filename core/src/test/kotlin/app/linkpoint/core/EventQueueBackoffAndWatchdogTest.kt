@@ -1545,7 +1545,14 @@ class EventQueueBackoffAndWatchdogTest {
                                 allow200.await()
                                 HttpResponse(
                                     200,
-                                    Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray(),
+                                    Llsd.toXml(
+                                        mapOf(
+                                            "id" to 1,
+                                            "events" to listOf(
+                                                mapOf("message" to "Ping", "body" to emptyMap<String, Any>()),
+                                            ),
+                                        ),
+                                    ).toByteArray(),
                                 )
                             }
 

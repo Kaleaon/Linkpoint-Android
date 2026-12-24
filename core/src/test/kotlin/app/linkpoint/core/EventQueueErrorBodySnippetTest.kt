@@ -111,7 +111,7 @@ class EventQueueErrorBodySnippetTest {
         val activeElapsed = CopyOnWriteArrayList<Long>()
         val idleTimeouts = CopyOnWriteArrayList<Pair<Long, Int>>()
         val pollSuccesses = AtomicLong(0L)
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = CoroutineScope(coroutineContext + SupervisorJob())
         val http = FakeHttp { _, body ->
             val req = app.linkpoint.core.llsd.Llsd.parseXml(body) as? Map<*, *>
             receivedAcks += req?.get("ack")

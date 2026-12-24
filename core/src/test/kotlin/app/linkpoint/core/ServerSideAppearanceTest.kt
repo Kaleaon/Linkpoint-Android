@@ -388,10 +388,20 @@ class ServerSideAppearanceTest {
 
                 url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
                     val nextVer = serverCofVersion.incrementAndGet()
-                    val newLinkId = UUID.randomUUID().toString()
+                    val reqLinks = (Llsd.parseXml(body).asLlsdMap()?.get("links") as? List<*>)
+                        ?.mapNotNull { it as? Map<*, *> }
+                        .orEmpty()
+                    val linksJson = if (reqLinks.isEmpty()) {
+                        """{"item_id":"${UUID.randomUUID()}"}"""
+                    } else {
+                        reqLinks.joinToString(",") { req ->
+                            val linkedId = req["linked_id"]?.toString().orEmpty()
+                            """{"item_id":"${UUID.randomUUID()}","linked_id":"$linkedId"}"""
+                        }
+                    }
                     HttpResponse(
                         200,
-                        """{"_embedded":{"links":[{"item_id":"$newLinkId"}]},"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(),
+                        """{"_embedded":{"links":[$linksJson]},"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(),
                     )
                 }
 

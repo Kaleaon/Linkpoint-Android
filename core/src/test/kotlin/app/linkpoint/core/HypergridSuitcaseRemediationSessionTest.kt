@@ -29,7 +29,6 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -355,7 +354,7 @@ class HypergridSuitcaseRemediationSessionTest {
             assetId = suitcaseJacket.id,
         )
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         FakeSim().use { sim ->
             val session = connectOpenSimSession(
                 sim = sim,
@@ -480,7 +479,7 @@ class HypergridSuitcaseRemediationSessionTest {
             assetId = wardrobeBoots.id,
         )
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         FakeSim().use { sim ->
             val session = connectOpenSimSession(
                 sim = sim,
@@ -618,7 +617,7 @@ class HypergridSuitcaseRemediationSessionTest {
             assetId = item.id,
         )
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         FakeSim().use { sim ->
             val session = connectOpenSimSession(
                 sim = sim,
