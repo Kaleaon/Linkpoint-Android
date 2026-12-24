@@ -100,6 +100,16 @@ data class RenderTierPolicy(
      * unrestricted up to the crasher spike threshold).
      */
     val exemptMaxAvatarComplexity: Int = UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+    /**
+     * Maximum number of non-self remote avatars permitted to allocate dedicated facial vertex
+     * morph buffers simultaneously on this tier ([UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS] = unlimited).
+     */
+    val maxMorphedRemoteAvatars: Int = UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
+    /**
+     * Maximum camera distance (meters) at which non-self remote avatars enable classic facial
+     * vertex morphs ([UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS] = unlimited).
+     */
+    val avatarMorphMaxDistanceMeters: Float = UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
 ) {
     /** Total bounded `MaterialInstance` slots across all four `Materials` caches. */
     val totalMaterialCacheSlots: Int
@@ -213,6 +223,65 @@ data class RenderTierPolicy(
         }
         return if (hasCeiling) minOf(scaled, ceiling) else scaled
     }
+
+    /**
+     * Resolve the active cap on simultaneously morphed non-self remote avatars by scaling
+     * [maxMorphedRemoteAvatars] with [scale] (from `AdaptiveFrameGovernor`) and clamping to
+     * [ceiling], preserving [UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS] when both tier and governor
+     * are unrestricted.
+     */
+    fun resolveEffectiveMaxMorphedRemoteAvatars(
+        scale: Float = 1.0f,
+        ceiling: Int = UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
+        minCap: Int = MIN_SCALED_MORPHED_REMOTE_AVATARS,
+    ): Int = resolveScaledCrowdCap(
+        baseCap = maxMorphedRemoteAvatars,
+        scale = scale,
+        ceiling = ceiling,
+        minCap = minCap,
+        unrestrictedValue = UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
+    )
+
+    /**
+     * Resolve the active maximum camera distance (meters) for non-self remote avatar facial
+     * vertex morphs, taking the tighter finite bound of [avatarMorphMaxDistanceMeters] and
+     * [ceilingMeters].
+     */
+    fun resolveEffectiveAvatarMorphMaxDistanceMeters(
+        ceilingMeters: Float = UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
+    ): Float {
+        val tierLimit = if (avatarMorphMaxDistanceMeters.isFinite() && avatarMorphMaxDistanceMeters > 0f) {
+            avatarMorphMaxDistanceMeters
+        } else {
+            UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS
+        }
+        val ceilingLimit = if (ceilingMeters.isFinite() && ceilingMeters > 0f) {
+            ceilingMeters
+        } else {
+            UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS
+        }
+        return minOf(tierLimit, ceilingLimit)
+    }
+
+    /**
+     * Returns whether classic facial vertex morphs are permitted at [distanceMeters] on this tier.
+     * The user's own avatar ([isSelf]) is always eligible regardless of tier or distance.
+     * Applies [hysteresisMeters] when [currentlyMorphed] is `true` to prevent oscillation near the
+     * distance cutoff.
+     */
+    fun allowsAvatarVertexMorphAtDistance(
+        distanceMeters: Float,
+        isSelf: Boolean = false,
+        currentlyMorphed: Boolean = false,
+        maxDistanceMeters: Float = avatarMorphMaxDistanceMeters,
+        hysteresisMeters: Float = DEFAULT_AVATAR_MORPH_DISTANCE_HYSTERESIS_METERS,
+    ): Boolean = Companion.allowsAvatarVertexMorphAtDistance(
+        distanceMeters = distanceMeters,
+        isSelf = isSelf,
+        currentlyMorphed = currentlyMorphed,
+        maxDistanceMeters = maxDistanceMeters,
+        hysteresisMeters = hysteresisMeters,
+    )
 
     /**
      * Returns whether the Filament material identified by [name] is enabled on this tier.
@@ -352,6 +421,30 @@ data class RenderTierPolicy(
         const val MIN_CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 70_000
         const val CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 150_000
 
+        const val UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS: Int = Int.MAX_VALUE
+        const val CONSTRAINED_MAX_MORPHED_REMOTE_AVATARS: Int = 4
+        const val CONSERVE_MAX_MORPHED_REMOTE_AVATARS: Int = 6
+        const val MIN_SCALED_MORPHED_REMOTE_AVATARS: Int = 1
+
+        const val UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS: Float = Float.POSITIVE_INFINITY
+        const val CONSTRAINED_AVATAR_MORPH_MAX_DISTANCE_METERS: Float = 20f
+        const val CONSERVE_AVATAR_MORPH_MAX_DISTANCE_METERS: Float = 24f
+        const val DEFAULT_AVATAR_MORPH_DISTANCE_HYSTERESIS_METERS: Float = 4f
+
+        fun allowsAvatarVertexMorphAtDistance(
+            distanceMeters: Float,
+            isSelf: Boolean = false,
+            currentlyMorphed: Boolean = false,
+            maxDistanceMeters: Float = UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
+            hysteresisMeters: Float = DEFAULT_AVATAR_MORPH_DISTANCE_HYSTERESIS_METERS,
+        ): Boolean {
+            if (isSelf) return true
+            if (!maxDistanceMeters.isFinite()) return true
+            if (!distanceMeters.isFinite()) return false
+            val safeHysteresis = if (currentlyMorphed) hysteresisMeters.coerceAtLeast(0f) else 0f
+            return distanceMeters <= maxDistanceMeters + safeHysteresis
+        }
+
         private fun resolveScaledCrowdCap(
             baseCap: Int,
             scale: Float,
@@ -423,6 +516,8 @@ data class RenderTierPolicy(
             maxActiveWorldAnimesh = CONSTRAINED_MAX_ACTIVE_WORLD_ANIMESH,
             minWorldGeometryShare = CONSTRAINED_MIN_WORLD_GEOMETRY_SHARE,
             exemptMaxAvatarComplexity = CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+            maxMorphedRemoteAvatars = CONSTRAINED_MAX_MORPHED_REMOTE_AVATARS,
+            avatarMorphMaxDistanceMeters = CONSTRAINED_AVATAR_MORPH_MAX_DISTANCE_METERS,
         )
 
         val STANDARD: RenderTierPolicy = RenderTierPolicy(

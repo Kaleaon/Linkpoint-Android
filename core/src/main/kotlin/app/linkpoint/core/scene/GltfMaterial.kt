@@ -728,6 +728,45 @@ data class MaterialOverride(
     val specularFactor: Float? = null,
     val specularColorFactor: FloatArray? = null,
 ) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MaterialOverride) return false
+        return nullableFloatArrayEquals(baseColor, other.baseColor) &&
+            nullableFloatArrayEquals(emissive, other.emissive) &&
+            metallicFactor == other.metallicFactor &&
+            roughnessFactor == other.roughnessFactor &&
+            alphaMode == other.alphaMode &&
+            alphaCutoff == other.alphaCutoff &&
+            doubleSided == other.doubleSided &&
+            textures == other.textures &&
+            transforms == other.transforms &&
+            ior == other.ior &&
+            specularFactor == other.specularFactor &&
+            nullableFloatArrayEquals(specularColorFactor, other.specularColorFactor)
+    }
+
+    override fun hashCode(): Int {
+        var result = baseColor?.contentHashCode() ?: 0
+        result = 31 * result + (emissive?.contentHashCode() ?: 0)
+        result = 31 * result + (metallicFactor?.hashCode() ?: 0)
+        result = 31 * result + (roughnessFactor?.hashCode() ?: 0)
+        result = 31 * result + (alphaMode?.hashCode() ?: 0)
+        result = 31 * result + (alphaCutoff?.hashCode() ?: 0)
+        result = 31 * result + (doubleSided?.hashCode() ?: 0)
+        result = 31 * result + textures.hashCode()
+        result = 31 * result + transforms.hashCode()
+        result = 31 * result + (ior?.hashCode() ?: 0)
+        result = 31 * result + (specularFactor?.hashCode() ?: 0)
+        result = 31 * result + (specularColorFactor?.contentHashCode() ?: 0)
+        return result
+    }
+
+    private fun nullableFloatArrayEquals(a: FloatArray?, b: FloatArray?): Boolean = when {
+        a === b -> true
+        a == null || b == null -> false
+        else -> a.contentEquals(b)
+    }
+
     companion object {
         /** Parse one per-face override map (an element of the 0x4175 `od` array). */
         fun parse(map: Map<*, *>): MaterialOverride {
