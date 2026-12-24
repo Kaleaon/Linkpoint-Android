@@ -318,6 +318,34 @@ class ProfileEstateAndMeshUploadTest {
     }
 
     @Test
+    fun mapAndScriptDialogBomSentinelImagesMaskedLikeNull() {
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+
+        fun dialog(image: UUID): Incoming.ScriptDialog {
+            val body = WireWriter()
+                .uuid(UUID.randomUUID()).str1("Owner").str1("Name").str1("Object")
+                .str2("Pick one").s32(7).uuid(image).u8(1).str1("OK")
+                .toByteArray()
+            return Messages.parse(Msg.ScriptDialog, body) as Incoming.ScriptDialog
+        }
+        // BoM sentinel names no dialog texture: masked like null. Blank/invisible stay real.
+        assertEquals(Messages.NULL_UUID, dialog(bomUpper).imageId)
+        assertEquals(invisible, dialog(invisible).imageId)
+
+        fun blocks(mapImage: UUID): Incoming.MapBlocks {
+            val body = WireWriter()
+                .uuid(UUID.randomUUID()).u32(0L).u8(1)
+                .u16(1000).u16(1000).str1("Region").u8(13).u32(0L).u8(20).u8(3)
+                .uuid(mapImage)
+                .toByteArray()
+            return Messages.parse(Msg.MapBlockReply, body) as Incoming.MapBlocks
+        }
+        assertEquals(Messages.NULL_UUID, blocks(bomUpper).blocks.single().mapImageId)
+        assertEquals(invisible, blocks(invisible).blocks.single().mapImageId)
+    }
+
+    @Test
     fun pickAndClassifiedUpdateMessagesEncodeFullDesktopParityFields() {
         val agentId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()
