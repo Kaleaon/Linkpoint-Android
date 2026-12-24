@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -533,7 +532,7 @@ fun SkinSwitchIndicator(
                 Box(
                     modifier = Modifier
                         .size(7.dp)
-                        .clip(CircleShape)
+                        .clip(resolved.controlThumbShape)
                         .background(if (checked) cs.primary else stateTokens.switchUncheckedLedIndicatorColor),
                 )
                 Text(
@@ -575,7 +574,7 @@ fun SkinSwitchIndicator(
         }
 
         SwitchControlStyle.AQUA_GEL -> {
-            val pillShape = RoundedCornerShape(999.dp)
+            val pillShape = resolved.controlTrackShape
             val aquaColors = resolveMacAquaSwitchColors(
                 resolved = resolved,
                 colorScheme = cs,
@@ -639,7 +638,7 @@ fun SkinSwitchIndicator(
         )
 
         SwitchControlStyle.AERO_GLOSS -> {
-            val aeroShape = RoundedCornerShape(12.dp)
+            val aeroShape = resolved.controlTrackShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -658,7 +657,7 @@ fun SkinSwitchIndicator(
                     .padding(3.dp)
                     .testTag("skin_switch_aero"),
             ) {
-                val thumbShape = RoundedCornerShape(50)
+                val thumbShape = resolved.controlThumbShape
                 Box(
                     modifier = Modifier
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
@@ -993,7 +992,7 @@ private fun FrostedGlassSwitchIndicator(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val pillShape = RoundedCornerShape(999.dp)
+    val pillShape = resolved.controlTrackShape
     val baseTrackColor = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
     val trackBorderColor = ColorContrast.ensureMinContrast(
         fg = if (checked) cs.primary else resolved.controlBorder,
@@ -1503,9 +1502,9 @@ fun SkinCheckboxIndicator(
                             )
                         } else {
                             Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(resolved.checkboxShape)
                                 .background(aquaColors.uncheckedFill)
-                                .border(1.dp, aquaColors.uncheckedBorder, RoundedCornerShape(6.dp))
+                                .border(1.dp, aquaColors.uncheckedBorder, resolved.checkboxShape)
                         },
                     )
                     .testTag("skin_checkbox_glass"),
@@ -1523,7 +1522,7 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.FROSTED_GLASS -> {
-            val boxShape = RoundedCornerShape(6.dp)
+            val boxShape = resolved.checkboxShape
             val baseFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
             val borderColor = ColorContrast.ensureMinContrast(
                 fg = if (checked) cs.primary else resolved.controlBorder,
@@ -1584,7 +1583,7 @@ fun SkinCheckboxIndicator(
                             )
                         },
                     )
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(resolved.checkboxShape)
                     .testTag("skin_checkbox_aero"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1630,9 +1629,9 @@ fun SkinCheckboxIndicator(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .clip(RoundedCornerShape(5.dp))
+                    .clip(resolved.checkboxShape)
                     .background(colors.boxFill)
-                    .border(1.5.dp, colors.border, RoundedCornerShape(5.dp))
+                    .border(1.5.dp, colors.border, resolved.checkboxShape)
                     .testTag("skin_checkbox_xmb"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1862,11 +1861,7 @@ fun SkinRadioIndicator(
     when (profile.radioStyle) {
         RadioControlStyle.TERMINAL_RING -> {
             val outerShape = resolved.radioShape
-            val innerShape = if (resolved.navChrome == NavChrome.BOTTOM_TERMINAL) {
-                resolved.controlThumbShape
-            } else {
-                CircleShape
-            }
+            val innerShape = resolved.controlThumbShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -1887,17 +1882,18 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.METRO_RING -> {
+            val outerShape = resolved.radioShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .clip(CircleShape)
-                    .border(2.dp, if (selected) cs.primary else cs.onSurface, CircleShape)
+                    .clip(outerShape)
+                    .border(resolved.controlBorderWidth, if (selected) cs.primary else cs.onSurface, outerShape)
                     .testTag("skin_radio_metro"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(cs.primary))
+                    Box(Modifier.size(10.dp).clip(resolved.controlThumbShape).background(cs.primary))
                 }
             }
         }
@@ -1981,7 +1977,7 @@ fun SkinRadioIndicator(
                     Box(
                         modifier = Modifier
                             .size(8.dp)
-                            .clip(CircleShape)
+                            .clip(resolved.controlThumbShape)
                             .background(cs.primary),
                     )
                 }
@@ -2068,7 +2064,7 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.AERO_GLOSS -> {
-            val radioShape = RoundedCornerShape(50)
+            val radioShape = resolved.radioShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -2544,14 +2540,14 @@ fun SkinSlider(
                                     )
                             } else {
                                 Modifier
-                                    .clip(RoundedCornerShape(percent = 50))
+                                    .clip(resolved.controlThumbShape)
                                     .background(resolved.controlThumbOn.copy(alpha = 1f))
-                                    .border(1.5.dp, thumbBorder, RoundedCornerShape(percent = 50))
+                                    .border(1.5.dp, thumbBorder, resolved.controlThumbShape)
                             }
                             Box(
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RoundedCornerShape(percent = 50))
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .then(thumbSurfaceModifier)
                                     .testTag(if (glassEnabled) "skin_slider_thumb_frosted_glass" else "skin_slider_thumb_frosted_glass_solid"),
                             )
@@ -2562,10 +2558,10 @@ fun SkinSlider(
                             Box(
                                 modifier = Modifier
                                     .size(16.dp)
-                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RoundedCornerShape(percent = 50))
-                                    .clip(RoundedCornerShape(percent = 50))
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
                                     .background(colors.fill)
-                                    .border(1.5.dp, colors.border, RoundedCornerShape(percent = 50)),
+                                    .border(1.5.dp, colors.border, resolved.controlThumbShape),
                             )
                         }
 
@@ -2581,14 +2577,14 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.EDITORIAL_MARKER -> {
-                            val shape = RoundedCornerShape(2.dp)
+                            val shape = resolved.controlThumbShape
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
                                     .background(cs.onSurface)
-                                    .border(1.dp, cs.surface, shape),
+                                    .border(resolved.controlBorderWidth, cs.surface, shape),
                             )
                         }
 

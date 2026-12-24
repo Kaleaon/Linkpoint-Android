@@ -1509,15 +1509,15 @@ class LookTokenAndControlContractTest {
             terminal.subtitle,
         )
 
-        // Pip-Boy: preserved 1.5.dp borders, 2.dp track/checkbox corners, 1.dp slider thumb corners,
-        // CircleShape radio ring, 0.dp sharp segmented slider blocks, and 10.dp list spacing.
+        // Pip-Boy: preserved 1.5.dp borders, 2.dp track/checkbox/radio corners, 1.dp slider thumb corners,
+        // 0.dp sharp segmented slider blocks, and 10.dp list spacing.
         assertEquals(1.5.dp, resolvedPipBoy.controlBorderWidth)
         assertEquals(RoundedCornerShape(2.dp), LookResolver.controlTrackShapeFor(pipBoy))
         assertEquals(RoundedCornerShape(2.dp), resolvedPipBoy.controlTrackShape)
         assertEquals(RoundedCornerShape(2.dp), LookResolver.checkboxShapeFor(pipBoy))
         assertEquals(RoundedCornerShape(2.dp), resolvedPipBoy.checkboxShape)
-        assertEquals(CircleShape, LookResolver.radioShapeFor(pipBoy))
-        assertEquals(CircleShape, resolvedPipBoy.radioShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.radioShapeFor(pipBoy))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPipBoy.radioShape)
         assertEquals(RoundedCornerShape(1.dp), LookResolver.controlThumbShapeFor(pipBoy))
         assertEquals(RoundedCornerShape(1.dp), resolvedPipBoy.controlThumbShape)
         assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedPipBoy.sliderTrackStyle)
@@ -3324,6 +3324,52 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun everySharpCornerPackAvoidsCircleRadioExceptWin95AndNeverUsesRoundedPillDragHandle() {
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        // Explicit canonical expectations for the sharp packs fixed in LookResolver.radioShapeFor
+        assertEquals(RectangleShape, LookResolver.radioShapeFor(LayoutPacks.METRO))
+        assertEquals(RectangleShape, LookResolver.radioShapeFor(LayoutPacks.WINAMP))
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.radioShapeFor(LayoutPacks.PIP_BOY))
+        assertEquals(CircleShape, LookResolver.radioShapeFor(LayoutPacks.WIN95))
+
+        // Press (BOTTOM_EDITORIAL) keeps micro-radius sheet corners while using a SHARP_BAR drag handle
+        assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
+        assertEquals(SheetDragHandleStyle.SHARP_BAR, sheetDragHandleStyleFor(LayoutPacks.PRESS))
+
+        val sharpPacks = LayoutPacks.ALL.filter { it.cornerProfile == CornerProfile.SHARP || it.isSharpCorners }
+        assertTrue("Expected sharp layout packs", sharpPacks.isNotEmpty())
+        val allowedSharpDragHandles = setOf(
+            SheetDragHandleStyle.SHARP_BAR,
+            SheetDragHandleStyle.TERMINAL_RULE,
+            SheetDragHandleStyle.CHAMFERED_BAR,
+        )
+
+        for (pack in sharpPacks) {
+            val radioShape = LookResolver.radioShapeFor(pack)
+            if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
+                assertEquals(
+                    "WIN95_CLASSIC preserves intentional retro circular radio well",
+                    CircleShape,
+                    radioShape,
+                )
+            } else {
+                assertTrue(
+                    "Sharp pack ${pack.key} (${pack.navChrome}) must never resolve radioShapeFor to CircleShape",
+                    radioShape != CircleShape,
+                )
+            }
+
+            val handleStyle = sheetDragHandleStyleFor(pack)
+            assertTrue(
+                "Sharp pack ${pack.key} must never use ROUNDED_PILL drag handle (was $handleStyle)",
+                handleStyle != SheetDragHandleStyle.ROUNDED_PILL && handleStyle in allowedSharpDragHandles,
+            )
+        }
+    }
+
+    @Test
     fun terminalWireframePackMatchesCanonicalTokensGeometryAndTightDefaultTypography() {
         val pack = LayoutPacks.TERMINAL
         val canonical = CanonicalLayoutPacks.TERMINAL
@@ -3369,7 +3415,7 @@ class LookTokenAndControlContractTest {
             buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY),
         )
         assertEquals(PreviewCardChrome.CRT_TERMINAL, pipBoyResolved.previewCardChrome)
-        assertEquals(CircleShape, pipBoyResolved.radioShape)
+        assertEquals(RoundedCornerShape(2.dp), pipBoyResolved.radioShape)
         assertEquals(10.dp, pipBoyResolved.densityTokens.listSpacing)
         assertEquals(10.dp, pipBoyResolved.listSpacing)
         assertEquals(0.dp, resolveSegmentedBlockCornerRadius(pipBoyResolved))
