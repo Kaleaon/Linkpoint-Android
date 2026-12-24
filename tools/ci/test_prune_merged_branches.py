@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import io
 import json
@@ -1251,7 +1252,7 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("contents: write", pr_cleanup_wf)
         self.assertIn("pull-requests: write", pr_cleanup_wf)
         self.assertIn("--handle-pr-close", pr_cleanup_wf)
-        self.assertNotIn("!github.event.pull_request.merged", pr_cleanup_wf)
+        self.assertIn("!github.event.pull_request.merged", pr_cleanup_wf)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", pr_cleanup_wf)
         self.assertIn("--handle-post-merge-push", pr_cleanup_wf)
         self.assertIn("cancel-in-progress: false", pr_cleanup_wf)
@@ -2119,7 +2120,7 @@ class PruneMergedBranchesTest(unittest.TestCase):
         close_if = str(jobs["pr-close-cleanup"].get("if") or "").strip()
         self.assertIn("github.event_name == 'pull_request'", close_if)
         self.assertIn("github.event.action == 'closed'", close_if)
-        self.assertNotIn("!github.event.pull_request.merged", close_if)
+        self.assertIn("!github.event.pull_request.merged", close_if)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", close_if)
         self.assertEqual(
             jobs["post-merge-push-guard"].get("if"),
@@ -4128,6 +4129,45 @@ class PruneMergedBranchesTest(unittest.TestCase):
             self.assertNotIn("origin/stitch/pr3453", self._git(work, "branch", "-r"))
         finally:
             os.chdir(orig_cwd)
+
+    def test_git_auth_config_args_resets_inherited_extraheader_before_token_auth(self) -> None:
+        base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        work = base / "work"
+        work.mkdir()
+        self._git(work, "init", "-b", "main")
+        self._git(work, "remote", "add", "origin", "https://github.com/Kaleaon/Linkpoint-Android.git")
+        self._git(work, "remote", "add", "ghe", "https://ghe.example.com:8443/org/repo.git")
+        self._git(work, "remote", "add", "ssh-origin", "git@github.com:Kaleaon/Linkpoint-Android.git")
+        self._git(work, "remote", "add", "local-origin", str(base / "local.git"))
+
+        expected_basic = base64.b64encode(b"x-access-token:ghs_secret_token").decode("ascii")
+        self.assertEqual(
+            prune_merged_branches._git_auth_config_args("origin", "ghs_secret_token", cwd=work),
+            [
+                "-c",
+                "http.https://github.com/.extraheader=",
+                "-c",
+                f"http.https://github.com/.extraheader=AUTHORIZATION: basic {expected_basic}",
+            ],
+        )
+        self.assertEqual(
+            prune_merged_branches._git_auth_config_args("ghe", "ghs_secret_token", cwd=work),
+            [
+                "-c",
+                "http.https://ghe.example.com:8443/.extraheader=",
+                "-c",
+                f"http.https://ghe.example.com:8443/.extraheader=AUTHORIZATION: basic {expected_basic}",
+            ],
+        )
+
+        # Empty or None tokens preserve inherited checkout credentials.
+        self.assertEqual(prune_merged_branches._git_auth_config_args("origin", None, cwd=work), [])
+        self.assertEqual(prune_merged_branches._git_auth_config_args("origin", "", cwd=work), [])
+
+        # Non-HTTPS remotes and missing remotes return no extraheader config overrides.
+        self.assertEqual(prune_merged_branches._git_auth_config_args("ssh-origin", "ghs_secret_token", cwd=work), [])
+        self.assertEqual(prune_merged_branches._git_auth_config_args("local-origin", "ghs_secret_token", cwd=work), [])
+        self.assertEqual(prune_merged_branches._git_auth_config_args("missing", "ghs_secret_token", cwd=work), [])
 
 
 if __name__ == "__main__":

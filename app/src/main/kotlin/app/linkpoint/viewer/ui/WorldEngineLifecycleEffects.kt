@@ -41,11 +41,11 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         windowHasFocus,
         anyOverlayOpen,
         dockedPanelOpen,
-        desktopFloaterOpen,
         textInputFocused,
         imeVisible,
         isInPip,
         theaterCockpitActive,
+        desktopFloaterOpen,
     ) {
         val shouldCapture = PointerCapturePolicy.shouldCapture(
             isMouselook = camMode == CameraMode.MOUSELOOK,

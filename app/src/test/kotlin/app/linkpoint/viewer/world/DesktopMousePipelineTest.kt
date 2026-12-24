@@ -563,7 +563,7 @@ class DesktopMousePipelineTest {
             ),
         )
         assertFalse(
-            "Pointer capture must be suppressed when at least one desktop floater is visible",
+            "Pointer capture must be suppressed whenever a desktop floater is visible",
             PointerCapturePolicy.shouldCapture(
                 isMouselook = true,
                 worldActive = true,
@@ -579,13 +579,14 @@ class DesktopMousePipelineTest {
     }
 
     @Test
-    fun hasVisibleDesktopFloatersRespectsModeZenMinimisedAndOpenPanels() {
+    fun hasVisibleDesktopFloatersRespectsModeZenMinimisedAndWorldPanel() {
         val defaultState = LpLayoutModel.defaultState(
-            packKey = "classic",
-            viewport = LpViewport(widthDp = 1600, heightDp = 1000),
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1600, heightDp = 960),
         )
 
-        // Outside DESKTOP_FLOATERS mode, default-open panels (chat/friends/radar) must not suppress capture.
+        // Default layout has radar, chat, and friends open, but non-desktop layouts must not
+        // suppress pointer capture.
         assertFalse(
             hasVisibleDesktopFloaters(
                 layoutState = defaultState,
@@ -593,7 +594,7 @@ class DesktopMousePipelineTest {
             ),
         )
 
-        // In DESKTOP_FLOATERS mode with default-open panels visible, floaters are visible.
+        // In DESKTOP_FLOATERS mode, open non-minimized default floaters suppress pointer capture.
         assertTrue(
             hasVisibleDesktopFloaters(
                 layoutState = defaultState,
@@ -601,7 +602,7 @@ class DesktopMousePipelineTest {
             ),
         )
 
-        // Zen mode hides all floaters even when panels remain open in layoutState.
+        // Zen mode hides all floaters so pointer capture is restored.
         assertFalse(
             hasVisibleDesktopFloaters(
                 layoutState = defaultState.copy(zen = true),
@@ -609,10 +610,10 @@ class DesktopMousePipelineTest {
             ),
         )
 
-        // Minimising every open non-world_3d panel clears visible floaters.
+        // Minimizing every open non-world_3d floater restores pointer capture.
         val allMinimised = defaultState.copy(
-            panels = defaultState.panels.mapValues { (id, panelState) ->
-                if (id == "world_3d") panelState else panelState.copy(minimised = true)
+            panels = defaultState.panels.mapValues { (id, panel) ->
+                if (id == "world_3d") panel else panel.copy(minimised = true)
             },
         )
         assertFalse(
@@ -622,30 +623,22 @@ class DesktopMousePipelineTest {
             ),
         )
 
-        // Closing every non-world_3d panel (while world_3d remains open) clears visible floaters.
-        val onlyWorldOpen = defaultState.copy(
-            panels = defaultState.panels.mapValues { (id, panelState) ->
-                if (id == "world_3d") {
-                    panelState.copy(open = true, minimised = false)
-                } else {
-                    panelState.copy(open = false, minimised = false)
-                }
+        // Closing every non-world_3d floater restores pointer capture even though world_3d is open.
+        val allClosed = defaultState.copy(
+            panels = defaultState.panels.mapValues { (id, panel) ->
+                if (id == "world_3d") panel.copy(open = true, minimised = false) else panel.copy(open = false, minimised = false)
             },
         )
         assertFalse(
             hasVisibleDesktopFloaters(
-                layoutState = onlyWorldOpen,
+                layoutState = allClosed,
                 desktopFloatersActive = true,
             ),
         )
 
-        // Opening a single non-world_3d floater marks floaters visible again.
-        val inventoryOpen = onlyWorldOpen.copy(
-            panels = onlyWorldOpen.panels.toMutableMap().apply {
-                val inv = requireNotNull(get("inventory"))
-                put("inventory", inv.copy(open = true, minimised = false))
-            },
-        )
+        // Opening a single floater (e.g. inventory via Ctrl+I) suppresses capture again.
+        val inventoryState = allClosed.panels.getValue("inventory").copy(open = true, minimised = false)
+        val inventoryOpen = allClosed.copy(panels = allClosed.panels + ("inventory" to inventoryState))
         assertTrue(
             hasVisibleDesktopFloaters(
                 layoutState = inventoryOpen,
@@ -655,21 +648,19 @@ class DesktopMousePipelineTest {
     }
 
     @Test
-    fun desktopFloaterOpenTriggersPolicyDrivenReleaseWithoutExitingMouselook() {
+    fun openingDesktopFloaterInMouselookReleasesCaptureWithoutExitingMouselook() {
         val rig = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
         val input = WorldInputController(InputConfig.DEFAULT).apply { worldActive = true }
         val tracker = PointerCaptureStateTracker()
         val baseState = LpLayoutModel.defaultState(
-            packKey = "classic",
-            viewport = LpViewport(widthDp = 1600, heightDp = 1000),
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1600, heightDp = 960),
         )
         var layoutState = baseState.copy(
-            panels = baseState.panels.mapValues { (id, panelState) ->
-                if (id == "world_3d") panelState else panelState.copy(open = false, minimised = false)
+            panels = baseState.panels.mapValues { (id, panel) ->
+                if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
             },
         )
-        val desktopFloatersActive = true
-        var lastAction: PointerCaptureLossAction? = null
 
         fun shouldCaptureNow(): Boolean = PointerCapturePolicy.shouldCapture(
             isMouselook = rig.mode == CameraMode.MOUSELOOK,
@@ -679,86 +670,84 @@ class DesktopMousePipelineTest {
             textInputFocused = input.textInputFocused,
             desktopFloaterOpen = hasVisibleDesktopFloaters(
                 layoutState = layoutState,
-                desktopFloatersActive = desktopFloatersActive,
+                desktopFloatersActive = true,
             ),
         )
 
+        var lastAction = PointerCaptureLossAction.NONE
         input.onPointerCaptureChangedListener = { hasCapture ->
-            val action = tracker.onPointerCaptureChanged(
+            val shouldCapture = shouldCaptureNow()
+            lastAction = tracker.onPointerCaptureChanged(
                 hasCapture = hasCapture,
-                shouldCapture = shouldCaptureNow(),
+                shouldCapture = shouldCapture,
                 isMouselookForced = rig.isMouselookForced(),
             )
-            lastAction = action
-            if (action == PointerCaptureLossAction.EXIT_MOUSELOOK) {
+            if (lastAction == PointerCaptureLossAction.EXIT_MOUSELOOK) {
                 rig.selectMode(CameraMode.ORBIT)
             }
         }
 
-        // Start in mouselook with no visible desktop floaters -> capture acquired.
+        // With all floaters closed, mouselook acquires hardware pointer capture.
         assertTrue(shouldCaptureNow())
-        tracker.onPolicyUpdated(shouldCaptureNow())
+        tracker.onPolicyUpdated(true)
         input.setPointerCaptured(true)
         assertTrue(tracker.isCaptured)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
 
-        // Opening a desktop floater (e.g. via Ctrl+I) releases capture cleanly without exiting MOUSELOOK.
-        layoutState = layoutState.copy(
-            panels = layoutState.panels.toMutableMap().apply {
-                val inv = requireNotNull(get("inventory"))
-                put("inventory", inv.copy(open = true, minimised = false))
-            },
-        )
+        // Opening a floater (e.g. via keyboard shortcut) triggers a policy-driven release.
+        val openInventory = layoutState.panels.getValue("inventory").copy(open = true, minimised = false)
+        layoutState = layoutState.copy(panels = layoutState.panels + ("inventory" to openInventory))
         assertFalse(shouldCaptureNow())
-        tracker.onPolicyUpdated(shouldCaptureNow())
+        tracker.onPolicyUpdated(false)
         input.setPointerCaptured(false)
+
         assertEquals(PointerCaptureLossAction.NONE, lastAction)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertFalse(tracker.isCaptured)
         assertFalse(tracker.awaitingClickRecapture)
         assertFalse(
             tracker.shouldShowRecaptureHint(
                 shouldCapture = shouldCaptureNow(),
-                pointerCaptured = false,
+                pointerCaptured = input.pointerCaptured.value,
                 isMouselookForced = true,
             ),
         )
         assertFalse(
-            "Clicking the 3D viewport while a desktop floater is open must not recapture the pointer",
+            "Clicking viewport while floater remains visible must not recapture pointer",
             tracker.shouldRecaptureOnViewportClick(
                 shouldCapture = shouldCaptureNow(),
-                pointerCaptured = false,
+                pointerCaptured = input.pointerCaptured.value,
             ),
         )
 
-        // Minimising the floater restores capture policy cleanly.
-        layoutState = layoutState.copy(
-            panels = layoutState.panels.toMutableMap().apply {
-                val inv = requireNotNull(get("inventory"))
-                put("inventory", inv.copy(minimised = true))
-            },
-        )
+        // Minimizing the floater restores capture policy cleanly.
+        val minimisedInventory = openInventory.copy(minimised = true)
+        layoutState = layoutState.copy(panels = layoutState.panels + ("inventory" to minimisedInventory))
         assertTrue(shouldCaptureNow())
-        tracker.onPolicyUpdated(shouldCaptureNow())
+        tracker.onPolicyUpdated(true)
+        assertTrue(
+            tracker.shouldRecaptureOnViewportClick(
+                shouldCapture = shouldCaptureNow(),
+                pointerCaptured = input.pointerCaptured.value,
+            ),
+        )
         input.setPointerCaptured(true)
         assertTrue(tracker.isCaptured)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
 
         // Re-opening and then entering Zen mode also restores capture policy cleanly.
-        layoutState = layoutState.copy(
-            panels = layoutState.panels.toMutableMap().apply {
-                val inv = requireNotNull(get("inventory"))
-                put("inventory", inv.copy(open = true, minimised = false))
-            },
-        )
+        layoutState = layoutState.copy(panels = layoutState.panels + ("inventory" to openInventory))
         assertFalse(shouldCaptureNow())
-        tracker.onPolicyUpdated(shouldCaptureNow())
+        tracker.onPolicyUpdated(false)
         input.setPointerCaptured(false)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
 
         layoutState = layoutState.copy(zen = true)
         assertTrue(shouldCaptureNow())
-        tracker.onPolicyUpdated(shouldCaptureNow())
+        tracker.onPolicyUpdated(true)
         input.setPointerCaptured(true)
         assertTrue(tracker.isCaptured)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
     }
 
     @Test
