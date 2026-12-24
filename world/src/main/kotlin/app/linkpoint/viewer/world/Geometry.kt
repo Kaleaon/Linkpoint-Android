@@ -1065,59 +1065,6 @@ object Geometry {
     ): GpuFace = uploadConsolidatedRigged(engine, listOf(f), maxBoneIndex, scratchPool).firstOrNull()
         ?: uploadPacked(engine, packRiggedFace(f, maxBoneIndex, scratchPool))
 
-    /**
-     * Encode an orthonormalized TBN frame `(T, B, N)` with [handedness] (`>= 0f` right-handed,
-     * `< 0f` left-handed / mirrored UV) into a Filament-compatible `SHORT4` normalized quaternion.
-     *
-     * Orthonormalizes `T` against `N` via Gram-Schmidt, constructs right-handed `B = cross(N, T)`
-     * so `[T, B, N]` is a proper rotation matrix, converts it to a unit quaternion, and encodes
-     * [handedness] in the sign of `qw` (clamped away from zero so Filament always reads the
-     * intended handedness after `SHORT4` quantization). Falls back to
-     * [packNormalToTangentQuatShort4] if `T` is near zero or parallel to `N`.
-     */
-    internal fun packTangentFrameToShort4(
-        nxIn: Float,
-        nyIn: Float,
-        nzIn: Float,
-        txIn: Float,
-        tyIn: Float,
-        tzIn: Float,
-        handedness: Float,
-        out: ByteBuffer,
-    ) {
-        val nLenSq = nxIn * nxIn + nyIn * nyIn + nzIn * nzIn
-        val nx: Float
-        val ny: Float
-        val nz: Float
-        if (nLenSq.isFinite() && nLenSq > 1e-12f) {
-            val invN = 1f / sqrt(nLenSq)
-            nx = nxIn * invN
-            ny = nyIn * invN
-            nz = nzIn * invN
-        } else {
-            nx = 0f
-            ny = 0f
-            nz = 1f
-        }
-
-        // Gram-Schmidt orthonormalize T against N.
-        val nDotT = nx * txIn + ny * tyIn + nz * tzIn
-        var tx = txIn - nx * nDotT
-        var ty = tyIn - ny * nDotT
-        var tz = tzIn - nz * nDotT
-        val tLenSq = tx * tx + ty * ty + tz * tz
-        if (!tLenSq.isFinite() || tLenSq <= 1e-12f) {
-            packNormalToTangentQuatShort4(nx, ny, nz, out)
-            return
-        }
-        val invT = 1f / sqrt(tLenSq)
-        tx *= invT
-        ty *= invT
-        tz *= invT
-
-        packOrthonormalTbnToShort4(nx, ny, nz, tx, ty, tz, handedness, out)
-    }
-
     private fun packOrthonormalTbnToShort4(
         nx: Float,
         ny: Float,

@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
@@ -194,7 +195,7 @@ private fun AsyncFailureCard(
         containerColor = cs.errorContainer,
         contentColor = cs.onErrorContainer,
         border = borderStroke,
-        useDefaultBorder = false,
+        useDefaultBorder = look.look.card == CardStyle.RULE,
         accentBarColor = cs.error,
         modifier = modifier
             .fillMaxWidth()
@@ -294,7 +295,7 @@ fun LinkpointInlineStatusBanner(
                 containerColor = containerColor,
                 contentColor = contentColor,
                 border = borderStroke,
-                useDefaultBorder = false,
+                useDefaultBorder = look.look.card == CardStyle.RULE,
                 accentBarColor = accentColor,
                 modifier = modifier
                     .fillMaxWidth()
