@@ -437,6 +437,8 @@ fun WorldActionSheet(
     onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
     onOpenSharedMedia: (PickHit, Int) -> Unit = { _, _ -> },
     onScanSign: (PickHit) -> Unit = {},
+    onInspectAttachments: (UUID, Long, String) -> Unit = { _, _, _ -> },
+    onViewInAr: ((PickHit, String, Int?) -> Unit)? = null,
     onUnpackRezzedObject: (SimObject, String?) -> Unit = { target, name -> host.unpackRezzedObject(target, name) },
     onDismiss: () -> Unit,
 ) {
@@ -454,6 +456,13 @@ fun WorldActionSheet(
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
+    val parcel by session.parcel.collectAsStateWithLifecycle()
+    val region by session.region.collectAsStateWithLifecycle()
+    val groups by session.groups.collectAsStateWithLifecycle()
+    val estateCovenant by session.estateCovenant.collectAsStateWithLifecycle()
+    val canModerateParcelAvatars = remember(parcel, region, groups, estateCovenant) {
+        session.canModerateParcelAvatars(parcel, region)
+    }
     val overrides by host.avatarOverrides.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -592,6 +601,8 @@ fun WorldActionSheet(
     var showDeleteConfirm by remember(hit) { mutableStateOf(false) }
     var showPermanentDeleteDialog by remember(hit) { mutableStateOf(false) }
     var showReturnConfirmDialog by remember(hit) { mutableStateOf(false) }
+    var pendingFreezeTarget by remember(hit) { mutableStateOf<Pair<UUID, String>?>(null) }
+    var pendingEjectTarget by remember(hit) { mutableStateOf<Pair<UUID, String>?>(null) }
     var showDropHudConfirm by remember(hit) { mutableStateOf(false) }
     var pendingDerenderPermTarget by remember(hit) { mutableStateOf<Pair<UUID, AssetBlacklistType>?>(null) }
     var showEdit by remember(hit) { mutableStateOf(false) }
@@ -722,12 +733,12 @@ fun WorldActionSheet(
                         if (targetId != session.selfId) {
                             add {
                                 ThemedHudChip(
-                                    label = stringResource(R.string.world_area_search_action_pay),
-                                    icon = Icons.Filled.AttachMoney,
+                                    label = stringResource(R.string.world_action_inspect_attachments),
+                                    icon = LinkpointIcons.Avatar.Outfit,
                                     onClick = {
-                                        host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
+                                        onInspectAttachments(targetId, obj.localId, displayName)
                                     },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_inspect_attachments"),
                                 )
                             }
                         }
@@ -748,6 +759,18 @@ fun WorldActionSheet(
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_focus"),
                         )
+                    }
+                    if (targetId != null && targetId != session.selfId) {
+                        add {
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_area_search_action_pay),
+                                icon = Icons.Filled.AttachMoney,
+                                onClick = {
+                                    host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
+                            )
+                        }
                     }
                     add {
                         ThemedHudChip(
@@ -800,7 +823,7 @@ fun WorldActionSheet(
                     WorldActionAccordionSection(
                         title = stringResource(R.string.world_action_section_moderation),
                         icon = LinkpointIcons.System.PermissionsShield,
-                        count = 4,
+                        count = if (canModerateParcelAvatars) 6 else 4,
                         expanded = showModeration,
                         onToggle = { showModeration = !showModeration },
                         isDanger = true,
@@ -852,6 +875,28 @@ fun WorldActionSheet(
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_perm"),
                             )
+                            if (canModerateParcelAvatars) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.radar_action_freeze),
+                                    icon = LinkpointIcons.Action.ScrollFreeze,
+                                    accent = cs.error,
+                                    enabled = isConnected,
+                                    onClick = {
+                                        pendingFreezeTarget = targetId to displayName
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_freeze"),
+                                )
+                                ThemedHudChip(
+                                    label = stringResource(R.string.group_action_eject),
+                                    icon = LinkpointIcons.System.Logout,
+                                    accent = cs.error,
+                                    enabled = isConnected,
+                                    onClick = {
+                                        pendingEjectTarget = targetId to displayName
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_eject"),
+                                )
+                            }
                             ThemedHudChip(
                                 label = stringResource(R.string.report_abuse_title),
                                 icon = LinkpointIcons.Status.ReportAbuse,
@@ -1507,6 +1552,17 @@ fun WorldActionSheet(
                                 knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
                             }
                         } ?: "—"
+                    val loadedLandImpact = (detailsCostState as? ResourceLoadState.Loaded)?.data?.landImpact
+                    val viewInArCallback: (() -> Unit)? = if (!hit.isAvatar && onViewInAr != null) {
+                        {
+                            val resolvedTitle = props?.name?.takeIf { it.isNotBlank() }
+                                ?: targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+                                ?: ctx.getString(R.string.world_unnamed_object)
+                            onViewInAr(hit, resolvedTitle, loadedLandImpact)
+                        }
+                    } else {
+                        null
+                    }
                     ObjectDetailsSummary(
                         hit = hit,
                         props = props,
@@ -1517,6 +1573,7 @@ fun WorldActionSheet(
                         costState = detailsCostState,
                         onRefreshCost = ::refreshDetailsCost,
                         onEditPermissions = { onOpenBuildStudio(hit, BuildStudioTab.PERMISSIONS) },
+                        onViewInAr = viewInArCallback,
                     )
                     val validOwnerId = ownerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
                     val validCreatorId =
@@ -1700,6 +1757,76 @@ fun WorldActionSheet(
         }
     }
 
+    pendingFreezeTarget?.let { (freezeTargetId, freezeTargetName) ->
+        ParcelFreezeConfirmDialog(
+            residentName = freezeTargetName,
+            isConnected = isConnected,
+            testTagPrefix = "world_action_freeze",
+            onFreeze = {
+                pendingFreezeTarget = null
+                var sent = false
+                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                        sent = session.freezeParcelUser(freezeTargetId, unfreeze = false)
+                    } && sent
+                ) {
+                    statusMsg = context.getString(
+                        R.string.world_action_status_resident_frozen,
+                        LocaleFormatters.isolateBidi(freezeTargetName),
+                    )
+                }
+            },
+            onUnfreeze = {
+                pendingFreezeTarget = null
+                var sent = false
+                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                        sent = session.freezeParcelUser(freezeTargetId, unfreeze = true)
+                    } && sent
+                ) {
+                    statusMsg = context.getString(
+                        R.string.world_action_status_resident_unfrozen,
+                        LocaleFormatters.isolateBidi(freezeTargetName),
+                    )
+                }
+            },
+            onDismiss = { pendingFreezeTarget = null },
+        )
+    }
+
+    pendingEjectTarget?.let { (ejectTargetId, ejectTargetName) ->
+        ParcelEjectConfirmDialog(
+            residentName = ejectTargetName,
+            isConnected = isConnected,
+            testTagPrefix = "world_action_eject",
+            onEjectAndBan = {
+                pendingEjectTarget = null
+                var sent = false
+                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                        sent = session.ejectParcelUser(ejectTargetId, banFromParcel = true)
+                    } && sent
+                ) {
+                    statusMsg = context.getString(
+                        R.string.world_action_status_resident_ejected_banned,
+                        LocaleFormatters.isolateBidi(ejectTargetName),
+                    )
+                }
+            },
+            onEjectOnly = {
+                pendingEjectTarget = null
+                var sent = false
+                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                        sent = session.ejectParcelUser(ejectTargetId, banFromParcel = false)
+                    } && sent
+                ) {
+                    statusMsg = context.getString(
+                        R.string.world_action_status_resident_ejected,
+                        LocaleFormatters.isolateBidi(ejectTargetName),
+                    )
+                }
+            },
+            onDismiss = { pendingEjectTarget = null },
+        )
+    }
+
     if (showPermanentDeleteDialog && !hit.isAvatar && showWorldInventoryActions) {
         ConfirmDestructiveDialog(
             title = stringResource(R.string.world_confirm_delete_object_title),
@@ -1858,6 +1985,7 @@ internal fun ObjectDetailsSummary(
     primCount: Int? = null,
     scriptCount: Int? = null,
     groupName: String? = null,
+    onViewInAr: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val obj = hit.obj
@@ -1935,6 +2063,7 @@ internal fun ObjectDetailsSummary(
             primCount = primCount,
             scriptCount = scriptCount,
             mediaDetailsContent = mediaDetailsContent,
+            onViewInAr = onViewInAr,
         )
         if (compactSingleColumn) {
             Text(

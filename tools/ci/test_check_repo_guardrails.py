@@ -4,17 +4,19 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
-import threading
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import parallel_unittest  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -46,7 +48,10 @@ FIXTURE_FILES = (
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
+    "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
+    "core/build.gradle.kts",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -59,14 +64,20 @@ FIXTURE_FILES = (
     "macrobenchmark/src/main/res/xml/network_security_config.xml",
     "media-audio/build.gradle.kts",
     "media-audio/src/main/AndroidManifest.xml",
+    "media-audio/src/test/resources/robolectric.properties",
+    "mockgrid/build.gradle.kts",
     "settings.gradle.kts",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
     "viewer-contracts/build.gradle.kts",
+    "viewer-contracts/src/test/resources/robolectric.properties",
     "viewer-data/build.gradle.kts",
+    "viewer-data/src/test/resources/robolectric.properties",
     "wear/build.gradle.kts",
     "wear/src/main/AndroidManifest.xml",
+    "wear/src/test/resources/robolectric.properties",
     "world/build.gradle.kts",
+    "world/src/test/resources/robolectric.properties",
 )
 
 STUB_STRINGS_XML = (
@@ -4409,7 +4420,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_wear_gradle_omits_g1gc_or_max_test_forks(self) -> None:
         cases = (
-            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
         )
         for target, replacement, expected_err in cases:
@@ -4465,9 +4476,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_world_gradle_omits_required_gc_metaspace_or_fork_tokens(self) -> None:
         cases = (
-            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
-            ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ('"-XX:SoftRefLRUPolicyMSPerMB=50",', "", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
+            (
+                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
+                "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
+                "1024m",
+            ),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
             ('"linkpoint.worldTestMaxParallelForks"', '"linkpoint.otherProp"', "-Plinkpoint.worldTestMaxParallelForks support"),
             ('"linkpoint.worldTestMaxHeapSize"', '"linkpoint.otherProp"', "-Plinkpoint.worldTestMaxHeapSize support"),
@@ -4564,12 +4578,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"{rel_path}:", result.stderr)
-                self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
-                self.assertIn("metaspace cap (-XX:MaxMetaspaceSize=1024m)", result.stderr)
-                self.assertIn("soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)", result.stderr)
-                self.assertIn("-Plinkpoint.maxTestForks support", result.stderr)
-                self.assertIn(f"-P{fork_prop} support", result.stderr)
-                self.assertIn(f"-P{heap_prop} support", result.stderr)
+                self.assertIn("configureTestWorkerIsolation", result.stderr)
 
             with self.subTest(module=module_name, case="skips_when_gradle_is_absent"):
                 fixture = self._create_repo_fixture()
@@ -4619,9 +4628,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
 
         for target, replacement, expected_err in (
-            ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
-            ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
-            ('"-XX:SoftRefLRUPolicyMSPerMB=50",', "", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("configureTestWorkerIsolation(", "noopIsolation(", "configureTestWorkerIsolation"),
+            (
+                "DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE",
+                "DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE",
+                "1024m",
+            ),
             ('"linkpoint.maxTestForks"', '"linkpoint.otherProp"', "-Plinkpoint.maxTestForks support"),
             (
                 '"linkpoint.${camelModuleName}TestMaxParallelForks"',
@@ -5966,96 +5978,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("unprivileged job must not reference secrets.*", result.stderr)
 
 
-class _SynchronizedTestResult:
-    """Thread-safe proxy around a unittest.TestResult."""
-
-    _LOCKED_METHODS = frozenset(
-        {
-            "startTest",
-            "stopTest",
-            "addSuccess",
-            "addError",
-            "addFailure",
-            "addSkip",
-            "addExpectedFailure",
-            "addUnexpectedSuccess",
-            "addSubTest",
-        }
-    )
-
-    def __init__(self, result: unittest.TestResult, lock: threading.RLock) -> None:
-        self._result = result
-        self._lock = lock
-
-    def __getattr__(self, name: str):
-        attr = getattr(self._result, name)
-        if name in self._LOCKED_METHODS and callable(attr):
-            def _wrapped(*args, **kwargs):
-                with self._lock:
-                    return attr(*args, **kwargs)
-            return _wrapped
-        return attr
-
-
-def _resolve_parallel_test_workers(case_count: int) -> int:
-    default_workers = min(os.cpu_count() or 4, 8)
-    raw = os.environ.get("LINKPOINT_HELPER_TEST_INNER_WORKERS", "").strip()
-    if raw:
-        try:
-            parsed = int(raw)
-        except ValueError:
-            parsed = default_workers
-        else:
-            if parsed < 1:
-                parsed = 1
-    else:
-        parsed = default_workers
-    return max(1, min(parsed, case_count))
-
-
-class _ParallelTestSuite(unittest.TestSuite):
-    """Run independent CheckRepoGuardrailsTest cases concurrently."""
-
-    def run(self, result: unittest.TestResult, debug: bool = False) -> unittest.TestResult:
-        cases = list(self)
-        if debug or len(cases) <= 1:
-            return super().run(result, debug=debug)
-
-        test_cls = type(cases[0])
-        if not all(type(case) is test_cls for case in cases):
-            return super().run(result, debug=debug)
-
-        try:
-            test_cls.setUpClass()
-        except Exception as exc:
-            self._addClassOrModuleLevelException(result, exc, f"setUpClass ({test_cls.__qualname__})")
-            return result
-
-        lock = threading.RLock()
-        sync_result = _SynchronizedTestResult(result, lock)
-        max_workers = _resolve_parallel_test_workers(len(cases))
-        try:
-            if max_workers <= 1:
-                for case in cases:
-                    case.run(sync_result)
-            else:
-                with ThreadPoolExecutor(max_workers=max_workers) as executor:
-                    futures = [executor.submit(case.run, sync_result) for case in cases]
-                    for future in futures:
-                        future.result()
-        finally:
-            test_cls.tearDownClass()
-        return result
-
-
 def load_tests(
     loader: unittest.TestLoader,
     tests: unittest.TestSuite,
     pattern: str | None,
 ) -> unittest.TestSuite:
     del tests, pattern
-    suite = loader.loadTestsFromTestCase(CheckRepoGuardrailsTest)
-    return _ParallelTestSuite(suite)
+    return parallel_unittest.load_parallel_tests(loader, CheckRepoGuardrailsTest)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Rect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowLayoutInfo
@@ -773,7 +774,12 @@ class WindowPostureTest {
         val activeHostSelection = NonWorldSplitSelectionState().apply {
             isSplitDetailPaneActive = true
         }
+        val persistentSidePaneOnlySelection = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = true
+            isSplitDetailPaneActive = false
+        }
         val collapsedHostSelection = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = false
             isSplitDetailPaneActive = false
         }
 
@@ -781,6 +787,29 @@ class WindowPostureTest {
         assertFalse(tabletLayout.canUseInternalTwoPaneSplit(640.dp, activeHostSelection))
         assertFalse(tabletLayout.canUseInternalTwoPaneSplit(1200.dp, activeHostSelection))
         assertFalse(tabletLayout.canUseInternalTwoPaneSplit(599.dp, activeHostSelection))
+
+        // PersistentRadarMapPane (isSplitSecondaryPaneVisible = true, isSplitDetailPaneActive = false)
+        // also suppresses internal two-pane splits and OfflineBuildStudioScreen splits.
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(640.dp, persistentSidePaneOnlySelection))
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(1200.dp, persistentSidePaneOnlySelection))
+        assertEquals(
+            SplitCockpitMode.NONE,
+            resolveOfflineBuildStudioSplitMode(
+                maxWidthDp = 720f,
+                posture = WindowPostureState.FLAT,
+                windowLayoutClass = tabletLayout,
+                splitSelection = persistentSidePaneOnlySelection,
+            ),
+        )
+        assertEquals(
+            SplitCockpitMode.WIDE_HORIZONTAL,
+            resolveOfflineBuildStudioSplitMode(
+                maxWidthDp = 720f,
+                posture = WindowPostureState.FLAT,
+                windowLayoutClass = tabletLayout,
+                splitSelection = collapsedHostSelection,
+            ),
+        )
 
         // Collapsed host side pane or standalone (null) delegates to supportsTwoPaneForContainer.
         assertTrue(tabletLayout.canUseInternalTwoPaneSplit(600.dp, collapsedHostSelection))
@@ -919,5 +948,201 @@ class WindowPostureTest {
         )
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, wideHorizontalMode)
         assertTrue(wideHorizontalMode.isDockedSplitCockpit)
+    }
+
+    @Test
+    fun resolvePortraitStackedPaneHeightsDp_computesWeightedStructuralHeights() {
+        val stacked = resolvePortraitStackedPaneHeightsDp(
+            windowHeightDp = 1024f,
+            primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+            secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        )
+        val expectedAvailable = 1024f - 1f
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT, stacked.primaryHeightDp, 0.01f)
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, stacked.secondaryHeightDp, 0.01f)
+        assertFalse(classifyWindowLayout(768f, stacked.primaryHeightDp).isCompactHeight)
+        assertTrue(classifyWindowLayout(768f, stacked.secondaryHeightDp).isCompactHeight)
+
+        // With a top bar offset, both panes shrink proportionally from the structural container height.
+        val offsetStacked = resolvePortraitStackedPaneHeightsDp(
+            windowHeightDp = 900f,
+            containerOriginInWindowYDp = 64f,
+            primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+            secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        )
+        val expectedOffsetAvailable = 900f - 64f - 1f
+        assertEquals(expectedOffsetAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT, offsetStacked.primaryHeightDp, 0.01f)
+        assertEquals(expectedOffsetAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, offsetStacked.secondaryHeightDp, 0.01f)
+        assertTrue(classifyWindowLayout(768f, offsetStacked.primaryHeightDp).isCompactHeight)
+        assertTrue(classifyWindowLayout(768f, offsetStacked.secondaryHeightDp).isCompactHeight)
+    }
+
+    @Test
+    fun resolveForLayoutDirection_mapsPhysicalSpansToLogicalStartAndEndForLtrAndRtl() {
+        // Symmetric container: both LTR and RTL map to equal start/end spans.
+        val symmetric = computeHingeSplitGeometry(
+            containerOriginPx = 0f,
+            containerSizePx = 840f,
+            hingeStartPx = 416f,
+            hingeEndPx = 424f,
+            minHingeGapPx = COMPACT_MIN_CREASE_GAP_DP,
+            minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP,
+        )
+        assertNotNull(symmetric)
+        val symmetricLtr = symmetric!!.resolveForLayoutDirection(LayoutDirection.Ltr)
+        val symmetricRtl = symmetric.resolveForLayoutDirection(LayoutDirection.Rtl)
+        assertEquals(416f, symmetricLtr.startSizePx, 0.01f)
+        assertEquals(8f, symmetricLtr.hingeGapPx, 0.01f)
+        assertEquals(416f, symmetricLtr.endSizePx, 0.01f)
+        assertEquals(416f, symmetricRtl.startSizePx, 0.01f)
+        assertEquals(8f, symmetricRtl.hingeGapPx, 0.01f)
+        assertEquals(416f, symmetricRtl.endSizePx, 0.01f)
+
+        // Off-center vertical hinge: LTR start is physical left (280), RTL start is physical right (540).
+        val offCenter = computeHingeSplitGeometry(
+            containerOriginPx = 0f,
+            containerSizePx = 840f,
+            hingeStartPx = 280f,
+            hingeEndPx = 300f,
+            minHingeGapPx = COMPACT_MIN_CREASE_GAP_DP,
+            minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP,
+        )
+        assertNotNull(offCenter)
+        val offCenterLtr = offCenter!!.resolveForLayoutDirection(LayoutDirection.Ltr)
+        val offCenterRtl = offCenter.resolveForLayoutDirection(LayoutDirection.Rtl)
+        assertEquals(280f, offCenterLtr.startSizePx, 0.01f)
+        assertEquals(20f, offCenterLtr.hingeGapPx, 0.01f)
+        assertEquals(540f, offCenterLtr.endSizePx, 0.01f)
+        assertEquals(540f, offCenterRtl.startSizePx, 0.01f)
+        assertEquals(20f, offCenterRtl.hingeGapPx, 0.01f)
+        assertEquals(280f, offCenterRtl.endSizePx, 0.01f)
+
+        // 840dp book foldable with 80dp start rail in RTL (container [0, 760], hinge [416, 424]):
+        // physical left is 416px, physical right is 336px -> RTL start is 336px, end is 416px.
+        val rtlRailOffset = computeHingeSplitGeometry(
+            containerOriginPx = 0f,
+            containerSizePx = 760f,
+            hingeStartPx = 416f,
+            hingeEndPx = 424f,
+            minHingeGapPx = COMPACT_MIN_CREASE_GAP_DP,
+            minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP,
+        )
+        assertNotNull(rtlRailOffset)
+        val rtlRailResolved = rtlRailOffset!!.resolveForLayoutDirection(LayoutDirection.Rtl)
+        assertEquals(336f, rtlRailResolved.startSizePx, 0.01f)
+        assertEquals(8f, rtlRailResolved.hingeGapPx, 0.01f)
+        assertEquals(416f, rtlRailResolved.endSizePx, 0.01f)
+
+        // 840dp book foldable with 80dp start rail in LTR (container [80, 840], hinge [416, 424]):
+        // physical left is 336px, physical right is 416px -> LTR start is 336px, end is 416px.
+        val ltrRailOffset = computeHingeSplitGeometry(
+            containerOriginPx = 80f,
+            containerSizePx = 760f,
+            hingeStartPx = 416f,
+            hingeEndPx = 424f,
+            minHingeGapPx = COMPACT_MIN_CREASE_GAP_DP,
+            minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP,
+        )
+        assertNotNull(ltrRailOffset)
+        val ltrRailResolved = ltrRailOffset!!.resolveForLayoutDirection(LayoutDirection.Ltr)
+        assertEquals(336f, ltrRailResolved.startSizePx, 0.01f)
+        assertEquals(8f, ltrRailResolved.hingeGapPx, 0.01f)
+        assertEquals(416f, ltrRailResolved.endSizePx, 0.01f)
+    }
+
+    @Test
+    fun resolveTabletopPaneHeightsDp_subtractsStaticBottomChromeWithoutAffectingTopPane() {
+        val centeredHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+
+        // Default bottomChromeHeightDp = 0f preserves existing heights.
+        val baseline = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+        )
+        assertEquals(390f, baseline.primaryHeightDp, 0.01f)
+        assertEquals(390f, baseline.secondaryHeightDp, 0.01f)
+
+        // Narrow < 720dp tabletop with 80dp static bottom navigation bar reduces lower pane height only.
+        val withBottomBar = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+            bottomChromeHeightDp = 80f,
+        )
+        assertEquals(390f, withBottomBar.primaryHeightDp, 0.01f)
+        assertEquals(310f, withBottomBar.secondaryHeightDp, 0.01f)
+
+        // Combined top bar origin (56dp) and bottom chrome (80dp) shrink top and bottom panes independently.
+        val withTopAndBottomChrome = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYDp = 56f,
+            bottomChromeHeightDp = 80f,
+        )
+        assertEquals(334f, withTopAndBottomChrome.primaryHeightDp, 0.01f)
+        assertEquals(310f, withTopAndBottomChrome.secondaryHeightDp, 0.01f)
+
+        // Swapped panes assign the reduced lower pane height to primaryHeightDp.
+        val swappedWithBottomBar = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+            bottomChromeHeightDp = 80f,
+            swapPanesInTabletop = true,
+        )
+        assertEquals(310f, swappedWithBottomBar.primaryHeightDp, 0.01f)
+        assertEquals(390f, swappedWithBottomBar.secondaryHeightDp, 0.01f)
+
+        // Fallback weighted split (null hinge bounds) excludes bottom chrome from available height.
+        val noHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = null,
+            isSeparating = true,
+        )
+        val fallbackWithBottomBar = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = noHinge,
+            density = 1f,
+            primaryWeight = 0.5f,
+            secondaryWeight = 0.5f,
+            bottomChromeHeightDp = 80f,
+        )
+        val expectedAvailable = 800f - 80f - DEFAULT_MIN_CREASE_GAP_DP
+        assertEquals(expectedAvailable * 0.5f, fallbackWithBottomBar.primaryHeightDp, 0.01f)
+        assertEquals(expectedAvailable * 0.5f, fallbackWithBottomBar.secondaryHeightDp, 0.01f)
+
+        // Non-finite, negative, or oversized bottomChromeHeightDp values are safely clamped.
+        val nanBottomChrome = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+            bottomChromeHeightDp = Float.NaN,
+        )
+        assertEquals(390f, nanBottomChrome.primaryHeightDp, 0.01f)
+        assertEquals(390f, nanBottomChrome.secondaryHeightDp, 0.01f)
+
+        val negativeBottomChrome = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+            bottomChromeHeightDp = -40f,
+        )
+        assertEquals(390f, negativeBottomChrome.primaryHeightDp, 0.01f)
+        assertEquals(390f, negativeBottomChrome.secondaryHeightDp, 0.01f)
+
+        val oversizedBottomChrome = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+            bottomChromeHeightDp = 1200f,
+        )
+        assertEquals(0f, oversizedBottomChrome.primaryHeightDp, 0.01f)
+        assertEquals(0f, oversizedBottomChrome.secondaryHeightDp, 0.01f)
     }
 }
