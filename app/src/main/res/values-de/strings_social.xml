@@ -26,7 +26,6 @@
     <string name="alt_monitor_title">Alt-Monitor</string>
     <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Alt-Monitor öffnen</string>
-    <string name="alt_monitor_topbar_badge_unread">Alts · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="one">%1$d ungelesen</item>
         <item quantity="other">%1$d ungelesen</item>
@@ -589,7 +588,10 @@
     <string name="social_accounts_grid_active">%1$s · Aktiv</string>
     <string name="social_accounts_remove_resident_cd">%1$s entfernen</string>
     <string name="social_accounts_saved_password_cd">Gespeichertes Passwort</string>
-    <string name="social_alt_monitor_limit_reached">Es können höchstens 2 Begleit-Alts gleichzeitig überwacht werden.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="one">Es kann höchstens %1$d Begleit-Alt gleichzeitig überwacht werden.</item>
+        <item quantity="other">Es können höchstens %1$d Begleit-Alts gleichzeitig überwacht werden.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">Speichere das Passwort dieses Kontos, um es im Hintergrund zu überwachen.</string>
     <string name="social_alt_monitor_tos_required">Akzeptiere zuerst die Nutzungsbedingungen dieses Grids.</string>
     <string name="social_alt_switch_biometric_cancelled">Biometrische Entsperrung abgebrochen. Kontowechsel abgebrochen.</string>

@@ -1228,7 +1228,7 @@ class TextureFetcher(
     private fun isNullUuid(id: UUID): Boolean = id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
 
     fun peek(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): TextureData? {
-        if (isNullUuid(id)) return null
+        if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) return null
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             if (usage.isLuminanceBump) return null
             return peekLocalTexture(id, usage)
@@ -1369,7 +1369,7 @@ class TextureFetcher(
 
     /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
     fun peekMip(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): TextureData? {
-        if (isNullUuid(id)) return null
+        if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) return null
         if (LocalTextureRegistry.isLocalTextureId(id)) return null
         val key = UsageCacheKey(id, usage)
         val value = mipCache[key]?.completedValueOrNull() ?: return null
@@ -1382,7 +1382,7 @@ class TextureFetcher(
 
     /** True when either a full-resolution fetch or a predictive preview mip fetch is active or decoded. */
     fun hasAny(id: UUID, usage: TextureUsage? = null): Boolean {
-        if (isNullUuid(id)) return false
+        if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) return false
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             return localTextureResolver?.invoke(id) != null
         }
@@ -1397,7 +1397,7 @@ class TextureFetcher(
     }
 
     fun failure(id: UUID, usage: TextureUsage? = null): Throwable? {
-        if (isNullUuid(id)) return null
+        if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) return null
         if (usage != null) {
             val key = UsageCacheKey(id, usage)
             return fullCache[key]?.completedFailureOrNull()
@@ -2072,7 +2072,12 @@ class TextureFetcher(
     }
 
     /** Currently requested target max dimension for [id], or null if not yet requested. */
-    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? = if (isNullUuid(id)) null else getRequestedTarget(UsageCacheKey(id, usage))
+    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? =
+        if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) {
+            null
+        } else {
+            getRequestedTarget(UsageCacheKey(id, usage))
+        }
 
     /**
      * Start (or join) a distance-targeted full-resolution async stream for [id] and invoke

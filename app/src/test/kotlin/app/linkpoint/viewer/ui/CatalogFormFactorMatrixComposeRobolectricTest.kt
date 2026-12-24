@@ -1512,6 +1512,56 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun matrixScreenHostDoesNotDoubleCountBottomDockOverlayInsetsOnNonWorldScreen() {
+        val chatEntry = requireNotNull(CatalogScreenRegistry.BY_ID["chat"]) {
+            "Expected 'chat' entry in CatalogScreenRegistry.BY_ID"
+        }
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_shell_chrome_single_dock_inset_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            postureKind = DevicePostureKind.FLAT,
+            fontScale = 1.0f,
+            useSplitHost = false,
+            useShellChrome = true,
+            layoutPack = LayoutPacks.POLISHED,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        chatEntry.setup(app)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = chatEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames(
+            expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${chatEntry.id}",
+        )
+
+        val composerBounds = composeRule
+            .onNodeWithTag("chat_composer_bar", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val dockBounds = composeRule
+            .onNodeWithTag("shell_polished_dock", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val gapAboveDockDp = (dockBounds.top - composerBounds.bottom).value
+        assertTrue(
+            "Expected chat_composer_bar to sit above shell_polished_dock without overlapping; " +
+                "composerBounds=$composerBounds, dockBounds=$dockBounds",
+            composerBounds.bottom <= dockBounds.top + 1.dp,
+        )
+        assertTrue(
+            "Expected chat_composer_bar to sit directly above shell_polished_dock once (not double-counted); " +
+                "gapAboveDockDp=$gapAboveDockDp, dockHeight=${dockBounds.height}, " +
+                "composerBounds=$composerBounds, dockBounds=$dockBounds",
+            gapAboveDockDp <= 12f,
+        )
+    }
+
+    @Test
     fun layoutInvariantBaselineRatchetRejectsNewRegressionsAndStaleEntries() {
         val existingViolation = LayoutInvariantViolation(
             screenId = "chat",
