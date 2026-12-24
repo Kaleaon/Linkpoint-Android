@@ -92,6 +92,7 @@ internal fun InventoryActionBottomSheet(
     onUnpackBox: (InventoryItem) -> Unit,
     onUnpackAndTryOnBox: (InventoryItem) -> Unit = {},
     onRezItem: (InventoryItem) -> Unit,
+    onRestoreToLastPosition: (InventoryItem) -> Unit = {},
     onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
     onRename: (InventoryTarget) -> Unit,
@@ -161,13 +162,15 @@ internal fun InventoryActionBottomSheet(
             wornAttachmentIds = wornAttachmentIds,
         )
     }
-    val caps = remember(inv, target, rlvaAllowsRez, rlvaAllowsShare, activeWornItemIds) {
+    val caps = remember(inv, target, rlvaAllowsRez, rlvaAllowsShare, activeWornItemIds, isOpenSimGrid, host.session.allowNoCopyRezRestoreToWorld) {
         InventoryActionLogic.capabilitiesFor(
             state = inv,
             target = target,
             rlvaAllowsRez = rlvaAllowsRez,
             rlvaAllowsShare = rlvaAllowsShare,
             activeWornItemIds = activeWornItemIds,
+            isSecondLifeGrid = !isOpenSimGrid,
+            allowNoCopyRestoreToWorld = host.session.allowNoCopyRezRestoreToWorld,
         )
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -429,6 +432,36 @@ internal fun InventoryActionBottomSheet(
                                         .audioClickable(enabled = rezEnabled, role = Role.Button) { onRezItem(item) }
                                         .testTag("inventory_sheet_rez_item"),
                                 )
+                                if (!inv.isLibraryItem(resolved)) {
+                                    val restoreEnabled = caps.canRestoreToLastPosition
+                                    SafeListItem(
+                                        headlineContent = {
+                                            Text(
+                                                text = stringResource(R.string.world_inventory_restore_to_last_position),
+                                                modifier = Modifier.testTag("inventory_sheet_restore_to_last_position_label"),
+                                            )
+                                        },
+                                        supportingContent = {
+                                            Text(
+                                                if (!rlvaAllowsRez) {
+                                                    stringResource(R.string.core_notice_rlva_rez_restricted)
+                                                } else {
+                                                    stringResource(R.string.world_inventory_restore_to_last_position_desc)
+                                                },
+                                            )
+                                        },
+                                        leadingContent = {
+                                            Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null)
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .themedEnabledState(restoreEnabled)
+                                            .audioClickable(enabled = restoreEnabled, role = Role.Button) {
+                                                onRestoreToLastPosition(item)
+                                            }
+                                            .testTag("inventory_sheet_restore_to_last_position"),
+                                    )
+                                }
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
                                     supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },

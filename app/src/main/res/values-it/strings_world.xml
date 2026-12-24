@@ -2714,6 +2714,24 @@
         <item quantity="other">%1$d script ripristinati</item>
     </plurals>
     <string name="world_inspector_uuid_label">UUID oggetto</string>
+    <string name="world_inventory_restore_no_copy_blocked">Il ripristino dell\'oggetto non copiabile \"%1$s\" nell\'ultima posizione è bloccato su Second Life per evitare la perdita permanente. Usa Posiziona nel mondo.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Ripristinare oggetti non copiabili nell\'ultima posizione su Second Life può causare la perdita permanente se la regione rifiuta il posizionamento. %1$d elemento selezionato non è copiabile (%2$s).</item>
+        <item quantity="many">Ripristinare oggetti non copiabili nell\'ultima posizione su Second Life può causare la perdita permanente se la regione rifiuta il posizionamento. %1$d elementi selezionati non sono copiabili (%2$s).</item>
+        <item quantity="other">Ripristinare oggetti non copiabili nell\'ultima posizione su Second Life può causare la perdita permanente se la regione rifiuta il posizionamento. %1$d elementi selezionati non sono copiabili (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Ripristinare oggetti non copiabili nell\'ultima posizione su Second Life può causare la perdita permanente se la regione rifiuta il posizionamento. %1$s non è copiabile.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Oggetto non copiabile protetto su Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">Ripristina %1$d elemento copiabile</item>
+        <item quantity="many">Ripristina %1$d elementi copiabili</item>
+        <item quantity="other">Ripristina %1$d elementi copiabili</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Posiziona nel mondo invece</string>
+    <string name="world_inventory_restore_to_last_position">Ripristina ultima posizione</string>
+    <string name="world_inventory_restore_to_last_position_desc">Riporta l\'oggetto alle coordinate e rotazione precedenti nella regione</string>
+    <string name="world_inventory_restore_to_world">Ripristina nel mondo</string>
+    <string name="world_inventory_restored_to_last_position">%1$s ripristinato nell\'ultima posizione</string>
     <string name="world_inventory_rez_in_world">Posiziona nel mondo</string>
     <string name="world_inventory_rez_in_world_desc">Posiziona l\'oggetto davanti al tuo avatar</string>
     <string name="world_joystick_mode_strafe">Sposta lateralmente</string>

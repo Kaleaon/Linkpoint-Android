@@ -660,6 +660,7 @@ sealed interface SessionNoticeReason {
     data class ItemCannotBeRezzed(val itemName: String) : SessionNoticeReason
     data class RezLinkOpenOriginalFolderFirst(val itemName: String) : SessionNoticeReason
     data class ItemAlreadyBeingRezzed(val itemName: String) : SessionNoticeReason
+    data class RestoreToWorldNoCopyBlocked(val itemName: String) : SessionNoticeReason
     data object OutfitOperationInProgress : SessionNoticeReason
     data class BrokenOutfitLinksSkipped(val count: Int) : SessionNoticeReason
     data class LibraryOutfitItemsSkipped(val count: Int) : SessionNoticeReason

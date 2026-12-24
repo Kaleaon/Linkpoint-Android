@@ -426,16 +426,34 @@ fun InventoryScreen(
         val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
             !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
         }
+        val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) {
+            !rlvaEnabled || host.session.rlva.canRez()
+        }
+        val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+        val isSecondLifeGrid = gridCapabilityProfile.platform != app.linkpoint.core.net.GridPlatform.OPENSIM &&
+            gridCapabilityProfile.platform != app.linkpoint.core.net.GridPlatform.LOCAL
         val selectedTargets = remember(inv, selectionState.selectedIds) {
             InventoryActionLogic.resolveSelectedTargets(inv, selectionState.selectedIds)
         }
-        val bulkCaps = remember(inv, selectedTargets, wornWearables, wornAttachmentIds, rlvaAllowsShare) {
+        val bulkCaps = remember(
+            inv,
+            selectedTargets,
+            wornWearables,
+            wornAttachmentIds,
+            rlvaAllowsShare,
+            rlvaAllowsRez,
+            isSecondLifeGrid,
+            host.session.allowNoCopyRezRestoreToWorld,
+        ) {
             InventoryActionLogic.bulkCapabilitiesFor(
                 state = inv,
                 targets = selectedTargets,
                 wornWearables = wornWearables,
                 wornAttachmentIds = wornAttachmentIds,
                 rlvaAllowsShare = rlvaAllowsShare,
+                rlvaAllowsRez = rlvaAllowsRez,
+                isSecondLifeGrid = isSecondLifeGrid,
+                allowNoCopyRestoreToWorld = host.session.allowNoCopyRezRestoreToWorld,
             )
         }
 

@@ -403,6 +403,20 @@ internal fun ColumnScope.InventoryContentListSection(
                         )
                     }
                 },
+                onRestoreToWorld = {
+                    val restoreItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
+                    if (restoreItems.isEmpty()) return@InventoryBulkActionBar
+                    if (bulkCaps.requiresNoCopyRestoreGuard) {
+                        pendingNoCopyRestoreItems = restoreItems
+                    } else {
+                        runBulkOperation(bulkVerbRestoring, bulkPastRestored) { onProgress ->
+                            host.session.restoreInventoryItemsToWorldResult(
+                                items = restoreItems,
+                                onProgress = onProgress,
+                            )
+                        }
+                    }
+                },
                 onDeletePermanently = { confirmBulkPermanentDelete = true },
                 onWearOrAdd = {
                     if (isOutfitMutationBusy) return@InventoryBulkActionBar
@@ -437,6 +451,7 @@ internal fun InventoryBulkActionBar(
     onMove: () -> Unit,
     onDeleteToTrash: () -> Unit,
     onRestoreFromTrash: () -> Unit,
+    onRestoreToWorld: () -> Unit = {},
     onDeletePermanently: () -> Unit,
     onWearOrAdd: () -> Unit,
     onDetach: () -> Unit,
@@ -480,6 +495,24 @@ internal fun InventoryBulkActionBar(
                     )
                 }
                 ThemedFlowActionRow {
+                    if (capabilities.canRestoreToLastPosition) {
+                        ThemedButton(
+                            onClick = onRestoreToWorld,
+                            enabled = !busy,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_restore_to_world"),
+                        ) {
+                            Icon(
+                                LinkpointIcons.Action.ResetUndo,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.world_inventory_restore_to_world))
+                        }
+                    }
                     ThemedButton(
                         onClick = onMove,
                         enabled = !busy && capabilities.canMove,

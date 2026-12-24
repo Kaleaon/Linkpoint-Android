@@ -455,6 +455,9 @@ object Msg {
 
     /** LandStatReply: Low 422, Trusted, Unencoded (message_template.msg). Paginated Top Scripts / Top Colliders report rows. */
     val LandStatReply = low(422)
+
+    /** RezRestoreToWorld: Low 425, NotTrusted, Unencoded, UDPDeprecated (message_template.msg). Restore an inventory object to its last in-world position and rotation. */
+    val RezRestoreToWorld = low(425)
     val LinkInventoryItem = low(429)
 
     /** ScriptDialog: Low 190, Trusted, Zerocoded (message_template.msg). An object's llDialog / llTextBox prompt. Low 430 is LargeGenericMessage, not this. */
