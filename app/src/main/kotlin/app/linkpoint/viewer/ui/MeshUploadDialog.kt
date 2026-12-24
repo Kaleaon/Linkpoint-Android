@@ -1992,6 +1992,7 @@ fun AssetUploadScreen(
                     stringResource(R.string.upload_panel_subtitle)
                 },
                 onClose = onClose,
+                applyReadingMeasure = !isWide,
                 headerActions = {
                     UploadStudioHeaderBalancePill(
                         connected = connState == ConnectionState.CONNECTED,
