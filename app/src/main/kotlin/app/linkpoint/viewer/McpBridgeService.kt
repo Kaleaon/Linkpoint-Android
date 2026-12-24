@@ -470,18 +470,9 @@ open class McpBridgeService : Service() {
         if (activeServer == null && activeRelay == null) return
         activeServer?.trimMemory(tier)
         activeRelay?.trimMemory(tier)
-        if (tier == MemoryTrimTier.AGGRESSIVE) {
-            val connected = runCatching { McpRuntime.isSessionConnected() }.getOrDefault(false)
-            if (!connected) {
-                val _ = runCatching {
-                    Log.i(
-                        TAG,
-                        "Aggressive memory trim with no active MCP session; stopping idle MCP bridge service.",
-                    )
-                }
-                shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
-            }
-        }
+        // Grid connectivity does not indicate MCP transport activity; offline clients
+        // can still be using the explicitly enabled bridge. Memory trim only prunes
+        // reclaimable transport resources, never disables the persisted preference.
     }
 
     override fun onDestroy() {
