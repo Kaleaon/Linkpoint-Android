@@ -2506,15 +2506,17 @@ object LookResolver {
 
     /**
      * Converts a [Dp] corner radius into a [Shape], collapsing non-positive radii (or sharp bevel
-     * overrides) to [RectangleShape].
+     * overrides) to [RectangleShape], returning [CutCornerShape] when [isChamfer] is true, and
+     * [RoundedCornerShape] otherwise.
      */
     fun resolveDesktopCornerShape(
         radius: Dp,
         forceSharp: Boolean = false,
-    ): Shape = if (forceSharp || radius <= 0.dp) {
-        RectangleShape
-    } else {
-        RoundedCornerShape(radius)
+        isChamfer: Boolean = false,
+    ): Shape = when {
+        forceSharp || radius <= 0.dp -> RectangleShape
+        isChamfer -> CutCornerShape(radius)
+        else -> RoundedCornerShape(radius)
     }
 
     /**
@@ -2549,15 +2551,18 @@ object LookResolver {
     fun resolveDesktopMenuBarChrome(
         desktopAdaptation: DesktopAdaptation,
         isSharpBevel: Boolean = false,
+        isChamfer: Boolean = false,
     ): ResolvedDesktopMenuBarChrome {
         val menuBar = desktopAdaptation.menuBar
         val controlShape = resolveDesktopCornerShape(
             radius = desktopAdaptation.windowChrome.controlRadius,
             forceSharp = isSharpBevel,
+            isChamfer = isChamfer,
         )
         val dropdownShape = resolveDesktopCornerShape(
             radius = menuBar.dropdownRadius,
             forceSharp = isSharpBevel,
+            isChamfer = isChamfer,
         )
         return ResolvedDesktopMenuBarChrome(
             height = menuBar.height.coerceAtLeast(24.dp),
@@ -2583,6 +2588,7 @@ object LookResolver {
     fun resolveDesktopTaskbarChrome(
         desktopAdaptation: DesktopAdaptation,
         isSharpBevel: Boolean = false,
+        isChamfer: Boolean = false,
     ): ResolvedDesktopTaskbarChrome {
         val taskbar = desktopAdaptation.taskbar
         return ResolvedDesktopTaskbarChrome(
@@ -2591,12 +2597,14 @@ object LookResolver {
             buttonShape = resolveDesktopCornerShape(
                 radius = taskbar.buttonRadius,
                 forceSharp = isSharpBevel,
+                isChamfer = isChamfer,
             ),
             dockAlignment = taskbar.dockAlignment,
             quickChatBorderRadius = taskbar.quickChatBorderRadius,
             quickChatShape = resolveDesktopCornerShape(
                 radius = taskbar.quickChatBorderRadius,
                 forceSharp = isSharpBevel,
+                isChamfer = isChamfer,
             ),
         )
     }
@@ -2608,6 +2616,7 @@ object LookResolver {
         desktopAdaptation: DesktopAdaptation,
         isBevel: Boolean = false,
         flatOverlayChrome: Boolean = false,
+        isChamfer: Boolean = false,
     ): ResolvedDesktopCameraHudChrome {
         val cameraHud = desktopAdaptation.cameraHud
         val suppressShadow = isBevel || flatOverlayChrome
@@ -2616,11 +2625,13 @@ object LookResolver {
             panelShape = resolveDesktopCornerShape(
                 radius = cameraHud.panelRadius,
                 forceSharp = isBevel,
+                isChamfer = isChamfer,
             ),
             buttonRadius = cameraHud.buttonRadius,
             buttonShape = resolveDesktopCornerShape(
                 radius = cameraHud.buttonRadius,
                 forceSharp = isBevel,
+                isChamfer = isChamfer,
             ),
             shadow = if (flatOverlayChrome) DesktopShadowSpec.NONE else cameraHud.shadow,
             shadowElevation = if (suppressShadow) 0.dp else resolveDesktopShadowElevation(cameraHud.shadow, maxElevation = 12.dp),
