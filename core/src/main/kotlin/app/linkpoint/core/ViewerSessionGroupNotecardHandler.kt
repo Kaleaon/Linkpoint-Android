@@ -123,12 +123,12 @@ internal class ViewerSessionGroupNotecardHandler(
         with(session) {
             cancelGroupNoticeDigestRefresh()
             val refreshCircuit = circuit ?: return false
-            if (_state.value != ConnectionState.CONNECTED) return false
-            val refreshAgent = agentId
-            val refreshSession = sessionId
+            if (_state.value != ConnectionState.CONNECTED || isTearingDown) return false
+            val identity = snapshotSessionIdentity() ?: return false
+            val generation = groupNoticeDigestConnectionGeneration.get()
             fun isOriginalConnection(): Boolean =
-                _state.value == ConnectionState.CONNECTED && circuit === refreshCircuit &&
-                    agentId == refreshAgent && sessionId == refreshSession
+                _state.value == ConnectionState.CONNECTED && !isTearingDown && circuit === refreshCircuit &&
+                    groupNoticeDigestConnectionGeneration.get() == generation && snapshotSessionIdentity() == identity
             val eligibleGroups = _groups.value.filter { it.acceptNotices }
             if (eligibleGroups.isEmpty()) {
                 _groupNoticeDigestRefresh.value = GroupNoticeDigestRefreshState(
@@ -164,7 +164,7 @@ internal class ViewerSessionGroupNotecardHandler(
                         ) {
                             break
                         }
-                        refreshCircuit.send(Messages.groupNoticesListRequest(refreshAgent, refreshSession, group.id))
+                        refreshCircuit.send(Messages.groupNoticesListRequest(identity.agentId, identity.sessionId, group.id))
                         completed = index + 1
                         if (groupNoticeDigestJob.get() === launchedJob) {
                             _groupNoticeDigestRefresh.update { cur ->
