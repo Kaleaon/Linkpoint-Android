@@ -55,6 +55,10 @@ internal fun InventoryContextualActionSheetHost(
                 selectedAssetTypes = selectedAssetTypes,
                 enabled = !mutationBusy,
                 hasPersistedLastLogoff = hasPersistedLastLogoff,
+                sortSystemFoldersToTop = sortSystemFoldersToTop,
+                alwaysSortFoldersByName = alwaysSortFoldersByName,
+                onToggleSortSystemFoldersToTop = { checked -> sortSystemFoldersToTop = checked },
+                onToggleAlwaysSortFoldersByName = { checked -> alwaysSortFoldersByName = checked },
                 onSelectAssetFilter = { assetFilter ->
                     clearActiveSelection()
                     val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)

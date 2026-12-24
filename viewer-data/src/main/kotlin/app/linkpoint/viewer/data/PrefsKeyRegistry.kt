@@ -201,6 +201,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_LAYOUT_MODE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_PLACES_LAYOUT_MODE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_SORT_SYSTEM_FOLDERS_TO_TOP, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_INVENTORY_ALWAYS_SORT_FOLDERS_BY_NAME, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("layout_pack_overrides_v1", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("crt_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("glass_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))

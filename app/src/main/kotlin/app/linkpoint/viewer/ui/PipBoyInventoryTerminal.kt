@@ -1627,6 +1627,10 @@ internal class InventoryUiState(
     private val setNotecardEditorMode: (NotecardEditMode?) -> Unit,
     private val getLinkManagerRequest: () -> LinkManagerLaunchRequest?,
     private val setLinkManagerRequest: (LinkManagerLaunchRequest?) -> Unit,
+    initialSortSystemFoldersToTop: Boolean = true,
+    private val onPersistSortSystemFoldersToTop: (Boolean) -> Unit = {},
+    initialAlwaysSortFoldersByName: Boolean = true,
+    private val onPersistAlwaysSortFoldersByName: (Boolean) -> Unit = {},
 ) {
     private var layoutModeState by mutableStateOf(initialLayoutMode)
     var layoutMode: InventoryLayoutMode
@@ -1649,6 +1653,26 @@ internal class InventoryUiState(
             if (recentsStripCollapsedState != value) {
                 recentsStripCollapsedState = value
                 onPersistRecentsStripCollapsed(value)
+            }
+        }
+
+    private var sortSystemFoldersToTopState by mutableStateOf(initialSortSystemFoldersToTop)
+    var sortSystemFoldersToTop: Boolean
+        get() = sortSystemFoldersToTopState
+        set(value) {
+            if (sortSystemFoldersToTopState != value) {
+                sortSystemFoldersToTopState = value
+                onPersistSortSystemFoldersToTop(value)
+            }
+        }
+
+    private var alwaysSortFoldersByNameState by mutableStateOf(initialAlwaysSortFoldersByName)
+    var alwaysSortFoldersByName: Boolean
+        get() = alwaysSortFoldersByNameState
+        set(value) {
+            if (alwaysSortFoldersByNameState != value) {
+                alwaysSortFoldersByNameState = value
+                onPersistAlwaysSortFoldersByName(value)
             }
         }
 

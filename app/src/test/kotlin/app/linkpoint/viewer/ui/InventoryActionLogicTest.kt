@@ -6112,4 +6112,294 @@ class InventoryActionLogicTest {
         )
         assertTrue(bulkUnworn.canDeletePermanently)
     }
+
+    @Test
+    fun directChildrenPinsProtectedSystemFoldersIncludingSuitcaseAndExcludesUserOutfits() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000501")
+        val customAlphaId = UUID.fromString("00000000-0000-4000-8000-000000000502")
+        val userOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000503")
+        val texturesId = UUID.fromString("00000000-0000-4000-8000-000000000504")
+        val suitcaseId = UUID.fromString("00000000-0000-4000-8000-000000000505")
+        val animationsId = UUID.fromString("00000000-0000-4000-8000-000000000506")
+        val stockId = UUID.fromString("00000000-0000-4000-8000-000000000507")
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                customAlphaId to InventoryFolder(customAlphaId, rootId, "Alpha Custom", typeDefault = -1, version = 1),
+                userOutfitId to InventoryFolder(userOutfitId, rootId, "Beach Outfit", typeDefault = 47, version = 1),
+                texturesId to InventoryFolder(texturesId, rootId, "Textures", typeDefault = 0, version = 1),
+                suitcaseId to InventoryFolder(suitcaseId, rootId, "My Suitcase", typeDefault = 100, version = 1),
+                animationsId to InventoryFolder(animationsId, rootId, "Animations", typeDefault = 20, version = 1),
+                stockId to InventoryFolder(stockId, rootId, "Catalog Stock", typeDefault = 54, version = 1),
+            ),
+            loaded = setOf(rootId),
+        )
+
+        val pinned = InventoryActionLogic.directChildren(
+            state = state,
+            folderId = rootId,
+            locale = java.util.Locale.US,
+            sortOrder = InventorySortOrder.NAME_ASC,
+            systemFoldersToTop = true,
+            alwaysSortFoldersByName = true,
+        )
+        assertEquals(
+            listOf("Animations", "My Suitcase", "Textures", "Alpha Custom", "Beach Outfit", "Catalog Stock"),
+            pinned.map { it.name },
+        )
+
+        val unpinned = InventoryActionLogic.directChildren(
+            state = state,
+            folderId = rootId,
+            locale = java.util.Locale.US,
+            sortOrder = InventorySortOrder.NAME_ASC,
+            systemFoldersToTop = false,
+            alwaysSortFoldersByName = true,
+        )
+        assertEquals(
+            listOf("Alpha Custom", "Animations", "Beach Outfit", "Catalog Stock", "My Suitcase", "Textures"),
+            unpinned.map { it.name },
+        )
+    }
+
+    @Test
+    fun directChildrenNewestFirstSortsBySubtreeDateWithAlphabeticalAndUuidTieBreakersAndHandlesCycles() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000601")
+        val sysOldId = UUID.fromString("00000000-0000-4000-8000-000000000602")
+        val sysNewId = UUID.fromString("00000000-0000-4000-8000-000000000603")
+        val sysNestedId = UUID.fromString("00000000-0000-4000-8000-000000000604")
+        val customOldId = UUID.fromString("00000000-0000-4000-8000-000000000605")
+        val customNewId = UUID.fromString("00000000-0000-4000-8000-000000000606")
+        val customEmptyBId = UUID.fromString("00000000-0000-4000-8000-000000000607")
+        val customEmptyAId = UUID.fromString("00000000-0000-4000-8000-000000000608")
+        val dupNameHighUuid = UUID.fromString("00000000-0000-4000-8000-000000000699")
+        val dupNameLowUuid = UUID.fromString("00000000-0000-4000-8000-000000000609")
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                sysOldId to InventoryFolder(sysOldId, rootId, "Animations", typeDefault = 20, version = 1),
+                sysNewId to InventoryFolder(sysNewId, rootId, "Textures", typeDefault = 0, version = 1),
+                sysNestedId to InventoryFolder(sysNestedId, sysNewId, "Nested Textures", typeDefault = -1, version = 1),
+                customOldId to InventoryFolder(customOldId, rootId, "Alpha Custom", typeDefault = -1, version = 1),
+                customNewId to InventoryFolder(customNewId, rootId, "Zebra Custom", typeDefault = -1, version = 1),
+                customEmptyBId to InventoryFolder(customEmptyBId, rootId, "Empty B", typeDefault = -1, version = 1),
+                customEmptyAId to InventoryFolder(customEmptyAId, rootId, "Empty A", typeDefault = -1, version = 1),
+                dupNameHighUuid to InventoryFolder(dupNameHighUuid, rootId, "Same Name", typeDefault = -1, version = 1),
+                dupNameLowUuid to InventoryFolder(dupNameLowUuid, rootId, "Same Name", typeDefault = -1, version = 1),
+            ),
+            items = linkedMapOf(
+                sysOldId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000602"),
+                        parentId = sysOldId,
+                        name = "Old Anim",
+                        assetType = InventoryActionLogic.ASSET_ANIMATION,
+                        invType = 19,
+                        description = "",
+                        assetId = null,
+                        creationDate = 100,
+                    ),
+                ),
+                sysNestedId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000604"),
+                        parentId = sysNestedId,
+                        name = "Recent Nested Texture",
+                        assetType = InventoryActionLogic.ASSET_TEXTURE,
+                        invType = 0,
+                        description = "",
+                        assetId = null,
+                        creationDate = 800,
+                    ),
+                ),
+                customOldId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000605"),
+                        parentId = customOldId,
+                        name = "Old Custom",
+                        assetType = InventoryActionLogic.ASSET_OBJECT,
+                        invType = 6,
+                        description = "",
+                        assetId = null,
+                        creationDate = 200,
+                    ),
+                ),
+                customNewId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000606"),
+                        parentId = customNewId,
+                        name = "New Custom",
+                        assetType = InventoryActionLogic.ASSET_OBJECT,
+                        invType = 6,
+                        description = "",
+                        assetId = null,
+                        creationDate = 900,
+                    ),
+                ),
+            ),
+            loaded = setOf(rootId, sysOldId, sysNewId, sysNestedId, customOldId, customNewId),
+        )
+
+        // systemFoldersToTop = true, alwaysSortFoldersByName = false, NEWEST_FIRST:
+        // System partition: Textures (800 via nested item) before Animations (100).
+        // Custom partition: Zebra Custom (900) > Alpha Custom (200) > empty/unloaded folders alphabetically with UUID tie-break.
+        val pinnedNewest = InventoryActionLogic.directChildren(
+            state = state,
+            folderId = rootId,
+            locale = java.util.Locale.US,
+            sortOrder = InventorySortOrder.NEWEST_FIRST,
+            systemFoldersToTop = true,
+            alwaysSortFoldersByName = false,
+        )
+        assertEquals(
+            listOf(
+                sysNewId,
+                sysOldId,
+                customNewId,
+                customOldId,
+                customEmptyAId,
+                customEmptyBId,
+                dupNameLowUuid,
+                dupNameHighUuid,
+            ),
+            pinnedNewest.map { it.id },
+        )
+
+        // alwaysSortFoldersByName = true keeps each partition strictly alphabetical even under NEWEST_FIRST.
+        val pinnedByName = InventoryActionLogic.directChildren(
+            state = state,
+            folderId = rootId,
+            locale = java.util.Locale.US,
+            sortOrder = InventorySortOrder.NEWEST_FIRST,
+            systemFoldersToTop = true,
+            alwaysSortFoldersByName = true,
+        )
+        assertEquals(
+            listOf(
+                sysOldId,
+                sysNewId,
+                customOldId,
+                customEmptyAId,
+                customEmptyBId,
+                dupNameLowUuid,
+                dupNameHighUuid,
+                customNewId,
+            ),
+            pinnedByName.map { it.id },
+        )
+
+        // Cyclic parent references must not crash or infinite-loop during subtree date scanning.
+        val cycleAId = UUID.fromString("00000000-0000-4000-8000-000000000701")
+        val cycleBId = UUID.fromString("00000000-0000-4000-8000-000000000702")
+        val cyclicState = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                cycleAId to InventoryFolder(cycleAId, rootId, "Cycle A", typeDefault = -1, version = 1),
+                cycleBId to InventoryFolder(cycleBId, cycleAId, "Cycle B", typeDefault = -1, version = 1),
+            ).apply {
+                // Create a cycle: cycleA -> cycleB -> cycleA via root-level child check.
+                put(cycleAId, InventoryFolder(cycleAId, cycleBId, "Cycle A", typeDefault = -1, version = 1))
+            },
+            items = linkedMapOf(
+                cycleBId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000702"),
+                        parentId = cycleBId,
+                        name = "Cycle Item",
+                        assetType = InventoryActionLogic.ASSET_OBJECT,
+                        invType = 6,
+                        description = "",
+                        assetId = null,
+                        creationDate = 500,
+                    ),
+                ),
+            ),
+            loaded = setOf(rootId, cycleAId, cycleBId),
+        )
+        val sortedCyclic = listOf(
+            cyclicState.folders.getValue(cycleAId),
+            cyclicState.folders.getValue(cycleBId),
+        ).sortedWith(
+            InventoryActionLogic.folderComparator(
+                state = cyclicState,
+                sortOrder = InventorySortOrder.NEWEST_FIRST,
+                systemFoldersToTop = false,
+                alwaysSortFoldersByName = false,
+                locale = java.util.Locale.US,
+            ),
+        )
+        assertEquals(listOf(cycleAId, cycleBId), sortedCyclic.map { it.id })
+    }
+
+    @Test
+    fun resolveVisibleEntriesThreadsFolderSortFlagsIntoBrowseAndSearchViews() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000801")
+        val customPackId = UUID.fromString("00000000-0000-4000-8000-000000000802")
+        val systemTexturesId = UUID.fromString("00000000-0000-4000-8000-000000000803")
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+                customPackId to InventoryFolder(customPackId, rootId, "Alpha Pack", typeDefault = -1, version = 1),
+                systemTexturesId to InventoryFolder(systemTexturesId, rootId, "Textures Pack", typeDefault = 0, version = 1),
+            ),
+            items = linkedMapOf(
+                customPackId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000802"),
+                        parentId = customPackId,
+                        name = "Alpha Item",
+                        assetType = InventoryActionLogic.ASSET_OBJECT,
+                        invType = 6,
+                        description = "",
+                        assetId = null,
+                        creationDate = 9_000,
+                    ),
+                ),
+                systemTexturesId to listOf(
+                    InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000803"),
+                        parentId = systemTexturesId,
+                        name = "Texture Item",
+                        assetType = InventoryActionLogic.ASSET_TEXTURE,
+                        invType = 0,
+                        description = "",
+                        assetId = null,
+                        creationDate = 1_000,
+                    ),
+                ),
+            ),
+            loaded = setOf(rootId, customPackId, systemTexturesId),
+        )
+
+        val searchPinned = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "Pack",
+            filter = InventoryFilterState(tab = InventoryTab.ALL),
+            sortOrder = InventorySortOrder.NAME_ASC,
+            locale = java.util.Locale.US,
+            systemFoldersToTop = true,
+            alwaysSortFoldersByName = true,
+        )
+        assertEquals(listOf("Textures Pack", "Alpha Pack"), searchPinned.folders.map { it.name })
+
+        val searchNewestUnpinned = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "Pack",
+            filter = InventoryFilterState(tab = InventoryTab.ALL),
+            sortOrder = InventorySortOrder.NEWEST_FIRST,
+            locale = java.util.Locale.US,
+            systemFoldersToTop = false,
+            alwaysSortFoldersByName = false,
+        )
+        assertEquals(listOf("Alpha Pack", "Textures Pack"), searchNewestUnpinned.folders.map { it.name })
+    }
 }
