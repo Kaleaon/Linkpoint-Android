@@ -131,6 +131,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -4595,6 +4596,15 @@ internal fun LoginCardShell(
                         borderColor = tactical.border,
                         chevronColor = tactical.chevronActive,
                         chamferSize = resolveLoginCardShellChamferSize(layout),
+                    )
+                }
+
+                layout.navChrome == NavChrome.CYBERPUNK -> {
+                    modifier.cyberpunkTacticalFrameForSurface(
+                        accentColor = cs.primary,
+                        containerColor = look.cardSurface,
+                        colorScheme = cs,
+                        cutSize = layout.cornerLarge,
                     )
                 }
 

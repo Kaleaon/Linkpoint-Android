@@ -2020,6 +2020,14 @@
     <string name="world_build_studio_features_section_physics">الفيزياء</string>
     <string name="world_build_studio_features_section_projector">جهاز إسقاط الضوء</string>
     <string name="world_build_studio_features_section_reflection_probe">مسبار الانعكاس</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">أقصى مسافة</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">الحد: %1$s م</string>
+    <string name="world_build_studio_filter_movable_chip">قابل للتحريك</string>
+    <string name="world_build_studio_filter_my_objects_chip">كائناتي</string>
+    <string name="world_build_studio_filter_rejected_generic">تم التخطي بواسطة فلاتر التحديد النشطة</string>
+    <string name="world_build_studio_filter_rejected_not_movable">تم التخطي: الكائن مقفل أو غير قابل للتحريك</string>
+    <string name="world_build_studio_filter_rejected_not_owned">تم التخطي: الكائن ليس مملوكاً لك</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">تم التخطي: الكائن أبعد من حد التحديد %1$s م</string>
     <string name="world_build_studio_fix_invalid_numbers_status">صحّح حقول الأرقام غير الصالحة قبل التطبيق</string>
     <string name="world_build_studio_flag_locked">مقفل</string>
     <string name="world_build_studio_flag_phantom">شبحي</string>
@@ -2036,13 +2044,14 @@
     <string name="world_build_studio_grid_frame_world">العالم</string>
     <string name="world_build_studio_grid_options">خيارات الشبكة</string>
     <string name="world_build_studio_grid_options_saved_status">تم حفظ خيارات الشبكة</string>
-    <string name="world_build_studio_grid_options_title">خيارات الشبكة</string>
+    <string name="world_build_studio_grid_options_title">خيارات الشبكة والتحديد</string>
     <string name="world_build_studio_grid_precision_dec_cd">تقليل الدقة العشرية</string>
     <string name="world_build_studio_grid_precision_inc_cd">زيادة الدقة العشرية</string>
     <string name="world_build_studio_grid_reference_label">الكائن المرجعي</string>
     <string name="world_build_studio_grid_reference_none">حدد كائناً لاستخدامه كمرجع</string>
     <string name="world_build_studio_grid_rotation_step_label">خطوة الدوران (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">أدخل قيمة بين 0.01 و359.99</string>
+    <string name="world_build_studio_grid_section_title">الشبكة</string>
     <string name="world_build_studio_grid_snap_off">التقاط</string>
     <string name="world_build_studio_grid_snap_on">التقاط: %1$sم</string>
     <string name="world_build_studio_grid_sub_units_label">التقاط للوحدات الفرعية</string>
@@ -2054,6 +2063,7 @@
     <string name="world_build_studio_invalid_number_error">رقم غير صالح</string>
     <string name="world_build_studio_invalid_uuid_error">أدخلوا جهازاً صالحاً من طراز UUID أو إختطاف من Inventory.</string>
     <string name="world_build_studio_legacy_tint_color">لون الصبغة</string>
+    <string name="world_build_studio_limit_select_distance_label">تحديد أقصى مسافة للاختيار</string>
     <string name="world_build_studio_link">ربط</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="zero">تم ربط %1$d مجسم (الجذر #%2$d)</item>
@@ -2093,6 +2103,9 @@
     <string name="world_build_studio_mapping">الإسقاط</string>
     <string name="world_build_studio_mapping_default">افتراضي</string>
     <string name="world_build_studio_mapping_planar">مستوٍ</string>
+    <string name="world_build_studio_max_select_distance_label">أقصى مسافة للتحديد (م)</string>
+    <string name="world_build_studio_max_select_distance_range_error">أدخل قيمة بين 1 و256</string>
+    <string name="world_build_studio_max_select_distance_range_hint">النطاق: من 1 إلى 256 م من الأفاتار</string>
     <string name="world_build_studio_media_active_title">وسائط نشطة · %1$d × %2$d بكسل</string>
     <string name="world_build_studio_media_active_title_auto">وسائط نشطة · حجم تلقائي</string>
     <string name="world_build_studio_media_align_uv">محاذاة UV</string>
@@ -2376,6 +2389,11 @@
         <item quantity="many">تم إيقاف %1$d سكربتاً في %2$s</item>
         <item quantity="other">تم إيقاف %1$d سكربت في %2$s</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">تحديد الكائنات القابلة للتحريك فقط</string>
+    <string name="world_build_studio_select_movable_only_summary">تخطي الكائنات المقفلة أو غير القابلة للتحريك</string>
+    <string name="world_build_studio_select_owned_only_label">تحديد كائناتي فقط</string>
+    <string name="world_build_studio_select_owned_only_summary">تجاهل الكائنات المملوكة لمقيمين آخرين</string>
+    <string name="world_build_studio_selection_filters_section_title">فلاتر التحديد</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="zero">لم يتم تحديد أي مجسم (%1$d) · الجذر #%2$d</item>
         <item quantity="one">تم تحديد مجسم واحد (%1$d) · #%2$d</item>

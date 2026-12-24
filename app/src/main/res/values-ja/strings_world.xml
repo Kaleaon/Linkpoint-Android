@@ -1635,6 +1635,14 @@
     <string name="world_build_studio_features_section_physics">物理</string>
     <string name="world_build_studio_features_section_projector">ライトプロジェクター</string>
     <string name="world_build_studio_features_section_reflection_probe">反射プローブ</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">最大距離</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">制限: %1$sm</string>
+    <string name="world_build_studio_filter_movable_chip">移動可能</string>
+    <string name="world_build_studio_filter_my_objects_chip">自分のオブジェクト</string>
+    <string name="world_build_studio_filter_rejected_generic">有効な選択フィルターによりスキップされました</string>
+    <string name="world_build_studio_filter_rejected_not_movable">スキップ: ロック中または移動不可のオブジェクトです</string>
+    <string name="world_build_studio_filter_rejected_not_owned">スキップ: 所有していないオブジェクトです</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">スキップ: 選択距離の上限 (%1$sm) を超えています</string>
     <string name="world_build_studio_fix_invalid_numbers_status">適用する前に無効な数値フィールドを修正してください</string>
     <string name="world_build_studio_flag_locked">ロック</string>
     <string name="world_build_studio_flag_phantom">ファントム</string>
@@ -1651,13 +1659,14 @@
     <string name="world_build_studio_grid_frame_world">ワールド</string>
     <string name="world_build_studio_grid_options">グリッド設定</string>
     <string name="world_build_studio_grid_options_saved_status">グリッド設定を保存しました</string>
-    <string name="world_build_studio_grid_options_title">グリッド設定</string>
+    <string name="world_build_studio_grid_options_title">グリッドと選択オプション</string>
     <string name="world_build_studio_grid_precision_dec_cd">小数点以下の桁数を減らす</string>
     <string name="world_build_studio_grid_precision_inc_cd">小数点以下の桁数を増やす</string>
     <string name="world_build_studio_grid_reference_label">参照オブジェクト</string>
     <string name="world_build_studio_grid_reference_none">参照にするプリムを選択</string>
     <string name="world_build_studio_grid_rotation_step_label">回転ステップ (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">0.01〜359.99の値を入力してください</string>
+    <string name="world_build_studio_grid_section_title">グリッド</string>
     <string name="world_build_studio_grid_snap_off">スナップ</string>
     <string name="world_build_studio_grid_snap_on">スナップ: %1$sm</string>
     <string name="world_build_studio_grid_sub_units_label">サブ単位にスナップ</string>
@@ -1669,6 +1678,7 @@
     <string name="world_build_studio_invalid_number_error">無効な数値</string>
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
     <string name="world_build_studio_legacy_tint_color">ティントカラー</string>
+    <string name="world_build_studio_limit_select_distance_label">選択距離を制限</string>
     <string name="world_build_studio_link">リンク集</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="other">%1$d個のプリムをリンクしました（ルート #%2$d）</item>
@@ -1703,6 +1713,9 @@
     <string name="world_build_studio_mapping">マッピング</string>
     <string name="world_build_studio_mapping_default">デフォルト</string>
     <string name="world_build_studio_mapping_planar">平面</string>
+    <string name="world_build_studio_max_select_distance_label">最大選択距離 (m)</string>
+    <string name="world_build_studio_max_select_distance_range_error">1 から 256 の値を入力してください</string>
+    <string name="world_build_studio_max_select_distance_range_hint">範囲: アバターから 1〜256 m</string>
     <string name="world_build_studio_media_active_title">アクティブメディア · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">アクティブメディア · 自動サイズ</string>
     <string name="world_build_studio_media_align_uv">UV整列</string>
@@ -1946,6 +1959,11 @@
     <plurals name="world_build_studio_scripts_stop_all_status">
         <item quantity="other">%2$s 内の %1$d 件のスクリプトを停止しました</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">移動可能なオブジェクトのみ選択</string>
+    <string name="world_build_studio_select_movable_only_summary">ロック中または移動不可のオブジェクトをスキップします</string>
+    <string name="world_build_studio_select_owned_only_label">自分のオブジェクトのみ選択</string>
+    <string name="world_build_studio_select_owned_only_summary">他の住人が所有するプリムを無視します</string>
+    <string name="world_build_studio_selection_filters_section_title">選択フィルター</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="other">%1$d プリズム 選択・ルート #%2$d</item>
     </plurals>

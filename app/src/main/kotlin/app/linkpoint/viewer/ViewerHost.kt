@@ -6436,6 +6436,8 @@ class ViewerHost(
                     onlineFriendNames = enriched.onlineFriendNames,
                     nearbyContactSetIds = enriched.nearbyContactSetIds,
                     onlineContactSetIds = enriched.onlineContactSetIds,
+                    nearbyContactSetMemberIds = enriched.nearbyContactSetMemberIds,
+                    onlineContactSetMemberIds = enriched.onlineContactSetMemberIds,
                     localMinuteOfDay = enriched.localMinuteOfDay,
                     localDayOfWeek = enriched.localDayOfWeek,
                 )
@@ -7764,6 +7766,18 @@ class ViewerHost(
             }.collect { hideLoc ->
                 parcelAudioHideLocation.value = hideLoc
             }
+        }
+        // Silently re-redact active background notification cards and summary when Privacy Shield activates.
+        val _ = scope.launch {
+            privacyShieldState
+                .map { it.isActive }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { active ->
+                    if (active) {
+                        backgroundNotifications.onPrivacyShieldStateChanged(true)
+                    }
+                }
         }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
         scope.launch {
@@ -11006,7 +11020,7 @@ class ViewerHost(
 
     fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean = localTextureController.promoteLocalTextureToUpload(localTextureId)
 
-    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): Int = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
+    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): app.linkpoint.core.image.PromotionDispatchStatus = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
 
     fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean = localTextureController.promoteLocalPbrMaterialToUpload(localMaterialId)
 

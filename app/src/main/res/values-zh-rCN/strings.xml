@@ -185,6 +185,7 @@
     <string name="core_notice_ancestor_contains_worn_item">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法移至回收站。请先脱下或卸下。</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法删除。请先脱下或卸下。</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法清空。请先脱下或卸下。</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">文件夹 %1$s 包含正在穿戴的不可复制物品 %2$s，无法分享。请先脱下或卸下。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">已跳过服装中 %1$d 个损坏的链接。</item>
     </plurals>
@@ -391,6 +392,8 @@
     <string name="core_notice_wearables_syncing">穿戴物品仍在与服务器同步，请稍后重试。</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s 正在穿戴，无法删除。请先脱下或卸下。</string>
     <string name="core_notice_worn_item_cannot_delete_generic">正在穿戴的项目无法删除。请先脱下或卸下。</string>
+    <string name="core_notice_worn_item_cannot_share">%1$s 正在穿戴中且无复制权限，无法分享。请先脱下或卸下。</string>
+    <string name="core_notice_worn_item_cannot_share_generic">正在穿戴的不可复制物品无法分享。请先脱下或卸下穿戴的物品。</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s 正在穿戴，无法移至回收站。请先脱下或卸下。</string>
     <string name="core_notice_worn_item_cannot_trash_generic">正在穿戴的项目无法移至回收站。请先脱下或卸下。</string>
     <string name="core_recovery_attempts_progress">第 %1$d 次尝试（共 %2$d 次）</string>
@@ -1275,6 +1278,7 @@
     <string name="inventory_share_blocked_current_outfit_item">无法直接共享当前装扮中的物品。</string>
     <string name="inventory_share_blocked_folder_contains_links">包含物品栏链接的文件夹无法直接共享。</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">包含不可转让物品的文件夹无法共享。</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">包含正在穿戴的不可复制物品的文件夹无法分享。请先脱下或卸下穿戴的物品。</string>
     <string name="inventory_share_blocked_folder_generic">无法共享此文件夹。</string>
     <string name="inventory_share_blocked_item_generic">无法共享此物品。</string>
     <string name="inventory_share_blocked_library_folder">无法直接共享资料库文件夹。</string>
@@ -1286,6 +1290,7 @@
     <string name="inventory_share_blocked_trash_folder">共享前请先将此文件夹移出回收站。</string>
     <string name="inventory_share_blocked_trash_item">共享前请先将此物品移出回收站。</string>
     <string name="inventory_share_blocked_user_protected_folder">无法共享受保护文件夹。请先取消文件夹保护。</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">此不可复制物品正在穿戴中。请先脱下或卸下后再分享。</string>
     <string name="inventory_share_clear_search_cd">清除搜索</string>
     <string name="inventory_share_dialog_title">共享\"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">按名称或 UUID 搜索目录…</string>

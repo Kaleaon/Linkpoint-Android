@@ -195,6 +195,7 @@
     <string name="core_notice_ancestor_contains_worn_item">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere spostata nel Cestino. Toglilo o staccalo prima.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere eliminata. Toglilo o staccalo prima.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere svuotata. Toglilo o staccalo prima.</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">La cartella %1$s contiene l\'oggetto indossato non copiabile %2$s e non può essere condivisa. Toglilo o staccalo prima.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Ignorato %1$d collegamento danneggiato nell\'outfit.</item>
         <item quantity="many">Ignorati %1$d collegamenti danneggiati nell\'outfit.</item>
@@ -421,6 +422,8 @@
     <string name="core_notice_wearables_syncing">Gli indumenti si stanno ancora sincronizzando con il server. Riprova tra un momento.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s è attualmente indossato e non può essere eliminato. Toglilo o staccalo prima.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Gli elementi indossati non possono essere eliminati. Toglili o staccali prima.</string>
+    <string name="core_notice_worn_item_cannot_share">%1$s è attualmente indossato e non può essere condiviso senza permesso di copia. Toglilo o staccalo prima.</string>
+    <string name="core_notice_worn_item_cannot_share_generic">Gli oggetti indossati non copiabili non possono essere condivisi. Togli o stacca prima l\'oggetto indossato.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s è attualmente indossato e non può essere spostato nel Cestino. Toglilo o staccalo prima.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Gli elementi indossati non possono essere spostati nel Cestino. Toglili o staccali prima.</string>
     <string name="core_recovery_attempts_progress">Tentativo %1$d di %2$d</string>
@@ -1367,6 +1370,7 @@
     <string name="inventory_share_blocked_current_outfit_item">Gli elementi in Outfit attuale non possono essere condivisi direttamente.</string>
     <string name="inventory_share_blocked_folder_contains_links">Le cartelle contenenti collegamenti di inventario non possono essere condivise direttamente.</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">Le cartelle contenenti elementi non trasferibili non possono essere condivise.</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">Le cartelle contenenti oggetti indossati non copiabili non possono essere condivise. Togli o stacca prima gli oggetti indossati.</string>
     <string name="inventory_share_blocked_folder_generic">Questa cartella non può essere condivisa.</string>
     <string name="inventory_share_blocked_item_generic">Questo elemento non può essere condiviso.</string>
     <string name="inventory_share_blocked_library_folder">Le cartelle della Libreria non possono essere condivise direttamente.</string>
@@ -1378,6 +1382,7 @@
     <string name="inventory_share_blocked_trash_folder">Sposta questa cartella fuori dal Cestino prima di condividerla.</string>
     <string name="inventory_share_blocked_trash_item">Sposta questo elemento fuori dal Cestino prima di condividerlo.</string>
     <string name="inventory_share_blocked_user_protected_folder">Le cartelle protette non possono essere condivise. Rimuovi prima la protezione della cartella.</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">Questo oggetto non copiabile è attualmente indossato. Toglilo o staccalo prima di condividerlo.</string>
     <string name="inventory_share_clear_search_cd">Cancella ricerca</string>
     <string name="inventory_share_dialog_title">Condividi \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Cerca nella directory per nome o UUID…</string>
