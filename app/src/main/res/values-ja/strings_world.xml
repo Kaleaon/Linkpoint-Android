@@ -547,6 +547,8 @@
     <string name="outfits_avatar_health_open_button">開く</string>
     <string name="outfits_remove_folder_failed_fallback">%1$s を外せませんでした</string>
     <string name="outfits_remove_folder_success_fallback">%1$s を外しました</string>
+    <string name="phototools_action_stage_avatars">アバター配置</string>
+    <string name="phototools_action_stage_avatars_count">アバター配置 (%1$d)</string>
     <string name="phototools_camera_rail_default_name">レール %1$d（%2$d秒）</string>
     <string name="phototools_clear_reference_a">Aを解除</string>
     <string name="phototools_clear_reference_a_cd">固定した基準Aを解除</string>
@@ -3613,6 +3615,8 @@
     <string name="world_pose_stand_stance_neutral_stand">立つ</string>
     <string name="world_pose_stand_stance_t_pose">Tポーズ</string>
     <string name="world_pose_stand_title">ポーズスタンド</string>
+    <string name="world_poser_align_face_target">相手を向く</string>
+    <string name="world_poser_align_match_height">高さを合わせる</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="other">%1$d本のボーンをローカル調整中</item>
     </plurals>
@@ -3660,8 +3664,11 @@
     <plurals name="world_poser_capture_success">
         <item quantity="other">ポーズ取得から %1$d 個の関節を適用しました（元に戻すには取り消しをタップ）。</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">保存済みのグループプリセット「%1$s」を削除しますか？</string>
+    <string name="world_poser_confirm_delete_group_preset_title">グループプリセットを削除しますか？</string>
     <string name="world_poser_confirm_delete_preset_message">永久に保存されたカスタムポーズプリセット「%1$s」を削除します。</string>
     <string name="world_poser_confirm_delete_preset_title">ポーズプリセットを削除する?</string>
+    <string name="world_poser_delete_group_preset_cd">グループプリセット %1$s を削除</string>
     <string name="world_poser_delete_preset_cd">プリセット %1$s を削除</string>
     <string name="world_poser_enable_local_title">ローカルポーザーを有効化</string>
     <string name="world_poser_export_anim_action">.anim を書き出し</string>
@@ -3671,6 +3678,7 @@
     <plurals name="world_poser_export_success">
         <item quantity="other">検証済み .anim v1.0 を書き出しました（%1$d 関節）。</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">自分と近くのアバターにロールをローカル適用します</string>
     <string name="world_poser_invalid_pose">無効なポーズです</string>
     <string name="world_poser_joint_pitch">%1$s ピッチ</string>
     <string name="world_poser_joint_roll">%1$s ロール</string>
@@ -3682,6 +3690,9 @@
         <item quantity="other">%1$dボーン有効 · ローカルプレビュー</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">ライブ関節調整とプリセット</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="other">%1$d体のアバターを配置中</item>
+    </plurals>
     <string name="world_poser_panel_title">アバターポーザースタジオ</string>
     <string name="world_poser_publish_anim_action">アニメーションを公開</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -3728,13 +3739,30 @@
     <string name="world_poser_publish_success">「%1$s」をアニメーションインベントリにアップロードしました。</string>
     <string name="world_poser_publish_success_playing">「%1$s」をアニメーションにアップロードし、インワールド再生を開始しました。</string>
     <string name="world_poser_publish_uploading">.anim をアニメーションにアップロード中…</string>
+    <string name="world_poser_reset_all_avatars">すべてリセット</string>
+    <string name="world_poser_reset_all_avatars_undo">配置した全アバターのポーズとオフセットをクリアしました</string>
     <string name="world_poser_reset_all_undo">すべてのアバターボーンをリセットする</string>
     <string name="world_poser_reset_joint_chip">関節をリセット</string>
+    <string name="world_poser_reset_target">対象をリセット</string>
     <string name="world_poser_save">保存</string>
+    <string name="world_poser_save_group_preset_name">グループプリセット名</string>
     <string name="world_poser_save_pose_name">ポーズ名を保存</string>
     <string name="world_poser_section_body_group_joint">部位グループと関節</string>
+    <string name="world_poser_section_group_presets">グループシーンプリセット</string>
     <string name="world_poser_section_publish_capture">公開・書き出し・取得</string>
     <string name="world_poser_section_quick_presets">クイックポーズプリセット</string>
+    <string name="world_poser_section_spatial_alignment">空間配置（ローカル）</string>
+    <string name="world_poser_section_target_avatar">対象アバター</string>
+    <string name="world_poser_spatial_dec_cd">%1$s を減らす</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">%1$s を増やす</string>
+    <string name="world_poser_spatial_offset_x">X オフセット</string>
+    <string name="world_poser_spatial_offset_y">Y オフセット</string>
+    <string name="world_poser_spatial_offset_yaw">向き (Yaw)</string>
+    <string name="world_poser_spatial_offset_z">高さ Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s（簡易表示）</string>
+    <string name="world_poser_target_jellydoll_notice">このアバターは現在簡易表示（JellyDoll）です。ローカル空間配置は適用されますが、関節ポーズを見るには複雑度上限を上げるか常時表示にしてください。</string>
+    <string name="world_poser_target_self">自分</string>
     <string name="world_poser_timeline_add_keyframe">キーフレームを追加</string>
     <string name="world_poser_timeline_delete_keyframe">削除</string>
     <string name="world_poser_timeline_duplicate_keyframe">複製</string>
