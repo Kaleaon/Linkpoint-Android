@@ -42,6 +42,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuBoxScope
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -4674,6 +4675,38 @@ fun ThemedPopup(
             }
         }
     }
+}
+
+/**
+ * Audio-aware wrapper around Material 3 [ExposedDropdownMenuBox].
+ *
+ * Emits [UiInteractionSound.DRAWER_OPEN] when expanding the menu so exposed dropdown triggers
+ * emit consistent interface audio alongside [ThemedExposedDropdownMenu] and
+ * [ThemedDropdownMenuItem].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThemedExposedDropdownMenuBox(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    playInteractionSound: Boolean = true,
+    content: @Composable ExposedDropdownMenuBoxScope.() -> Unit,
+) {
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentExpanded by rememberUpdatedState(expanded)
+    val currentOnExpandedChange by rememberUpdatedState(onExpandedChange)
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { nextExpanded ->
+            if (playInteractionSound && nextExpanded && !currentExpanded) {
+                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+            }
+            currentOnExpandedChange(nextExpanded)
+        },
+        modifier = modifier,
+        content = content,
+    )
 }
 
 /**
