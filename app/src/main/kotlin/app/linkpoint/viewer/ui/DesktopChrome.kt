@@ -731,7 +731,11 @@ internal fun DesktopMenuButtonsRow(
                         navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
                     },
                     shape = menuBarChrome.dropdownShape,
-                    containerColor = if (isSharpBevel) cs.surface else look.panelSurface,
+                    containerColor = when {
+                        isSharpBevel -> cs.surface
+                        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> look.panelSurface.copy(alpha = 1f)
+                        else -> look.panelSurface
+                    },
                     shadowElevation = menuBarChrome.dropdownShadowElevation,
                     modifier = Modifier
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)

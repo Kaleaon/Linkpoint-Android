@@ -4323,9 +4323,14 @@ internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDrop
         } else {
             null
         }
+    val containerColor = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        look.viewportOverlaySurface.copy(alpha = 1f)
+    } else {
+        look.viewportOverlaySurface
+    }
     return ThemedDropdownContainerStyle(
         shape = look.panelShape,
-        containerColor = look.viewportOverlaySurface,
+        containerColor = containerColor,
         tonalElevation = 0.dp,
         shadowElevation = shadowElevation,
         border = border,
