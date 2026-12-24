@@ -1550,12 +1550,12 @@ class UiLocalizationCoverageTest {
             resourceLabel == "string:lsl_bridge_no_bridge_hint"
         ) {
             if (resourceLabel == "string:lsl_bridge_setup_guide_body" &&
-                lslBridgeObjectNameRegex.containsMatchIn(baseText)
+                lslBridgeObjectNameRegex.find(baseText) != null
             ) {
                 withoutExempt = lslBridgeObjectNameRegex.replace(withoutExempt, " ")
             }
             for (product in lslBridgeProductNames) {
-                if (product.containsMatchIn(baseText)) {
+                if (product.find(baseText) != null) {
                     withoutExempt = product.replace(withoutExempt, " ")
                 }
             }
@@ -1641,8 +1641,8 @@ class UiLocalizationCoverageTest {
         }
 
         if (resourceLabel == "string:lsl_bridge_setup_guide_body" &&
-            lslBridgeObjectNameRegex.containsMatchIn(baseText) &&
-            !lslBridgeObjectNameRegex.containsMatchIn(localizedText)
+            lslBridgeObjectNameRegex.find(baseText) != null &&
+            lslBridgeObjectNameRegex.find(localizedText) == null
         ) {
             violations += "$localeDirName/$fileName:$resourceLabel [lsl_bridge_object_identifier_changed] (\"$localizedText\")"
         }
