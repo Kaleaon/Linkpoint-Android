@@ -213,7 +213,8 @@ fun Modifier.audioCombinedClickable(
 /**
  * Audio-aware [toggleable] modifier that reads [LocalUiAudioFeedback] and dispatches
  * [LinkpointUiAudio.performToggle] (`TOGGLE_ON` / `TOGGLE_OFF`) by default, or the cue returned
- * by [sound] when overridden, before invoking [onValueChange] when [enabled] is `true`.
+ * by [sound] when overridden, and optional [hapticEffect] (via [rememberHapticPerformer]) before
+ * invoking [onValueChange] when [enabled] is `true`.
  */
 @Composable
 fun Modifier.audioToggleable(
@@ -222,9 +223,11 @@ fun Modifier.audioToggleable(
     role: Role? = null,
     onClickLabel: String? = null,
     sound: ((Boolean) -> UiInteractionSound?)? = null,
+    hapticEffect: ((Boolean) -> HapticEffect?)? = null,
     onValueChange: (Boolean) -> Unit,
 ): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
+    val performHaptic = rememberHapticPerformer()
     val base = if (onClickLabel != null) {
         this.semantics {
             onClick(label = onClickLabel, action = null)
@@ -242,6 +245,7 @@ fun Modifier.audioToggleable(
             } else {
                 LinkpointUiAudio.performToggle(performUiAudio, nextValue)
             }
+            hapticEffect?.invoke(nextValue)?.let(performHaptic)
             onValueChange(nextValue)
         },
     )
@@ -250,7 +254,7 @@ fun Modifier.audioToggleable(
 /**
  * Audio-aware [toggleable] modifier overload accepting explicit [interactionSource] and
  * [indication] (for controls with custom ripples or focus rings such as desktop menu items
- * and taskbar toggles).
+ * and taskbar toggles), with optional [hapticEffect] (via [rememberHapticPerformer]).
  */
 @Composable
 fun Modifier.audioToggleable(
@@ -261,9 +265,11 @@ fun Modifier.audioToggleable(
     role: Role? = null,
     onClickLabel: String? = null,
     sound: ((Boolean) -> UiInteractionSound?)? = null,
+    hapticEffect: ((Boolean) -> HapticEffect?)? = null,
     onValueChange: (Boolean) -> Unit,
 ): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
+    val performHaptic = rememberHapticPerformer()
     val base = if (onClickLabel != null) {
         this.semantics {
             onClick(label = onClickLabel, action = null)
@@ -283,6 +289,7 @@ fun Modifier.audioToggleable(
             } else {
                 LinkpointUiAudio.performToggle(performUiAudio, nextValue)
             }
+            hapticEffect?.invoke(nextValue)?.let(performHaptic)
             onValueChange(nextValue)
         },
     )

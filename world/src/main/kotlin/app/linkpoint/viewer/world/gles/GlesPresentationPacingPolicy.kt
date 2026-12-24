@@ -165,6 +165,7 @@ internal fun reportGlesFramePacingAndAdpf(
     geometryBytes: Long,
     shadowBufferBytes: Long,
     isSoftwareGlRenderer: Boolean = false,
+    gpuTelemetryAlreadyRecorded: Boolean = false,
 ): SharedFramePacingCoordinator.FrameCompletionResult {
     val frameResult = framePacing.recordRenderedFrame(
         frameTimeNanos = frameTimeNanos,
@@ -192,7 +193,11 @@ internal fun reportGlesFramePacingAndAdpf(
         geometryBytes = geometryBytes,
         shadowBufferBytes = shadowBufferBytes,
         cpuWorkNanos = frameResult.adpfCpuDurationNanos,
-        gpuWaitNanos = frameResult.measuredGpuDurationNanos,
+        gpuWaitNanos = if (gpuTelemetryAlreadyRecorded) {
+            FramePacingTelemetry.UNMEASURED_DURATION_NS
+        } else {
+            frameResult.measuredGpuDurationNanos
+        },
     )
     performanceHintController.reportActualWorkDuration(
         totalDurationNanos = frameResult.adpfTotalDurationNanos,
