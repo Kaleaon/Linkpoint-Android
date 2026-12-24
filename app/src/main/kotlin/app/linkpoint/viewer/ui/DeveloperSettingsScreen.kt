@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -370,7 +368,7 @@ internal fun DeveloperSettingsScreen(
                     )
                     ThemedSurface(
                         containerColor = cs.surfaceContainerLow,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f)),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -461,7 +459,7 @@ internal fun DeveloperSettingsScreen(
                             .testTag("dev_settings_export_session_log_button"),
                         variant = ThemedButtonVariant.TONAL,
                     ) {
-                        Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Inventory.Notecard, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.settings_developer_settings_export_session_telemetry_log_to))
                     }
@@ -509,7 +507,7 @@ internal fun DeveloperSettingsScreen(
                             .testTag("dev_open_offline_grid_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Dns, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.System.Database, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.dev_open_offline_grid))
                     }
@@ -554,7 +552,7 @@ internal fun DeveloperSettingsScreen(
             item(key = "dev_settings_perf_hint_footer") {
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLowest,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f), width = 0.75.dp),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = 0.75.dp),
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

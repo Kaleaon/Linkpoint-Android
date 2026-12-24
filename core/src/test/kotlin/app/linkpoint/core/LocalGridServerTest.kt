@@ -1161,6 +1161,53 @@ class LocalGridServerTest {
     }
 
     @Test
+    fun startingCrouchWhileStrafingAlongYBlocksLowObstacleClipping() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val lowObstacle = LocalSimPhysics.PrimCollider(
+            localId = 203L,
+            x = 130f,
+            y = 128f,
+            z = terrain + 0.175f,
+            sx = 2f,
+            sy = 2f,
+            sz = 0.35f,
+        )
+        val lowColliders = listOf(lowObstacle)
+        val standingSouthOfCurb = LocalSimPhysics.AvatarPhysicsState(
+            x = lowObstacle.x,
+            y = lowObstacle.minY - LocalSimPhysics.AVATAR_RADIUS - 0.02f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = false,
+            supportHeight = terrain,
+        )
+
+        val crouchedIntoY = LocalSimPhysics.step(
+            standingSouthOfCurb,
+            LocalSimPhysics.AvatarControlInput(
+                app.linkpoint.core.net.AgentControl.UP_NEG or app.linkpoint.core.net.AgentControl.LEFT_POS,
+            ),
+            lowColliders,
+            terrain,
+        )
+
+        assertTrue("Avatar should enter crouch", crouchedIntoY.crouching)
+        assertEquals(lowObstacle.minY - LocalSimPhysics.AVATAR_RADIUS, crouchedIntoY.y, 1e-4f)
+        assertEquals(0f, crouchedIntoY.vy, 1e-4f)
+        org.junit.Assert.assertFalse(
+            "Starting crouch must not clip into low obstacle along Y",
+            LocalSimPhysics.intersectsAnyCollider(
+                crouchedIntoY.x,
+                crouchedIntoY.y,
+                crouchedIntoY.z,
+                crouchedIntoY.halfHeight,
+                lowColliders,
+            ),
+        )
+    }
+
+    @Test
     fun sitOnPrimSitOnGroundAndStandUpUpdatePoseAndLockLocomotion() {
         val colliders = LocalGridServer.SCENE_COLLIDERS
         val start = LocalSimPhysics.AvatarPhysicsState(x = LocalGridServer.SPAWN_X, y = LocalGridServer.SPAWN_Y, z = LocalGridServer.SPAWN_Z)
@@ -5602,7 +5649,7 @@ class LocalGridServerTest {
     fun rotatedLinksetChildColliderResolvesTeleportLandingWithoutIntersection() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-local-rotated-linkset-tp").toFile()
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
@@ -5687,6 +5734,50 @@ class LocalGridServerTest {
                 "Horizontal OBB push-out should land close to the thin rotated wall (dist=$distFromRequested)",
                 distFromRequested < 1.5f,
             )
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun serveUdpDropsZeroCodedAmplificationPacketsAndStaysResponsive(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-udp-zerocode-cap").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val host = InetAddress.getByName("127.0.0.1")
+            DatagramSocket().use { attacker ->
+                for (size in listOf(1_000, 4_000)) {
+                    val payload = ByteArray(size)
+                    payload[0] = PacketFlags.ZEROCODE.toByte()
+                    payload[4] = 1
+                    payload[6] = 0x01
+                    var i = 7
+                    while (i + 1 < payload.size) {
+                        payload[i] = 0x00
+                        payload[i + 1] = 0xFF.toByte()
+                        i += 2
+                    }
+                    repeat(5) {
+                        attacker.send(DatagramPacket(payload, payload.size, host, server.endpoint.udpPort))
+                    }
+                }
+            }
+
+            // Server UDP loop must remain healthy and serve a legitimate client connection.
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "zerocode-cap"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+            val _ = session.scene.awaitSceneValue(what = "avatar present after malformed UDP packets") { scene ->
+                scene.findByFullId(agentId)
+            }
         } finally {
             val _ = runCatching { session.logout() }
             scope.cancel()

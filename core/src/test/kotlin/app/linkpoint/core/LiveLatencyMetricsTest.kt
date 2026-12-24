@@ -235,7 +235,7 @@ class LiveLatencyMetricsTest {
         )
         val report = recorder.finishAndEnforce()
         assertEquals("PASS", report.status)
-        assertEquals(125L, report.operations.single().elapsedMs)
+        assertEquals(125.0, report.operations.single().elapsedMs, 1e-6)
     }
 
     @Test
@@ -503,5 +503,71 @@ class LiveLatencyMetricsTest {
         val strictDecoded = Json.decodeFromString<LiveLatencyReport>(strictFile.readText(Charsets.UTF_8))
         assertEquals("FAIL", strictDecoded.status)
         assertNull("Unknown ping RTT must stay null", strictDecoded.lastPingRttMs)
+    }
+
+    @Test
+    fun measureAndRecordOperationNanosPreserveSubMillisecondResolution() {
+        val outDir = tempFolder.newFolder("sub-ms")
+        var fakeNanos = 10_000_000L
+        val recorder = LiveLatencyRecorder(
+            suite = "OpenSimLiveTest",
+            testName = "subMillisecondTiming",
+            outputDir = outDir,
+            monotonicMs = { fakeNanos / 1_000_000L },
+            clockUtc = { "2026-12-23T00:00:00Z" },
+            monotonicNs = { fakeNanos },
+        )
+        val result = recorder.measure("region_handshake", recorder.budgets.regionHandshakeMs) {
+            fakeNanos += 250_000L
+            "Test Isle"
+        }
+        assertEquals("Test Isle", result)
+        recorder.recordOperationNanos("capabilities", elapsedNanos = 500L, budgetMs = recorder.budgets.capabilitiesMs)
+
+        val report = recorder.finishAndEnforce()
+        val byName = report.operations.associateBy { it.name }
+        assertEquals(0.25, byName.getValue("region_handshake").elapsedMs, 1e-6)
+        assertEquals(0.001, byName.getValue("capabilities").elapsedMs, 1e-6)
+
+        val decoded = Json.decodeFromString<LiveLatencyReport>(
+            outDir.resolve("OpenSimLiveTest-subMillisecondTiming.json").readText(Charsets.UTF_8),
+        )
+        assertEquals(0.25, decoded.operations.first { it.name == "region_handshake" }.elapsedMs, 1e-6)
+        assertEquals(0.001, decoded.operations.first { it.name == "capabilities" }.elapsedMs, 1e-6)
+    }
+
+    @Test
+    fun recordCapabilityLatencyNanosPreservesSubMillisecondPrecisionAndPercentiles() {
+        val outDir = tempFolder.newFolder("cap-nanos")
+        val recorder = LiveLatencyRecorder(
+            suite = "OpenSimLiveTest",
+            testName = "capNanos",
+            outputDir = outDir,
+            monotonicMs = { 1_000L },
+            clockUtc = { "2026-12-23T00:00:00Z" },
+        )
+        recorder.recordCapabilityLatencyNanos(
+            capability = "GetTexture",
+            elapsedNanos = 1_750_000L,
+            samplesMs = listOf(1L, 2L, 3L),
+        )
+        recorder.recordCapabilityLatencyNanos(
+            capability = "EventQueueGet",
+            elapsedNanos = 450_000L,
+        )
+
+        val report = recorder.finishAndEnforce()
+        val byName = report.operations.associateBy { it.name }
+        val tex = byName.getValue("get_texture")
+        assertEquals(1.75, tex.elapsedMs, 1e-6)
+        assertEquals(2L, tex.p50Ms)
+        assertEquals(3L, tex.p95Ms)
+        assertTrue(tex.withinBudget)
+
+        val eq = byName.getValue("event_queue_get")
+        assertEquals(0.45, eq.elapsedMs, 1e-6)
+        assertEquals(0L, eq.p50Ms)
+        assertEquals(0L, eq.p95Ms)
+        assertTrue(eq.withinBudget)
     }
 }

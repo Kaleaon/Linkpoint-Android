@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -758,7 +757,7 @@ fun InventoryTexturePreviewDialog(
             ThemedSurface(
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f), width = layout.borderWidth),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = layout.borderWidth),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
@@ -917,7 +916,7 @@ fun InventoryTexturePreviewDialog(
                     }
                     ThemedHudChip(
                         label = stringResource(R.string.commerce_inv_alpha_chip),
-                        icon = Icons.Filled.GridOn,
+                        icon = LinkpointIcons.World.GridNetwork,
                         checked = showCheckerboard,
                         onClick = { showCheckerboard = !showCheckerboard },
                         modifier = Modifier.testTag("texture_preview_checkerboard_toggle"),

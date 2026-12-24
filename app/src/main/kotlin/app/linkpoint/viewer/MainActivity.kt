@@ -863,12 +863,19 @@ class MainActivity :
                 host.setRenderEngineBackend(app.linkpoint.viewer.world.RenderEngineBackend.FILAMENT)
                 inferredFilamentApi = app.linkpoint.viewer.world.FilamentGraphicsApi.VULKAN
             } else {
-                val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
-                host.setRenderEngineBackend(backend)
+                // Unknown benchmark values leave the persisted preference
+                // unchanged; byKey would silently reset it to the default.
+                app.linkpoint.viewer.world.RenderEngineBackend.entries
+                    .firstOrNull { it.key.equals(normalizedBackend, ignoreCase = true) }
+                    ?.let { backend -> host.setRenderEngineBackend(backend) }
             }
         }
-        val resolvedFilamentApi = rawFilamentApiExtra?.let {
-            app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(it)
+        val resolvedFilamentApi = rawFilamentApiExtra?.let { rawApi ->
+            // Unknown benchmark values leave the persisted preference
+            // unchanged (falling through to any backend-inferred API);
+            // byKey would silently reset a pinned API to AUTO.
+            app.linkpoint.viewer.world.FilamentGraphicsApi.entries
+                .firstOrNull { it.key.equals(rawApi, ignoreCase = true) }
         } ?: inferredFilamentApi
         resolvedFilamentApi?.let { api ->
             host.setFilamentGraphicsApi(api)
@@ -935,12 +942,7 @@ internal fun resolveApplicationLabel(
     packageManager: PackageManager,
     packageName: String,
 ): String? = runCatching {
-    val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        packageManager.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
-    } else {
-        @Suppress("DEPRECATION")
-        packageManager.getApplicationInfo(packageName, 0)
-    }
+    val appInfo = packageManager.getApplicationInfoCompat(packageName)
     packageManager.getApplicationLabel(appInfo).toString().trim().takeIf { it.isNotEmpty() }
 }.getOrNull()
 

@@ -6,6 +6,42 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
+ * Viewport orientation profile for persisted 2D HUD cluster coordinates.
+ *
+ * [PORTRAIT] applies whenever viewport height is greater than or equal to width (including
+ * square or unspecified dimensions). [LANDSCAPE] applies when viewport width exceeds height.
+ */
+enum class Hud2dLayoutOrientation(
+    val key: String,
+) {
+    PORTRAIT("portrait"),
+    LANDSCAPE("landscape"),
+    ;
+
+    companion object {
+        val DEFAULT: Hud2dLayoutOrientation = PORTRAIT
+
+        fun fromViewport(
+            viewportWidthDp: Float,
+            viewportHeightDp: Float,
+        ): Hud2dLayoutOrientation = if (
+            viewportWidthDp.isFinite() &&
+            viewportHeightDp.isFinite() &&
+            viewportWidthDp > viewportHeightDp
+        ) {
+            LANDSCAPE
+        } else {
+            PORTRAIT
+        }
+
+        fun fromKey(key: String?): Hud2dLayoutOrientation = entries.firstOrNull {
+            it.key.equals(key?.trim(), ignoreCase = true) ||
+                it.name.equals(key?.trim(), ignoreCase = true)
+        } ?: DEFAULT
+    }
+}
+
+/**
  * Identifiers for the six independently positionable 2D World HUD clusters.
  */
 enum class Hud2dClusterId(
@@ -177,6 +213,7 @@ data class HudOverlayLayoutSettings(
     val topPadding: Float = DEFAULT_PADDING,
     val bottomPadding: Float = DEFAULT_PADDING,
     val clusterPositions: Map<Hud2dClusterId, Hud2dClusterPosition> = emptyMap(),
+    val landscapeClusterPositions: Map<Hud2dClusterId, Hud2dClusterPosition> = emptyMap(),
     val topEssentialsScale: Float = DEFAULT_CLUSTER_SCALE,
     val movementPadScale: Float = DEFAULT_CLUSTER_SCALE,
     val actionClusterScale: Float = DEFAULT_CLUSTER_SCALE,
@@ -196,6 +233,7 @@ data class HudOverlayLayoutSettings(
         topPadding = clampPadding(topPadding),
         bottomPadding = clampPadding(bottomPadding),
         clusterPositions = normalizeClusterPositions(clusterPositions),
+        landscapeClusterPositions = normalizeClusterPositions(landscapeClusterPositions),
         topEssentialsScale = clampClusterScale(topEssentialsScale),
         movementPadScale = clampClusterScale(movementPadScale),
         actionClusterScale = clampClusterScale(actionClusterScale),
@@ -211,6 +249,7 @@ data class HudOverlayLayoutSettings(
             topPadding < EPSILON &&
             bottomPadding < EPSILON &&
             clusterPositions.isEmpty() &&
+            landscapeClusterPositions.isEmpty() &&
             abs(topEssentialsScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(movementPadScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(actionClusterScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
@@ -220,7 +259,23 @@ data class HudOverlayLayoutSettings(
             oneHandedMode == OneHandedHudMode.DEFAULT
 
     val hasCustomClusterPositions: Boolean
-        get() = clusterPositions.isNotEmpty()
+        get() = clusterPositions.isNotEmpty() || landscapeClusterPositions.isNotEmpty()
+
+    fun clusterPositionsFor(
+        orientation: Hud2dLayoutOrientation,
+    ): Map<Hud2dClusterId, Hud2dClusterPosition> = when (orientation) {
+        Hud2dLayoutOrientation.PORTRAIT -> clusterPositions
+        Hud2dLayoutOrientation.LANDSCAPE -> landscapeClusterPositions
+    }
+
+    fun clusterPositionFor(
+        clusterId: Hud2dClusterId,
+        orientation: Hud2dLayoutOrientation,
+    ): Hud2dClusterPosition? = clusterPositionsFor(orientation)[clusterId]
+
+    fun hasCustomClusterPositions(
+        orientation: Hud2dLayoutOrientation,
+    ): Boolean = clusterPositionsFor(orientation).isNotEmpty()
 
     val globalScalePercent: Int
         get() = (normalized().globalScale * 100f).roundToInt()
@@ -288,27 +343,42 @@ data class HudOverlayLayoutSettings(
         oneHandedMode = oneHandedMode.swapped(),
     ).normalized()
 
+    fun withClusterPositions(
+        positions: Map<Hud2dClusterId, Hud2dClusterPosition>,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ): HudOverlayLayoutSettings = when (orientation) {
+        Hud2dLayoutOrientation.PORTRAIT -> copy(clusterPositions = positions).normalized()
+        Hud2dLayoutOrientation.LANDSCAPE -> copy(landscapeClusterPositions = positions).normalized()
+    }
+
     fun withClusterPosition(
         clusterId: Hud2dClusterId,
         position: Hud2dClusterPosition,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
     ): HudOverlayLayoutSettings {
         if (!position.isFinite) return normalized()
-        val updated = LinkedHashMap(clusterPositions)
+        val updated = LinkedHashMap(clusterPositionsFor(orientation))
         updated[clusterId] = position.clamped()
-        return copy(clusterPositions = updated).normalized()
+        return withClusterPositions(updated, orientation)
     }
 
-    fun withoutClusterPosition(clusterId: Hud2dClusterId): HudOverlayLayoutSettings {
-        if (clusterId !in clusterPositions) return normalized()
-        val updated = LinkedHashMap(clusterPositions)
+    fun withoutClusterPosition(
+        clusterId: Hud2dClusterId,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ): HudOverlayLayoutSettings {
+        val current = clusterPositionsFor(orientation)
+        if (clusterId !in current) return normalized()
+        val updated = LinkedHashMap(current)
         updated.remove(clusterId)
-        return copy(clusterPositions = updated).normalized()
+        return withClusterPositions(updated, orientation)
     }
 
-    fun withClearedClusterPositions(): HudOverlayLayoutSettings = if (clusterPositions.isEmpty()) {
+    fun withClearedClusterPositions(
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ): HudOverlayLayoutSettings = if (clusterPositionsFor(orientation).isEmpty()) {
         normalized()
     } else {
-        copy(clusterPositions = emptyMap()).normalized()
+        withClusterPositions(emptyMap(), orientation)
     }
 
     companion object {

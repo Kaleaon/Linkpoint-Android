@@ -24,14 +24,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1045,7 +1042,7 @@ private fun ProfileActionBar(
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.social_profile_find_on_map)) },
                             leadingIcon = {
-                                Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = null, modifier = Modifier.size(18.dp))
                             },
                             enabled = isConnected && canLocateFriend,
                             onClick = onFindOnMap,
@@ -1121,7 +1118,7 @@ private fun ProfileActionBar(
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.social_profile_tab_classifieds)) },
                     leadingIcon = {
-                        Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
                     enabled = canShareProfile,
                     onClick = onOpenClassifieds,
@@ -1132,7 +1129,7 @@ private fun ProfileActionBar(
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.social_profile_tab_notes)) },
                     leadingIcon = {
-                        Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
                     enabled = canShareProfile,
                     onClick = onOpenNotes,
@@ -1359,30 +1356,18 @@ private fun ProfileGroupsCard(
             .testTag("profile_card_groups"),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
-        if (groupNames.isEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedSectionTitle(
-                    title = stringResource(R.string.social_profile_card_groups),
-                    modifier = Modifier.weight(1f),
-                )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.social_profile_card_groups))
+            if (groupNames.isEmpty()) {
                 Text(
                     text = stringResource(R.string.social_profile_groups_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                ThemedSectionTitle(stringResource(R.string.social_profile_card_groups))
+            } else {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1429,24 +1414,17 @@ private fun ProfileRezzedCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedSectionTitle(
-                    title = stringResource(R.string.social_profile_card_rezzed),
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(
-                        R.string.social_profile_born_on,
-                        profile.bornOn.takeIf { it.isNotBlank() } ?: "—",
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                )
-            }
+            ThemedSectionTitle(
+                title = stringResource(R.string.social_profile_card_rezzed),
+            )
+            Text(
+                text = stringResource(
+                    R.string.social_profile_born_on,
+                    profile.bornOn.takeIf { it.isNotBlank() } ?: "—",
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.primary,
+            )
             if (partnerId != null) {
                 val resolvedPartner = partnerName?.takeIf { it.isNotBlank() } ?: partnerId.toString()
                 ThemedButton(

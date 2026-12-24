@@ -279,6 +279,7 @@ class HudOverlayContrastAndSafeAreaTest {
             "standard" to LayoutPacks.DEFAULT,
             "void" to LayoutPacks.LCARS,
             "brutalist" to LayoutPacks.BRUTALIST,
+            "m3_expressive" to LayoutPacks.M3_EXPRESSIVE,
         )
         val backdrops = listOf(
             "black" to Color.Black,
@@ -296,6 +297,14 @@ class HudOverlayContrastAndSafeAreaTest {
                 val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
                 val tag = "${palette.key}+$modeName"
 
+                val expectedBaseSurface = if (layout == LayoutPacks.M3_EXPRESSIVE) {
+                    cs.surfaceContainerHigh
+                } else {
+                    cs.surfaceContainer
+                }
+                if (hudSurface.copy(alpha = 1f) != expectedBaseSurface.copy(alpha = 1f)) {
+                    failures += "$tag: hudOverlaySurface base RGB ${hudSurface.copy(alpha = 1f)} != expected ${expectedBaseSurface.copy(alpha = 1f)}"
+                }
                 if (layout == LayoutPacks.BRUTALIST) {
                     if (hudSurface.alpha < 1.0f - 0.0001f) {
                         failures += "$tag: Brutalist hudOverlaySurface alpha ${hudSurface.alpha} != 1.0f"
@@ -521,6 +530,7 @@ class HudOverlayContrastAndSafeAreaTest {
             LayoutPacks.LCARS,
             LayoutPacks.WIN95,
             LayoutPacks.SKEUOMORPH,
+            LayoutPacks.M3_EXPRESSIVE,
             LayoutPacks.BRUTALIST,
         )
         val chatPacks = LayoutPacks.ALL.filter {
@@ -686,6 +696,7 @@ class HudOverlayContrastAndSafeAreaTest {
 
     @Test
     fun joystickRingsAndTicksMaintainChromeContrastOverBlackAndWhiteBackdrops() {
+        assertEquals(64, Palettes.ALL.size)
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette)
             val extra = buildLinkpointExtraColors(palette)
@@ -709,6 +720,31 @@ class HudOverlayContrastAndSafeAreaTest {
                     style.outerHalo,
                 )
                 assertDualLayerSceneContrast(
+                    "${palette.key} joystick frosted outer (pressed=$pressed, run=$runDetent)",
+                    style.frostedOuterBorder,
+                    style.frostedOuterHalo,
+                )
+                assertDualLayerSceneContrast(
+                    "${palette.key} joystick frosted outer over tint (pressed=$pressed, run=$runDetent)",
+                    style.frostedOuterBorder,
+                    style.frostedOuterHalo,
+                    baseFill = style.frostedBaseTint,
+                )
+                val frostedEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = style.frostedBaseTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = JOYSTICK_FROSTED_REFRACTION_STRENGTH,
+                )
+                for ((idx, envBg) in frostedEnvelope.withIndex()) {
+                    val borderRatio = ColorContrast.contrastRatio(style.frostedOuterBorder, envBg)
+                    assertTrue(
+                        "${palette.key} joystick frostedOuterBorder (pressed=$pressed, run=$runDetent, env=$idx): " +
+                            "contrast $borderRatio < ${ColorContrast.WCAG_AA_CHROME}",
+                        borderRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+                assertDualLayerSceneContrast(
                     "${palette.key} joystick runGuide (pressed=$pressed, run=$runDetent)",
                     style.runGuideRing,
                     style.guideHalo,
@@ -720,6 +756,28 @@ class HudOverlayContrastAndSafeAreaTest {
                     style.tickHalo,
                     baseFill = style.baseFill,
                 )
+                val knobBackgrounds = when {
+                    runDetent -> listOf(cs.tertiaryContainer)
+
+                    pressed -> listOf(cs.primaryContainer)
+
+                    else -> {
+                        val idleKnobFill = cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
+                        frostedEnvelope.map { envBg -> compositeOver(idleKnobFill, envBg) } +
+                            listOf(Color.Black, Color.White).map { scene ->
+                                compositeOver(idleKnobFill, compositeOver(style.baseFill, scene))
+                            } +
+                            cs.surfaceContainerHigh.copy(alpha = 1f)
+                    }
+                }
+                for ((idx, knobBg) in knobBackgrounds.withIndex()) {
+                    val dotRatio = ColorContrast.contrastRatio(style.knobCenterDot, knobBg)
+                    assertTrue(
+                        "${palette.key} joystick knobCenterDot (pressed=$pressed, run=$runDetent, bg=$idx): " +
+                            "contrast $dotRatio < ${ColorContrast.WCAG_AA_CHROME}",
+                        dotRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
         }
     }

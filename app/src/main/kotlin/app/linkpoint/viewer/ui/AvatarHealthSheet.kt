@@ -12,14 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -94,6 +92,7 @@ fun AvatarHealthSheet(
     },
     onOpenAnimationExplorer: () -> Unit = {},
 ) {
+    LocalOutfitsRecompositionObserver.current?.onAvatarHealthSheetComposed()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -107,21 +106,21 @@ fun AvatarHealthSheet(
     val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val hasAttachmentResourcesCap = !capabilities["AttachmentResources"].isNullOrBlank()
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-    val objectProps by host.session.objectProperties.collectAsStateWithLifecycle()
-    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val initialLocalProps = remember(host) { host.filterLocalAttachmentObjectProperties() }
+    val localAttachmentProps by host.localAttachmentObjectProperties.collectAsStateWithLifecycle(initialValue = initialLocalProps)
     val scriptControls by host.session.scriptControls.collectAsStateWithLifecycle()
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
     val selfComplexity = remember(
         rendererSelfComplexity,
-        structuralRevision,
+        selfAttachmentRevision,
         maxAvatarComplexity,
-        objectProps,
+        localAttachmentProps,
         selfId,
     ) {
-        host.resolveSelfAvatarComplexity(rendererSelfComplexity)
+        host.resolveSelfAvatarComplexity(rendererSelfComplexity, localAttachmentProps)
     }
     var showAllComplexityAttachments by remember { mutableStateOf(false) }
     val snapshot = remember(appearanceRevision, scriptControls, connState) {
@@ -269,7 +268,7 @@ fun AvatarHealthSheet(
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
-                icon = Icons.Filled.AccessibilityNew,
+                icon = LinkpointIcons.Avatar.Stand,
                 title = stringResource(R.string.world_avatar_health_reset_skeleton_title),
                 subtitle = stringResource(R.string.world_avatar_health_reset_skeleton_subtitle),
                 onClick = {
@@ -280,7 +279,7 @@ fun AvatarHealthSheet(
             )
             ThemedHorizontalDivider()
             AvatarHealthActionRow(
-                icon = Icons.Filled.Sync,
+                icon = LinkpointIcons.Status.Loading,
                 title = stringResource(R.string.world_avatar_health_refresh_attachments_title),
                 subtitle = stringResource(R.string.world_avatar_health_refresh_attachments_subtitle),
                 onClick = { setRecoveryStatus(host.refreshAttachmentsForRecovery().formatLocalized(context)) },
@@ -392,7 +391,7 @@ fun AvatarHealthSheet(
                             val resolvedName = resolveComplexityAttachmentName(
                                 entry = entry,
                                 host = host,
-                                inv = inv,
+                                inv = host.session.inventory.value,
                             )
                             val pointLabel = if (entry.attachmentPoint > 0) {
                                 AttachmentPoints.nameOf(entry.attachmentPoint)

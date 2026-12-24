@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.StudioProjectStore
 import app.linkpoint.viewer.ui.BuildEditKind
@@ -24,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.FileOutputStream
+import java.util.UUID
 
 class BuildStudioUndoJournalTest {
 
@@ -121,10 +123,30 @@ class BuildStudioUndoJournalTest {
         assertNull(cache.get(30L))
     }
 
+    @Test
+    fun sculptInfoPersistsThroughUndoJournalRoundTrip() {
+        val store = StudioProjectStore(projectDir = tempFolder.newFolder("undo-sculpt-journal"))
+        val journal = BuildStudioUndoJournal(store = store, debounceMs = 0L)
+
+        val sculptAssetId = UUID.randomUUID()
+        val sculpt = SculptInfo(assetId = sculptAssetId, type = 2 or 0x80)
+        val before = sampleSnapshot(x = 128f, hollow = 0f, kind = BuildEditKind.SHAPE, sculpt = null)
+        val after = sampleSnapshot(x = 128f, hollow = 0f, kind = BuildEditKind.SHAPE, sculpt = sculpt)
+
+        journal.appendTransition(localId = 88L, before = before, after = after)
+
+        val restored = BuildStudioUndoJournal(store = store, debounceMs = 0L).restoreAllHistories()
+        val stack = restored[88L]
+        assertTrue("Expected restored stack for localId 88", stack != null)
+        assertEquals(sculpt, stack!!.current?.sculpt)
+        assertNull(stack.undo()?.sculpt)
+    }
+
     private fun sampleSnapshot(
         x: Float,
         hollow: Float,
         kind: BuildEditKind,
+        sculpt: SculptInfo? = null,
     ): BuildObjectSnapshot = BuildObjectSnapshot(
         position = Vec3(x, 128f, 24f),
         rotationEulerDeg = Vec3(0f, 0f, 45f),
@@ -162,5 +184,6 @@ class BuildStudioUndoJournalTest {
         ),
         sale = BuildSaleSnapshot(saleType = 0, salePrice = 0),
         kind = kind,
+        sculpt = sculpt,
     )
 }

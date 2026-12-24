@@ -1,15 +1,23 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ActiveForegroundAlphaScanner
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveMacAquaHudChipGel
+import app.linkpoint.viewer.ui.components.resolveMacAquaSegmentedTabGel
+import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
+import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveProfileHeroBannerColors
+import app.linkpoint.viewer.ui.resolveRadialPieSliceColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -517,10 +525,12 @@ class BannerAndForegroundContrastGuardrailTest {
                 // Good: opaque foregrounds
                 Text(text = "Ok", color = cs.onPrimaryContainer)
                 Icon(imageVector = Icons.Filled.BugReport, contentDescription = null, tint = cs.onSurfaceVariant)
-                // Good: disabled states
+                // Bad: raw alpha on disabled foreground states (must use ThemedControlStateTokens instead)
                 Text(text = "Disabled", color = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.38f))
                 Icon(imageVector = Icons.Filled.BugReport, contentDescription = null, tint = if (enabled) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.5f))
-                val colors = ButtonDefaults.buttonColors(disabledContentColor = cs.onSurface.copy(alpha = 0.38f))
+                // Good: opaque ThemedControlStateTokens disabled foregrounds
+                Text(text = "DisabledToken", color = if (enabled) cs.onSurface else stateTokens.listRowDisabledTitleColor)
+                Icon(imageVector = Icons.Filled.BugReport, contentDescription = null, tint = if (enabled) cs.primary else stateTokens.iconButtonDisabledContentColor)
                 // Good: borders, dividers, and surface tints
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
                 HorizontalDivider(
@@ -538,10 +548,12 @@ class BannerAndForegroundContrastGuardrailTest {
             """.trimIndent()
 
         val violations = ActiveForegroundAlphaScanner.scanSource("SampleScreen.kt", sample)
-        assertEquals("Expected exactly 3 active foreground alpha violations, got: $violations", 3, violations.size)
+        assertEquals("Expected exactly 5 foreground alpha violations, got: $violations", 5, violations.size)
         assertEquals(7, violations[0].lineNumber)
         assertEquals(11, violations[1].lineNumber)
         assertEquals(16, violations[2].lineNumber)
+        assertEquals(22, violations[3].lineNumber)
+        assertEquals(23, violations[4].lineNumber)
     }
 
     @Test
@@ -574,7 +586,7 @@ class BannerAndForegroundContrastGuardrailTest {
                 } else {
                     cs.onSurfaceVariant
                 }
-                // Good: disabled if-assignment remains permitted
+                // Bad: raw alpha on disabled if-assignment must also be rejected
                 val disabledSecondaryColor = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.38f)
                 // Good: non-foreground background tint on alias remains permitted
                 Box(modifier = Modifier.background(rangeOnAccent.copy(alpha = 0.15f)))
@@ -589,8 +601,8 @@ class BannerAndForegroundContrastGuardrailTest {
 
         val violations = ActiveForegroundAlphaScanner.scanSource("HardenedSample.kt", normalizedSample)
         assertEquals(
-            "Expected exactly 5 active foreground alpha violations, got: $violations",
-            5,
+            "Expected exactly 6 foreground alpha violations, got: $violations",
+            6,
             violations.size,
         )
         assertEquals(11, violations[0].lineNumber)
@@ -598,6 +610,201 @@ class BannerAndForegroundContrastGuardrailTest {
         assertEquals(15, violations[2].lineNumber)
         assertEquals(19, violations[3].lineNumber)
         assertEquals(23, violations[4].lineNumber)
+        assertEquals(28, violations[5].lineNumber)
+    }
+
+    @Test
+    fun disabledControlStateTokensAndHudOverlaysMeetWcagChromeContrastAcrossAll128Modes() {
+        assertEquals(64, Palettes.ALL.size)
+        val sceneBackdrops = listOf(
+            "black" to Color(red = 0f, green = 0f, blue = 0f, alpha = 1f),
+            "sky" to Color(red = 184f / 255f, green = 220f / 255f, blue = 1f, alpha = 1f),
+            "white" to Color(red = 1f, green = 1f, blue = 1f, alpha = 1f),
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in auditedModes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, extra)
+                val tokens = ThemedControlStateTokens.resolve(look, cs, extra.trackFill)
+                val tag = "${palette.key}+$modeName"
+
+                val surfaceOpaque = cs.surface.copy(alpha = 1f)
+                val cardSurfaceOpaque = ColorContrast.compositeOver(look.cardSurface, surfaceOpaque)
+                val dropdownSurfaceOpaque = ColorContrast.compositeOver(look.panelSurface, surfaceOpaque)
+                val surfaceContainerOpaque = ColorContrast.compositeOver(cs.surfaceContainer, surfaceOpaque)
+                val surfaceContainerHighOpaque = ColorContrast.compositeOver(cs.surfaceContainerHigh, surfaceOpaque)
+
+                if (tokens.hudDisabledContainerColor.alpha < look.hudOverlaySurfaceAlpha - 1e-4f) {
+                    failures += "$tag: hudDisabledContainerColor alpha ${tokens.hudDisabledContainerColor.alpha} < ${look.hudOverlaySurfaceAlpha}"
+                }
+                if (tokens.hudDisabledContentColor.alpha < 1f) {
+                    failures += "$tag: hudDisabledContentColor must be opaque"
+                }
+                if (tokens.hudDisabledBorderColor.alpha < 1f) {
+                    failures += "$tag: hudDisabledBorderColor must be opaque"
+                }
+
+                for ((backdropName, backdrop) in sceneBackdrops) {
+                    val compositedHud = ColorContrast.compositeOver(tokens.hudDisabledContainerColor, backdrop)
+                    checkContrast(
+                        failures = failures,
+                        label = "$tag hudDisabledContentColor over $backdropName",
+                        fg = tokens.hudDisabledContentColor,
+                        bg = compositedHud,
+                        minRatio = ColorContrast.WCAG_AA_CHROME,
+                    )
+                    checkContrast(
+                        failures = failures,
+                        label = "$tag hudDisabledBorderColor over $backdropName",
+                        fg = tokens.hudDisabledBorderColor,
+                        bg = compositedHud,
+                        minRatio = 2.0,
+                    )
+                }
+
+                // Radial pie disabled slices over all 3 backdrops (standard + opaque fallback)
+                for (glassEnabled in listOf(true, false)) {
+                    val pie = resolveRadialPieSliceColors(
+                        colorScheme = cs,
+                        extra = extra,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                        stateTokens = tokens,
+                    )
+                    for ((backdropName, backdrop) in sceneBackdrops) {
+                        val compositedSlice = ColorContrast.compositeOver(pie.disabledFill, backdrop)
+                        checkContrast(
+                            failures = failures,
+                            label = "$tag radialPie disabledText (glass=$glassEnabled) over $backdropName",
+                            fg = pie.disabledText,
+                            bg = compositedSlice,
+                            minRatio = ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                }
+
+                // Destructive disabled tokens
+                for ((bgName, bg) in listOf(
+                    "cardSurface" to cardSurfaceOpaque,
+                    "surface" to surfaceOpaque,
+                    "dropdown" to dropdownSurfaceOpaque,
+                )) {
+                    checkContrast(
+                        failures = failures,
+                        label = "$tag destructiveDisabledContentColor on $bgName",
+                        fg = tokens.destructiveDisabledContentColor,
+                        bg = bg,
+                        minRatio = ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+                for ((bgName, bg) in listOf(
+                    "cardSurface" to cardSurfaceOpaque,
+                    "surface" to surfaceOpaque,
+                )) {
+                    checkContrast(
+                        failures = failures,
+                        label = "$tag destructiveDisabledBorderColor on $bgName",
+                        fg = tokens.destructiveDisabledBorderColor,
+                        bg = bg,
+                        minRatio = 2.0,
+                    )
+                }
+
+                // List row disabled titles/icons & iconButtonDisabledContentColor across container surfaces
+                for ((bgName, bg) in listOf(
+                    "surface" to surfaceOpaque,
+                    "cardSurface" to cardSurfaceOpaque,
+                    "dropdown" to dropdownSurfaceOpaque,
+                    "surfaceContainer" to surfaceContainerOpaque,
+                    "surfaceContainerHigh" to surfaceContainerHighOpaque,
+                )) {
+                    checkContrast(
+                        failures = failures,
+                        label = "$tag listRowDisabledTitleColor on $bgName",
+                        fg = tokens.listRowDisabledTitleColor,
+                        bg = bg,
+                        minRatio = ColorContrast.WCAG_AA_CHROME,
+                    )
+                    checkContrast(
+                        failures = failures,
+                        label = "$tag listRowDisabledIconColor on $bgName",
+                        fg = tokens.listRowDisabledIconColor,
+                        bg = bg,
+                        minRatio = ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+                for ((bgName, bg) in listOf(
+                    "surface" to surfaceOpaque,
+                    "cardSurface" to cardSurfaceOpaque,
+                    "surfaceContainer" to surfaceContainerOpaque,
+                    "surfaceContainerHigh" to surfaceContainerHighOpaque,
+                )) {
+                    checkContrast(
+                        failures = failures,
+                        label = "$tag iconButtonDisabledContentColor on $bgName",
+                        fg = tokens.iconButtonDisabledContentColor,
+                        bg = bg,
+                        minRatio = ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+
+                // Mac Aqua gel disabled HUD chip & segmented tab
+                val disabledGelChip = resolveMacAquaHudChipGel(
+                    accent = cs.primary,
+                    preferredForeground = cs.onPrimary,
+                    colorScheme = cs,
+                    specularHighlight = extra.specularHighlight,
+                    enabled = false,
+                )
+                val disabledGelTab = resolveMacAquaSegmentedTabGel(
+                    containerColor = look.segActiveContainer,
+                    contentColor = look.segActiveContent,
+                    primary = cs.primary,
+                    scrim = cs.scrim,
+                    onSurface = cs.onSurface,
+                    specularHighlight = extra.specularHighlight,
+                    enabled = false,
+                    surface = cs.surface,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "$tag macAquaHudChip disabled vs base",
+                    fg = disabledGelChip.contentColor!!,
+                    bg = disabledGelChip.base,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "$tag macAquaHudChip disabled vs specularPeak",
+                    fg = disabledGelChip.contentColor,
+                    bg = disabledGelChip.specularPeakSurface,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "$tag macAquaSegmentedTab disabled vs base",
+                    fg = disabledGelTab.contentColor!!,
+                    bg = disabledGelTab.base,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "$tag macAquaSegmentedTab disabled vs specularPeak",
+                    fg = disabledGelTab.contentColor,
+                    bg = disabledGelTab.specularPeakSurface,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+
+        assertTrue(
+            "Disabled token contrast failures across 128 modes (${failures.size}):\n" +
+                failures.take(30).joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 
     @Test
@@ -622,6 +829,173 @@ class BannerAndForegroundContrastGuardrailTest {
         } finally {
             val _ = tempRoot.deleteRecursively()
         }
+    }
+
+    @Test
+    fun resolveInteractiveBorderColorClampsTranslucentBordersAcrossAll128Modes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in auditedModes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val lp = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, lp)
+                val surfaces = listOf(look.cardContrastSurface, look.panelSurface)
+                val tag = "${palette.key}+$modeName"
+
+                assertEquals(
+                    "$tag: Color.Transparent must remain unchanged",
+                    Color.Transparent,
+                    ColorContrast.resolveInteractiveBorderColor(Color.Transparent, surfaces),
+                )
+                assertEquals(
+                    "$tag: opaque outlineVariant must remain unchanged",
+                    cs.outlineVariant,
+                    ColorContrast.resolveInteractiveBorderColor(cs.outlineVariant, surfaces),
+                )
+
+                for (alpha in listOf(0.20f, 0.35f, 0.55f)) {
+                    val requested = cs.outlineVariant.copy(alpha = alpha)
+                    val resolved = ColorContrast.resolveInteractiveBorderColor(requested, surfaces)
+                    for (surface in surfaces) {
+                        val ratio = ColorContrast.compositedContrastRatio(resolved, surface)
+                        if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                            failures += "$tag alpha=$alpha: composited ratio ${"%.2f".format(ratio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "ColorContrast.resolveInteractiveBorderColor failed 3.0:1 across 128 modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun themeBorderHelpersAndHudBorderAlphasMeetWcagNonTextContrastAcrossAll128Modes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+        val layoutsToCheck = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "liquid_glass" to LayoutPacks.LIQUID_GLASS,
+            "void" to LayoutPacks.LCARS,
+        )
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in layoutsToCheck) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val lp = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, lp)
+                val tag = "${palette.key}+$modeName"
+                val lowAlphaBorder = cs.outlineVariant.copy(alpha = 0.35f)
+                val targetSurfaces = listOf(
+                    "cardContrastSurface" to look.cardContrastSurface,
+                    "panelSurface" to look.panelSurface,
+                )
+
+                // 1. ResolvedLook.borderStroke clamps translucent borders, preserves Color.Transparent and disabled opt-out
+                val strokeColor = (look.borderStroke(lowAlphaBorder).brush as SolidColor).value
+                for ((surfaceName, surface) in targetSurfaces) {
+                    val ratio = ColorContrast.compositedContrastRatio(strokeColor, surface)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag borderStroke vs $surfaceName: ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+                assertEquals(
+                    "$tag: borderStroke(Color.Transparent) must preserve Color.Transparent",
+                    Color.Transparent,
+                    (look.borderStroke(Color.Transparent).brush as SolidColor).value,
+                )
+                assertEquals(
+                    "$tag: borderStroke(enforceContrast = false) must preserve disabled dimming",
+                    lowAlphaBorder,
+                    (look.borderStroke(lowAlphaBorder, enforceContrast = false).brush as SolidColor).value,
+                )
+
+                // 2. resolveThemedBorderSpec clamps translucent borders
+                val spec = resolveThemedBorderSpec(look = look, color = lowAlphaBorder)
+                for ((surfaceName, surface) in targetSurfaces) {
+                    val ratio = ColorContrast.compositedContrastRatio(spec.color, surface)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag resolveThemedBorderSpec vs $surfaceName: ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                // 3. resolveThemedSurfaceStyle clamps both borderColor and BorderStroke
+                val styleFromColor = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    borderColor = lowAlphaBorder,
+                    allowRuleBorderRouting = false,
+                )
+                val surfaceColorBorder = (styleFromColor.border!!.brush as SolidColor).value
+                for ((surfaceName, surface) in targetSurfaces) {
+                    val ratio = ColorContrast.compositedContrastRatio(surfaceColorBorder, surface)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag resolveThemedSurfaceStyle(borderColor) vs $surfaceName: ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                val styleFromStroke = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    border = BorderStroke(1.dp, lowAlphaBorder),
+                    allowRuleBorderRouting = false,
+                )
+                val surfaceStrokeBorder = (styleFromStroke.border!!.brush as SolidColor).value
+                for ((surfaceName, surface) in targetSurfaces) {
+                    val ratio = ColorContrast.compositedContrastRatio(surfaceStrokeBorder, surface)
+                    if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag resolveThemedSurfaceStyle(border) vs $surfaceName: ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                // 4. Disabled dimming in resolveThemedClickableSurfaceColors remains intact
+                val disabledColors = resolveThemedClickableSurfaceColors(
+                    enabled = false,
+                    color = look.cardSurface,
+                    contentColor = look.cardContentColor,
+                    border = styleFromColor.border,
+                )
+                val disabledAlpha = (disabledColors.border!!.brush as SolidColor).value.alpha
+                assertEquals(
+                    "$tag: disabled clickable surface border must apply DISABLED_ALPHA",
+                    surfaceColorBorder.alpha * ThemedControlStateTokens.DISABLED_ALPHA,
+                    disabledAlpha,
+                    0.005f,
+                )
+
+                // 5. HUD banner and overlay border alphas meet >= 3.0:1 across all modes
+                val hudSurfaces = listOf(
+                    "cardContrastSurface" to look.cardContrastSurface,
+                    "panelSurface" to look.panelSurface,
+                    "surfaceContainer" to cs.surfaceContainer,
+                    "background" to cs.background,
+                )
+                val hudBannerBorder = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha)
+                val hudOverlayBorder = cs.outlineVariant.copy(alpha = look.hudOverlayBorderAlpha)
+                for ((surfaceName, surface) in hudSurfaces) {
+                    val bannerRatio = ColorContrast.compositedContrastRatio(hudBannerBorder, surface)
+                    if (bannerRatio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag hudBannerBorderAlpha=${look.hudBannerBorderAlpha} vs $surfaceName: ${"%.2f".format(bannerRatio)}:1 < 3.0:1"
+                    }
+                    val overlayRatio = ColorContrast.compositedContrastRatio(hudOverlayBorder, surface)
+                    if (overlayRatio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag hudOverlayBorderAlpha=${look.hudOverlayBorderAlpha} vs $surfaceName: ${"%.2f".format(overlayRatio)}:1 < 3.0:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Theme border helpers or HUD border alphas failed 3.0:1 across canonical modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 
     private fun checkContrast(

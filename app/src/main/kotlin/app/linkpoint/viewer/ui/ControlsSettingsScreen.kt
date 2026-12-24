@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -222,7 +221,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     }
 
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val showController = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.CONTROLLER
     val showTuning = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.TUNING
     val showBindings = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.BINDINGS
@@ -235,7 +235,15 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         ) {
             item(key = "controls_section_filter") {
                 ThemedFlowActionRow(
-                    modifier = Modifier.selectableGroup(),
+                    modifier = Modifier
+                        .selectableGroup()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     for (tab in ControlsSectionFilter.entries) {
                         ThemedChip(
@@ -282,7 +290,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         checked = config.keyboardEnabled,
                         onCheckedChange = { host.updateInputConfig(config.copy(keyboardEnabled = it)) },
                         leadingContent = {
-                            Icon(Icons.Filled.Keyboard, contentDescription = null, tint = cs.primary)
+                            Icon(LinkpointIcons.Comms.TypingInput, contentDescription = null, tint = cs.primary)
                         },
                         modifier = Modifier
                             .semantics(mergeDescendants = true) { stateDescription = if (config.keyboardEnabled) onOffState.first else onOffState.second }
@@ -674,9 +682,10 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     color = cs.primary,
                 )
                 if (activeCapture is CaptureTarget.KeyboardSlot) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
+                    ThemedFlowActionRow(
+                        horizontalSpacing = density.listSpacing,
+                        verticalSpacing = density.listSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(
                             onClick = {
@@ -813,7 +822,7 @@ private fun BindingRow(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.55f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
@@ -838,7 +847,7 @@ private fun BindingRow(
                 ThemedHudChip(
                     label = primaryVisibleLabel,
                     onClick = onEditPrimary,
-                    icon = Icons.Filled.Keyboard,
+                    icon = LinkpointIcons.Comms.TypingInput,
                     active = primaryKey != null,
                     stateDescription = primaryState,
                     modifier = run {
