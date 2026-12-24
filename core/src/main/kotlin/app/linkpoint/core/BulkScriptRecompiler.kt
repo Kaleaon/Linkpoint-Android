@@ -13,6 +13,8 @@ import app.linkpoint.core.model.ScriptLanguageDetector
 import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -105,7 +107,15 @@ internal object BulkScriptRecompiler {
                 onProgress(snapshot(currentIndex = index))
 
                 val source = try {
-                    val readableAssetId = script.assetId?.takeIf { it != Messages.NULL_UUID }
+                    // A sentinel asset id (null/blank/invisible/BoM) is
+                    // masked, not readable: fetch via the task transfer
+                    // instead of failing the ViewerAsset text fetch.
+                    val readableAssetId = script.assetId?.takeUnless {
+                        it == Messages.NULL_UUID ||
+                            it == FaceAppearance.BLANK_ID ||
+                            AvatarTextureSlots.isInvisibleTexture(it) ||
+                            AvatarTextureSlots.isBomSentinel(it)
+                    }
                     if (readableAssetId != null) {
                         session.fetchAssetText(readableAssetId, assetType = 10)
                     } else {
