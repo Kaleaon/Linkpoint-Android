@@ -2046,6 +2046,7 @@ class OfflineDressingRoomRenderer(
                 cameraPos = cameraState.eyePosition(),
                 readyAttachmentIds = readyAttachmentIds,
                 pbrResolver = { obj, faceIdx -> resolveAttachmentPbr(obj, faceIdx, loaded) },
+                gpuMorphTargetsSupported = false,
             )
             rebuildAvatarAndAttachments(loaded, readyAttachmentIds)
         }
