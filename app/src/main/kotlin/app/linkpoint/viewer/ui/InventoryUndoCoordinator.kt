@@ -61,6 +61,7 @@ internal data class InventoryUndoState(
     val undoStack: List<InventoryUndoCommand> = emptyList(),
     val redoStack: List<InventoryUndoCommand> = emptyList(),
     val maxCapacity: Int = InventoryUndoCoordinator.DEFAULT_MAX_CAPACITY,
+    val scopeGeneration: Long = 0L,
 ) {
     val canUndo: Boolean
         get() = undoStack.isNotEmpty()
@@ -246,19 +247,30 @@ internal class InventoryUndoCoordinator(
     }
 
     fun clear() {
-        _state.value = InventoryUndoState(maxCapacity = maxCapacity)
+        _state.update { current ->
+            InventoryUndoState(maxCapacity = maxCapacity, scopeGeneration = current.scopeGeneration + 1L)
+        }
     }
 
     suspend fun undo(
         executor: InventoryUndoExecutor,
         expectedCommand: InventoryUndoCommand? = null,
     ): InventoryUndoOutcome {
-        val command = _state.value.undoStack.lastOrNull() ?: return InventoryUndoOutcome.NothingToApply
+        val initial = _state.value
+        val command = initial.undoStack.lastOrNull() ?: return InventoryUndoOutcome.NothingToApply
         // A contextual Undo must never apply a different, later inventory mutation.
         if (expectedCommand != null && command !== expectedCommand) return InventoryUndoOutcome.NothingToApply
         val inv = executor.currentInventory()
         return try {
             val outcome = executeInverse(command, inv, executor)
+            if (expectedCommand != null) {
+                when (outcome) {
+                    is InventoryUndoOutcome.Applied -> finishContextualUndo(command, initial.scopeGeneration, applied = true)
+                    is InventoryUndoOutcome.StaleTarget -> finishContextualUndo(command, initial.scopeGeneration, applied = false)
+                    else -> Unit
+                }
+                return outcome
+            }
             when (outcome) {
                 is InventoryUndoOutcome.Applied -> {
                     _state.update { current ->
@@ -293,6 +305,10 @@ internal class InventoryUndoCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IllegalArgumentException) {
+            if (expectedCommand != null) {
+                finishContextualUndo(command, initial.scopeGeneration, applied = false)
+                return InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
+            }
             _state.update { current ->
                 val nextUndo = if (current.undoStack.lastOrNull() == command) {
                     current.undoStack.dropLast(1)
@@ -304,6 +320,27 @@ internal class InventoryUndoCoordinator(
             InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
         } catch (e: Exception) {
             InventoryUndoOutcome.Failed(command = command, isRedo = false, cause = e)
+        }
+    }
+
+    /**
+     * A completed contextual operation can update only its original session history.
+     * A later inventory mutation invalidates redo but must remain on the undo stack.
+     */
+    private fun finishContextualUndo(command: InventoryUndoCommand, scopeGeneration: Long, applied: Boolean) {
+        _state.update { current ->
+            if (current.scopeGeneration != scopeGeneration) return@update current
+            val index = current.undoStack.indexOfLast { it === command }
+            if (index < 0) return@update current
+            val redo = if (applied && index == current.undoStack.lastIndex) {
+                (current.redoStack + command).takeLast(maxCapacity)
+            } else {
+                current.redoStack
+            }
+            current.copy(
+                undoStack = current.undoStack.filterIndexed { i, _ -> i != index },
+                redoStack = redo,
+            )
         }
     }
 
