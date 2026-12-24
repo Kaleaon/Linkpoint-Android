@@ -511,7 +511,7 @@ class ThemedSurfaceOverlaysContractTest {
                 border = explicitOverride,
                 borderColor = tint,
             )
-            if (pack.look.card == CardStyle.FLAT) {
+            if (pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
                 assertEquals(null, overridePolicy.surfaceBorder)
             } else if (look.surfaceTreatment == SurfaceTreatment.FROSTED && overridePolicy.useShaderBackdrop) {
                 assertEquals(null, overridePolicy.surfaceBorder)
@@ -528,7 +528,7 @@ class ThemedSurfaceOverlaysContractTest {
                 border = explicitOverride,
                 borderColor = tint,
             )
-            if (pack.look.card == CardStyle.FLAT) {
+            if (pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
                 assertEquals(null, fallbackOverridePolicy.surfaceBorder)
                 val (_, optOutOverridePolicy) = resolveThemedSurfacePolicy(
                     look = look,
