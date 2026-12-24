@@ -51,6 +51,7 @@ import app.linkpoint.viewer.data.SettingsBackupError
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -313,7 +314,7 @@ internal fun BackupRestoreResetSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
@@ -390,7 +391,7 @@ internal fun BackupRestoreResetSection(
                         Text(stringResource(R.string.settings_backup_export_confirm))
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
             }
         }
     }
@@ -408,7 +409,7 @@ internal fun BackupRestoreResetSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
@@ -509,7 +510,7 @@ internal fun BackupRestoreResetSection(
                         Text(stringResource(R.string.settings_backup_restore_confirm))
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
             }
         }
     }
@@ -528,7 +529,7 @@ internal fun BackupRestoreResetSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
@@ -600,7 +601,7 @@ internal fun BackupRestoreResetSection(
                         Text(stringResource(R.string.settings_backup_reset_continue))
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
             }
         }
     }

@@ -983,7 +983,6 @@ class SplitSpecularPackerTest {
         )
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun splitSpecularRefusesNullBomAndInvisibleSourceIdsInEitherSlot() = runTest {
         val ordinary = UUID.randomUUID()

@@ -12,6 +12,8 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -234,7 +236,7 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                                 "state" to "complete",
                                 "compiled" to true,
                                 "errors" to emptyList<String>(),
-                                "new_asset" to Messages.NULL_UUID,
+                                "new_asset" to AvatarTextureSlots.BOM_HEAD,
                             ),
                         ).toByteArray(),
                     )
@@ -267,10 +269,10 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 )
                 assertTrue(res.success)
                 assertTrue(res.compiled)
-                assertNull("Masked NULL_UUID must be normalized to null", res.newAssetId)
+                assertNull("Masked BoM sentinel must be normalized to null", res.newAssetId)
                 assertNull(
-                    "Masked NULL_UUID must never be written to assetDiskCache",
-                    diskCache.get("${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}${Messages.NULL_UUID}"),
+                    "Masked BoM sentinel must never be written to assetDiskCache",
+                    diskCache.get("${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}${AvatarTextureSlots.BOM_HEAD}"),
                 )
                 assertEquals(
                     "Refresh should be delayed, not immediate",
@@ -541,6 +543,20 @@ class ScriptCacheAndTaskInventoryRefreshTest {
                 assertNull(diskCache.get("lsltext_id_${Messages.NULL_UUID}"))
                 assertEquals(
                     "Existing inventory item assetId must remain intact when new_asset is NULL_UUID",
+                    agentScriptNewAsset,
+                    session.inventory.value.findItem(agentScriptItemId)?.assetId,
+                )
+
+                // 4. saveAgentScript with a blank sentinel does not cache or overwrite either.
+                agentReturnAsset = FaceAppearance.BLANK_ID
+                val blankAgentRes = session.saveAgentScript(
+                    itemId = agentScriptItemId,
+                    source = "default { state_entry() {} }",
+                )
+                assertNull("Blank sentinel must be normalized to null in saveAgentScript", blankAgentRes.newAssetId)
+                assertNull(diskCache.get("lsltext_id_${FaceAppearance.BLANK_ID}"))
+                assertEquals(
+                    "Existing inventory item assetId must remain intact when new_asset is the blank sentinel",
                     agentScriptNewAsset,
                     session.inventory.value.findItem(agentScriptItemId)?.assetId,
                 )

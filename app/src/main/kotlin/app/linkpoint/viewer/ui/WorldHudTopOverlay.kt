@@ -51,6 +51,7 @@ import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -588,7 +589,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             topEssentialsHeightPx = measuredHeightPx
                             topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else measuredHeightPx, topEndHudHeightPx)
                         },
-                        defaultModeModifier = Modifier.padding(start = 8.dp + extraHudPadH, top = 8.dp + extraHudPadTop, end = topStartEndPadding),
+                        defaultModeModifier = Modifier.padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH, top = LocalLinkpointDensity.current.menuItemVerticalPadding + extraHudPadTop, end = topStartEndPadding),
                     ) {
                         if (hudVisibility.showTopEssentialsBar) {
                             WorldHudTopEssentialsChips(metrics = metrics)
@@ -972,7 +973,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             topEndHudHeightPx = it.height
                             topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else topEssentialsHeightPx, it.height)
                         }
-                        .padding(top = 8.dp + extraHudPadTop, end = 8.dp + extraHudPadH, bottom = 8.dp),
+                        .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding + extraHudPadTop, end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1142,7 +1143,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         metrics = metrics,
                         clusterId = Hud2dClusterId.MINIMAP,
                         defaultAlignment = Alignment.TopEnd,
-                        defaultModeModifier = Modifier.padding(top = minimapTopClearance, end = 10.dp + extraHudPadH),
+                        defaultModeModifier = Modifier.padding(top = minimapTopClearance, end = LocalLinkpointDensity.current.listSpacing + extraHudPadH),
                     ) {
                         if (minimapContentVisible) {
                             Box {

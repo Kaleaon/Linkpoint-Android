@@ -63,6 +63,7 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -542,7 +543,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 }
             }
 
-            item(key = "controls_bottom_spacer") { Spacer(Modifier.height(24.dp)) }
+            item(key = "controls_bottom_spacer") { Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing)) }
         }
         if (hostSnack == null) {
             LinkpointSnackbarHost(
