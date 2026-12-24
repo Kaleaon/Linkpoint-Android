@@ -327,7 +327,7 @@ class PruneActionsCachesTest(unittest.TestCase):
                 "gradle-config-cache-v3-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-sha2-1",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # PR #42 app-lint-debug: keep newest (208), prune older (207).
+            # PR #42 app-lint-debug: delete all PR-scoped v3 config caches (207, 208).
             _cache(
                 207,
                 "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha1-1",
@@ -340,7 +340,7 @@ class PruneActionsCachesTest(unittest.TestCase):
                 ref="refs/pull/42/merge",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # PR #99 app-lint-debug: separate PR ref, single entry -> keep (209).
+            # PR #99 app-lint-debug: separate PR ref, single entry -> also delete (209).
             _cache(
                 209,
                 "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha3-1",
@@ -351,7 +351,7 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {201, 203, 205, 207})
+        self.assertEqual(deleted_ids, {201, 203, 205, 207, 208, 209})
         reasons = {c.cache_id: c.reason for c in candidates}
         self.assertEqual(reasons[201], "superseded-gradle-config-cache-v3:app-test-and-lint")
         self.assertEqual(reasons[203], "superseded-gradle-config-cache-v3:wear-test-and-lint")
@@ -359,7 +359,9 @@ class PruneActionsCachesTest(unittest.TestCase):
             reasons[205],
             "superseded-gradle-config-cache-v3:core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false",
         )
-        self.assertEqual(reasons[207], "superseded-pr-gradle-config-cache-v3:app-lint-debug")
+        self.assertEqual(reasons[207], "pr-gradle-config-cache-v3:app-lint-debug")
+        self.assertEqual(reasons[208], "pr-gradle-config-cache-v3:app-lint-debug")
+        self.assertEqual(reasons[209], "pr-gradle-config-cache-v3:app-lint-debug")
 
     def test_retires_all_v2_instrumentation_and_baseline_scopes_on_main(self) -> None:
         caches = [

@@ -921,7 +921,7 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     } else {
         1.dp
     }
-    val suppressElevation = useShaderBackdrop || nestedInFrostedHost
+    val suppressElevation = useShaderBackdrop || nestedInFrostedHost || resolvedContainerColor == Color.Transparent
     return ThemedSurfaceBackdropPolicy(
         useShaderBackdrop = useShaderBackdrop,
         surfaceColor = surfaceColor,
@@ -967,6 +967,53 @@ internal fun shouldRouteCardBorderColorToRule(
     return border == null && (look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp)
 }
 
+internal fun shouldSuppressFlatSurfaceBorder(
+    look: ResolvedLook,
+    useDefaultBorder: Boolean,
+    border: BorderStroke?,
+    allowRuleBorderRouting: Boolean = true,
+): Boolean = useDefaultBorder &&
+    allowRuleBorderRouting &&
+    look.look.card == CardStyle.FLAT &&
+    (border == null || border.brush is SolidColor)
+
+internal fun shouldSuppressSurfaceRoleBorder(
+    look: ResolvedLook,
+    role: ThemedSurfaceRole,
+    useDefaultBorder: Boolean,
+    border: BorderStroke?,
+    allowRuleBorderRouting: Boolean = true,
+): Boolean = when (role) {
+    ThemedSurfaceRole.CARD ->
+        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
+            shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
+
+    ThemedSurfaceRole.TILE ->
+        shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
+
+    ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL -> false
+}
+
+internal fun resolveThemedCardAccentBarColor(
+    look: ResolvedLook,
+    accentBarColor: Color?,
+    useDefaultBorder: Boolean = true,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
+    allowRuleBorderRouting: Boolean = true,
+): Color {
+    if (accentBarColor != null) return accentBarColor
+    if (shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)) {
+        val routedSolidBorderColor = (border?.brush as? SolidColor)?.value
+            ?.takeIf { it != Color.Transparent && it != Color.Unspecified && it.alpha > 0f }
+        val routedBorderColor = borderColor
+            ?.takeIf { it != Color.Transparent && it != Color.Unspecified && it.alpha > 0f }
+        val routedColor = routedSolidBorderColor ?: routedBorderColor
+        if (routedColor != null) return routedColor
+    }
+    return look.cardAccentBarColor
+}
+
 internal fun resolveThemedCardSurfacePolicy(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -980,7 +1027,18 @@ internal fun resolveThemedCardSurfacePolicy(
     allowRuleBorderRouting: Boolean = true,
     inFrostedHost: Boolean = false,
 ): ThemedCardSurfacePolicy {
-    val callerBorder = if (shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)) {
+    val suppressCallerBorder = shouldRouteCardBorderColorToRule(
+        look = look,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    ) || shouldSuppressFlatSurfaceBorder(
+        look = look,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    val callerBorder = if (suppressCallerBorder) {
         null
     } else {
         border ?: borderColor?.let { look.borderStroke(it) }
@@ -1026,9 +1084,14 @@ internal fun resolveThemedSurfacePolicy(
     allowRuleBorderRouting: Boolean = true,
     inFrostedHost: Boolean = false,
 ): Pair<ThemedSurfaceStyle, ThemedSurfaceBackdropPolicy> {
-    val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
-        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)
-    val effectiveBorder = if (routeBorderColorToRule) {
+    val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
+        look = look,
+        role = role,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    val effectiveBorder = if (suppressCallerBorder) {
         null
     } else {
         border ?: borderColor?.let { look.borderStroke(it) }
@@ -1148,6 +1211,135 @@ private fun opaqueOverBackground(color: Color, backgroundOpaque: Color): Color =
     color.copy(alpha = 1f)
 }
 
+private fun calibrateDisabledControlColors(
+    enabledContainer: Color,
+    rawEnabledContent: Color,
+    disabledContainerColor: Color,
+    disabledContentColor: Color,
+    isFilled: Boolean,
+    surfaceOpaque: Color,
+    cardSurfaceOpaque: Color,
+    colorScheme: ColorScheme,
+    stateTokens: ThemedControlStateTokens,
+    treatAlphaTintedEnabledContainerAsDefault: Boolean,
+    nonFilledDefaultDisabledFallback: Pair<Color, Color>? = null,
+): Pair<Color, Color> {
+    val m3DefaultDisabledContent = colorScheme.onSurface.copy(alpha = 0.38f)
+    val m3DefaultFilledDisabledContainer = colorScheme.onSurface.copy(alpha = 0.12f)
+    val disabledContentIsM3Default = disabledContentColor == Color.Unspecified ||
+        disabledContentColor == m3DefaultDisabledContent ||
+        disabledContentColor == rawEnabledContent.copy(alpha = 0.38f)
+
+    return if (isFilled) {
+        val disabledContainerIsM3Default = disabledContainerColor == Color.Unspecified ||
+            disabledContainerColor == m3DefaultFilledDisabledContainer ||
+            (treatAlphaTintedEnabledContainerAsDefault && disabledContainerColor == enabledContainer.copy(alpha = 0.12f))
+        val canPreserveExplicitDisabled = !disabledContainerIsM3Default && !disabledContentIsM3Default && run {
+            val effContainerCard = opaqueOverBackground(disabledContainerColor, cardSurfaceOpaque)
+            val effContainerSurface = opaqueOverBackground(disabledContainerColor, surfaceOpaque)
+            val effContentCard = opaqueOverBackground(disabledContentColor, effContainerCard)
+            val effContentSurface = opaqueOverBackground(disabledContentColor, effContainerSurface)
+            ColorContrast.contrastRatio(effContentCard, effContainerCard) >= ColorContrast.WCAG_AA_CHROME &&
+                ColorContrast.contrastRatio(effContentSurface, effContainerSurface) >= ColorContrast.WCAG_AA_CHROME
+        }
+        if (canPreserveExplicitDisabled) {
+            disabledContainerColor to disabledContentColor
+        } else if (!disabledContainerIsM3Default && disabledContainerColor == Color.Transparent) {
+            val calibratedContent = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = ColorContrast.blend(opaqueOverBackground(rawEnabledContent, surfaceOpaque), surfaceOpaque, 0.32f),
+                bg1 = cardSurfaceOpaque,
+                bg2 = surfaceOpaque,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            Color.Transparent to calibratedContent
+        } else {
+            val baseContainerOpaque = opaqueOverBackground(enabledContainer, cardSurfaceOpaque)
+            val calibratedContainer = if (!disabledContainerIsM3Default && disabledContainerColor.alpha > 0f) {
+                opaqueOverBackground(disabledContainerColor, cardSurfaceOpaque)
+            } else {
+                ColorContrast.blend(cardSurfaceOpaque, baseContainerOpaque, stateTokens.disabledAlpha)
+            }
+            val seedContent = if (!disabledContentIsM3Default) {
+                opaqueOverBackground(disabledContentColor, calibratedContainer)
+            } else {
+                ColorContrast.blend(
+                    opaqueOverBackground(rawEnabledContent, baseContainerOpaque),
+                    calibratedContainer,
+                    0.32f,
+                )
+            }
+            val calibratedContent = ColorContrast.ensureMinContrast(
+                fg = seedContent,
+                bg = calibratedContainer,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            calibratedContainer to calibratedContent
+        }
+    } else {
+        val disabledContainerIsTransparent = disabledContainerColor == Color.Unspecified ||
+            disabledContainerColor == Color.Transparent ||
+            disabledContainerColor.alpha == 0f
+        if (disabledContainerIsTransparent) {
+            val canPreserveExplicitDisabled = !disabledContentIsM3Default && run {
+                val effContentCard = opaqueOverBackground(disabledContentColor, cardSurfaceOpaque)
+                val effContentSurface = opaqueOverBackground(disabledContentColor, surfaceOpaque)
+                ColorContrast.contrastRatio(effContentCard, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME &&
+                    ColorContrast.contrastRatio(effContentSurface, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME
+            }
+            if (canPreserveExplicitDisabled) {
+                Color.Transparent to disabledContentColor
+            } else {
+                val seedContent = if (!disabledContentIsM3Default) {
+                    opaqueOverBackground(disabledContentColor, surfaceOpaque)
+                } else {
+                    ColorContrast.blend(opaqueOverBackground(rawEnabledContent, surfaceOpaque), surfaceOpaque, 0.32f)
+                }
+                val calibratedContent = ColorContrast.ensureMinContrastAgainstBoth(
+                    fg = seedContent,
+                    bg1 = cardSurfaceOpaque,
+                    bg2 = surfaceOpaque,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+                Color.Transparent to calibratedContent
+            }
+        } else {
+            val disabledContainerIsM3Default = disabledContainerColor == m3DefaultFilledDisabledContainer
+            val canPreserveExplicitDisabled = !disabledContainerIsM3Default && !disabledContentIsM3Default && run {
+                val effContainerCard = opaqueOverBackground(disabledContainerColor, cardSurfaceOpaque)
+                val effContainerSurface = opaqueOverBackground(disabledContainerColor, surfaceOpaque)
+                val effContentCard = opaqueOverBackground(disabledContentColor, effContainerCard)
+                val effContentSurface = opaqueOverBackground(disabledContentColor, effContainerSurface)
+                ColorContrast.contrastRatio(effContentCard, effContainerCard) >= ColorContrast.WCAG_AA_CHROME &&
+                    ColorContrast.contrastRatio(effContentSurface, effContainerSurface) >= ColorContrast.WCAG_AA_CHROME
+            }
+            if (canPreserveExplicitDisabled) {
+                disabledContainerColor to disabledContentColor
+            } else if (disabledContainerIsM3Default) {
+                nonFilledDefaultDisabledFallback ?: (
+                    Color.Transparent to ColorContrast.ensureMinContrastAgainstBoth(
+                        fg = ColorContrast.blend(opaqueOverBackground(rawEnabledContent, surfaceOpaque), surfaceOpaque, 0.32f),
+                        bg1 = cardSurfaceOpaque,
+                        bg2 = surfaceOpaque,
+                        minRatio = ColorContrast.WCAG_AA_CHROME,
+                    )
+                    )
+            } else {
+                val calibratedContainer = opaqueOverBackground(disabledContainerColor, cardSurfaceOpaque)
+                val calibratedContent = ColorContrast.ensureMinContrast(
+                    fg = ColorContrast.blend(
+                        opaqueOverBackground(rawEnabledContent, calibratedContainer),
+                        calibratedContainer,
+                        0.32f,
+                    ),
+                    bg = calibratedContainer,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+                calibratedContainer to calibratedContent
+            }
+        }
+    }
+}
+
 /**
  * Calibrates caller-supplied [ButtonColors] so enabled colors are preserved on non-gloss themes,
  * [SurfaceTreatment.GLOSS] buttons maintain [ColorContrast.WCAG_AA_TEXT] readability via
@@ -1188,123 +1380,19 @@ internal fun calibrateThemedButtonColors(
         colors.contentColor
     }
 
-    val m3DefaultDisabledContent = colorScheme.onSurface.copy(alpha = 0.38f)
-    val m3DefaultFilledDisabledContainer = colorScheme.onSurface.copy(alpha = 0.12f)
-    val disabledContentIsM3Default = colors.disabledContentColor == Color.Unspecified ||
-        colors.disabledContentColor == m3DefaultDisabledContent ||
-        colors.disabledContentColor == rawEnabledContent.copy(alpha = 0.38f)
-
-    val (resolvedDisabledContainer, resolvedDisabledContent) = if (isFilled) {
-        val disabledContainerIsM3Default = colors.disabledContainerColor == Color.Unspecified ||
-            colors.disabledContainerColor == m3DefaultFilledDisabledContainer
-        val canPreserveExplicitDisabled = !disabledContainerIsM3Default && !disabledContentIsM3Default && run {
-            val effContainerCard = opaqueOverBackground(colors.disabledContainerColor, cardSurfaceOpaque)
-            val effContainerSurface = opaqueOverBackground(colors.disabledContainerColor, surfaceOpaque)
-            val effContentCard = opaqueOverBackground(colors.disabledContentColor, effContainerCard)
-            val effContentSurface = opaqueOverBackground(colors.disabledContentColor, effContainerSurface)
-            ColorContrast.contrastRatio(effContentCard, effContainerCard) >= ColorContrast.WCAG_AA_CHROME &&
-                ColorContrast.contrastRatio(effContentSurface, effContainerSurface) >= ColorContrast.WCAG_AA_CHROME
-        }
-        if (canPreserveExplicitDisabled) {
-            colors.disabledContainerColor to colors.disabledContentColor
-        } else if (!disabledContainerIsM3Default && colors.disabledContainerColor == Color.Transparent) {
-            val calibratedContent = ColorContrast.ensureMinContrastAgainstBoth(
-                fg = ColorContrast.blend(opaqueOverBackground(rawEnabledContent, surfaceOpaque), surfaceOpaque, 0.32f),
-                bg1 = cardSurfaceOpaque,
-                bg2 = surfaceOpaque,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-            Color.Transparent to calibratedContent
-        } else {
-            val baseContainerOpaque = opaqueOverBackground(enabledContainer, cardSurfaceOpaque)
-            val calibratedContainer = if (!disabledContainerIsM3Default && colors.disabledContainerColor.alpha > 0f) {
-                opaqueOverBackground(colors.disabledContainerColor, cardSurfaceOpaque)
-            } else {
-                ColorContrast.blend(cardSurfaceOpaque, baseContainerOpaque, stateTokens.disabledAlpha)
-            }
-            val seedContent = if (!disabledContentIsM3Default) {
-                opaqueOverBackground(colors.disabledContentColor, calibratedContainer)
-            } else {
-                ColorContrast.blend(
-                    opaqueOverBackground(rawEnabledContent, baseContainerOpaque),
-                    calibratedContainer,
-                    0.32f,
-                )
-            }
-            val calibratedContent = ColorContrast.ensureMinContrast(
-                fg = seedContent,
-                bg = calibratedContainer,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-            calibratedContainer to calibratedContent
-        }
-    } else {
-        val disabledContainerIsTransparent = colors.disabledContainerColor == Color.Unspecified ||
-            colors.disabledContainerColor == Color.Transparent ||
-            colors.disabledContainerColor.alpha == 0f
-        if (disabledContainerIsTransparent) {
-            val canPreserveExplicitDisabled = !disabledContentIsM3Default && run {
-                val effContentCard = opaqueOverBackground(colors.disabledContentColor, cardSurfaceOpaque)
-                val effContentSurface = opaqueOverBackground(colors.disabledContentColor, surfaceOpaque)
-                ColorContrast.contrastRatio(effContentCard, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME &&
-                    ColorContrast.contrastRatio(effContentSurface, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME
-            }
-            if (canPreserveExplicitDisabled) {
-                Color.Transparent to colors.disabledContentColor
-            } else {
-                val seedContent = if (!disabledContentIsM3Default) {
-                    opaqueOverBackground(colors.disabledContentColor, surfaceOpaque)
-                } else {
-                    ColorContrast.blend(opaqueOverBackground(rawEnabledContent, surfaceOpaque), surfaceOpaque, 0.32f)
-                }
-                val calibratedContent = ColorContrast.ensureMinContrastAgainstBoth(
-                    fg = seedContent,
-                    bg1 = cardSurfaceOpaque,
-                    bg2 = surfaceOpaque,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-                Color.Transparent to calibratedContent
-            }
-        } else {
-            val disabledContainerIsM3Default = colors.disabledContainerColor == m3DefaultFilledDisabledContainer
-            val canPreserveExplicitDisabled = !disabledContainerIsM3Default && !disabledContentIsM3Default && run {
-                val effContainerCard = opaqueOverBackground(colors.disabledContainerColor, cardSurfaceOpaque)
-                val effContainerSurface = opaqueOverBackground(colors.disabledContainerColor, surfaceOpaque)
-                val effContentCard = opaqueOverBackground(colors.disabledContentColor, effContainerCard)
-                val effContentSurface = opaqueOverBackground(colors.disabledContentColor, effContainerSurface)
-                ColorContrast.contrastRatio(effContentCard, effContainerCard) >= ColorContrast.WCAG_AA_CHROME &&
-                    ColorContrast.contrastRatio(effContentSurface, effContainerSurface) >= ColorContrast.WCAG_AA_CHROME
-            }
-            if (canPreserveExplicitDisabled) {
-                colors.disabledContainerColor to colors.disabledContentColor
-            } else {
-                val calibratedContainer = if (disabledContainerIsM3Default) {
-                    Color.Transparent
-                } else {
-                    opaqueOverBackground(colors.disabledContainerColor, cardSurfaceOpaque)
-                }
-                val calibratedContent = if (calibratedContainer == Color.Transparent) {
-                    ColorContrast.ensureMinContrastAgainstBoth(
-                        fg = ColorContrast.blend(opaqueOverBackground(rawEnabledContent, surfaceOpaque), surfaceOpaque, 0.32f),
-                        bg1 = cardSurfaceOpaque,
-                        bg2 = surfaceOpaque,
-                        minRatio = ColorContrast.WCAG_AA_CHROME,
-                    )
-                } else {
-                    ColorContrast.ensureMinContrast(
-                        fg = ColorContrast.blend(
-                            opaqueOverBackground(rawEnabledContent, calibratedContainer),
-                            calibratedContainer,
-                            0.32f,
-                        ),
-                        bg = calibratedContainer,
-                        minRatio = ColorContrast.WCAG_AA_CHROME,
-                    )
-                }
-                calibratedContainer to calibratedContent
-            }
-        }
-    }
+    val (resolvedDisabledContainer, resolvedDisabledContent) = calibrateDisabledControlColors(
+        enabledContainer = enabledContainer,
+        rawEnabledContent = rawEnabledContent,
+        disabledContainerColor = colors.disabledContainerColor,
+        disabledContentColor = colors.disabledContentColor,
+        isFilled = isFilled,
+        surfaceOpaque = surfaceOpaque,
+        cardSurfaceOpaque = cardSurfaceOpaque,
+        colorScheme = colorScheme,
+        stateTokens = stateTokens,
+        treatAlphaTintedEnabledContainerAsDefault = false,
+        nonFilledDefaultDisabledFallback = null,
+    )
 
     return colors.copy(
         containerColor = enabledContainer,
@@ -1339,117 +1427,24 @@ internal fun calibrateThemedIconButtonColors(
         colors.contentColor
     }
 
-    val m3DefaultDisabledContent = colorScheme.onSurface.copy(alpha = 0.38f)
-    val m3DefaultFilledDisabledContainer = colorScheme.onSurface.copy(alpha = 0.12f)
-    val disabledContentIsM3Default = colors.disabledContentColor == Color.Unspecified ||
-        colors.disabledContentColor == m3DefaultDisabledContent ||
-        colors.disabledContentColor == rawEnabledContent.copy(alpha = 0.38f)
-
-    val (resolvedDisabledContainer, resolvedDisabledContent) = if (hasFilledContainer) {
-        val disabledContainerIsM3Default = colors.disabledContainerColor == Color.Unspecified ||
-            colors.disabledContainerColor == m3DefaultFilledDisabledContainer ||
-            colors.disabledContainerColor == enabledContainer.copy(alpha = 0.12f)
-        val canPreserveExplicitDisabled = !disabledContainerIsM3Default && !disabledContentIsM3Default && run {
-            val effContainerCard = opaqueOverBackground(colors.disabledContainerColor, cardSurfaceOpaque)
-            val effContainerSurface = opaqueOverBackground(colors.disabledContainerColor, surfaceOpaque)
-            val effContentCard = opaqueOverBackground(colors.disabledContentColor, effContainerCard)
-            val effContentSurface = opaqueOverBackground(colors.disabledContentColor, effContainerSurface)
-            ColorContrast.contrastRatio(effContentCard, effContainerCard) >= ColorContrast.WCAG_AA_CHROME &&
-                ColorContrast.contrastRatio(effContentSurface, effContainerSurface) >= ColorContrast.WCAG_AA_CHROME
-        }
-        if (canPreserveExplicitDisabled) {
-            colors.disabledContainerColor to colors.disabledContentColor
-        } else if (!disabledContainerIsM3Default && colors.disabledContainerColor == Color.Transparent) {
-            val calibratedContent = ColorContrast.ensureMinContrastAgainstBoth(
-                fg = ColorContrast.blend(opaqueOverBackground(rawEnabledContent, surfaceOpaque), surfaceOpaque, 0.32f),
-                bg1 = cardSurfaceOpaque,
-                bg2 = surfaceOpaque,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-            Color.Transparent to calibratedContent
-        } else {
-            val baseContainerOpaque = opaqueOverBackground(enabledContainer, cardSurfaceOpaque)
-            val calibratedContainer = if (!disabledContainerIsM3Default && colors.disabledContainerColor.alpha > 0f) {
-                opaqueOverBackground(colors.disabledContainerColor, cardSurfaceOpaque)
-            } else {
-                ColorContrast.blend(cardSurfaceOpaque, baseContainerOpaque, stateTokens.disabledAlpha)
-            }
-            val seedContent = if (!disabledContentIsM3Default) {
-                opaqueOverBackground(colors.disabledContentColor, calibratedContainer)
-            } else {
-                ColorContrast.blend(
-                    opaqueOverBackground(rawEnabledContent, baseContainerOpaque),
-                    calibratedContainer,
-                    0.32f,
-                )
-            }
-            val calibratedContent = ColorContrast.ensureMinContrast(
-                fg = seedContent,
-                bg = calibratedContainer,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-            calibratedContainer to calibratedContent
-        }
+    val nonFilledDefaultDisabledFallback = if (isFilledTonal) {
+        stateTokens.filledTonalIconButtonDisabledContainerColor to stateTokens.filledTonalIconButtonDisabledContentColor
     } else {
-        val disabledContainerIsTransparent = colors.disabledContainerColor == Color.Unspecified ||
-            colors.disabledContainerColor == Color.Transparent ||
-            colors.disabledContainerColor.alpha == 0f
-        if (disabledContainerIsTransparent) {
-            val canPreserveExplicitDisabled = !disabledContentIsM3Default && run {
-                val effContentCard = opaqueOverBackground(colors.disabledContentColor, cardSurfaceOpaque)
-                val effContentSurface = opaqueOverBackground(colors.disabledContentColor, surfaceOpaque)
-                ColorContrast.contrastRatio(effContentCard, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME &&
-                    ColorContrast.contrastRatio(effContentSurface, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME
-            }
-            if (canPreserveExplicitDisabled) {
-                Color.Transparent to colors.disabledContentColor
-            } else {
-                val seedContent = if (!disabledContentIsM3Default) {
-                    opaqueOverBackground(colors.disabledContentColor, surfaceOpaque)
-                } else {
-                    ColorContrast.blend(opaqueOverBackground(rawEnabledContent, surfaceOpaque), surfaceOpaque, 0.32f)
-                }
-                val calibratedContent = ColorContrast.ensureMinContrastAgainstBoth(
-                    fg = seedContent,
-                    bg1 = cardSurfaceOpaque,
-                    bg2 = surfaceOpaque,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-                Color.Transparent to calibratedContent
-            }
-        } else {
-            val disabledContainerIsM3Default = colors.disabledContainerColor == m3DefaultFilledDisabledContainer
-            val canPreserveExplicitDisabled = !disabledContainerIsM3Default && !disabledContentIsM3Default && run {
-                val effContainerCard = opaqueOverBackground(colors.disabledContainerColor, cardSurfaceOpaque)
-                val effContainerSurface = opaqueOverBackground(colors.disabledContainerColor, surfaceOpaque)
-                val effContentCard = opaqueOverBackground(colors.disabledContentColor, effContainerCard)
-                val effContentSurface = opaqueOverBackground(colors.disabledContentColor, effContainerSurface)
-                ColorContrast.contrastRatio(effContentCard, effContainerCard) >= ColorContrast.WCAG_AA_CHROME &&
-                    ColorContrast.contrastRatio(effContentSurface, effContainerSurface) >= ColorContrast.WCAG_AA_CHROME
-            }
-            if (canPreserveExplicitDisabled) {
-                colors.disabledContainerColor to colors.disabledContentColor
-            } else if (disabledContainerIsM3Default) {
-                if (isFilledTonal) {
-                    stateTokens.filledTonalIconButtonDisabledContainerColor to stateTokens.filledTonalIconButtonDisabledContentColor
-                } else {
-                    stateTokens.iconButtonDisabledContainerColor to stateTokens.iconButtonDisabledContentColor
-                }
-            } else {
-                val calibratedContainer = opaqueOverBackground(colors.disabledContainerColor, cardSurfaceOpaque)
-                val calibratedContent = ColorContrast.ensureMinContrast(
-                    fg = ColorContrast.blend(
-                        opaqueOverBackground(rawEnabledContent, calibratedContainer),
-                        calibratedContainer,
-                        0.32f,
-                    ),
-                    bg = calibratedContainer,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-                calibratedContainer to calibratedContent
-            }
-        }
+        stateTokens.iconButtonDisabledContainerColor to stateTokens.iconButtonDisabledContentColor
     }
+    val (resolvedDisabledContainer, resolvedDisabledContent) = calibrateDisabledControlColors(
+        enabledContainer = enabledContainer,
+        rawEnabledContent = rawEnabledContent,
+        disabledContainerColor = colors.disabledContainerColor,
+        disabledContentColor = colors.disabledContentColor,
+        isFilled = hasFilledContainer,
+        surfaceOpaque = surfaceOpaque,
+        cardSurfaceOpaque = cardSurfaceOpaque,
+        colorScheme = colorScheme,
+        stateTokens = stateTokens,
+        treatAlphaTintedEnabledContainerAsDefault = true,
+        nonFilledDefaultDisabledFallback = nonFilledDefaultDisabledFallback,
+    )
 
     return colors.copy(
         containerColor = enabledContainer,

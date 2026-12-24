@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -743,7 +745,7 @@ fun ThemedBottomSheet(
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
-    scrollableBody: Boolean = false,
+    scrollableBody: Boolean = true,
     showDragHandle: Boolean = true,
     paneTitleText: String = title,
     playTransitionSound: Boolean = true,
@@ -803,6 +805,7 @@ fun ThemedBottomSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
+    scrollableBody: Boolean = false,
     showDragHandle: Boolean = true,
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
@@ -826,7 +829,7 @@ fun ThemedBottomSheet(
         closeTestTag = null,
         closeContentDescription = null,
         headerActions = null,
-        scrollableBody = false,
+        scrollableBody = scrollableBody,
         showDragHandle = showDragHandle,
         paneTitleText = paneTitleText,
         playTransitionSound = playTransitionSound,
@@ -1029,10 +1032,25 @@ private fun ThemedBottomSheetImpl(
                                         Column(
                                             modifier = Modifier
                                                 .widthIn(max = maxMeasure)
-                                                .fillMaxWidth(),
+                                                .fillMaxWidth()
+                                                .then(
+                                                    if (scrollableBody) {
+                                                        Modifier.verticalScroll(rememberScrollState())
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                ),
                                             content = content,
                                         )
                                     }
+                                } else if (scrollableBody) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f, fill = false)
+                                            .verticalScroll(rememberScrollState()),
+                                        content = content,
+                                    )
                                 } else {
                                     content()
                                 }

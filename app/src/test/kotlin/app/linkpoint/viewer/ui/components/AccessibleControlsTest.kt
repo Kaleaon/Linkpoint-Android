@@ -1130,6 +1130,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesMoveLandmarkDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedInlineStatusBanner.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/HoldActionAccessibility.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
@@ -3260,11 +3261,10 @@ class AccessibleControlsTest {
             ),
         )
 
-        // Verify AccessibleModalOverlayHost wiring in AccessibleControls.kt
-        val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt").readText()
-        val hostFn = controlsSrc
+        // Verify AccessibleModalOverlayHost wiring in AccessibleModalOverlayHost.kt
+        val hostFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt")
+            .readText()
             .substringAfter("fun AccessibleModalOverlayHost(")
-            .substringBefore("internal class WorldTextInputFocusHandle(")
         assertTrue("AccessibleModalOverlayHost must use Dialog", hostFn.contains("Dialog("))
         assertTrue(
             "AccessibleModalOverlayHost must configure DialogProperties with full-bleed non-outside-dismiss modal isolation",
