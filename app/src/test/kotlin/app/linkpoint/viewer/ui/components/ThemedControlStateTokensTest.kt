@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -11,6 +12,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -485,6 +487,76 @@ class ThemedControlStateTokensTest {
                 failures.take(25).joinToString("\n"),
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun resolveThemedSurfaceBackdropPolicyZeroesElevationForTransparentAndGlossShaderContainers() {
+        val aeroPalette = Palettes.ALL.first { it.key == "aero" }
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val cs = buildLinkpointColorScheme(aeroPalette, aeroPack)
+        val extra = buildLinkpointExtraColors(aeroPalette, aeroPack)
+        val look = LookResolver.resolve(aeroPack, cs, extra)
+
+        for (treatment in SurfaceTreatment.entries) {
+            for (glassEnabled in listOf(true, false)) {
+                val transparentPolicy = resolveThemedSurfaceBackdropPolicy(
+                    surfaceTreatment = treatment,
+                    colorScheme = cs,
+                    glassEnabled = glassEnabled,
+                    resolvedContainerColor = Color.Transparent,
+                    defaultBorder = look.cardBorder,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 4.dp,
+                )
+                assertFalse("$treatment glass=$glassEnabled transparent must not use shader backdrop", transparentPolicy.useShaderBackdrop)
+                assertEquals("$treatment glass=$glassEnabled transparent must zero tonalElevation", 0.dp, transparentPolicy.tonalElevation)
+                assertEquals("$treatment glass=$glassEnabled transparent must zero shadowElevation", 0.dp, transparentPolicy.shadowElevation)
+            }
+        }
+
+        // GLOSS container routed through ThemedSurface with surfaceContainerHigh zeroes elevation when glassEnabled=true
+        val glossGlassOn = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = SurfaceTreatment.GLOSS,
+            colorScheme = cs,
+            glassEnabled = true,
+            resolvedContainerColor = cs.surfaceContainerHigh,
+            defaultBorder = look.cardBorder,
+            tonalElevation = 4.dp,
+            shadowElevation = look.cardElevation,
+        )
+        assertTrue("GLOSS with glassEnabled=true must use shader backdrop", glossGlassOn.useShaderBackdrop)
+        assertEquals(Color.Transparent, glossGlassOn.surfaceColor)
+        assertEquals(0.dp, glossGlassOn.tonalElevation)
+        assertEquals(0.dp, glossGlassOn.shadowElevation)
+
+        // GLOSS with glassEnabled=false preserves caller elevation on opaque surfaceContainerHigh
+        val glossGlassOff = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = SurfaceTreatment.GLOSS,
+            colorScheme = cs,
+            glassEnabled = false,
+            resolvedContainerColor = cs.surfaceContainerHigh,
+            defaultBorder = look.cardBorder,
+            tonalElevation = 4.dp,
+            shadowElevation = look.cardElevation,
+        )
+        assertFalse("GLOSS with glassEnabled=false must not use shader backdrop", glossGlassOff.useShaderBackdrop)
+        assertEquals(cs.surfaceContainerHigh.copy(alpha = 1f), glossGlassOff.surfaceColor)
+        assertEquals(4.dp, glossGlassOff.tonalElevation)
+        assertEquals(look.cardElevation, glossGlassOff.shadowElevation)
+
+        // Non-gloss/non-frosted opaque surfaces preserve caller elevation unchanged
+        val standardOpaque = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = SurfaceTreatment.STANDARD,
+            colorScheme = cs,
+            glassEnabled = true,
+            resolvedContainerColor = cs.surfaceContainerHigh,
+            defaultBorder = look.cardBorder,
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp,
+        )
+        assertFalse(standardOpaque.useShaderBackdrop)
+        assertEquals(3.dp, standardOpaque.tonalElevation)
+        assertEquals(6.dp, standardOpaque.shadowElevation)
     }
 
     @Test
