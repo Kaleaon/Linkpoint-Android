@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
+import app.linkpoint.core.sim.LocalGridIarCodec
 import app.linkpoint.core.sim.LocalGridOarCodec
 import app.linkpoint.core.sim.LocalGridServer
 import org.junit.Assert.assertEquals
@@ -1161,11 +1162,53 @@ class DeviceTierTest {
         assertTrue(standard.localGridServerConfig.maxHttpBodyBytes < highEnd.localGridServerConfig.maxHttpBodyBytes)
         assertTrue(constrained.localGridServerConfig.udpSocketBufferBytes < standard.localGridServerConfig.udpSocketBufferBytes)
         assertTrue(standard.localGridServerConfig.udpSocketBufferBytes < highEnd.localGridServerConfig.udpSocketBufferBytes)
+        assertTrue(constrained.localGridServerConfig.maxImportedAssetBytes < standard.localGridServerConfig.maxImportedAssetBytes)
+        assertTrue(standard.localGridServerConfig.maxImportedAssetBytes < highEnd.localGridServerConfig.maxImportedAssetBytes)
+
+        assertEquals(16L * 1024L * 1024L, constrained.localGridServerConfig.maxImportedAssetBytes)
+        assertEquals(32L * 1024L * 1024L, standard.localGridServerConfig.maxImportedAssetBytes)
+        assertEquals(64L * 1024L * 1024L, highEnd.localGridServerConfig.maxImportedAssetBytes)
 
         assertEquals(LocalGridServer.MAX_HTTP_WORKERS, highEnd.localGridServerConfig.maxHttpWorkers)
         assertEquals(LocalGridServer.MAX_HTTP_QUEUE_CAPACITY, highEnd.localGridServerConfig.maxHttpQueueCapacity)
         assertEquals(LocalGridServer.DEFAULT_MAX_BODY_BYTES, highEnd.localGridServerConfig.maxHttpBodyBytes)
         assertEquals(LocalGridServer.DEFAULT_UDP_SOCKET_BUFFER_BYTES, highEnd.localGridServerConfig.udpSocketBufferBytes)
+        assertEquals(LocalGridServer.DEFAULT_MAX_IMPORTED_ASSET_BYTES, highEnd.localGridServerConfig.maxImportedAssetBytes)
+    }
+
+    @Test
+    fun `IAR read limits scale monotonically by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_IAR_READ_LIMITS, constrained.iarReadLimits)
+        assertEquals(DeviceTierDefaults.STANDARD_IAR_READ_LIMITS, standard.iarReadLimits)
+        assertEquals(DeviceTierDefaults.HIGH_END_IAR_READ_LIMITS, highEnd.iarReadLimits)
+
+        assertEquals(4L * 1024L * 1024L, constrained.iarReadLimits.maxEntryBytes)
+        assertEquals(16L * 1024L * 1024L, constrained.iarReadLimits.maxTotalDecompressedBytes)
+        assertEquals(8L * 1024L * 1024L, standard.iarReadLimits.maxEntryBytes)
+        assertEquals(32L * 1024L * 1024L, standard.iarReadLimits.maxTotalDecompressedBytes)
+        assertEquals(16L * 1024L * 1024L, highEnd.iarReadLimits.maxEntryBytes)
+        assertEquals(64L * 1024L * 1024L, highEnd.iarReadLimits.maxTotalDecompressedBytes)
+
+        assertTrue(constrained.iarReadLimits.maxEntries < standard.iarReadLimits.maxEntries)
+        assertTrue(standard.iarReadLimits.maxEntries < highEnd.iarReadLimits.maxEntries)
+        assertTrue(constrained.iarReadLimits.maxEntryBytes < standard.iarReadLimits.maxEntryBytes)
+        assertTrue(standard.iarReadLimits.maxEntryBytes < highEnd.iarReadLimits.maxEntryBytes)
+        assertTrue(constrained.iarReadLimits.maxTotalDecompressedBytes < standard.iarReadLimits.maxTotalDecompressedBytes)
+        assertTrue(standard.iarReadLimits.maxTotalDecompressedBytes < highEnd.iarReadLimits.maxTotalDecompressedBytes)
+        assertTrue(constrained.iarReadLimits.maxFolders < standard.iarReadLimits.maxFolders)
+        assertTrue(standard.iarReadLimits.maxFolders < highEnd.iarReadLimits.maxFolders)
+        assertTrue(constrained.iarReadLimits.maxItems < standard.iarReadLimits.maxItems)
+        assertTrue(standard.iarReadLimits.maxItems < highEnd.iarReadLimits.maxItems)
+
+        assertEquals(LocalGridIarCodec.MAX_TAR_ENTRIES, highEnd.iarReadLimits.maxEntries)
+        assertEquals(LocalGridIarCodec.MAX_ENTRY_BYTES, highEnd.iarReadLimits.maxEntryBytes)
+        assertEquals(LocalGridIarCodec.MAX_TOTAL_DECOMPRESSED_BYTES, highEnd.iarReadLimits.maxTotalDecompressedBytes)
+        assertEquals(LocalGridIarCodec.MAX_IMPORT_FOLDERS, highEnd.iarReadLimits.maxFolders)
+        assertEquals(LocalGridIarCodec.MAX_IMPORT_ITEMS, highEnd.iarReadLimits.maxItems)
     }
 
     @Test

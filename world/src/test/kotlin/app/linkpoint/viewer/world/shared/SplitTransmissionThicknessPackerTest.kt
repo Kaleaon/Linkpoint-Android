@@ -1,0 +1,289 @@
+package app.linkpoint.viewer.world.shared
+
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.scene.TextureTransform
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+class SplitTransmissionThicknessPackerTest {
+
+    private val transId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+    private val thickId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+
+    private fun solidRgba(width: Int, height: Int, r: Int, g: Int, b: Int = 0, a: Int = 255): TextureData {
+        val pixels = ByteArray(width * height * 4)
+        for (i in 0 until width * height) {
+            pixels[i * 4] = r.toByte()
+            pixels[i * 4 + 1] = g.toByte()
+            pixels[i * 4 + 2] = b.toByte()
+            pixels[i * 4 + 3] = a.toByte()
+        }
+        return TextureData(width = width, height = height, hasAlpha = a < 255, levels = listOf(pixels))
+    }
+
+    @Test
+    fun resolveProgressiveHandlesEmptySingleSharedAndSplitSlots() {
+        val id = TextureTransform()
+        val transXf = TextureTransform(offsetU = 0.1f, scaleU = 2f)
+        val thickXf = TextureTransform(offsetV = 0.25f, scaleV = 3f)
+
+        val empty = resolveProgressiveTransmissionThickness<String>(
+            transmissionTextureId = null,
+            transmissionTransform = transXf,
+            thicknessTextureId = null,
+            thicknessTransform = thickXf,
+            transmissionTexture = null,
+            thicknessTexture = null,
+            packedTexture = null,
+            packedTransform = null,
+        )
+        assertNull(empty.texture)
+        assertEquals(TransmissionThicknessChannelMask.NONE, empty.channelMask, 1e-6f)
+        assertFalse(empty.usingPackedRg)
+        assertFalse(empty.needsPacking)
+
+        val transOnly = resolveProgressiveTransmissionThickness(
+            transmissionTextureId = transId,
+            transmissionTransform = transXf,
+            thicknessTextureId = null,
+            thicknessTransform = id,
+            transmissionTexture = "T",
+            thicknessTexture = null,
+            packedTexture = null,
+            packedTransform = null,
+        )
+        assertEquals("T", transOnly.texture)
+        assertEquals(transXf, transOnly.transmissionTransform)
+        assertEquals(TransmissionThicknessChannelMask.TRANSMISSION, transOnly.channelMask, 1e-6f)
+        assertFalse(transOnly.usingPackedRg)
+        assertFalse(transOnly.needsPacking)
+
+        val thickOnly = resolveProgressiveTransmissionThickness(
+            transmissionTextureId = null,
+            transmissionTransform = id,
+            thicknessTextureId = thickId,
+            thicknessTransform = thickXf,
+            transmissionTexture = null,
+            thicknessTexture = "H",
+            packedTexture = null,
+            packedTransform = null,
+        )
+        assertEquals("H", thickOnly.texture)
+        assertEquals(thickXf, thickOnly.thicknessTransform)
+        assertEquals(TransmissionThicknessChannelMask.THICKNESS, thickOnly.channelMask, 1e-6f)
+        assertFalse(thickOnly.usingPackedRg)
+        assertFalse(thickOnly.needsPacking)
+
+        val shared = resolveProgressiveTransmissionThickness(
+            transmissionTextureId = transId,
+            transmissionTransform = transXf,
+            thicknessTextureId = transId,
+            thicknessTransform = thickXf,
+            transmissionTexture = "SHARED",
+            thicknessTexture = "SHARED",
+            packedTexture = null,
+            packedTransform = null,
+        )
+        assertEquals("SHARED", shared.texture)
+        assertEquals(transXf, shared.transmissionTransform)
+        assertEquals(thickXf, shared.thicknessTransform)
+        assertEquals(TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS, shared.channelMask, 1e-6f)
+        assertFalse(shared.usingPackedRg)
+        assertFalse(shared.needsPacking)
+
+        val splitFallback = resolveProgressiveTransmissionThickness(
+            transmissionTextureId = transId,
+            transmissionTransform = transXf,
+            thicknessTextureId = thickId,
+            thicknessTransform = thickXf,
+            transmissionTexture = "T",
+            thicknessTexture = "H",
+            packedTexture = null,
+            packedTransform = null,
+        )
+        assertEquals("T", splitFallback.texture)
+        assertEquals(TransmissionThicknessChannelMask.TRANSMISSION, splitFallback.channelMask, 1e-6f)
+        assertFalse(splitFallback.usingPackedRg)
+        assertTrue(splitFallback.needsPacking)
+
+        val splitFallbackThickOnly = resolveProgressiveTransmissionThickness(
+            transmissionTextureId = transId,
+            transmissionTransform = transXf,
+            thicknessTextureId = thickId,
+            thicknessTransform = thickXf,
+            transmissionTexture = null,
+            thicknessTexture = "H",
+            packedTexture = null,
+            packedTransform = null,
+        )
+        assertEquals("H", splitFallbackThickOnly.texture)
+        assertEquals(TransmissionThicknessChannelMask.THICKNESS, splitFallbackThickOnly.channelMask, 1e-6f)
+        assertFalse(splitFallbackThickOnly.usingPackedRg)
+        assertTrue(splitFallbackThickOnly.needsPacking)
+
+        val splitPacked = resolveProgressiveTransmissionThickness(
+            transmissionTextureId = transId,
+            transmissionTransform = transXf,
+            thicknessTextureId = thickId,
+            thicknessTransform = thickXf,
+            transmissionTexture = "T",
+            thicknessTexture = "H",
+            packedTexture = "PACKED",
+            packedTransform = id,
+        )
+        assertEquals("PACKED", splitPacked.texture)
+        assertEquals(id, splitPacked.transmissionTransform)
+        assertEquals(id, splitPacked.thicknessTransform)
+        assertEquals(TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS, splitPacked.channelMask, 1e-6f)
+        assertTrue(splitPacked.usingPackedRg)
+        assertFalse(splitPacked.needsPacking)
+    }
+
+    @Test
+    fun packSplitTransmissionThicknessRgPreservesChannelsFastPathAndMips() {
+        val xf = TextureTransform(offsetU = 0.25f, scaleU = 2f, scaleV = 2f)
+        val trans = solidRgba(width = 4, height = 4, r = 200, g = 10)
+        val thick = solidRgba(width = 4, height = 4, r = 50, g = 120)
+
+        val packed = requireNotNull(
+            packSplitTransmissionThicknessRg(
+                transmissionData = trans,
+                thicknessData = thick,
+                transmissionTransform = xf,
+                thicknessTransform = xf,
+                maxDimension = 64,
+            ),
+        )
+        assertFalse("Matching transforms and dims should use fast path", packed.bakedTransforms)
+        assertEquals(xf, packed.outputTransform)
+        assertEquals(4, packed.data.width)
+        assertEquals(4, packed.data.height)
+        assertEquals(TexturePixelFormat.RG8, packed.data.pixelFormat)
+        assertEquals(3, packed.data.levels.size)
+        val level0 = packed.data.levels[0]
+        assertEquals(4 * 4 * 2, level0.size)
+        for (i in 0 until 16) {
+            assertEquals(200, level0[i * 2].toInt() and 0xFF)
+            assertEquals(120, level0[i * 2 + 1].toInt() and 0xFF)
+        }
+    }
+
+    @Test
+    fun packSplitTransmissionThicknessRgBakesDistinctTransformsAndDifferentDims() {
+        // 2x1 transmission: left pixel R=40, right pixel R=220
+        val trans = TextureData(
+            width = 2,
+            height = 1,
+            hasAlpha = false,
+            levels = listOf(
+                byteArrayOf(
+                    40.toByte(),
+                    0,
+                    0,
+                    255.toByte(),
+                    220.toByte(),
+                    0,
+                    0,
+                    255.toByte(),
+                ),
+            ),
+        )
+        // 4x2 solid thickness: G=180
+        val thick = solidRgba(width = 4, height = 2, r = 0, g = 180)
+        val shiftedXf = TextureTransform(offsetU = 0.5f)
+
+        val packed = requireNotNull(
+            packSplitTransmissionThicknessRg(
+                transmissionData = trans,
+                thicknessData = thick,
+                transmissionTransform = shiftedXf,
+                thicknessTransform = TextureTransform(),
+                maxDimension = 4,
+            ),
+        )
+        assertTrue("Distinct transforms must be baked into packed RG texture", packed.bakedTransforms)
+        assertEquals(TextureTransform(), packed.outputTransform)
+        assertEquals(4, packed.data.width)
+        assertEquals(2, packed.data.height)
+        assertEquals(TexturePixelFormat.RG8, packed.data.pixelFormat)
+        val level0 = packed.data.levels[0]
+        // All G channels must be 180
+        for (i in 0 until 8) {
+            assertEquals(180, level0[i * 2 + 1].toInt() and 0xFF)
+        }
+    }
+
+    @Test
+    fun splitTransmissionThicknessPackCacheRejectsDisallowedIdsAndCachesAsyncResults() {
+        val cache = SplitTransmissionThicknessPackCache()
+        try {
+            val fetchCalls = AtomicInteger(0)
+            val disallowedKey = SplitTransmissionThicknessKey(
+                transmissionTextureId = UUID(0L, 0L),
+                transmissionTransform = TextureTransform(),
+                thicknessTextureId = thickId,
+                thicknessTransform = TextureTransform(),
+                targetMaxDimension = 16,
+            )
+            assertTrue(disallowedKey.hasDisallowedTextureId())
+            assertNull(
+                cache.getOrEnqueue(
+                    key = disallowedKey,
+                    fetchUncompressed = { _, _ ->
+                        fetchCalls.incrementAndGet()
+                        null
+                    },
+                    onReady = {},
+                ),
+            )
+            assertEquals(0, fetchCalls.get())
+
+            val validKey = SplitTransmissionThicknessKey(
+                transmissionTextureId = transId,
+                transmissionTransform = TextureTransform(),
+                thicknessTextureId = thickId,
+                thicknessTransform = TextureTransform(),
+                targetMaxDimension = 16,
+            )
+            val readyLatch = CountDownLatch(1)
+            val first = cache.getOrEnqueue(
+                key = validKey,
+                fetchUncompressed = { id, _ ->
+                    fetchCalls.incrementAndGet()
+                    if (id == transId) solidRgba(4, 4, r = 210, g = 0) else solidRgba(4, 4, r = 0, g = 90)
+                },
+                onReady = { readyLatch.countDown() },
+            )
+            assertNull(first)
+            assertTrue("Async pack should complete promptly", readyLatch.await(5, TimeUnit.SECONDS))
+            val second = cache.getOrEnqueue(
+                key = validKey,
+                fetchUncompressed = { _, _ ->
+                    fetchCalls.incrementAndGet()
+                    null
+                },
+                onReady = {},
+            )
+            assertNotNull(second)
+            assertSame(second, cache.get(validKey))
+            assertEquals(2, fetchCalls.get())
+            assertTrue(cache.totalBytes > 0L)
+
+            cache.clear()
+            assertNull(cache.get(validKey))
+            assertEquals(0L, cache.totalBytes)
+        } finally {
+            cache.close()
+        }
+    }
+}
