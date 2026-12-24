@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.CornerProfile
@@ -178,6 +179,23 @@ fun resolveSegmentedMeterGeometry(
 }
 
 /**
+ * Resolves the horizontal start x-coordinate for logical segment [logicalIndex] within a
+ * [segments]-block [SegmentedMeter], mirroring placement right-to-left when [isRtl] is `true`.
+ */
+fun resolveSegmentedMeterSegmentLeftPx(
+    logicalIndex: Int,
+    segments: Int,
+    blockWidthPx: Float,
+    gapPx: Float,
+    isRtl: Boolean,
+): Float {
+    val safeSegments = segments.coerceAtLeast(1)
+    val safeIndex = logicalIndex.coerceIn(0, safeSegments - 1)
+    val visualIndex = if (isRtl) safeSegments - 1 - safeIndex else safeIndex
+    return visualIndex * (blockWidthPx + gapPx)
+}
+
+/**
  * Reusable discrete segmented health meter that renders [segments] equal-width blocks,
  * adapts block corner geometry to [LocalLinkpointLayout.current] and [LocalLinkpointLook.current],
  * shifts active ticks across nominal/warning/error colors when live (or muted neutral when
@@ -245,6 +263,7 @@ fun SegmentedMeter(
                 }
             },
     ) {
+        val isRtl = layoutDirection == LayoutDirection.Rtl
         val gapPx = segmentGap.toPx()
         val totalGapPx = gapPx * (safeSegments - 1)
         val blockWidth = ((size.width - totalGapPx) / safeSegments).coerceAtLeast(1f)
@@ -253,7 +272,13 @@ fun SegmentedMeter(
             SegmentedMeterCornerStyle.CHAMFER -> {
                 val cutPx = geometry.cornerSizeDp.toPx().coerceAtMost(minOf(blockWidth, blockHeight) * 0.25f)
                 for (i in 0 until safeSegments) {
-                    val left = i * (blockWidth + gapPx)
+                    val left = resolveSegmentedMeterSegmentLeftPx(
+                        logicalIndex = i,
+                        segments = safeSegments,
+                        blockWidthPx = blockWidth,
+                        gapPx = gapPx,
+                        isRtl = isRtl,
+                    )
                     val fill = if (i < state.filledSegments) activeColor else inactiveColor
                     buildChamferedRectPath(
                         path = segmentPath,
@@ -272,7 +297,13 @@ fun SegmentedMeter(
 
             SegmentedMeterCornerStyle.SHARP -> {
                 for (i in 0 until safeSegments) {
-                    val left = i * (blockWidth + gapPx)
+                    val left = resolveSegmentedMeterSegmentLeftPx(
+                        logicalIndex = i,
+                        segments = safeSegments,
+                        blockWidthPx = blockWidth,
+                        gapPx = gapPx,
+                        isRtl = isRtl,
+                    )
                     val fill = if (i < state.filledSegments) activeColor else inactiveColor
                     drawRect(
                         color = fill,
@@ -286,7 +317,13 @@ fun SegmentedMeter(
                 val radiusPx = geometry.cornerSizeDp.toPx().coerceAtMost(minOf(blockWidth, blockHeight) / 2f)
                 val cornerRadius = CornerRadius(radiusPx, radiusPx)
                 for (i in 0 until safeSegments) {
-                    val left = i * (blockWidth + gapPx)
+                    val left = resolveSegmentedMeterSegmentLeftPx(
+                        logicalIndex = i,
+                        segments = safeSegments,
+                        blockWidthPx = blockWidth,
+                        gapPx = gapPx,
+                        isRtl = isRtl,
+                    )
                     val fill = if (i < state.filledSegments) activeColor else inactiveColor
                     drawRoundRect(
                         color = fill,
