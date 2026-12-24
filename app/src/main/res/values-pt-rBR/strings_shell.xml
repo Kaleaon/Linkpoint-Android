@@ -280,7 +280,7 @@
     <string name="experiences_refresh_cd">Atualizar lista de Experiências</string>
     <string name="experiences_retry">Tentar novamente</string>
     <string name="experiences_search_label">Pesquisar por nome, proprietário ou UUID</string>
-    <string name="experiences_unsupported_body">Esta grade não anuncia AgentExperiences nem UpdateAgentExperiences. As Experiências do Second Life não estão disponíveis no OpenSim e em grades locais.</string>
+    <string name="experiences_unsupported_body">Esta grade não anuncia GetExperiences nem ExperiencePreferences. As Experiências do Second Life não estão disponíveis no OpenSim e em grades locais.</string>
     <string name="experiences_unsupported_title">Experiências não compatíveis nesta grade</string>
     <string name="experiences_view_allowed">Mostrar permitidas</string>
     <string name="experiences_view_blocked">Mostrar bloqueadas</string>

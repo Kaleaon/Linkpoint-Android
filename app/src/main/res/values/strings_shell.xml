@@ -272,7 +272,7 @@
     <string name="experiences_refresh_cd">Refresh Experiences list</string>
     <string name="experiences_retry">Retry</string>
     <string name="experiences_search_label">Search by name, owner, or UUID</string>
-    <string name="experiences_unsupported_body">This grid does not advertise AgentExperiences or UpdateAgentExperiences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
+    <string name="experiences_unsupported_body">This grid does not advertise GetExperiences or ExperiencePreferences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
     <string name="experiences_unsupported_title">Experiences not supported on this grid</string>
     <string name="experiences_view_allowed">Show allowed</string>
     <string name="experiences_view_blocked">Show blocked</string>
