@@ -24505,32 +24505,16 @@ class ViewerSession(
         }
     }
 
-    /** Push current visual shape parameters to the simulator (uploads Shape wearable + SSA bake on SSA grids). */
+    /**
+     * Persist current visual shape parameters to the worn Shape wearable and sync to the simulator
+     * on both SSA and non-SSA grids.
+     */
     fun syncAvatarAppearance(visualParams: ByteArray) {
         if (_state.value != ConnectionState.CONNECTED || circuit == null) {
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 failureReason = AppearanceSyncFailureReason.NotConnected,
                 retryable = true,
             )
-            return
-        }
-        if (!appearanceBakeCoordinator.isSsaEnabled) {
-            val myId = selfId
-            if (myId != null) {
-                val prev = scene.avatarAppearance(myId)
-                scene.applyAvatarAppearance(
-                    avatarId = myId,
-                    textureEntryBytes = ByteArray(0),
-                    visualParams = visualParams.copyOf(),
-                    appearanceVersion = prev?.appearanceVersion ?: 1,
-                    cofVersion = prev?.cofVersion ?: 0,
-                    hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
-                    authoritative = false,
-                )
-            }
-            sendAgentSetAppearance(visualParams)
-            _appearanceSyncState.value = AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SyncedBodyShape)
-            system("Synced body shape appearance to grid")
             return
         }
         val _ = launchAppearanceSave(Dispatchers.Default) {
