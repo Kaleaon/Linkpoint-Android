@@ -27,6 +27,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.macAquaGelColorStops
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import kotlinx.coroutines.CoroutineScope
@@ -1842,6 +1843,40 @@ class WorldChatBarTest {
                             "${palette.key}/${pack.key} glassEnabled=$glassEnabled Aqua toast sender contrast ($senderRatio) < 4.5:1 against $bg",
                             senderRatio >= ColorContrast.WCAG_AA_TEXT,
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun macAquaDarkGlassToastContrastCoversActualShaderStopsOverBrightViewport() {
+        val palette = Palettes.ALL.single { it.key == "liquid_glass_dark" }
+        val pack = LayoutPacks.MAC_AQUA
+        val scheme = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack, scheme)
+        val look = LookResolver.resolve(pack, scheme, extra)
+        val textColors = resolveNearbyChatToastColors(scheme, look, extra, glassEnabled = true)
+
+        fun composite(foreground: Color, background: Color): Color = Color(
+            red = foreground.red * foreground.alpha + background.red * (1f - foreground.alpha),
+            green = foreground.green * foreground.alpha + background.green * (1f - foreground.alpha),
+            blue = foreground.blue * foreground.alpha + background.blue * (1f - foreground.alpha),
+            alpha = 1f,
+        )
+
+        for (alpha in listOf(0.88f, 0.80f, 0.72f)) {
+            val gel = resolveNearbyChatToastAquaGelStyle(look.panelSurface.copy(alpha = alpha), scheme, extra)
+            val stops = macAquaGelColorStops(gel.base, gel.highlight, glassEnabled = true)
+            for (viewport in listOf(Color.Black, Color.White)) {
+                for ((_, body) in stops.bodyStops) {
+                    val base = composite(body, viewport)
+                    for (overlay in stops.specularStops + stops.bottomBounceStops) {
+                        val background = composite(overlay, base)
+                        for (foreground in listOf(textColors.body, textColors.sender)) {
+                            val ratio = ColorContrast.contrastRatio(foreground, background)
+                            assertTrue("Actual gel stop contrast $ratio < 4.5:1 (alpha=$alpha)", ratio >= 4.5)
+                        }
                     }
                 }
             }
