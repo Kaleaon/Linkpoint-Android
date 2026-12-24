@@ -4302,7 +4302,13 @@ private fun TerminalWireframeShell(
     }
 }
 
-internal fun resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 0.dp
+internal val LCARS_RAIL_MERGED_BADGE_HEIGHT: Dp = 20.dp
+
+internal fun resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) {
+    LCARS_RAIL_MERGED_BADGE_HEIGHT + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+} else {
+    0.dp
+}
 
 /**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
@@ -4654,7 +4660,7 @@ private fun LcarsSplitFrameShell(
                             primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                             primarySubItemMinHeight = 36.dp,
                             minHeaderHeight = if (mergeHeaderIntoRail) {
-                                SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+                                lcarsBaseHeaderHeight
                             } else {
                                 SHELL_FIT_RAIL_MIN_HEADER_HEIGHT
                             },
@@ -4677,11 +4683,11 @@ private fun LcarsSplitFrameShell(
                                 )
                                 ShellCompactRailHeaderSection(
                                     state = state,
-                                    leadingContent = {
+                                    topContent = {
                                         LcarsCodeBadge(
                                             label = stringResource(R.string.shell_root_lcars_47),
                                             modifier = Modifier
-                                                .weight(1f, fill = false)
+                                                .fillMaxWidth()
                                                 .testTag("shell_lcars_rail_badge"),
                                             containerColor = cs.primary,
                                             contentColor = badgeFg,

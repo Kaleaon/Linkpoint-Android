@@ -2674,10 +2674,16 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
     }
 }
 
+internal val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
+
 /**
  * Shared rail-header action section for wide compact-height viewports (`state.isWide &&
  * state.isCompactHeight`) where the top header bar is omitted and global header actions
  * (Balance, Notifications, Theme & Layout, My Profile, Log Out) fold into the start rail.
+ *
+ * When [topContent] is provided, it renders centered above the overflow trigger inside a single
+ * semantic heading [Column] so narrow slim rails (such as LCARS `76.dp`) give badges the full
+ * rail width while keeping the `48.dp` overflow touch target intact.
  */
 @Composable
 internal fun ShellCompactRailHeaderSection(
@@ -2687,6 +2693,8 @@ internal fun ShellCompactRailHeaderSection(
     triggerTestTag: String = "shell_rail_header_actions_button",
     menuTestTag: String = "shell_rail_header_actions_menu",
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    topContent: (@Composable ColumnScope.() -> Unit)? = null,
+    topContentSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ) {
     val unreadCount by state.host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
@@ -2730,21 +2738,56 @@ internal fun ShellCompactRailHeaderSection(
         ),
     )
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .linkpointHeading()
-            .testTag(headerTestTag),
-        horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        leadingContent?.invoke(this)
-        ThemedOverflowActionMenu(
-            actions = railHeaderActions,
-            contentDescription = stringResource(R.string.inventory_preview_more_actions),
-            triggerTestTag = triggerTestTag,
-            menuTestTag = menuTestTag,
-        )
+    if (topContent != null) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(topContentSpacing),
+        ) {
+            topContent()
+            if (leadingContent != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    leadingContent()
+                    ThemedOverflowActionMenu(
+                        actions = railHeaderActions,
+                        contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                        triggerTestTag = triggerTestTag,
+                        menuTestTag = menuTestTag,
+                    )
+                }
+            } else {
+                ThemedOverflowActionMenu(
+                    actions = railHeaderActions,
+                    contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                    triggerTestTag = triggerTestTag,
+                    menuTestTag = menuTestTag,
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .linkpointHeading()
+                .testTag(headerTestTag),
+            horizontalArrangement = if (leadingContent != null) Arrangement.SpaceEvenly else Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leadingContent?.invoke(this)
+            ThemedOverflowActionMenu(
+                actions = railHeaderActions,
+                contentDescription = stringResource(R.string.inventory_preview_more_actions),
+                triggerTestTag = triggerTestTag,
+                menuTestTag = menuTestTag,
+            )
+        }
     }
 
     if (showLogoutConfirm) {
