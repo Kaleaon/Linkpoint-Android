@@ -26,11 +26,17 @@ import java.util.UUID
 internal fun buildStudioColorSpaceForPbrSlot(slot: TextureSlot): TextureColorSpace? = when (slot) {
     TextureSlot.BASE_COLOR,
     TextureSlot.EMISSIVE,
+    TextureSlot.SHEEN_COLOR,
     -> TextureColorSpace.SRGB
 
     TextureSlot.NORMAL,
     TextureSlot.METALLIC_ROUGHNESS,
     TextureSlot.OCCLUSION,
+    TextureSlot.CLEARCOAT,
+    TextureSlot.CLEARCOAT_ROUGHNESS,
+    TextureSlot.CLEARCOAT_NORMAL,
+    TextureSlot.SHEEN_ROUGHNESS,
+    TextureSlot.ANISOTROPY,
     -> TextureColorSpace.LINEAR
 
     TextureSlot.SPECULAR -> null
