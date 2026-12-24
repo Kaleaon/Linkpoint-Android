@@ -824,6 +824,7 @@ data class ResolvedLook(
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
+    val cardStackSpacing: Dp,
     val densityTokens: ResolvedDensityTokens,
     val chipsEnabled: Boolean,
     val cornerProfile: CornerProfile,
@@ -1210,6 +1211,20 @@ object LookResolver {
 
     /** Resolves semantic list spacing from [densityTokensFor] so it scales monotonically with [DensityProfile]. */
     fun listSpacingFor(layout: LayoutPack): Dp = densityTokensFor(layout).listSpacing
+
+    /**
+     * Resolves vertical spacing between stacked cards in list containers.
+     * Preserves `0.dp` for zero-gap quiet/ruled card stacks ([LayoutPacks.PRESS] and
+     * [LayoutPacks.RULE_RAIL]), while all other packs inherit [densityTokensFor]'s `listSpacing`.
+     */
+    fun cardStackSpacingFor(layout: LayoutPack): Dp = if (
+        layout.look.gap == 0.dp &&
+        (layout.look.card == CardStyle.QUIET || layout.look.card == CardStyle.RULE)
+    ) {
+        layout.look.gap
+    } else {
+        densityTokensFor(layout).listSpacing
+    }
 
     /**
      * Resolves monotonically scaled control & row density tokens from [DensityProfile]
@@ -4170,6 +4185,7 @@ object LookResolver {
             sectionTitleChrome = sectionTitleChromeFor(layout),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
+            cardStackSpacing = cardStackSpacingFor(layout),
             densityTokens = densityTokens,
             chipsEnabled = look.chips,
             cornerProfile = layout.cornerProfile,

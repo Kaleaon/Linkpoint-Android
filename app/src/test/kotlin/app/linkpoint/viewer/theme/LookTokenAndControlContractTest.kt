@@ -1636,6 +1636,8 @@ class LookTokenAndControlContractTest {
         assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.BRUTALIST))
         assertEquals(4.dp, LookResolver.listSpacingFor(LayoutPacks.CYBERPUNK))
         assertEquals(6.dp, LookResolver.listSpacingFor(LayoutPacks.PRESS))
+        assertEquals(0.dp, LookResolver.cardStackSpacingFor(LayoutPacks.PRESS))
+        assertEquals(0.dp, LookResolver.cardStackSpacingFor(LayoutPacks.RULE_RAIL))
         assertEquals(9.dp, LookResolver.listSpacingFor(LayoutPacks.TERMINAL))
         assertEquals(10.dp, LookResolver.listSpacingFor(LayoutPacks.PIP_BOY))
         assertEquals(14.dp, LookResolver.listSpacingFor(LayoutPacks.M3_EXPRESSIVE))
@@ -1669,6 +1671,18 @@ class LookTokenAndControlContractTest {
                 resolved.densityTokens.listSpacing,
                 LookResolver.listSpacingFor(pack),
             )
+            assertEquals(
+                "${pack.key} cardStackSpacing must match LookResolver.cardStackSpacingFor",
+                LookResolver.cardStackSpacingFor(pack),
+                resolved.cardStackSpacing,
+            )
+            if (pack.look.gap > 0.dp) {
+                assertEquals(
+                    "${pack.key} positive-gap pack cardStackSpacing must equal listSpacing",
+                    LookResolver.listSpacingFor(pack),
+                    LookResolver.cardStackSpacingFor(pack),
+                )
+            }
         }
     }
 
