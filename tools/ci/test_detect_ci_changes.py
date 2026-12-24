@@ -774,6 +774,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ".github/workflows/macrobenchmark-baseline-refresh.yml",
             ".github/workflows/baseline-profile-refresh.yml",
             ".github/workflows/pss-soak-baseline-refresh.yml",
+            ".github/workflows/physical-device-lab.yml",
         )
         for path in (
             "macrobenchmark/build.gradle.kts",
@@ -781,9 +782,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/BaselineProfileGenerator.kt",
             "app/src/benchmark/res/xml/network_security_config.xml",
             "tools/ci/macrobenchmark_baseline.json",
+            "tools/ci/macrobenchmark_baseline_physical.json",
             "tools/ci/pss_soak_baseline.json",
+            "tools/ci/pss_soak_baseline_physical.json",
             "tools/ci/report_pss_soak.py",
             "tools/ci/thermal_stability_baseline.json",
+            "tools/ci/thermal_stability_baseline_physical.json",
             "tools/ci/verify_thermal_stability_report.py",
             *refresh_workflows,
             "tools/ci/report_benchmarks.py",

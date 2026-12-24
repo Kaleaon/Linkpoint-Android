@@ -3933,8 +3933,26 @@ jobs:
         self.assertIn("--dependency-verification=strict", text)
         self.assertIn("linkpoint.requireHardwareVulkan=true", text)
         self.assertIn("tools/ci/macrobenchmark_baseline_physical.json", text)
+        self.assertIn("tools/ci/pss_soak_baseline_physical.json", text)
+        self.assertIn("tools/ci/thermal_stability_baseline_physical.json", text)
+        self.assertIn("refresh_baselines:", text)
+        self.assertIn("--no-fail-on-regression", text)
+        self.assertIn("--fail-on-new", text)
+        self.assertIn("--check-refresh-workflow .github/workflows/physical-device-lab.yml", text)
         self.assertIn("tools/ci/report_benchmarks.py", text)
         self.assertIn("tools/ci/report_junit.py", text)
+        physical_baseline = os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline_physical.json")
+        baseline_doc = report_benchmarks.load_baseline(
+            physical_baseline,
+            require_commit=True,
+            require_max_spread=True,
+        )
+        assert baseline_doc is not None
+        report_benchmarks.validate_baseline_workflow_alignment(
+            baseline_doc,
+            workflow_path,
+            baseline_source=physical_baseline,
+        )
         # Hardened job separation, environment isolation, input validation, and OIDC credential shredding.
         for job_id in (
             "build-instrumentation-apks:",

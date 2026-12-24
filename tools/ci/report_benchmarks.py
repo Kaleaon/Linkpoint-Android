@@ -1202,6 +1202,7 @@ def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str],
                 in_refresh_baseline = job_name in (
                     "refresh-baseline",
                     "refresh-macrobenchmark-baseline",
+                    "report-macrobenchmark",
                 )
             elif in_refresh_baseline:
                 match = _WORKFLOW_ENV_FALLBACK_RE.match(line)

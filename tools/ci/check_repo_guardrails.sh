@@ -705,16 +705,30 @@ python3 ./tools/ci/report_benchmarks.py \
   --require-commit \
   --require-max-spread \
   --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
+PHYSICAL_PROVENANCE_FLAGS=()
+if [ "${STRICT_PHYSICAL_PROVENANCE:-0}" = "1" ]; then
+  PHYSICAL_PROVENANCE_FLAGS+=(--require-run-provenance)
+fi
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/macrobenchmark_baseline_physical.json \
   --require-commit \
-  --require-max-spread
+  --require-max-spread \
+  --check-refresh-workflow .github/workflows/physical-device-lab.yml \
+  "${PHYSICAL_PROVENANCE_FLAGS[@]}"
 python3 ./tools/ci/report_pss_soak.py \
   --validate-baseline tools/ci/pss_soak_baseline.json \
   --check-refresh-workflow .github/workflows/pss-soak-baseline-refresh.yml
+python3 ./tools/ci/report_pss_soak.py \
+  --validate-baseline tools/ci/pss_soak_baseline_physical.json \
+  --check-refresh-workflow .github/workflows/physical-device-lab.yml \
+  "${PHYSICAL_PROVENANCE_FLAGS[@]}"
 python3 ./tools/ci/verify_thermal_stability_report.py \
   --validate-baseline tools/ci/thermal_stability_baseline.json \
   --check-refresh-workflow .github/workflows/thermal-stability-baseline-refresh.yml
+python3 ./tools/ci/verify_thermal_stability_report.py \
+  --validate-baseline tools/ci/thermal_stability_baseline_physical.json \
+  --check-refresh-workflow .github/workflows/physical-device-lab.yml \
+  "${PHYSICAL_PROVENANCE_FLAGS[@]}"
 python3 ./tools/ci/report_junit.py \
   --validate-latency-baseline tools/ci/opensim_live_latency_baseline.json \
   --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
