@@ -9,6 +9,8 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshUploadEncoder
 import kotlinx.coroutines.CoroutineScope
@@ -137,6 +139,8 @@ class AssetUploadFlowTest {
         val rootFolderId = UUID.randomUUID()
         val mintedAssetId = UUID.randomUUID()
         val mintedItemId = UUID.randomUUID()
+        val mintedItemId2 = UUID.randomUUID()
+        val mintedAssetId3 = UUID.randomUUID()
 
         val step1Requests = CopyOnWriteArrayList<Map<String, Any?>>()
         val step2Payloads = CopyOnWriteArrayList<ByteArray>()
@@ -227,15 +231,25 @@ class AssetUploadFlowTest {
                 }
 
                 uploaderUrl -> {
-                    step2Calls.incrementAndGet()
+                    val call = step2Calls.incrementAndGet()
                     step2Payloads += body.copyOf()
                     HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
                                 "state" to "complete",
-                                "new_asset" to mintedAssetId,
-                                "new_inventory_item" to mintedItemId,
+                                "new_asset" to when (call) {
+                                    2 -> FaceAppearance.BLANK_ID
+                                    3 -> mintedAssetId3
+                                    4 -> AvatarTextureSlots.BOM_HEAD
+                                    else -> mintedAssetId
+                                },
+                                "new_inventory_item" to when (call) {
+                                    2 -> mintedItemId2
+                                    3 -> AvatarTextureSlots.BOM_HEAD
+                                    4 -> FaceAppearance.BLANK_ID
+                                    else -> mintedItemId
+                                },
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
@@ -329,6 +343,27 @@ class AssetUploadFlowTest {
                     "Confirmed upload must trigger refreshBalance() (MoneyBalanceRequest)",
                     sim.received.count { it == Msg.MoneyBalanceRequest } > balanceReqsBefore,
                 )
+
+                // Sentinel completion ids are masked like the null UUID: a
+                // blank new_asset on a mesh upload falls back to the real
+                // item id, and a BoM new_inventory_item falls back to the
+                // real asset id; neither sentinel reaches inventory.
+                val sentinelAssetResult = session.confirmAssetUpload(quote, pkg.llMeshBytes)
+                assertEquals(mintedItemId2, sentinelAssetResult.assetId)
+                assertEquals(mintedItemId2, sentinelAssetResult.inventoryItemId)
+                val sentinelItemResult = session.confirmAssetUpload(quote, pkg.llMeshBytes)
+                assertEquals(mintedAssetId3, sentinelItemResult.assetId)
+                assertEquals(mintedAssetId3, sentinelItemResult.inventoryItemId)
+                val allItems = session.inventory.value.items.values.flatten()
+                assertTrue(allItems.none { it.id == FaceAppearance.BLANK_ID })
+                assertTrue(allItems.none { it.id == AvatarTextureSlots.BOM_HEAD })
+                assertTrue(allItems.none { it.assetId == AvatarTextureSlots.BOM_HEAD })
+
+                // Both ids sentinel: no minted asset/item, so it fails
+                // like a completion that returned neither id.
+                assertThrows(java.io.IOException::class.java) {
+                    runBlocking { session.confirmAssetUpload(quote, pkg.llMeshBytes) }
+                }
             } finally {
                 try {
                     session.logout()
@@ -346,6 +381,7 @@ class AssetUploadFlowTest {
         val photoAlbumFolderId = UUID.randomUUID()
         val mintedAssetId = UUID.randomUUID()
         val mintedItemId = UUID.randomUUID()
+        val mintedItemId2 = UUID.randomUUID()
 
         val step1Requests = CopyOnWriteArrayList<Map<String, Any?>>()
         val step2Payloads = CopyOnWriteArrayList<ByteArray>()
@@ -432,15 +468,15 @@ class AssetUploadFlowTest {
                 }
 
                 uploaderUrl -> {
-                    step2Calls.incrementAndGet()
+                    val call = step2Calls.incrementAndGet()
                     step2Payloads += body.copyOf()
                     HttpResponse(
                         200,
                         Llsd.toXml(
                             mapOf(
                                 "state" to "complete",
-                                "new_asset" to mintedAssetId,
-                                "new_inventory_item" to mintedItemId,
+                                "new_asset" to if (call == 2) FaceAppearance.BLANK_ID else mintedAssetId,
+                                "new_inventory_item" to if (call == 2) mintedItemId2 else mintedItemId,
                             ),
                         ).toByteArray(Charsets.UTF_8),
                     )
@@ -519,6 +555,12 @@ class AssetUploadFlowTest {
                 assertEquals(0, added!!.assetType)
                 assertEquals(15, added.invType)
                 assertEquals("Sunset Harbor 2026", added.name)
+
+                // Blank is a real texture asset: a texture upload whose
+                // new_asset is the blank id keeps it, with the real item.
+                val blankResult = session.confirmAssetUpload(quote, j2cPayload)
+                assertEquals(FaceAppearance.BLANK_ID, blankResult.assetId)
+                assertEquals(mintedItemId2, blankResult.inventoryItemId)
             } finally {
                 try {
                     session.logout()
