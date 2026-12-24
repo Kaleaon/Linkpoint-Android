@@ -267,8 +267,7 @@ class SharedRenderResourcePool(
     // Bakes-on-Mesh sentinel ids name a baked avatar slot, never a fetchable
     // asset: texture paths fail closed for them exactly like the null UUID.
     // Blank/invisible stay fetchable.
-    private fun isNonFetchableTextureId(id: UUID): Boolean =
-        isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)
+    private fun isNonFetchableTextureId(id: UUID): Boolean = isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)
 
     // Geometry asset ids follow the same rule (mesh/sculpt fetchers already
     // refuse BoM ids): a sentinel-keyed Mesh/Sculpt/RiggedMesh entry must
@@ -463,8 +462,7 @@ class SharedRenderResourcePool(
     }
 
     /** Peek without mutating hit/miss stats (useful for preload checks). */
-    fun peekTexture(id: UUID): SharedTextureEntry? =
-        if (isNonFetchableTextureId(id)) null else synchronized(textureLock) { textureLru[id] }
+    fun peekTexture(id: UUID): SharedTextureEntry? = if (isNonFetchableTextureId(id)) null else synchronized(textureLock) { textureLru[id] }
 
     /**
      * Store decoded [TextureData] in the cross-backend LRU pool.
@@ -721,8 +719,7 @@ class SharedRenderResourcePool(
     ): Boolean = !isNonFetchableTextureId(id) &&
         textureStreamer.enqueueReadyForGpuIfPooled(id, priorityTier, distanceSq, highPriority, usageHint)
 
-    fun streamState(id: UUID): TextureStreamState? =
-        if (isNonFetchableTextureId(id)) null else textureStreamer.streamState(id)
+    fun streamState(id: UUID): TextureStreamState? = if (isNonFetchableTextureId(id)) null else textureStreamer.streamState(id)
 
     /** Look up a cached geometry entry and update LRU order. */
     fun getGeometry(key: SharedGeometryKey): SharedGeometryEntry? {

@@ -980,7 +980,7 @@ internal fun WornHudPanel(
                 onRenameMacro(target.id, nextLabel)
             },
             onDismiss = { renamingMacro = null },
-            textFieldModifier = macroNameFieldModifier,
+            modifier = macroNameFieldModifier,
         )
     }
 }
