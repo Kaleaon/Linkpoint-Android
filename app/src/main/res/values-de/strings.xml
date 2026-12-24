@@ -190,6 +190,7 @@
     <string name="core_notice_ancestor_contains_worn_item">Der Ordner %1$s enthält den getragenen Gegenstand %2$s und kann nicht in den Papierkorb verschoben werden. Lege ihn zuerst ab.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Der Ordner %1$s enthält den getragenen Gegenstand %2$s und kann nicht gelöscht werden. Lege ihn zuerst ab.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Der Ordner %1$s enthält den getragenen Gegenstand %2$s und kann nicht geleert werden. Lege ihn zuerst ab.</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">Der Ordner %1$s enthält das getragene, nicht kopierbare Objekt %2$s und kann nicht geteilt werden. Ziehe es zuerst aus oder löse es.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">%1$d defekter Link im Outfit übersprungen.</item>
         <item quantity="other">%1$d defekte Links im Outfit übersprungen.</item>
@@ -406,6 +407,8 @@
     <string name="core_notice_wearables_syncing">Kleidung wird noch vom Server synchronisiert. Bitte gleich erneut versuchen.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s wird derzeit getragen und kann nicht gelöscht werden. Lege es zuerst ab.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Getragene Gegenstände können nicht gelöscht werden. Lege sie zuerst ab.</string>
+    <string name="core_notice_worn_item_cannot_share">%1$s wird derzeit getragen und kann ohne Kopierberechtigung nicht geteilt werden. Ziehe es zuerst aus oder löse es.</string>
+    <string name="core_notice_worn_item_cannot_share_generic">Getragene, nicht kopierbare Objekte können nicht geteilt werden. Ziehe das getragene Objekt zuerst aus oder löse es.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s wird derzeit getragen und kann nicht in den Papierkorb verschoben werden. Lege es zuerst ab.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Getragene Gegenstände können nicht in den Papierkorb verschoben werden. Lege sie zuerst ab.</string>
     <string name="core_recovery_attempts_progress">Versuch %1$d von %2$d</string>
@@ -991,10 +994,13 @@
     <string name="inventory_action_copy_to_folder_subtitle">Jetzt einen Zielordner wählen</string>
     <string name="inventory_action_copy_to_my_inventory">In mein Inventar kopieren…</string>
     <string name="inventory_action_copy_to_my_inventory_subtitle">Jetzt einen Ordner in Mein Inventar wählen</string>
+    <string name="inventory_action_copy_to_pane">Nach %1$s kopieren</string>
     <string name="inventory_action_find_all_links">Alle Links finden</string>
     <string name="inventory_action_find_all_links_subtitle">Jedes Outfit und jeden Ordner auflisten, der auf dieses Element verlinkt</string>
     <string name="inventory_action_find_original">Original suchen</string>
     <string name="inventory_action_find_original_subtitle">Zum ursprünglichen Objekt oder Ordner im Inventar springen</string>
+    <string name="inventory_action_link_to_pane">In %1$s verknüpfen</string>
+    <string name="inventory_action_move_to_pane">Nach %1$s verschieben</string>
     <string name="inventory_action_paste">Einfügen</string>
     <string name="inventory_action_paste_as_link">Als Link einfügen</string>
     <string name="inventory_action_properties">Eigenschaften</string>
@@ -1149,6 +1155,8 @@
         <item quantity="other">%1$d Objekte in %2$s eingefügt.</item>
     </plurals>
     <string name="inventory_clipboard_readonly_folder">In diesen Ordner kann nicht eingefügt werden</string>
+    <string name="inventory_dual_pane_disable_cd">Geteiltes Inventar schließen</string>
+    <string name="inventory_dual_pane_enable_cd">Geteiltes Inventar öffnen</string>
     <string name="inventory_empty_filtered">Keine Elemente stimmen mit der aktuellen Suche oder den Filtern überein.</string>
     <string name="inventory_empty_inbox">Noch keine erhaltenen Artikel.</string>
     <string name="inventory_empty_library">Dieses Grid stellt keine Bibliothek bereit.</string>
@@ -1234,6 +1242,8 @@
     <string name="inventory_marketplace_unlist_confirm_body">\"%1$s\" (ID #%2$d) aus dem Second Life Marketplace entfernen? Der Artikel wird erst nach erneuter Aktivierung wieder zum Verkauf angeboten.</string>
     <string name="inventory_marketplace_unlist_confirm_title">Aus Marketplace entfernen?</string>
     <string name="inventory_marketplace_unlisted_notice">\"%1$s\" aus dem Marketplace entfernt.</string>
+    <string name="inventory_menu_close_all_windows">Alle Inventarfenster schließen</string>
+    <string name="inventory_menu_new_window">Neues Inventarfenster</string>
     <string name="inventory_multi_select_clear">klar</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="one">%1$d ausgewählt</item>
@@ -1245,6 +1255,7 @@
     <string name="inventory_nav_back_cd">Zurück</string>
     <string name="inventory_nav_forward_cd">Vorwärts</string>
     <string name="inventory_nav_target_missing">Der vorherige Ordner ist nicht mehr verfügbar.</string>
+    <string name="inventory_new_window_short">Neues Fenster</string>
     <string name="inventory_open_folder_action">Ordner öffnen</string>
     <string name="inventory_open_item_action">Objekt öffnen</string>
     <string name="inventory_picker_root_my_inventory">Mein Inventar</string>
@@ -1299,8 +1310,21 @@
     <string name="inventory_quick_recents_collapse_cd">Kürzliche Objekte einklappen</string>
     <string name="inventory_quick_recents_expand_cd">Kürzliche Objekte ausklappen</string>
     <string name="inventory_redo_applied">%1$s wiederholt</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="one">%1$s für %2$d Objekt wiederholt (%3$d fehlgeschlagen).</item>
+        <item quantity="other">%1$s für %2$d Objekte wiederholt (%3$d fehlgeschlagen).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="one">%1$s für %2$d Objekt wiederholt (%3$d fehlgeschlagen, %4$d fehlend).</item>
+        <item quantity="other">%1$s für %2$d Objekte wiederholt (%3$d fehlgeschlagen, %4$d fehlend).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="one">%1$s für %2$d Objekt wiederholt (%3$d fehlend).</item>
+        <item quantity="other">%1$s für %2$d Objekte wiederholt (%3$d fehlend).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">Wiederholen nicht möglich: Objekt oder Ordner existiert nicht mehr.</string>
     <string name="inventory_search_placeholder">Suchen Sie alle Inventar …</string>
+    <string name="inventory_secondary_pane_label">Anderer Bereich</string>
     <string name="inventory_section_library">Bibliothek</string>
     <string name="inventory_section_marketplace">Marketplace-Einträge</string>
     <string name="inventory_section_received_items">Erhaltene Artikel</string>
@@ -1321,6 +1345,7 @@
     <string name="inventory_share_blocked_current_outfit_item">Objekte im aktuellen Outfit können nicht direkt geteilt werden.</string>
     <string name="inventory_share_blocked_folder_contains_links">Ordner mit Inventar-Links können nicht direkt geteilt werden.</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">Ordner mit nicht übertragbaren Objekten können nicht geteilt werden.</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">Ordner mit aktiv getragenen, nicht kopierbaren Objekten können nicht geteilt werden. Ziehe getragene Objekte zuerst aus oder löse sie.</string>
     <string name="inventory_share_blocked_folder_generic">Dieser Ordner kann nicht geteilt werden.</string>
     <string name="inventory_share_blocked_item_generic">Dieses Objekt kann nicht geteilt werden.</string>
     <string name="inventory_share_blocked_library_folder">Bibliotheksordner können nicht direkt geteilt werden.</string>
@@ -1332,6 +1357,7 @@
     <string name="inventory_share_blocked_trash_folder">Verschiebe diesen Ordner aus dem Papierkorb, bevor du ihn teilst.</string>
     <string name="inventory_share_blocked_trash_item">Verschiebe dieses Objekt aus dem Papierkorb, bevor du es teilst.</string>
     <string name="inventory_share_blocked_user_protected_folder">Geschützte Ordner können nicht geteilt werden. Hebe zuerst den Schutz des Ordners auf.</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">Dieses nicht kopierbare Objekt wird derzeit getragen. Ziehe es vor dem Teilen aus oder löse es.</string>
     <string name="inventory_share_clear_search_cd">Suche löschen</string>
     <string name="inventory_share_dialog_title">Teilen Sie \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Verzeichnis nach Name oder UUID durchsuchen…</string>
@@ -1378,15 +1404,29 @@
     <string name="inventory_tab_recent">Jüngste</string>
     <string name="inventory_tab_worn">verschlissen</string>
     <string name="inventory_takeoff_failed">%1$s konnte nicht abgelegt werden. Bitte erneut versuchen.</string>
+    <string name="inventory_target_folder_banner">Zielordner: %1$s</string>
     <string name="inventory_undo_action_move">Verschieben</string>
     <string name="inventory_undo_action_rename">Umbenennen</string>
     <string name="inventory_undo_action_trash">In den Papierkorb verschieben</string>
     <string name="inventory_undo_applied">%1$s rückgängig gemacht</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="one">%1$s für %2$d Objekt rückgängig gemacht (%3$d fehlgeschlagen).</item>
+        <item quantity="other">%1$s für %2$d Objekte rückgängig gemacht (%3$d fehlgeschlagen).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="one">%1$s für %2$d Objekt rückgängig gemacht (%3$d fehlgeschlagen, %4$d fehlend).</item>
+        <item quantity="other">%1$s für %2$d Objekte rückgängig gemacht (%3$d fehlgeschlagen, %4$d fehlend).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="one">%1$s für %2$d Objekt rückgängig gemacht (%3$d fehlend).</item>
+        <item quantity="other">%1$s für %2$d Objekte rückgängig gemacht (%3$d fehlend).</item>
+    </plurals>
     <string name="inventory_undo_moved">%1$s verschoben</string>
     <string name="inventory_undo_renamed">Umbenannt in %1$s</string>
     <string name="inventory_undo_target_missing">Rückgängig nicht möglich: Objekt oder Ordner existiert nicht mehr.</string>
     <string name="inventory_undo_trashed">%1$s in den Papierkorb verschoben</string>
     <string name="inventory_unprotect_folder">Ordnerschutz aufheben</string>
+    <string name="inventory_window_numbered_title">Inventar #%1$d</string>
     <string name="link_manager_action_clean_up">Bereinigen</string>
     <string name="link_manager_affected_folders">Betroffene Outfits und Ordner (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Zyklischer Link</string>
@@ -1910,6 +1950,44 @@
     <string name="pip_action_unmute">Unmute Stimme</string>
     <string name="pip_announcement_entered">Bild-in-Bild aktiviert</string>
     <string name="pip_announcement_exited">Bild-in-Bild deaktiviert</string>
+    <string name="pocket_mode_distance_m">%1$d m</string>
+    <string name="pocket_mode_hold_to_talk">Zum Sprechen halten</string>
+    <string name="pocket_mode_menu_disable">3D-Welt fortsetzen</string>
+    <string name="pocket_mode_menu_enable">Taschenmodus (3D aus)</string>
+    <string name="pocket_mode_mic_muted">Mikrofon stumm</string>
+    <string name="pocket_mode_mute_mic">Mikrofon stumm</string>
+    <string name="pocket_mode_nearby_empty">Keine Bewohner in der Nähe in %1$s</string>
+    <plurals name="pocket_mode_nearby_subtitle">
+        <item quantity="one">%1$d in der Nähe in %2$s</item>
+        <item quantity="other">%1$d in der Nähe in %2$s</item>
+    </plurals>
+    <string name="pocket_mode_nearby_title">Bewohner in der Nähe</string>
+    <string name="pocket_mode_parcel_audio_idle">Kein Stream aktiv</string>
+    <string name="pocket_mode_parcel_audio_mute_cd">Parzellen-Audio stummschalten</string>
+    <string name="pocket_mode_parcel_audio_pause_cd">Parzellen-Audio pausieren</string>
+    <string name="pocket_mode_parcel_audio_play_cd">Parzellen-Audio abspielen</string>
+    <string name="pocket_mode_parcel_audio_playing">Stream aktiv</string>
+    <string name="pocket_mode_parcel_audio_title">Parzellen-Audio</string>
+    <string name="pocket_mode_parcel_audio_unmute_cd">Parzellen-Audio laut schalten</string>
+    <string name="pocket_mode_ptt_transmitting">Sendet…</string>
+    <string name="pocket_mode_quick_prefs_summary">3D-Welt aushängen und Szenen-Downloads pausieren, während Chat, Sprache und Audio aktiv bleiben</string>
+    <string name="pocket_mode_quick_prefs_title">Taschenmodus (3D aus)</string>
+    <string name="pocket_mode_resume_3d_world">3D-Welt fortsetzen</string>
+    <string name="pocket_mode_resume_action">3D-Rendering fortsetzen</string>
+    <string name="pocket_mode_spatial_voice_title">Raumklang-Sprache</string>
+    <string name="pocket_mode_status_summary">3D-Rendering und Szenen-Downloads pausiert. Chat, Sprache und Audio bleiben aktiv.</string>
+    <string name="pocket_mode_topbar_pill_cd">Taschenmodus (3D aus) aktiv</string>
+    <string name="pocket_mode_topbar_pill_label">3D Aus</string>
+    <string name="pocket_mode_topbar_state_active">3D-Rendering pausiert</string>
+    <string name="pocket_mode_view_radar">Radar öffnen</string>
+    <string name="pocket_mode_voice_ready">Sprache bereit</string>
+    <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
+    <string name="pocket_mode_voice_route_earpiece">Hörer</string>
+    <string name="pocket_mode_voice_route_headset">Kopfhörer</string>
+    <string name="pocket_mode_voice_route_hearing_aid">Hörgerät</string>
+    <string name="pocket_mode_voice_route_speaker">Lautsprecher</string>
+    <string name="pocket_mode_voice_standby">Sprache bereit</string>
+    <string name="pocket_mode_zero_mb_badge">0 MB 3D</string>
     <string name="presence_status_away">Abwesend</string>
     <string name="presence_status_busy">Beschäftigt</string>
     <string name="presence_status_offline">Offline</string>
@@ -1935,6 +2013,9 @@
     <string name="qs_tile_away_label">Linkpoint Auswärts</string>
     <string name="qs_tile_busy_label">Linkpoint Beschäftigt</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
+    <string name="qs_tile_pocket_mode_label">Taschenmodus 3D</string>
+    <string name="qs_tile_pocket_mode_off">3D Aktiv</string>
+    <string name="qs_tile_pocket_mode_on">3D Aus</string>
     <string name="qs_tile_privacy_shield_label">Datenschutzschild</string>
     <string name="qs_tile_privacy_shield_off">Aus</string>
     <string name="qs_tile_privacy_shield_on">Geschützt</string>

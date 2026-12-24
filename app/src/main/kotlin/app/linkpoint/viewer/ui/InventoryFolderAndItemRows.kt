@@ -26,6 +26,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -66,6 +67,11 @@ internal fun FolderRow(
                 value = isSelected,
                 enabled = !busy,
                 role = Role.Checkbox,
+                hapticEffect = if (isPipBoy) {
+                    { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF }
+                } else {
+                    null
+                },
                 onValueChange = { onToggleSelect() },
             )
         } else {
@@ -320,6 +326,11 @@ internal fun ItemRow(
                 value = isSelected,
                 enabled = !busy,
                 role = Role.Checkbox,
+                hapticEffect = if (isPipBoy) {
+                    { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF }
+                } else {
+                    null
+                },
                 onValueChange = { onToggleSelect() },
             )
         } else {
