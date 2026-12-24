@@ -3140,11 +3140,19 @@
     <string name="group_preferences_subtitle">Avisos de control y listado de perfiles para este grupo</string>
     <string name="group_preferences_title">Preferencias</string>
     <string name="group_role_abilities_clear">Limpiar</string>
-    <string name="group_role_abilities_count">%1$d de %2$d activos</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d de %2$d activo</item>
+        <item quantity="many">%1$d de %2$d activos</item>
+        <item quantity="other">%1$d de %2$d activos</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Solo activos</string>
     <string name="group_role_abilities_heading">Permisos</string>
     <string name="group_role_abilities_no_matches">Ningún permiso coincide con tu filtro.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d más</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d más</item>
+        <item quantity="many">+%1$d más</item>
+        <item quantity="other">+%1$d más</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpiar búsqueda de permisos</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Buscar en %1$d permiso…</item>
@@ -5096,20 +5104,60 @@
     <string name="outfits_hygiene_button_cd">Abrir la revisión del armario</string>
     <string name="outfits_hygiene_cancel">Cancelar</string>
     <string name="outfits_hygiene_clean_badge">Todo en orden</string>
-    <string name="outfits_hygiene_cleaned_broken">Enlaces rotos eliminados: %1$d.</string>
-    <string name="outfits_hygiene_cleaned_combined">Enlaces rotos eliminados: %1$d; carpetas vacías eliminadas: %2$d.</string>
-    <string name="outfits_hygiene_cleaned_empty">Carpetas de atuendos vacías eliminadas: %1$d.</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Se eliminó %1$d enlace roto.</item>
+        <item quantity="many">Se eliminaron %1$d enlaces rotos.</item>
+        <item quantity="other">Se eliminaron %1$d enlaces rotos.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Se eliminó %1$d enlace roto</item>
+        <item quantity="many">Se eliminaron %1$d enlaces rotos</item>
+        <item quantity="other">Se eliminaron %1$d enlaces rotos</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s y %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Se eliminó %1$d carpeta de atuendo vacía.</item>
+        <item quantity="many">Se eliminaron %1$d carpetas de atuendos vacías.</item>
+        <item quantity="other">Se eliminaron %1$d carpetas de atuendos vacías.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">se eliminó %1$d carpeta de atuendo vacía</item>
+        <item quantity="many">se eliminaron %1$d carpetas de atuendos vacías</item>
+        <item quantity="other">se eliminaron %1$d carpetas de atuendos vacías</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">Limpiando el armario…</string>
     <string name="outfits_hygiene_cleanup_failed">No se pudieron completar algunas operaciones de limpieza del armario.</string>
     <string name="outfits_hygiene_close_cd">Cerrar el mantenimiento del armario</string>
     <string name="outfits_hygiene_confirm_action">Limpiar ahora</string>
-    <string name="outfits_hygiene_confirm_broken_body">¿Eliminar los enlaces rotos de Mis atuendos (%1$d)? Nunca se modifican los enlaces del atuendo actual activo ni de la biblioteca.</string>
-    <string name="outfits_hygiene_confirm_combined_body">¿Eliminar enlaces rotos (%1$d) y mover carpetas de atuendos vacías a la papelera (%2$d)?</string>
-    <string name="outfits_hygiene_confirm_empty_body">¿Mover a la papelera las carpetas de atuendos vacías (%1$d)?</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">¿Eliminar %1$d enlace roto de Mis atuendos? Los enlaces del atuendo actual activo y de la biblioteca nunca se modifican.</item>
+        <item quantity="many">¿Eliminar %1$d enlaces rotos de Mis atuendos? Los enlaces del atuendo actual activo y de la biblioteca nunca se modifican.</item>
+        <item quantity="other">¿Eliminar %1$d enlaces rotos de Mis atuendos? Los enlaces del atuendo actual activo y de la biblioteca nunca se modifican.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">¿Eliminar %1$d enlace roto</item>
+        <item quantity="many">¿Eliminar %1$d enlaces rotos</item>
+        <item quantity="other">¿Eliminar %1$d enlaces rotos</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s y %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">¿Mover %1$d carpeta de atuendo vacía a la papelera?</item>
+        <item quantity="many">¿Mover %1$d carpetas de atuendos vacías a la papelera?</item>
+        <item quantity="other">¿Mover %1$d carpetas de atuendos vacías a la papelera?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">mover %1$d carpeta de atuendo vacía a la papelera</item>
+        <item quantity="many">mover %1$d carpetas de atuendos vacías a la papelera</item>
+        <item quantity="other">mover %1$d carpetas de atuendos vacías a la papelera</item>
+    </plurals>
     <string name="outfits_hygiene_confirm_title">Confirmar limpieza del armario</string>
     <string name="outfits_hygiene_crawl_incomplete">El inventario aún se está sincronizando. La revisión de enlaces rotos espera a que se carguen todas las carpetas para evitar falsos positivos.</string>
     <string name="outfits_hygiene_delete_empty_folders">Eliminar carpetas vacías</string>
-    <string name="outfits_hygiene_duplicate_summary">Elementos coincidentes: %1$d</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d elemento coincidente</item>
+        <item quantity="many">%1$d elementos coincidentes</item>
+        <item quantity="other">%1$d elementos coincidentes</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">Duplicados (%1$d)</string>
     <string name="outfits_hygiene_empty_category">No se encontraron problemas en esta categoría.</string>
     <string name="outfits_hygiene_empty_folders_row">Carpetas vacías (%1$d)</string>
@@ -13929,11 +13977,15 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Se excedió la profundidad máxima de #include (%1$d) al incluir \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Se superó el máximo total de expansiones de #include (%1$d) al incluir \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Se superó el máximo de expansiones de macro (%1$d) al expandir %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">El tamaño del script preprocesado (%1$d bytes) supera el límite de carga de %2$d bytes (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">El tamaño del script preprocesado (%1$d byte) supera el límite de carga de %2$d bytes (64 KiB)</item>
+        <item quantity="many">El tamaño del script preprocesado (%1$d bytes) supera el límite de carga de %2$d bytes (64 KiB)</item>
+        <item quantity="other">El tamaño del script preprocesado (%1$d bytes) supera el límite de carga de %2$d bytes (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Etiqueta default: duplicada en switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Se esperaba \'{\' después de switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Bloque switch sin cerrar (falta \'}\')</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expresión switch(...) sin cerrar</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expresión switch(…) sin cerrar</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">#elif inesperado sin un #if correspondiente</string>
     <string name="world_lsl_preproc_diag_unexpected_else">#else inesperado sin un #if correspondiente</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">#endif inesperado sin un #if correspondiente</string>

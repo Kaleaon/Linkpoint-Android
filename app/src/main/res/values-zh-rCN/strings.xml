@@ -3014,11 +3014,15 @@
     <string name="group_preferences_subtitle">该组的控制通知和概况列表</string>
     <string name="group_preferences_title">首选项</string>
     <string name="group_role_abilities_clear">清除</string>
-    <string name="group_role_abilities_count">已启用 %1$d/%2$d</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="other">已启用 %1$d/%2$d</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">仅已启用</string>
     <string name="group_role_abilities_heading">权限</string>
     <string name="group_role_abilities_no_matches">没有符合筛选条件的权限。</string>
-    <string name="group_role_abilities_overflow_chip">另外 +%1$d 项</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="other">另外 +%1$d 项</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">清除权限搜索</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="other">搜索 %1$d 项权限…</item>
@@ -4804,20 +4808,42 @@
     <string name="outfits_hygiene_button_cd">打开衣橱整理检查</string>
     <string name="outfits_hygiene_cancel">取消</string>
     <string name="outfits_hygiene_clean_badge">一切正常</string>
-    <string name="outfits_hygiene_cleaned_broken">已移除的失效链接：%1$d 个。</string>
-    <string name="outfits_hygiene_cleaned_combined">已移除失效链接 %1$d 个，已删除空文件夹 %2$d 个。</string>
-    <string name="outfits_hygiene_cleaned_empty">已删除的空服装文件夹：%1$d 个。</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="other">已移除 %1$d 个损坏的链接。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="other">已移除 %1$d 个损坏的链接</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s，并%2$s。</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="other">已删除 %1$d 个空的服装文件夹。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="other">删除了 %1$d 个空的服装文件夹</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">正在整理衣橱…</string>
     <string name="outfits_hygiene_cleanup_failed">部分衣橱整理操作未能完成。</string>
     <string name="outfits_hygiene_close_cd">关闭衣橱整理检查</string>
     <string name="outfits_hygiene_confirm_action">立即整理</string>
-    <string name="outfits_hygiene_confirm_broken_body">从我的服装中移除失效链接（%1$d 个）？当前启用服装和资料库中的链接绝不会被修改。</string>
-    <string name="outfits_hygiene_confirm_combined_body">移除失效链接（%1$d 个），并将空服装文件夹（%2$d 个）移入回收站？</string>
-    <string name="outfits_hygiene_confirm_empty_body">将空服装文件夹（%1$d 个）移入回收站？</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="other">要从“我的服装”中移除 %1$d 个损坏的链接吗？当前穿着的服装和资料库链接永远不会被修改。</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="other">移除 %1$d 个损坏的链接</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">要%1$s，并%2$s吗？</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="other">要将 %1$d 个空的服装文件夹移到回收站吗？</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="other">将 %1$d 个空的服装文件夹移到回收站</item>
+    </plurals>
     <string name="outfits_hygiene_confirm_title">确认整理衣橱</string>
     <string name="outfits_hygiene_crawl_incomplete">物品栏仍在同步。为避免误报，失效链接检查会等待所有文件夹加载完成。</string>
     <string name="outfits_hygiene_delete_empty_folders">删除空文件夹</string>
-    <string name="outfits_hygiene_duplicate_summary">匹配物品：%1$d 个</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="other">%1$d 个匹配项</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">重复项（%1$d）</string>
     <string name="outfits_hygiene_empty_category">此类别未发现问题。</string>
     <string name="outfits_hygiene_empty_folders_row">空文件夹（%1$d）</string>
@@ -13081,11 +13107,13 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">包含 \"%2$s\" 时超出最大 #include 深度（%1$d）</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">包含 \"%2$s\" 时超出 #include 总展开次数上限（%1$d）</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">展开 %2$s 时超出最大宏展开次数（%1$d）</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">预处理后的脚本大小（%1$d 字节）超出 %2$d 字节（64 KiB）的上传限制</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="other">预处理后的脚本大小（%1$d 字节）超出 %2$d 字节（64 KiB）的上传限制</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">switch(%1$s) 中存在重复的 default: 标签</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">switch(%1$s) 后缺少 \'{\'</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">未结束的 switch 块（缺少 \'}\'）</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">未结束的 switch(...) 表达式</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">未结束的 switch(…) 表达式</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">意外的 #elif，缺少匹配的 #if</string>
     <string name="world_lsl_preproc_diag_unexpected_else">意外的 #else，缺少匹配的 #if</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">意外的 #endif，缺少匹配的 #if</string>
