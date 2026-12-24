@@ -106,7 +106,15 @@ data class TryOnOutfitDiff(
 data class TryOnBlockedSlot(
     val slotLabel: String,
     val reason: String,
+    val pointId: Int? = null,
+    val wearableType: WearableType? = null,
 )
+
+/** Typed failure classification for [TryOnRevertResult] so UI layers can render localized notices. */
+enum class TryOnRevertFailureReason {
+    NOT_CONNECTED,
+    COF_SYNC_FAILED,
+}
 
 /** Outcome of reverting appearance back to a [TryOnOutfitSnapshot] baseline. */
 data class TryOnRevertResult(
@@ -115,12 +123,13 @@ data class TryOnRevertResult(
     val restoredWearableSlotCount: Int = 0,
     val blockedSlots: List<TryOnBlockedSlot> = emptyList(),
     val failureMessage: String? = null,
+    val failureReason: TryOnRevertFailureReason? = null,
 ) {
     val isFullRevert: Boolean
-        get() = failureMessage == null && blockedSlots.isEmpty()
+        get() = failureReason == null && failureMessage == null && blockedSlots.isEmpty()
 
     val isPartialRevert: Boolean
-        get() = failureMessage == null && blockedSlots.isNotEmpty()
+        get() = failureReason == null && failureMessage == null && blockedSlots.isNotEmpty()
 }
 
 /**

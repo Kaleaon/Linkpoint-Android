@@ -661,6 +661,54 @@ class GridWebViewStorageRobolectricTest {
             )
             assertEquals(512L, preOverview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES])
 
+            // Shared app_webview/ overhead must stay in sharedExternalContributorBytes and
+            // sharedPreservedExternalBytes while being excluded from clearAllReclaimableBytes.
+            host.webViewStorage.setCachedStorageSnapshotForTest(
+                WebViewStorageSnapshot(
+                    sharedBytes = 512L + 4096L,
+                    perGridBytes = mapOf(
+                        activeKey to 2048L,
+                        inactiveKey to 4096L,
+                    ),
+                ),
+            )
+            val increasedSharedOverview = host.caches.overview()
+            assertEquals(
+                512L + 4096L,
+                increasedSharedOverview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES],
+            )
+            assertEquals(
+                preOverview.sharedExternalBytesUsed + 4096L,
+                increasedSharedOverview.sharedExternalBytesUsed,
+            )
+            assertEquals(
+                preOverview.sharedPreservedExternalBytes + 4096L,
+                increasedSharedOverview.sharedPreservedExternalBytes,
+            )
+            assertEquals(
+                preOverview.sharedReclaimableExternalBytes,
+                increasedSharedOverview.sharedReclaimableExternalBytes,
+            )
+            assertEquals(
+                preOverview.clearAllReclaimableBytes,
+                increasedSharedOverview.clearAllReclaimableBytes,
+            )
+            assertEquals(
+                preOverview.enforcedGlobalBytesUsed + 4096L,
+                increasedSharedOverview.enforcedGlobalBytesUsed,
+            )
+
+            // Restore original test snapshot before clear assertions.
+            host.webViewStorage.setCachedStorageSnapshotForTest(
+                WebViewStorageSnapshot(
+                    sharedBytes = 512L,
+                    perGridBytes = mapOf(
+                        activeKey to 2048L,
+                        inactiveKey to 4096L,
+                    ),
+                ),
+            )
+
             // Clearing active grid resets active-grid bytes to 0 while keeping inactive grid profile intact.
             host.clearAllCaches()
             val _ = runBlocking {
