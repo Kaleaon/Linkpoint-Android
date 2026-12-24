@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -279,13 +280,36 @@ internal fun resolveLcarsCheckboxColors(
     ),
 )
 
+internal data class SegmentedPillSegmentLayout(
+    val logicalIndex: Int,
+    val visualIndex: Int,
+    val leftPx: Float,
+    val isFilled: Boolean,
+)
+
 internal data class SegmentedPillTrackGeometry(
     val segments: Int,
     val filledCount: Int,
     val gapPx: Float,
     val segmentWidthPx: Float,
     val segmentHeightPx: Float,
-)
+    val isRtl: Boolean = false,
+) {
+    fun visualIndexFor(logicalIndex: Int): Int = if (isRtl) (segments - 1 - logicalIndex) else logicalIndex
+
+    fun leftPxFor(logicalIndex: Int): Float = visualIndexFor(logicalIndex) * (segmentWidthPx + gapPx)
+
+    fun isFilled(logicalIndex: Int): Boolean = logicalIndex < filledCount
+
+    fun segmentLayouts(): List<SegmentedPillSegmentLayout> = List(segments) { logicalIndex ->
+        SegmentedPillSegmentLayout(
+            logicalIndex = logicalIndex,
+            visualIndex = visualIndexFor(logicalIndex),
+            leftPx = leftPxFor(logicalIndex),
+            isFilled = isFilled(logicalIndex),
+        )
+    }
+}
 
 internal fun resolveSegmentedPillTrackGeometry(
     trackWidthPx: Float,
@@ -294,6 +318,7 @@ internal fun resolveSegmentedPillTrackGeometry(
     nominalGapPx: Float,
     nominalHeightPx: Float,
     fraction: Float,
+    isRtl: Boolean = false,
 ): SegmentedPillTrackGeometry? {
     if (trackWidthPx <= 0f || trackHeightPx <= 0f || segments <= 0) return null
     val clampedFraction = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
@@ -316,6 +341,7 @@ internal fun resolveSegmentedPillTrackGeometry(
         gapPx = effectiveGapPx,
         segmentWidthPx = segmentWidthPx,
         segmentHeightPx = segmentHeightPx,
+        isRtl = isRtl,
     )
 }
 
@@ -2406,6 +2432,8 @@ fun SkinSlider(
         ThemedControlStateTokens.resolve(resolved, cs, lp.trackFill)
     }
     val chamferPath = remember { Path() }
+    val bevelTopLeftPath = remember { Path() }
+    val bevelBottomRightPath = remember { Path() }
 
     val sliderRipple = remember { ripple() }
     CompositionLocalProvider(LocalIndication provides sliderRipple) {
@@ -2771,19 +2799,14 @@ fun SkinSlider(
                                 nominalGapPx = resolved.lcars.sliderSegmentGap.toPx(),
                                 nominalHeightPx = resolved.lcars.sliderSegmentHeight.toPx(),
                                 fraction = frac,
+                                isRtl = isRtl,
                             ) ?: return@Canvas
                             val pillStrokePx = resolved.controlBorderWidth.toPx()
                             val r = CornerRadius(geometry.segmentHeightPx / 2f, geometry.segmentHeightPx / 2f)
                             val top = centerY - geometry.segmentHeightPx / 2f
                             for (i in 0 until geometry.segments) {
-                                val x = resolveSliderSegmentStartX(
-                                    trackWidthPx = size.width,
-                                    segmentIndex = i,
-                                    segmentWidthPx = geometry.segmentWidthPx,
-                                    gapPx = geometry.gapPx,
-                                    isRtl = isRtl,
-                                )
-                                val isFilled = i < geometry.filledCount
+                                val x = geometry.leftPxFor(i)
+                                val isFilled = geometry.isFilled(i)
                                 drawRoundRect(
                                     color = if (isFilled) cs.primary else lp.trackFill,
                                     topLeft = Offset(x, top),
@@ -2866,36 +2889,28 @@ fun SkinSlider(
                             )
                             if (insetFill) {
                                 val top = centerY - h / 2f
-                                val bottom = top + h
-                                val halfStroke = strokePx / 2f
-                                val rightX = (size.width - halfStroke).coerceAtLeast(halfStroke)
-                                val darkEdge = cs.scrim.copy(alpha = 0.58f)
-                                val lightEdge = lp.specularHighlight.copy(alpha = 0.72f)
-                                // Sunken 3D beveled groove: dark top and left edges, light bottom and right edges
-                                drawLine(
-                                    color = darkEdge,
-                                    start = Offset(0f, top + halfStroke),
-                                    end = Offset(size.width, top + halfStroke),
-                                    strokeWidth = strokePx,
-                                )
-                                drawLine(
-                                    color = darkEdge,
-                                    start = Offset(halfStroke, top),
-                                    end = Offset(halfStroke, bottom),
-                                    strokeWidth = strokePx,
-                                )
-                                drawLine(
-                                    color = lightEdge,
-                                    start = Offset(0f, bottom - halfStroke),
-                                    end = Offset(size.width, bottom - halfStroke),
-                                    strokeWidth = strokePx,
-                                )
-                                drawLine(
-                                    color = lightEdge,
-                                    start = Offset(rightX, top),
-                                    end = Offset(rightX, bottom),
-                                    strokeWidth = strokePx,
-                                )
+                                val clampedStroke = strokePx.coerceAtMost(minOf(size.width, h) / 2f)
+                                if (size.width > 0f && h > 0f && clampedStroke > 0f) {
+                                    val bevelColors = resolveBevel3DColors(
+                                        isLight = lp.isLight,
+                                        specularHighlight = lp.specularHighlight,
+                                        surfaceBright = cs.surfaceBright,
+                                        scrim = cs.scrim,
+                                    )
+                                    // Sunken 3D beveled groove: dark top and left edges, light bottom and right edges
+                                    translate(top = top) {
+                                        drawMiteredBevelRing(
+                                            width = size.width,
+                                            height = h,
+                                            inset = 0f,
+                                            thickness = clampedStroke,
+                                            topLeftColor = bevelColors.outerDark,
+                                            bottomRightColor = bevelColors.outerLight,
+                                            topLeftPath = bevelTopLeftPath,
+                                            bottomRightPath = bevelBottomRightPath,
+                                        )
+                                    }
+                                }
                             } else {
                                 drawRect(
                                     color = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {

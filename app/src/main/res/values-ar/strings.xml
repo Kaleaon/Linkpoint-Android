@@ -313,6 +313,24 @@
     <string name="avatar_render_settings_updated_today">تم التحديث اليوم</string>
     <string name="avatar_render_settings_updated_yesterday">تم التحديث أمس</string>
     <string name="blacklist_clear_temporary">مؤقتة</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="zero">هل تريد استعادة %1$d عنصر مخفي مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="one">هل تريد استعادة %1$d عنصر مخفي مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="two">هل تريد استعادة %1$d عنصرين مخفيين مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="few">هل تريد استعادة %1$d عناصر مخفية مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="many">هل تريد استعادة %1$d عنصرًا مخفيًا مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="other">هل تريد استعادة %1$d عنصر مخفي مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">مسح الإخفاءات المؤقتة؟</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="zero">تم مسح %1$d إخفاء مؤقت</item>
+        <item quantity="one">تم مسح %1$d إخفاء مؤقت</item>
+        <item quantity="two">تم مسح %1$d إخفاءين مؤقتين</item>
+        <item quantity="few">تم مسح %1$d إخفاءات مؤقتة</item>
+        <item quantity="many">تم مسح %1$d إخفاءً مؤقتًا</item>
+        <item quantity="other">تم مسح %1$d إخفاء مؤقت</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">نسخ المعرف UUID للعنصر %1$s</string>
     <string name="blacklist_empty">لا توجد أشياء، أو أفاتار، أو أصول مُدرجة في القائمة السوداء.</string>
     <string name="blacklist_empty_filtered">لا توجد قيود مُدرجة في القائمة السوداء تطابق التصفية الحالية.</string>
     <string name="blacklist_filter_all">كل شيء</string>
@@ -320,6 +338,9 @@
     <string name="blacklist_filter_temporary">الموارد الخارجة عن الميزانية</string>
     <string name="blacklist_play_sound">تشغيل الصوت</string>
     <string name="blacklist_restore">استعادة</string>
+    <string name="blacklist_restore_permanent_confirm_message">هل تريد إزالة %1$s من القائمة السوداء الدائمة؟ سيتم عرضه مجددًا فورًا.</string>
+    <string name="blacklist_restore_permanent_confirm_title">استعادة عنصر في القائمة السوداء الدائمة؟</string>
+    <string name="blacklist_restored_snackbar">تمت استعادة %1$s</string>
     <string name="blacklist_scope_permanent">دائم</string>
     <string name="blacklist_scope_temporary">الموارد الخارجة عن الميزانية</string>
     <string name="blacklist_search_label">البحث بالاسم، جامعة الدول العربية، أو المنطقة</string>
@@ -342,6 +363,7 @@
         <item quantity="other">%1$d مؤقت</item>
     </plurals>
     <string name="blacklist_type_all">جميع الأنواع</string>
+    <string name="blacklist_unnamed_entry">%1$s بدون اسم</string>
     <string name="block_keypad_bounds_max_error">لا يمكن أن تتجاوز القيمة %1$s</string>
     <string name="block_keypad_bounds_min_error">يجب أن تكون القيمة %1$s على الأقل</string>
     <string name="block_keypad_bounds_range_error">أدخل قيمة بين %1$s و%2$s</string>
@@ -3733,6 +3755,8 @@
     <string name="inventory_empty_marketplace">لم يتم العثور على قوائم Marketplace.</string>
     <string name="inventory_empty_recent">لم يتم بعد تصنيف أي أصناف حديثة.</string>
     <string name="inventory_empty_worn">لا يوجد أيّ مُلبس أو مُلحقات</string>
+    <string name="inventory_filter_always_sort_folders_by_name">فرز المجلدات حسب الاسم دائمًا</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">إبقاء المجلدات مرتبة أبجديًا حتى عند الفرز حسب الأحدث</string>
     <string name="inventory_filter_animations">التقديرات</string>
     <string name="inventory_filter_clothing">الملابس</string>
     <string name="inventory_filter_copy">نسخ</string>
@@ -3747,6 +3771,7 @@
     <string name="inventory_filter_objects">الكائنات</string>
     <string name="inventory_filter_section_category">الفئة (اختيار واحد)</string>
     <string name="inventory_filter_section_date">التاريخ</string>
+    <string name="inventory_filter_section_folder_sorting">فرز المجلدات</string>
     <string name="inventory_filter_section_more_types">أنواع إضافية (اختيار متعدد)</string>
     <string name="inventory_filter_section_permissions">الأذونات (اختيار متعدد)</string>
     <string name="inventory_filter_section_scope">النطاق</string>
@@ -3754,6 +3779,8 @@
     <string name="inventory_filter_since_logoff">منذ تسجيل الخروج</string>
     <string name="inventory_filter_since_logoff_fallback_summary">لا يوجد تسجيل خروج سابق بعد؛ يتم استخدام وقت تسجيل الدخول الحالي.</string>
     <string name="inventory_filter_since_logoff_summary">منذ انتهاء الجلسة السابقة</string>
+    <string name="inventory_filter_system_folders_to_top">مجلدات النظام في الأعلى</string>
+    <string name="inventory_filter_system_folders_to_top_summary">إبقاء مجلدات Second Life الافتراضية فوق المجلدات المخصصة</string>
     <string name="inventory_filter_textures">النصوص</string>
     <string name="inventory_filter_transfer">التحويل</string>
     <plurals name="inventory_filters_active_cd">
@@ -5383,6 +5410,8 @@
     <string name="outfits_worn_layer">%1$s · الطبقة %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · جزء جسم مطلوب</string>
     <string name="parcel_action_about_region">حول المنطقة</string>
+    <string name="parcel_action_eject_and_ban">طرد وحظر</string>
+    <string name="parcel_action_eject_only">طرد فقط</string>
     <string name="parcel_action_landmark">معلم</string>
     <string name="parcel_action_landmark_failed">تعذر حفظ المعلم هنا</string>
     <string name="parcel_action_landmark_saved">تم حفظ المعلم</string>
@@ -5391,6 +5420,7 @@
     <string name="parcel_action_teleport_here">انتقال إلى هنا</string>
     <string name="parcel_action_teleport_started">جارٍ الانتقال إلى القطعة…</string>
     <string name="parcel_action_teleport_unavailable">الانتقال غير متاح حاليًا</string>
+    <string name="parcel_action_unfreeze">إلغاء التجميد</string>
     <string name="parcel_area_sqm_label">%1$s م²</string>
     <string name="parcel_audio_bar_allow_metered_cd">السماح بصوت القطعة على شبكة محدودة البيانات</string>
     <string name="parcel_audio_bar_badge_buffering">جارٍ التحميل</string>
@@ -5421,6 +5451,8 @@
     <string name="parcel_audio_url_hidden">مخفي بواسطة مالك القطعة</string>
     <string name="parcel_audio_volume_label">مجلد موسيقى بارسيل</string>
     <string name="parcel_edit_details_title">تعديل تفاصيل القطعة</string>
+    <string name="parcel_eject_confirm_message">أزل هذا المقيم من قطعتك، أو اطرده وأضفه إلى قائمة حظر القطعة.</string>
+    <string name="parcel_eject_confirm_title">طرد %1$s؟</string>
     <string name="parcel_flag_create_objects">إنشاء كائنات</string>
     <string name="parcel_flag_edit_terrain">تعديل التضاريس</string>
     <string name="parcel_flag_fly_enabled">الطيران مفعّل</string>
@@ -5431,6 +5463,8 @@
     <string name="parcel_flag_state_enabled">مفعّل</string>
     <string name="parcel_flag_voice_chat">الدردشة الصوتية</string>
     <string name="parcel_flags_card_title">أذونات القطعة</string>
+    <string name="parcel_freeze_confirm_message">جمّد هذا المقيم في مكانه على قطعتك، أو ألغِ تجميده لاستعادة الحركة.</string>
+    <string name="parcel_freeze_confirm_title">تجميد %1$s؟</string>
     <string name="parcel_media_reloaded_feedback">تمت إعادة تحميل وسائط القطعة.</string>
     <string name="parcel_media_url_hidden">مخفي بواسطة مالك القطعة</string>
     <string name="parcel_ownership_access_title">الملكية والوصول</string>
@@ -12412,6 +12446,7 @@
     <string name="world_action_derender_temp">إخفاء العرض (مؤقت)</string>
     <string name="world_action_drop_desc">إسقاط على الأرض في العالم</string>
     <string name="world_action_error_request_failed">فشل الطلب</string>
+    <string name="world_action_inspect_attachments">فحص المرفقات</string>
     <string name="world_action_object_blocked">تم حظر الكائن</string>
     <string name="world_action_object_unblocked">تم إلغاء حظر الكائن</string>
     <string name="world_action_owner_fallback">المالك</string>
@@ -12447,6 +12482,10 @@
     <string name="world_action_status_friend_request_sent">تم إرسال طلب الصداقة</string>
     <string name="world_action_status_move_to_trash_sent">تم إرسال طلب النقل إلى سلة المهملات</string>
     <string name="world_action_status_no_textures_to_refresh">لا توجد خامات لتحديثها</string>
+    <string name="world_action_status_resident_ejected">تم طرد %1$s من القطعة</string>
+    <string name="world_action_status_resident_ejected_banned">تم طرد %1$s وحظره من القطعة</string>
+    <string name="world_action_status_resident_frozen">تم تجميد %1$s في القطعة</string>
+    <string name="world_action_status_resident_unfrozen">تم إلغاء تجميد %1$s في القطعة</string>
     <string name="world_action_status_return_sent">تم إرسال طلب الإعادة</string>
     <string name="world_action_status_take_copy_sent">تم إرسال طلب أخذ نسخة</string>
     <string name="world_action_status_take_sent">تم إرسال طلب الأخذ</string>
@@ -13210,7 +13249,10 @@
         <item quantity="other">%1$d كائن</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">الخطوة %1$d من %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">لا توجد مساحة تخزين حرة كافية على الجهاز لإدراج بناء الاستوديو هذا في قائمة الانتظار دون اتصال.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">إضافة لقائمة المزامنة</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">تم بلوغ حد التخزين لبناءات الاستوديو المنتظرة. قم بمزامنة أو تجاهل البناءات المنتظرة لتحرير المساحة.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">تعذر تجهيز بناء الاستوديو هذا للمزامنة دون اتصال.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">تمت إضافة \"%1$s\" إلى صندوق الصادر للمزامنة عند إعادة الاتصال.</string>
     <string name="world_build_rez_studio_plan_quote_button">تقدير رسوم الرفع</string>
     <string name="world_build_rez_studio_plan_quote_error">تعذر تقدير رسوم الرفع: %1$s</string>
@@ -14534,6 +14576,33 @@
     <string name="world_inline_gfx_shadows_sun">الشمس</string>
     <string name="world_inline_subview_cam_cd">إعدادات الكاميرا المسبقة</string>
     <string name="world_inline_subview_gfx_cd">عناصر التحكم السريع بالرسوميات</string>
+    <string name="world_inspect_attachments_blacklist">القائمة السوداء</string>
+    <string name="world_inspect_attachments_clear_search_cd">مسح البحث</string>
+    <string name="world_inspect_attachments_close_cd">إغلاق فحص المرفقات</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s مثلث · بواسطة %4$s</string>
+    <string name="world_inspect_attachments_creator_label">المنشئ: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">ملف المنشئ</string>
+    <string name="world_inspect_attachments_derender_cd">إخفاء %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">إخفاء مؤقت</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="zero">%1$s · %2$s ARC · %3$d مرفق</item>
+        <item quantity="one">%1$s · %2$s ARC · مرفق واحد (%3$d)</item>
+        <item quantity="two">%1$s · %2$s ARC · مرفقان (%3$d)</item>
+        <item quantity="few">%1$s · %2$s ARC · %3$d مرفقات</item>
+        <item quantity="many">%1$s · %2$s ARC · %3$d مرفقاً</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d مرفق</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">مخفي</string>
+    <string name="world_inspect_attachments_loading">جارٍ التحميل…</string>
+    <string name="world_inspect_attachments_mesh_badge">شبكة</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s مثلث</string>
+    <string name="world_inspect_attachments_no_matches">لا توجد مرفقات مطابقة.</string>
+    <string name="world_inspect_attachments_owner_profile">ملف المالك</string>
+    <string name="world_inspect_attachments_search_placeholder">البحث في المرفقات أو المنشئين</string>
+    <string name="world_inspect_attachments_sort_attach_point">نقطة الإرفاق</string>
+    <string name="world_inspect_attachments_sort_complexity">التعقيد</string>
+    <string name="world_inspect_attachments_sort_name">الاسم</string>
+    <string name="world_inspect_attachments_title">فحص المرفقات</string>
     <string name="world_inspector_action_derender">إخفاء</string>
     <string name="world_inspector_action_reset_scripts">إعادة ضبط السكربتات</string>
     <string name="world_inspector_card_geometry">التحويل والهندسة</string>

@@ -293,6 +293,16 @@
     <string name="avatar_render_settings_updated_today">Heute aktualisiert</string>
     <string name="avatar_render_settings_updated_yesterday">Gestern aktualisiert</string>
     <string name="blacklist_clear_temporary">Klar vorübergehend</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">%1$d vorübergehend ausgeblendetes Element wiederherstellen? Du kannst dies direkt danach rückgängig machen.</item>
+        <item quantity="other">%1$d vorübergehend ausgeblendete Elemente wiederherstellen? Du kannst dies direkt danach rückgängig machen.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">Vorübergehende Ausblendungen leeren?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">%1$d vorübergehende Ausblendung geleert</item>
+        <item quantity="other">%1$d vorübergehende Ausblendungen geleert</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">UUID für %1$s kopieren</string>
     <string name="blacklist_empty">Keine Objekte, Avatare oder Assets werden auf die schwarze Liste gesetzt.</string>
     <string name="blacklist_empty_filtered">Keine Einträge auf der schwarzen Liste stimmen mit dem aktuellen Filter überein.</string>
     <string name="blacklist_filter_all">alle</string>
@@ -300,6 +310,9 @@
     <string name="blacklist_filter_temporary">Vorübergehend</string>
     <string name="blacklist_play_sound">Ton abspielen</string>
     <string name="blacklist_restore">Wiederherstellung</string>
+    <string name="blacklist_restore_permanent_confirm_message">%1$s aus der dauerhaften Sperrliste entfernen? Es wird sofort wieder angezeigt.</string>
+    <string name="blacklist_restore_permanent_confirm_title">Dauerhaft gesperrtes Element wiederherstellen?</string>
+    <string name="blacklist_restored_snackbar">%1$s wiederhergestellt</string>
     <string name="blacklist_scope_permanent">Dauerhaft</string>
     <string name="blacklist_scope_temporary">Vorübergehend</string>
     <string name="blacklist_search_label">Suche nach Name, UUID oder Region</string>
@@ -314,6 +327,7 @@
         <item quantity="other">%1$d vorübergehend</item>
     </plurals>
     <string name="blacklist_type_all">Alle Typen</string>
+    <string name="blacklist_unnamed_entry">Unbenannt (%1$s)</string>
     <string name="block_keypad_bounds_max_error">Der Wert darf %1$s nicht überschreiten</string>
     <string name="block_keypad_bounds_min_error">Der Wert muss mindestens %1$s sein</string>
     <string name="block_keypad_bounds_range_error">Gib einen Wert zwischen %1$s und %2$s ein</string>
@@ -3393,6 +3407,8 @@
     <string name="inventory_empty_marketplace">Keine Marketplace-Einträge gefunden.</string>
     <string name="inventory_empty_recent">Noch keine aktuellen Posten indexiert.</string>
     <string name="inventory_empty_worn">Keine abgenutzten Wearables oder Zubehör gefunden.</string>
+    <string name="inventory_filter_always_sort_folders_by_name">Ordner immer nach Name sortieren</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">Ordner auch bei Sortierung nach neuesten Einträgen alphabetisch halten</string>
     <string name="inventory_filter_animations">Animationen</string>
     <string name="inventory_filter_clothing">Bekleidung</string>
     <string name="inventory_filter_copy">Kopie</string>
@@ -3407,6 +3423,7 @@
     <string name="inventory_filter_objects">Objekte</string>
     <string name="inventory_filter_section_category">Kategorie (Einzelauswahl)</string>
     <string name="inventory_filter_section_date">Datum</string>
+    <string name="inventory_filter_section_folder_sorting">Ordnersortierung</string>
     <string name="inventory_filter_section_more_types">Weitere Typen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_permissions">Berechtigungen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_scope">Bereich</string>
@@ -3414,6 +3431,8 @@
     <string name="inventory_filter_since_logoff">Seit Abmeldung</string>
     <string name="inventory_filter_since_logoff_fallback_summary">Noch keine vorherige Abmeldung; aktuelle Anmeldezeit wird verwendet.</string>
     <string name="inventory_filter_since_logoff_summary">Seit Ende der vorherigen Sitzung</string>
+    <string name="inventory_filter_system_folders_to_top">Systemordner oben anzeigen</string>
+    <string name="inventory_filter_system_folders_to_top_summary">Standardordner von Second Life über eigenen Ordnern anzeigen</string>
     <string name="inventory_filter_textures">Texturen</string>
     <string name="inventory_filter_transfer">Übertragung</string>
     <plurals name="inventory_filters_active_cd">
@@ -4811,6 +4830,8 @@
     <string name="outfits_worn_layer">%1$s · Ebene %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Erforderliches Körperteil</string>
     <string name="parcel_action_about_region">Über die Region</string>
+    <string name="parcel_action_eject_and_ban">Ausweisen und bannen</string>
+    <string name="parcel_action_eject_only">Nur ausweisen</string>
     <string name="parcel_action_landmark">Landmarke</string>
     <string name="parcel_action_landmark_failed">Landmarke konnte hier nicht gespeichert werden</string>
     <string name="parcel_action_landmark_saved">Landmarke gespeichert</string>
@@ -4819,6 +4840,7 @@
     <string name="parcel_action_teleport_here">Hierher teleportieren</string>
     <string name="parcel_action_teleport_started">Teleportiere zur Parzelle…</string>
     <string name="parcel_action_teleport_unavailable">Teleport derzeit nicht verfügbar</string>
+    <string name="parcel_action_unfreeze">Auftauen</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_bar_allow_metered_cd">Parzellen-Audio über getaktetes Netzwerk erlauben</string>
     <string name="parcel_audio_bar_badge_buffering">PUFFERT</string>
@@ -4849,6 +4871,8 @@
     <string name="parcel_audio_url_hidden">Vom Parzellenbesitzer ausgeblendet</string>
     <string name="parcel_audio_volume_label">Paketmusikvolumen</string>
     <string name="parcel_edit_details_title">Parzellendetails bearbeiten</string>
+    <string name="parcel_eject_confirm_message">Entferne diesen Bewohner von deiner Parzelle oder weise ihn aus und setze ihn auf die Parzellen-Bannliste.</string>
+    <string name="parcel_eject_confirm_title">%1$s ausweisen?</string>
     <string name="parcel_flag_create_objects">Objekte erstellen</string>
     <string name="parcel_flag_edit_terrain">Gelände bearbeiten</string>
     <string name="parcel_flag_fly_enabled">Fliegen erlaubt</string>
@@ -4859,6 +4883,8 @@
     <string name="parcel_flag_state_enabled">Aktiviert</string>
     <string name="parcel_flag_voice_chat">Sprachchat</string>
     <string name="parcel_flags_card_title">Parzellen-Flags</string>
+    <string name="parcel_freeze_confirm_message">Friere diesen Bewohner auf deiner Parzelle ein oder taue ihn wieder auf, damit er sich bewegen kann.</string>
+    <string name="parcel_freeze_confirm_title">%1$s einfrieren?</string>
     <string name="parcel_media_reloaded_feedback">Parzellenmedien neu geladen.</string>
     <string name="parcel_media_url_hidden">Vom Parzellenbesitzer ausgeblendet</string>
     <string name="parcel_ownership_access_title">Eigentum &amp; Zugriff</string>
@@ -11156,6 +11182,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_action_derender_temp">Ausblenden (Temp.)</string>
     <string name="world_action_drop_desc">Auf dem Land in der Welt ablegen</string>
     <string name="world_action_error_request_failed">Anfrage fehlgeschlagen</string>
+    <string name="world_action_inspect_attachments">Anhänge prüfen</string>
     <string name="world_action_object_blocked">Objekt gesperrt</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
     <string name="world_action_owner_fallback">Eigentümer</string>
@@ -11191,6 +11218,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_action_status_friend_request_sent">Freundschaftsanfrage gesendet</string>
     <string name="world_action_status_move_to_trash_sent">In Papierkorb verschieben angefordert</string>
     <string name="world_action_status_no_textures_to_refresh">Keine Texturen zum Aktualisieren</string>
+    <string name="world_action_status_resident_ejected">%1$s von Parzelle ausgewiesen</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s von Parzelle ausgewiesen und gebannt</string>
+    <string name="world_action_status_resident_frozen">%1$s auf Parzelle eingefroren</string>
+    <string name="world_action_status_resident_unfrozen">%1$s auf Parzelle aufgetaut</string>
     <string name="world_action_status_return_sent">Rückgabe-Anfrage gesendet</string>
     <string name="world_action_status_take_copy_sent">Kopie-nehmen-Anfrage gesendet</string>
     <string name="world_action_status_take_sent">Nehmen-Anfrage gesendet</string>
@@ -11738,7 +11769,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d Prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Schritt %1$d von %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Nicht genügend freier Gerätespeicher, um diesen Studio-Build offline einzureihen.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Für Sync vormerken</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Speicherlimit für eingereihte Studio-Builds erreicht. Synchronisiere oder verwerfe eingereihte Builds, um Platz freizugeben.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Dieser Studio-Build konnte nicht für die Offline-Synchronisierung bereitgestellt werden.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" im Offline-Postausgang für Sync bei Wiederverbindung vorgemerkt.</string>
     <string name="world_build_rez_studio_plan_quote_button">Upload-Gebühren abfragen</string>
     <string name="world_build_rez_studio_plan_quote_error">Upload-Gebühren konnten nicht abgefragt werden: %1$s</string>
@@ -12942,6 +12976,29 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_inline_gfx_shadows_sun">SONNE</string>
     <string name="world_inline_subview_cam_cd">Kamera-Voreinstellungen</string>
     <string name="world_inline_subview_gfx_cd">Schnelle Grafiksteuerung</string>
+    <string name="world_inspect_attachments_blacklist">Sperrliste</string>
+    <string name="world_inspect_attachments_clear_search_cd">Suche löschen</string>
+    <string name="world_inspect_attachments_close_cd">Anhangsprüfung schließen</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s Dreiecke · von %4$s</string>
+    <string name="world_inspect_attachments_creator_label">Ersteller: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">Erstellerprofil</string>
+    <string name="world_inspect_attachments_derender_cd">%1$s ausblenden</string>
+    <string name="world_inspect_attachments_derender_temp">Temporär ausblenden</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="one">%1$s · %2$s ARC · %3$d Anhang</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d Anhänge</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">Ausgeblendet</string>
+    <string name="world_inspect_attachments_loading">Wird geladen…</string>
+    <string name="world_inspect_attachments_mesh_badge">Netz</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s Dreiecke</string>
+    <string name="world_inspect_attachments_no_matches">Keine passenden Anhänge.</string>
+    <string name="world_inspect_attachments_owner_profile">Eigentümerprofil</string>
+    <string name="world_inspect_attachments_search_placeholder">Anhänge oder Ersteller suchen</string>
+    <string name="world_inspect_attachments_sort_attach_point">Anhangspunkt</string>
+    <string name="world_inspect_attachments_sort_complexity">Komplexität</string>
+    <string name="world_inspect_attachments_sort_name">Bezeichnung</string>
+    <string name="world_inspect_attachments_title">Anhänge prüfen</string>
     <string name="world_inspector_action_derender">Ausblenden</string>
     <string name="world_inspector_action_reset_scripts">Skripte zurücksetzen</string>
     <string name="world_inspector_card_geometry">Transformation &amp; Geometrie</string>

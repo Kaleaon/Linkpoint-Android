@@ -288,6 +288,14 @@
     <string name="avatar_render_settings_updated_today">今日更新</string>
     <string name="avatar_render_settings_updated_yesterday">昨日更新</string>
     <string name="blacklist_clear_temporary">明確な一時的な</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="other">一時的に非表示にした %1$d 件の項目を復元しますか？直後に元に戻せます。</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">一時的な非表示をすべて解除しますか？</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="other">一時的な非表示 %1$d 件を解除しました</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">%1$s の UUID をコピー</string>
     <string name="blacklist_empty">オブジェクト、アバター、またはアセットがブラックリストされていない。</string>
     <string name="blacklist_empty_filtered">現在のフィルターにブラックリストされたエントリがマッチしません。</string>
     <string name="blacklist_filter_all">すべて</string>
@@ -295,6 +303,9 @@
     <string name="blacklist_filter_temporary">定休日:無休</string>
     <string name="blacklist_play_sound">サウンドを再生</string>
     <string name="blacklist_restore">店舗情報</string>
+    <string name="blacklist_restore_permanent_confirm_message">%1$s を永久ブラックリストから削除しますか？すぐに再表示されます。</string>
+    <string name="blacklist_restore_permanent_confirm_title">永久ブラックリストの項目を復元しますか？</string>
+    <string name="blacklist_restored_snackbar">%1$s を復元しました</string>
     <string name="blacklist_scope_permanent">パーカー</string>
     <string name="blacklist_scope_temporary">定休日:無休</string>
     <string name="blacklist_search_label">名前、UUID、または地域別に検索</string>
@@ -307,6 +318,7 @@
         <item quantity="other">%1$d一時的</item>
     </plurals>
     <string name="blacklist_type_all">すべての種類</string>
+    <string name="blacklist_unnamed_entry">名称未設定の%1$s</string>
     <string name="block_keypad_bounds_max_error">%1$s以下の値を入力してください</string>
     <string name="block_keypad_bounds_min_error">%1$s以上の値を入力してください</string>
     <string name="block_keypad_bounds_range_error">%1$s〜%2$sの値を入力してください</string>
@@ -3308,6 +3320,8 @@
     <string name="inventory_empty_marketplace">Marketplace の出品が見つかりません。</string>
     <string name="inventory_empty_recent">最近のアイテムはまだインデックス化されていません。</string>
     <string name="inventory_empty_worn">摩耗性や添付ファイルが見つかりません。</string>
+    <string name="inventory_filter_always_sort_folders_by_name">フォルダーを常に名前順で並べ替え</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">新しい順で並べ替えているときもフォルダーを名前順に保つ</string>
     <string name="inventory_filter_animations">アニメーション</string>
     <string name="inventory_filter_clothing">衣類の服</string>
     <string name="inventory_filter_copy">コピー</string>
@@ -3322,6 +3336,7 @@
     <string name="inventory_filter_objects">オブジェクト</string>
     <string name="inventory_filter_section_category">カテゴリ（単一選択）</string>
     <string name="inventory_filter_section_date">日付</string>
+    <string name="inventory_filter_section_folder_sorting">フォルダーの並べ替え</string>
     <string name="inventory_filter_section_more_types">その他の種類（複数選択）</string>
     <string name="inventory_filter_section_permissions">権限（複数選択）</string>
     <string name="inventory_filter_section_scope">範囲</string>
@@ -3329,6 +3344,8 @@
     <string name="inventory_filter_since_logoff">ログオフ以降</string>
     <string name="inventory_filter_since_logoff_fallback_summary">前回のログオフ履歴がないため、現在のログイン時刻を使用します。</string>
     <string name="inventory_filter_since_logoff_summary">前回のセッション終了以降</string>
+    <string name="inventory_filter_system_folders_to_top">システムフォルダーを上部に固定</string>
+    <string name="inventory_filter_system_folders_to_top_summary">Second Life の既定フォルダーをカスタムフォルダーより上に表示</string>
     <string name="inventory_filter_textures">テクスチャ</string>
     <string name="inventory_filter_transfer">トランスファー</string>
     <plurals name="inventory_filters_active_cd">
@@ -4668,6 +4685,8 @@
     <string name="outfits_worn_layer">%1$s · レイヤー %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · 必須のボディパーツ</string>
     <string name="parcel_action_about_region">リージョン情報</string>
+    <string name="parcel_action_eject_and_ban">追放してBAN</string>
+    <string name="parcel_action_eject_only">追放のみ</string>
     <string name="parcel_action_landmark">ランドマーク</string>
     <string name="parcel_action_landmark_failed">ここにランドマークを保存できませんでした</string>
     <string name="parcel_action_landmark_saved">ランドマークを保存しました</string>
@@ -4676,6 +4695,7 @@
     <string name="parcel_action_teleport_here">ここにテレポート</string>
     <string name="parcel_action_teleport_started">区画へテレポート中…</string>
     <string name="parcel_action_teleport_unavailable">現在テレポートできません</string>
+    <string name="parcel_action_unfreeze">凍結解除</string>
     <string name="parcel_area_sqm_label">%1$sのm2</string>
     <string name="parcel_audio_bar_allow_metered_cd">従量制ネットワークで区画オーディオを許可</string>
     <string name="parcel_audio_bar_badge_buffering">バッファ中</string>
@@ -4706,6 +4726,8 @@
     <string name="parcel_audio_url_hidden">区画所有者により非表示</string>
     <string name="parcel_audio_volume_label">小包の音楽の音量</string>
     <string name="parcel_edit_details_title">区画の詳細を編集</string>
+    <string name="parcel_eject_confirm_message">この住人を区画から退去させるか、追放して区画のBANリストに追加します。</string>
+    <string name="parcel_eject_confirm_title">%1$sを追放しますか？</string>
     <string name="parcel_flag_create_objects">オブジェクト作成</string>
     <string name="parcel_flag_edit_terrain">地形編集</string>
     <string name="parcel_flag_fly_enabled">飛行許可</string>
@@ -4716,6 +4738,8 @@
     <string name="parcel_flag_state_enabled">有効</string>
     <string name="parcel_flag_voice_chat">ボイスチャット</string>
     <string name="parcel_flags_card_title">区画フラグ</string>
+    <string name="parcel_freeze_confirm_message">この住人を区画上でその場に凍結するか、凍結解除して移動を許可します。</string>
+    <string name="parcel_freeze_confirm_title">%1$sを凍結しますか？</string>
     <string name="parcel_media_reloaded_feedback">区画メディアを再読み込みしました。</string>
     <string name="parcel_media_url_hidden">区画所有者により非表示</string>
     <string name="parcel_ownership_access_title">所有権とアクセス</string>
@@ -10842,6 +10866,7 @@
     <string name="world_action_derender_temp">入札者(テンプ)</string>
     <string name="world_action_drop_desc">ワールドの地面にドロップ</string>
     <string name="world_action_error_request_failed">リクエストに失敗しました</string>
+    <string name="world_action_inspect_attachments">装着物を検査</string>
     <string name="world_action_object_blocked">オブジェクトをブロックしました</string>
     <string name="world_action_object_unblocked">オブジェクトのブロックを解除しました</string>
     <string name="world_action_owner_fallback">所有者</string>
@@ -10877,6 +10902,10 @@
     <string name="world_action_status_friend_request_sent">フレンド申請を送信しました</string>
     <string name="world_action_status_move_to_trash_sent">ゴミ箱への移動をリクエストしました</string>
     <string name="world_action_status_no_textures_to_refresh">更新するテクスチャがありません</string>
+    <string name="world_action_status_resident_ejected">%1$sを区画から追放しました</string>
+    <string name="world_action_status_resident_ejected_banned">%1$sを区画から追放してBANしました</string>
+    <string name="world_action_status_resident_frozen">%1$sを区画上で凍結しました</string>
+    <string name="world_action_status_resident_unfrozen">%1$sの区画上での凍結を解除しました</string>
     <string name="world_action_status_return_sent">返却リクエストを送信しました</string>
     <string name="world_action_status_take_copy_sent">コピー回収リクエストを送信しました</string>
     <string name="world_action_status_take_sent">回収リクエストを送信しました</string>
@@ -11370,7 +11399,10 @@
         <item quantity="other">%1$d プリム</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">ステップ %1$d / %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">このスタジオビルドをオフラインでキューに追加するための空き容量が不足しています。</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">同期キューに追加</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">待機中のスタジオビルドの保存容量上限に達しました。空き容量を増やすには、待機中のビルドを同期または破棄してください。</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">このスタジオビルドをオフライン同期用に準備できませんでした。</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">再接続時の同期のため「%1$s」をオフライン送信トレイに追加しました。</string>
     <string name="world_build_rez_studio_plan_quote_button">アップロード料金を見積もる</string>
     <string name="world_build_rez_studio_plan_quote_error">アップロード料金を取得できませんでした：%1$s</string>
@@ -12544,6 +12576,28 @@
     <string name="world_inline_gfx_shadows_sun">太陽</string>
     <string name="world_inline_subview_cam_cd">カメラプリセット</string>
     <string name="world_inline_subview_gfx_cd">クイックグラフィック設定</string>
+    <string name="world_inspect_attachments_blacklist">ブラックリスト</string>
+    <string name="world_inspect_attachments_clear_search_cd">検索をクリア</string>
+    <string name="world_inspect_attachments_close_cd">装着物の検査を閉じる</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s 三角形 · 作成: %4$s</string>
+    <string name="world_inspect_attachments_creator_label">作成者: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">作成者のプロフィール</string>
+    <string name="world_inspect_attachments_derender_cd">%1$s を非表示</string>
+    <string name="world_inspect_attachments_derender_temp">一時的に非表示</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="other">%1$s · %2$s ARC · 装着物 %3$d 点</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">非表示</string>
+    <string name="world_inspect_attachments_loading">読み込み中…</string>
+    <string name="world_inspect_attachments_mesh_badge">メッシュ</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s 三角形</string>
+    <string name="world_inspect_attachments_no_matches">一致する装着物がありません。</string>
+    <string name="world_inspect_attachments_owner_profile">所有者のプロフィール</string>
+    <string name="world_inspect_attachments_search_placeholder">装着物または作成者を検索</string>
+    <string name="world_inspect_attachments_sort_attach_point">装着ポイント</string>
+    <string name="world_inspect_attachments_sort_complexity">複雑さ</string>
+    <string name="world_inspect_attachments_sort_name">名前</string>
+    <string name="world_inspect_attachments_title">装着物を検査</string>
     <string name="world_inspector_action_derender">非表示にする</string>
     <string name="world_inspector_action_reset_scripts">スクリプトをリセット</string>
     <string name="world_inspector_card_geometry">変形とジオメトリ</string>

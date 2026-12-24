@@ -333,6 +333,16 @@
     <string name="avatar_render_settings_updated_today">Updated today</string>
     <string name="avatar_render_settings_updated_yesterday">Updated yesterday</string>
     <string name="blacklist_clear_temporary">Clear temporary</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">Restore %1$d temporarily derendered item? You can undo this immediately afterward.</item>
+        <item quantity="other">Restore %1$d temporarily derendered items? You can undo this immediately afterward.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">Clear temporary derenders?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">Cleared %1$d temporary derender</item>
+        <item quantity="other">Cleared %1$d temporary derenders</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">Copy UUID for %1$s</string>
     <string name="blacklist_empty">No objects, avatars, or assets are blacklisted.</string>
     <string name="blacklist_empty_filtered">No blacklisted entries match the current filter.</string>
     <string name="blacklist_filter_all">All</string>
@@ -340,6 +350,9 @@
     <string name="blacklist_filter_temporary">Temporary</string>
     <string name="blacklist_play_sound">Play Sound</string>
     <string name="blacklist_restore">Restore</string>
+    <string name="blacklist_restore_permanent_confirm_message">Remove %1$s from the permanent blacklist? It will render again immediately.</string>
+    <string name="blacklist_restore_permanent_confirm_title">Restore permanently blacklisted asset?</string>
+    <string name="blacklist_restored_snackbar">Restored %1$s</string>
     <string name="blacklist_scope_permanent">Permanent</string>
     <string name="blacklist_scope_temporary">Temporary</string>
     <string name="blacklist_search_label">Search by name, UUID, or region</string>
@@ -354,6 +367,7 @@
         <item quantity="other">%1$d temporary</item>
     </plurals>
     <string name="blacklist_type_all">All types</string>
+    <string name="blacklist_unnamed_entry">Unnamed %1$s</string>
     <string name="block_keypad_bounds_max_error">Value cannot exceed %1$s</string>
     <string name="block_keypad_bounds_min_error">Value must be at least %1$s</string>
     <string name="block_keypad_bounds_range_error">Enter a value between %1$s and %2$s</string>
@@ -3444,6 +3458,8 @@
     <string name="inventory_empty_marketplace">No Marketplace listings found.</string>
     <string name="inventory_empty_recent">No recent items indexed yet.</string>
     <string name="inventory_empty_worn">No worn wearables or attachments found.</string>
+    <string name="inventory_filter_always_sort_folders_by_name">Always sort folders by name</string>
+    <string name="inventory_filter_always_sort_folders_by_name_summary">Keep folders alphabetical even when sorting by newest</string>
     <string name="inventory_filter_animations">Animations</string>
     <string name="inventory_filter_clothing">Clothing</string>
     <string name="inventory_filter_copy">Copy</string>
@@ -3458,6 +3474,7 @@
     <string name="inventory_filter_objects">Objects</string>
     <string name="inventory_filter_section_category">Category (single select)</string>
     <string name="inventory_filter_section_date">Date</string>
+    <string name="inventory_filter_section_folder_sorting">Folder sorting</string>
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>
     <string name="inventory_filter_section_permissions">Permissions (multi-select)</string>
     <string name="inventory_filter_section_scope">Scope</string>
@@ -3465,6 +3482,8 @@
     <string name="inventory_filter_since_logoff">Since logoff</string>
     <string name="inventory_filter_since_logoff_fallback_summary">No prior logoff yet; using current login time.</string>
     <string name="inventory_filter_since_logoff_summary">Since previous session ended</string>
+    <string name="inventory_filter_system_folders_to_top">System folders to top</string>
+    <string name="inventory_filter_system_folders_to_top_summary">Keep default Second Life folders above custom folders</string>
     <string name="inventory_filter_textures">Textures</string>
     <string name="inventory_filter_transfer">Transfer</string>
     <plurals name="inventory_filters_active_cd">
@@ -4948,6 +4967,8 @@
     <string name="outfits_worn_layer">%1$s · Layer %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · Required body part</string>
     <string name="parcel_action_about_region">About Region</string>
+    <string name="parcel_action_eject_and_ban">Eject and Ban</string>
+    <string name="parcel_action_eject_only">Eject Only</string>
     <string name="parcel_action_landmark">Landmark</string>
     <string name="parcel_action_landmark_failed">Could not save landmark here</string>
     <string name="parcel_action_landmark_saved">Landmark saved</string>
@@ -4956,6 +4977,7 @@
     <string name="parcel_action_teleport_here">Teleport Here</string>
     <string name="parcel_action_teleport_started">Teleporting to parcel…</string>
     <string name="parcel_action_teleport_unavailable">Teleport unavailable right now</string>
+    <string name="parcel_action_unfreeze">Unfreeze</string>
     <string name="parcel_area_sqm_label">%1$s m²</string>
     <string name="parcel_audio_bar_allow_metered_cd">Allow parcel audio on metered network</string>
     <string name="parcel_audio_bar_badge_buffering">BUFFERING</string>
@@ -4986,6 +5008,8 @@
     <string name="parcel_audio_url_hidden">Hidden by parcel owner</string>
     <string name="parcel_audio_volume_label">Parcel music volume</string>
     <string name="parcel_edit_details_title">Edit parcel details</string>
+    <string name="parcel_eject_confirm_message">Remove this resident from your parcel, or eject and add them to the parcel ban list.</string>
+    <string name="parcel_eject_confirm_title">Eject %1$s?</string>
     <string name="parcel_flag_create_objects">Create Objects</string>
     <string name="parcel_flag_edit_terrain">Edit Terrain</string>
     <string name="parcel_flag_fly_enabled">Fly Enabled</string>
@@ -4996,6 +5020,8 @@
     <string name="parcel_flag_state_enabled">Enabled</string>
     <string name="parcel_flag_voice_chat">Voice Chat</string>
     <string name="parcel_flags_card_title">Parcel Flags</string>
+    <string name="parcel_freeze_confirm_message">Freeze this resident in place on your parcel, or unfreeze them to restore movement.</string>
+    <string name="parcel_freeze_confirm_title">Freeze %1$s?</string>
     <string name="parcel_media_reloaded_feedback">Reloaded parcel media.</string>
     <string name="parcel_media_url_hidden">Hidden by parcel owner</string>
     <string name="parcel_ownership_access_title">Ownership &amp; Access</string>
@@ -11317,6 +11343,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_action_derender_temp">Derender (Temp)</string>
     <string name="world_action_drop_desc">Drop onto land in world</string>
     <string name="world_action_error_request_failed">Request failed</string>
+    <string name="world_action_inspect_attachments">Inspect Attachments</string>
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
     <string name="world_action_owner_fallback">Owner</string>
@@ -11352,6 +11379,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_action_status_friend_request_sent">Friend request sent</string>
     <string name="world_action_status_move_to_trash_sent">Move to Trash request sent</string>
     <string name="world_action_status_no_textures_to_refresh">No textures to refresh</string>
+    <string name="world_action_status_resident_ejected">Ejected %1$s from parcel</string>
+    <string name="world_action_status_resident_ejected_banned">Ejected and banned %1$s from parcel</string>
+    <string name="world_action_status_resident_frozen">Froze %1$s on parcel</string>
+    <string name="world_action_status_resident_unfrozen">Unfroze %1$s on parcel</string>
     <string name="world_action_status_return_sent">Return request sent</string>
     <string name="world_action_status_take_copy_sent">Take Copy request sent</string>
     <string name="world_action_status_take_sent">Take request sent</string>
@@ -11900,7 +11931,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Step %1$d of %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Not enough free device storage to queue this studio build offline.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Queue for Sync</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Queued studio build storage limit reached. Sync or discard queued builds to free space.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Could not stage this studio build for offline sync.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">Queued \"%1$s\" in Offline Outbox for sync on reconnect.</string>
     <string name="world_build_rez_studio_plan_quote_button">Quote Upload Fees</string>
     <string name="world_build_rez_studio_plan_quote_error">Could not quote upload fees: %1$s</string>
@@ -12138,7 +12172,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_grid_units_label">Units (m)</string>
     <string name="world_build_studio_grid_units_range_error">Enter a value between 0.01 and 5.0</string>
     <string name="world_build_studio_hide_uuid">Hide UUID</string>
+    <string name="world_build_studio_hole_size_x">Hole Size X</string>
+    <string name="world_build_studio_hole_size_y">Hole Size Y</string>
     <string name="world_build_studio_hollow">Hollow</string>
+    <string name="world_build_studio_hollow_shape">Hollow Shape</string>
+    <string name="world_build_studio_hollow_shape_circle">Circle</string>
+    <string name="world_build_studio_hollow_shape_default">Default</string>
+    <string name="world_build_studio_hollow_shape_square">Square</string>
+    <string name="world_build_studio_hollow_shape_triangle">Triangle</string>
     <string name="world_build_studio_inspect">Inspect</string>
     <string name="world_build_studio_invalid_number_error">Invalid number</string>
     <string name="world_build_studio_invalid_uuid_error">Enter a valid 36-character UUID or pick from Inventory.</string>
@@ -12346,9 +12387,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_prev_part">Previous part</string>
     <string name="world_build_studio_price_l">Price (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Sculpted</string>
     <string name="world_build_studio_profile_cut_begin">Profile Cut Begin</string>
     <string name="world_build_studio_profile_cut_end">Profile Cut End</string>
     <string name="world_build_studio_quick_permissions">Quick Permissions</string>
+    <string name="world_build_studio_radius_offset">Radius Offset</string>
     <string name="world_build_studio_read">Read</string>
     <string name="world_build_studio_region_pos_section">Region Pos (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Region Pos %1$s, %2$s, %3$s</string>
@@ -12356,6 +12399,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
     <string name="world_build_studio_repeat_u">Repeat U</string>
     <string name="world_build_studio_repeat_v">Repeat V</string>
+    <string name="world_build_studio_revolutions">Revolutions</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot X</string>
     <string name="world_build_studio_rot_y">Rot Y</string>
@@ -12433,6 +12477,18 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Stopped %1$d script in %2$s</item>
         <item quantity="other">Stopped %1$d scripts in %2$s</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Apply Sculpt Parameters</string>
+    <string name="world_build_studio_sculpt_invert">Invert</string>
+    <string name="world_build_studio_sculpt_map_label">Sculpt Map Texture</string>
+    <string name="world_build_studio_sculpt_map_pick">Pick Texture</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Pick Sculpt Map Texture</string>
+    <string name="world_build_studio_sculpt_mirror">Mirror</string>
+    <string name="world_build_studio_sculpt_status_updated">Sent sculpt parameters update</string>
+    <string name="world_build_studio_sculpt_stitching">Stitching Type</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Cylinder</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Plane</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Sphere</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Torus</string>
     <string name="world_build_studio_select_movable_only_label">Select Only Movable Objects</string>
     <string name="world_build_studio_select_movable_only_summary">Skip locked or non-movable objects</string>
     <string name="world_build_studio_select_owned_only_label">Select Only My Objects</string>
@@ -12443,6 +12499,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d prims selected · Root #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Set Sale</string>
+    <string name="world_build_studio_shape_mesh_read_only">Uploaded mesh objects have read-only shape geometry and cannot be modified here.</string>
     <string name="world_build_studio_shininess">Shininess</string>
     <string name="world_build_studio_shininess_high">High</string>
     <string name="world_build_studio_shininess_low">Low</string>
@@ -12463,6 +12520,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_size_x">Size X</string>
     <string name="world_build_studio_size_y">Size Y</string>
     <string name="world_build_studio_size_z">Size Z</string>
+    <string name="world_build_studio_skew">Skew</string>
     <string name="world_build_studio_status_added_item">Added %1$s</string>
     <string name="world_build_studio_status_applied_base_material">Applied base material to %1$s</string>
     <string name="world_build_studio_status_applied_transform">Applied transform &amp; rotation</string>
@@ -13106,6 +13164,29 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_inline_gfx_shadows_sun">SUN</string>
     <string name="world_inline_subview_cam_cd">Camera presets</string>
     <string name="world_inline_subview_gfx_cd">Quick graphics controls</string>
+    <string name="world_inspect_attachments_blacklist">Blacklist</string>
+    <string name="world_inspect_attachments_clear_search_cd">Clear search</string>
+    <string name="world_inspect_attachments_close_cd">Close Inspect Attachments</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s tris · by %4$s</string>
+    <string name="world_inspect_attachments_creator_label">Creator: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">Creator Profile</string>
+    <string name="world_inspect_attachments_derender_cd">Derender %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">Derender Temp</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="one">%1$s · %2$s ARC · %3$d attachment</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d attachments</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">Hidden</string>
+    <string name="world_inspect_attachments_loading">Loading…</string>
+    <string name="world_inspect_attachments_mesh_badge">Mesh</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s tris</string>
+    <string name="world_inspect_attachments_no_matches">No matching attachments.</string>
+    <string name="world_inspect_attachments_owner_profile">Owner Profile</string>
+    <string name="world_inspect_attachments_search_placeholder">Search attachments or creators</string>
+    <string name="world_inspect_attachments_sort_attach_point">Attach Point</string>
+    <string name="world_inspect_attachments_sort_complexity">Complexity</string>
+    <string name="world_inspect_attachments_sort_name">Name</string>
+    <string name="world_inspect_attachments_title">Inspect Attachments</string>
     <string name="world_inspector_action_derender">Derender</string>
     <string name="world_inspector_action_reset_scripts">Reset Scripts</string>
     <string name="world_inspector_card_geometry">Transform &amp; Geometry</string>
