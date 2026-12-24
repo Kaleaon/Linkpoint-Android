@@ -2608,6 +2608,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Ausnahme erlauben</string>
     <string name="sound_notif_vip_dnd_status_off">Bitte nicht stören ignorieren: Aus — in Android-Kanaleinstellungen aktivieren</string>
     <string name="sound_notif_vip_dnd_status_on">Bitte nicht stören ignorieren: Aktiviert</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Bitte nicht stören ignorieren: —</string>
     <string name="sound_ui_categories_section">Klangkategorien</string>
     <string name="sound_ui_category_camera_summary">Auslösergeräusche für 2D- und 360°-Schnappschüsse</string>
     <string name="sound_ui_category_camera_title">Kamera &amp; UI</string>

@@ -125,10 +125,10 @@ internal class NotificationTonePickerCoordinator internal constructor(
 internal fun queryChannelCanBypassDnd(
     context: Context,
     versionedChannelId: String,
-): Boolean = runCatching {
-    val nm = context.getSystemService(NotificationManager::class.java) ?: return@runCatching false
-    nm.getNotificationChannel(versionedChannelId)?.canBypassDnd() == true
-}.getOrDefault(false)
+): Boolean? = runCatching {
+    val nm = context.getSystemService(NotificationManager::class.java) ?: return@runCatching null
+    nm.getNotificationChannel(versionedChannelId)?.canBypassDnd()
+}.getOrNull()
 
 private fun buildRingtonePickerIntent(
     ringtoneType: Int,
@@ -522,8 +522,8 @@ internal fun NotificationAlertsAndTonesPanel(
 
     val vipRevision = (revisions[BackgroundNotificationChannel.VIP_FRIEND_IM] ?: 1).coerceAtLeast(1)
     val vipChannelId = BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(vipRevision)
-    val vipCanBypassDnd by produceState(
-        initialValue = false,
+    val vipCanBypassDnd by produceState<Boolean?>(
+        initialValue = null,
         keys = arrayOf(appContext, vipChannelId, dndRefreshTick, ioDispatcher),
     ) {
         value = withContext(ioDispatcher) {
@@ -537,8 +537,8 @@ internal fun NotificationAlertsAndTonesPanel(
         revision = vipIncomingVoiceRevision,
         isVipCaller = true,
     )
-    val vipIncomingVoiceCanBypassDnd by produceState(
-        initialValue = false,
+    val vipIncomingVoiceCanBypassDnd by produceState<Boolean?>(
+        initialValue = null,
         keys = arrayOf(appContext, vipIncomingVoiceChannelId, dndRefreshTick, ioDispatcher),
     ) {
         value = withContext(ioDispatcher) {
@@ -552,8 +552,8 @@ internal fun NotificationAlertsAndTonesPanel(
         revision = vipMissedVoiceRevision,
         isVipCaller = true,
     )
-    val vipMissedVoiceCanBypassDnd by produceState(
-        initialValue = false,
+    val vipMissedVoiceCanBypassDnd by produceState<Boolean?>(
+        initialValue = null,
         keys = arrayOf(appContext, vipMissedVoiceChannelId, dndRefreshTick, ioDispatcher),
     ) {
         value = withContext(ioDispatcher) {
@@ -676,7 +676,7 @@ internal fun NotificationAlertsAndTonesPanel(
                         isVipCaller = true,
                     ),
                 )
-                openVipChannel = vipBypass && !standardBypass
+                openVipChannel = vipBypass == true && standardBypass != true
             },
             buildIntent = {
                 app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
@@ -749,7 +749,7 @@ internal fun NotificationAlertsAndTonesPanel(
                         isVipCaller = true,
                     ),
                 )
-                openVipChannel = vipBypass && !standardBypass
+                openVipChannel = vipBypass == true && standardBypass != true
             },
             buildIntent = {
                 app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
@@ -1123,7 +1123,7 @@ internal fun NotificationAlertsAndTonesPanel(
 @Composable
 private fun VipDndOverrideStatusSection(
     channelTitle: String,
-    canBypassDnd: Boolean,
+    canBypassDnd: Boolean?,
     enabled: Boolean,
     onOpenChannelSettings: () -> Unit,
     statusTestTag: String = "sound_notif_vip_dnd_status",
@@ -1144,14 +1144,14 @@ private fun VipDndOverrideStatusSection(
         }
         Text(
             text = stringResource(
-                if (canBypassDnd) {
-                    R.string.sound_notif_vip_dnd_status_on
-                } else {
-                    R.string.sound_notif_vip_dnd_status_off
+                when (canBypassDnd) {
+                    true -> R.string.sound_notif_vip_dnd_status_on
+                    false -> R.string.sound_notif_vip_dnd_status_off
+                    null -> R.string.sound_notif_vip_dnd_status_unknown
                 },
             ),
             style = MaterialTheme.typography.labelMedium,
-            color = if (canBypassDnd) {
+            color = if (canBypassDnd == true) {
                 MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -1160,7 +1160,7 @@ private fun VipDndOverrideStatusSection(
                 .linkpointPoliteStatus()
                 .testTag(statusTestTag),
         )
-        if (!canBypassDnd) {
+        if (canBypassDnd != true) {
             ThemedEntityActionButton(
                 actionLabel = stringResource(R.string.sound_notif_vip_dnd_open_settings),
                 entityName = channelLabel ?: channelTitle,

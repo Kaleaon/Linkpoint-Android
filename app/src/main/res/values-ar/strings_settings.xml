@@ -2836,6 +2836,7 @@
     <string name="sound_notif_vip_dnd_open_settings">السماح بتجاوز عدم الإزعاج</string>
     <string name="sound_notif_vip_dnd_status_off">تجاوز وضع عدم الإزعاج: متوقف — فعّله في إعدادات قناة Android</string>
     <string name="sound_notif_vip_dnd_status_on">تجاوز وضع عدم الإزعاج: مفعّل</string>
+    <string name="sound_notif_vip_dnd_status_unknown">تجاوز وضع عدم الإزعاج: —</string>
     <string name="sound_ui_categories_section">فئات الصوت</string>
     <string name="sound_ui_category_camera_summary">أصوات الغالق للقطات 2D و360°</string>
     <string name="sound_ui_category_camera_title">الكاميرا والواجهة</string>

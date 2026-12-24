@@ -2551,6 +2551,7 @@
     <string name="sound_notif_vip_dnd_open_settings">オーバーライドを許可</string>
     <string name="sound_notif_vip_dnd_status_off">サイレントモードのオーバーライド: オフ — Androidのチャンネル設定で有効にしてください</string>
     <string name="sound_notif_vip_dnd_status_on">サイレントモードのオーバーライド: 有効</string>
+    <string name="sound_notif_vip_dnd_status_unknown">サイレントモードのオーバーライド: —</string>
     <string name="sound_ui_categories_section">サウンドカテゴリ</string>
     <string name="sound_ui_category_camera_summary">2Dおよび360°スナップショットのシャッター音</string>
     <string name="sound_ui_category_camera_title">カメラとUI</string>

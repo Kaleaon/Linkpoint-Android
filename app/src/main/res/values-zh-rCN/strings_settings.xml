@@ -2551,6 +2551,7 @@
     <string name="sound_notif_vip_dnd_open_settings">允许忽略勿扰模式</string>
     <string name="sound_notif_vip_dnd_status_off">忽略勿扰模式：关闭 — 请在 Android 通知渠道设置中开启</string>
     <string name="sound_notif_vip_dnd_status_on">忽略勿扰模式：已开启</string>
+    <string name="sound_notif_vip_dnd_status_unknown">忽略勿扰模式：—</string>
     <string name="sound_ui_categories_section">音效类别</string>
     <string name="sound_ui_category_camera_summary">2D 与 360° 快照快门声</string>
     <string name="sound_ui_category_camera_title">相机与界面</string>

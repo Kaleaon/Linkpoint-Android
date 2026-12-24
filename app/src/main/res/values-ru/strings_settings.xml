@@ -2722,6 +2722,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Разрешить обход Не беспокоить</string>
     <string name="sound_notif_vip_dnd_status_off">Обход Не беспокоить: выкл. — включите в настройках канала Android</string>
     <string name="sound_notif_vip_dnd_status_on">Обход Не беспокоить: вкл.</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Обход Не беспокоить: —</string>
     <string name="sound_ui_categories_section">Категории звуков</string>
     <string name="sound_ui_category_camera_summary">Щелчок затвора 2D и 360° снимков</string>
     <string name="sound_ui_category_camera_title">Камера и интерфейс</string>
