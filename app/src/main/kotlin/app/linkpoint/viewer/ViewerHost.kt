@@ -3357,6 +3357,7 @@ class ViewerHost(
         rootDir = File(app.filesDir, "offline_outbox"),
         maxCachedPeersPerAccount = prefs.deviceTierDefaults.offlineOutboxMaxCachedPeersPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.offlineOutboxMaxBytes,
+        maxStagedBuildBytes = prefs.deviceTierDefaults.offlineOutboxStagedBuildsMaxBytes,
     ).also { offlineOutboxStoreRef = it }
         internal set(value) {
             field = value
@@ -6505,20 +6506,11 @@ class ViewerHost(
                                 gridScope = prefs.activeGridCacheKey,
                             )
                             _hudTapMacros.value = multiHudState.hudTapMacros
-                            val savedHover = prefs.avatarHoverHeight(selfId)
-                            if (kotlin.math.abs(savedHover) > 0.005f) {
-                                localHoverHeight.value = savedHover
-                                session.setLocalHoverHeight(
-                                    zMeters = savedHover,
-                                    syncToGrid = true,
-                                )
-                            } else {
-                                val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
-                                    ?.takeIf { it.isFinite() }
-                                    ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
-                                    ?: 0f
-                                localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
-                            }
+                            val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
+                                ?.takeIf { it.isFinite() }
+                                ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                                ?: 0f
+                            localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                         }
                         val accountKey = activeAccountKey()
                         val legacyAccount = legacyActiveAccountKey()
@@ -6749,14 +6741,16 @@ class ViewerHost(
                 }
             }
         }
-        // Synchronize UI hover sliders to authoritative server AvatarAppearance.hoverHeight.z
-        // whenever no local hover override is pending.
+        // Synchronize UI hover sliders and persisted preference to authoritative server
+        // AvatarAppearance.hoverHeight.z whenever no local hover override is pending.
         scope.launch {
             session.authoritativeSelfHoverHeight.collect { update ->
                 val (_, serverHoverZ) = update ?: return@collect
                 if (!session.hasPendingHoverHeightOverride) {
                     val clamped = serverHoverZ.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
-                    localHoverHeight.value = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
+                    val snapped = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
+                    session.selfId?.let { prefs.setAvatarHoverHeight(it, snapped) }
+                    localHoverHeight.value = snapped
                 }
             }
         }
@@ -6804,9 +6798,9 @@ class ViewerHost(
             }
         }
         // Drive built-in client-side Animation Overrider whenever locomotion, region, simulator
-        // animation epoch, HUD animation sources, or AO profile changes. On disconnects, local
-        // teleports, or simulator handoffs, invalidate stale simulator playback tracking without
-        // sending a stop packet to the old or disconnected simulator.
+        // animation epoch, HUD/world animation sources, local attachments, or AO profile changes.
+        // On disconnects, local teleports, or simulator handoffs, invalidate stale simulator
+        // playback tracking without sending a stop packet to the old or disconnected simulator.
         scope.launch {
             var lastRegionHandle: Long? = null
             var lastAnimationEpoch: Long? = null
@@ -6821,14 +6815,8 @@ class ViewerHost(
                 _aoMouselookActive,
                 aoProfile,
                 session.selfAnimationSources,
-            ) { locomotion, mouselook, profile, sources ->
-                val effectiveLocomotion = if (mouselook && !locomotion.isMouselook) {
-                    locomotion.copy(isMouselook = true)
-                } else {
-                    locomotion
-                }
-                Triple(effectiveLocomotion, profile, sources)
-            }
+                session.scene.selfAttachmentRevision,
+            ) { _, _, _, _, selfAttachmentRevision -> selfAttachmentRevision }
             combine(connectionAndSimulatorFlow, aoInputsFlow) { simState, _ -> simState }
                 .collect { (st, regionHandle, animationEpoch) ->
                     if (st == ConnectionState.CONNECTED) {
@@ -8715,10 +8703,51 @@ class ViewerHost(
         retryActiveRecovery()
     }
 
-    /** Cancels any active or exhausted auto-reconnect loop without tearing down unrelated local grid state. */
+    /** Cancels any active or exhausted auto-reconnect loop and tears down its foreground service and continuity state. */
     fun cancelAutoReconnect() {
-        autoReconnectController.cancel()
-        autoReconnectController.resetIfExhausted()
+        val wasAutoReconnectActive = autoReconnectController.isActive
+        val currentReconnectState = autoReconnectState.value
+        val _ = executeCancelAutoReconnect(
+            wasAutoReconnectActive = wasAutoReconnectActive,
+            autoReconnectState = currentReconnectState,
+            connectionState = session.state.value,
+            clearUserWantsConnected = { userWantsConnected = false },
+            cancelController = { autoReconnectController.cancel() },
+            resetExhausted = { autoReconnectController.resetIfExhausted() },
+            cancelReconnectLogin = {
+                loginJob?.cancel()
+                loginJob = null
+                loginUi.value = LoginUi.Idle
+            },
+            refreshActiveGrid = { refreshActiveGrid() },
+            drainOutboundChat = { outboundChatQueue.drainAll().map { it.clientId } },
+            clearContinuityState = {
+                session.clearReconnectSnapshot()
+                session.clearVoiceContinuity()
+                chatTranslationController.resetSessionState()
+                chatIntelligenceController.resetSessionState()
+                voiceLiveCaptions.resetForDisconnect()
+                parcelAudio.resetMeteredAudioOverride()
+                parcelAudio.clearReconnectMediaContinuity()
+                clearUntilRelogGroupSnoozes()
+            },
+            cancelConnectionAndStopService = {
+                scope.launch {
+                    session.cancelConnection()
+                    stopViewerService()
+                    syncActiveGridSelection()
+                }
+            },
+            stopServiceAndSyncGrid = {
+                stopViewerService()
+                syncActiveGridSelection()
+            },
+            failTrackedDirectReplies = { drainedIds ->
+                backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
+                    clearSessionNotifications()
+                }
+            },
+        )
     }
 
     fun clearLoginPrompt() {
@@ -9386,6 +9415,7 @@ class ViewerHost(
                             CacheBucket.GLTF_ASSETS -> {
                                 materials.clear()
                                 legacyMaterials.clear()
+                                sharedRenderPool.splitSpecularPackCache.clear()
                                 activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                             }
 
@@ -14461,6 +14491,7 @@ class ViewerHost(
         offlineOutboxStore.updateLimits(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
+            maxStagedBuildBytes = nextDefaults.offlineOutboxStagedBuildsMaxBytes,
         )
         offlineInventorySnapshotStore.updateLimits(
             maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
@@ -18611,6 +18642,45 @@ internal suspend fun cleanupCancelledReconnectAttempt(
     cancelSessionConnection()
     resetLoginUi()
     return true
+}
+
+internal fun executeCancelAutoReconnect(
+    wasAutoReconnectActive: Boolean,
+    autoReconnectState: AutoReconnectState,
+    connectionState: ConnectionState,
+    clearUserWantsConnected: () -> Unit,
+    cancelController: () -> Unit,
+    resetExhausted: () -> Unit,
+    cancelReconnectLogin: () -> Unit,
+    refreshActiveGrid: () -> Unit,
+    drainOutboundChat: () -> List<String>,
+    clearContinuityState: () -> Unit,
+    cancelConnectionAndStopService: () -> Unit,
+    stopServiceAndSyncGrid: () -> Unit,
+    failTrackedDirectReplies: (List<String>) -> Unit,
+): Boolean {
+    val wasAutoReconnectExhausted = autoReconnectState is AutoReconnectState.Exhausted
+    if ((wasAutoReconnectActive || wasAutoReconnectExhausted) && connectionState != ConnectionState.CONNECTED) {
+        clearUserWantsConnected()
+        cancelController()
+        resetExhausted()
+        if (wasAutoReconnectActive) {
+            cancelReconnectLogin()
+        }
+        refreshActiveGrid()
+        val drainedIds = drainOutboundChat()
+        clearContinuityState()
+        if (connectionState != ConnectionState.DISCONNECTED) {
+            cancelConnectionAndStopService()
+        } else {
+            stopServiceAndSyncGrid()
+        }
+        failTrackedDirectReplies(drainedIds)
+        return true
+    }
+    cancelController()
+    resetExhausted()
+    return false
 }
 
 internal fun upsertSavedLookPreset(
