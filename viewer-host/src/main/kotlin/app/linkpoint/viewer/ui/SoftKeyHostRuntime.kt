@@ -39,6 +39,7 @@ class SoftKeyHost(
     private val lock = Any()
     private val stack = ArrayDeque<SoftKeyEntry>()
     private val _activeEntry = MutableStateFlow<SoftKeyEntry?>(null)
+    private var textInputFocusCount = 0
 
     /** Currently active (top-of-stack) soft-key entry, or `null` when the stack is empty. */
     val activeEntry: StateFlow<SoftKeyEntry?> = _activeEntry.asStateFlow()
@@ -46,6 +47,24 @@ class SoftKeyHost(
     /** Number of registered entries currently on the LIFO stack. */
     val depth: Int
         get() = synchronized(lock) { stack.size }
+
+    /** True while one or more Compose text inputs registered with this host currently hold focus. */
+    val isTextInputFocused: Boolean
+        get() = synchronized(lock) { textInputFocusCount > 0 }
+
+    /** Increments the active text-input focus reference count to block soft-key interception while typing. */
+    fun acquireTextInputFocus() {
+        synchronized(lock) {
+            textInputFocusCount += 1
+        }
+    }
+
+    /** Decrements the active text-input focus reference count when a text input blurs or detaches. */
+    fun releaseTextInputFocus() {
+        synchronized(lock) {
+            textInputFocusCount = (textInputFocusCount - 1).coerceAtLeast(0)
+        }
+    }
 
     /**
      * Pushes [entry] onto the top of the LIFO stack, or updates it in place if an entry with
@@ -92,9 +111,10 @@ class SoftKeyHost(
         keyCode: Int,
         action: Int,
         repeatCount: Int = 0,
+        isTextEditorFocused: Boolean = false,
     ): Boolean {
         if (!isSoftKeyCode(keyCode)) return false
-        if (isInterceptBlocked()) return false
+        if (isInterceptBlocked() || isTextInputFocused || isTextEditorFocused) return false
         val targetAction = synchronized(lock) {
             val top = stack.lastOrNull() ?: return false
             when (keyCode) {

@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,6 +88,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointInlineTextField
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -184,39 +186,42 @@ internal fun WorldCommandPaletteSheet(
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
     ) {
-        CommandPaletteSheetContent(
-            routines = allRoutines,
-            toolPermissions = permissions,
-            killSwitchEngaged = killSwitchEngaged,
-            pendingApprovals = pendingApprovals.filter {
-                it.clientName == CommandPaletteRegistry.CLIENT_NAME
-            },
-            recentIds = recentIds,
-            canUndo = canUndo,
-            dictationController = dictationController,
-            speechRecognitionAvailable = speechRecognitionAvailable,
-            startVoiceOnOpen = startVoiceOnOpen,
-            onRequestVoiceListening = { onGranted ->
-                micRequester.request(onGranted = onGranted)
-            },
-            onExecuteTool = { toolName, args ->
-                host.executeCommandPaletteTool(toolName, args)
-            },
-            onStartRoutine = { routine ->
-                host.startQuickRoutine(routine)
-            },
-            onDispatchShortcut = onDispatchShortcutAction,
-            onRecordRecent = { id -> host.recordRecentCommandPaletteId(id) },
-            onResolveApproval = { id, choice -> host.resolveMcpApproval(id, choice) },
-            onUndo = { host.undoLastQuickRoutine() },
-            onDismissSheet = {
-                dictationController.cancel()
-                scope.launch {
-                    sheetState.hide()
-                    onDismiss()
-                }
-            },
-        )
+        val resolvedWorldInput = LocalWorldInputController.current ?: host.worldInput
+        CompositionLocalProvider(LocalWorldInputController provides resolvedWorldInput) {
+            CommandPaletteSheetContent(
+                routines = allRoutines,
+                toolPermissions = permissions,
+                killSwitchEngaged = killSwitchEngaged,
+                pendingApprovals = pendingApprovals.filter {
+                    it.clientName == CommandPaletteRegistry.CLIENT_NAME
+                },
+                recentIds = recentIds,
+                canUndo = canUndo,
+                dictationController = dictationController,
+                speechRecognitionAvailable = speechRecognitionAvailable,
+                startVoiceOnOpen = startVoiceOnOpen,
+                onRequestVoiceListening = { onGranted ->
+                    micRequester.request(onGranted = onGranted)
+                },
+                onExecuteTool = { toolName, args ->
+                    host.executeCommandPaletteTool(toolName, args)
+                },
+                onStartRoutine = { routine ->
+                    host.startQuickRoutine(routine)
+                },
+                onDispatchShortcut = onDispatchShortcutAction,
+                onRecordRecent = { id -> host.recordRecentCommandPaletteId(id) },
+                onResolveApproval = { id, choice -> host.resolveMcpApproval(id, choice) },
+                onUndo = { host.undoLastQuickRoutine() },
+                onDismissSheet = {
+                    dictationController.cancel()
+                    scope.launch {
+                        sheetState.hide()
+                        onDismiss()
+                    }
+                },
+            )
+        }
     }
 }
 

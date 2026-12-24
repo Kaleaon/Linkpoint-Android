@@ -48,7 +48,7 @@ app/src/test/kotlin/app/linkpoint/viewer/locale/AppLanguageAndPickerContractTest
 app/src/test/kotlin/app/linkpoint/viewer/locale/AppLocaleControllerRobolectricTest.kt 5
 app/src/test/kotlin/app/linkpoint/viewer/net/OkHttpViewerHttpSecurityTest.kt 17
 app/src/test/kotlin/app/linkpoint/viewer/notifications/ChatDirectReplyTest.kt 19
-app/src/test/kotlin/app/linkpoint/viewer/security/BiometricGatePolicyTest.kt 15
+app/src/test/kotlin/app/linkpoint/viewer/security/BiometricGatePolicyTest.kt 16
 app/src/test/kotlin/app/linkpoint/viewer/theme/LookTokenAndControlContractTest.kt 86
 app/src/test/kotlin/app/linkpoint/viewer/theme/TypographyScaleAndMicroLabelTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/theme/UiEffectsPolicyTest.kt 31
