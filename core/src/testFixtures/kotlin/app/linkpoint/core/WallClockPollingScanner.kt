@@ -1016,19 +1016,32 @@ object WallClockPollingScanner {
                             val closeParen = findMatching(tokens, i + 1, TokenKind.LPAREN, TokenKind.RPAREN)
                             if (closeParen != -1) {
                                 val condTokens = tokens.subList(i + 2, closeParen)
-                                if (containsWallClockCall(condTokens)) {
+                                val isWallClock = containsWallClockCall(condTokens)
+                                val counterCandidates = if (isWallClock) emptySet() else extractComparedCounterIdentifiers(condTokens)
+                                if (isWallClock || counterCandidates.isNotEmpty()) {
                                     val bodyRange = extractLoopBodyRange(tokens, closeParen + 1)
                                     val bodyTokens = tokensInRange(tokens, bodyRange)
                                     if (containsSleepOrDelay(bodyTokens)) {
-                                        flaggedLoopRanges += bodyRange
-                                        val lineNo = tok.lineNumber
-                                        out +=
-                                            Violation(
-                                                filePath = filePath,
-                                                lineNumber = lineNo,
-                                                reason = "Wall-clock polling loop with delay()/Thread.sleep()",
-                                                line = lines.getOrElse(lineNo - 1) { "" },
-                                            )
+                                        val reason =
+                                            when {
+                                                isWallClock -> "Wall-clock polling loop with delay()/Thread.sleep()"
+
+                                                mutatesAnyIdentifier(bodyTokens, counterCandidates) ->
+                                                    "Counter-bounded polling loop with delay()/Thread.sleep()"
+
+                                                else -> null
+                                            }
+                                        if (reason != null) {
+                                            flaggedLoopRanges += bodyRange
+                                            val lineNo = tok.lineNumber
+                                            out +=
+                                                Violation(
+                                                    filePath = filePath,
+                                                    lineNumber = lineNo,
+                                                    reason = reason,
+                                                    line = lines.getOrElse(lineNo - 1) { "" },
+                                                )
+                                        }
                                     }
                                 }
                             }
@@ -1060,8 +1073,8 @@ object WallClockPollingScanner {
                     }
 
                     "withTimeout", "withTimeoutOrNull" -> {
-                        val isMemberCall = i > 0 && tokens[i - 1].kind == TokenKind.DOT
-                        if (!isMemberCall && i + 1 < tokens.size && tokens[i + 1].kind == TokenKind.LPAREN) {
+                        val isCoroutineTimeoutCall = isUnqualifiedOrKotlinxCoroutinesCall(tokens, i)
+                        if (isCoroutineTimeoutCall && i + 1 < tokens.size && tokens[i + 1].kind == TokenKind.LPAREN) {
                             val closeParen = findMatching(tokens, i + 1, TokenKind.LPAREN, TokenKind.RPAREN)
                             if (closeParen != -1 && closeParen + 1 < tokens.size && tokens[closeParen + 1].kind == TokenKind.LBRACE) {
                                 val closeBrace = findMatching(tokens, closeParen + 1, TokenKind.LBRACE, TokenKind.RBRACE)
@@ -1481,20 +1494,114 @@ object WallClockPollingScanner {
         return false
     }
 
+    private fun isUnqualifiedOrKotlinxCoroutinesCall(
+        tokens: List<Token>,
+        index: Int,
+    ): Boolean {
+        if (index == 0 || tokens[index - 1].kind != TokenKind.DOT) return true
+        return index >= 4 &&
+            tokens[index - 4].kind == TokenKind.IDENT &&
+            tokens[index - 4].text == "kotlinx" &&
+            tokens[index - 3].kind == TokenKind.DOT &&
+            tokens[index - 2].kind == TokenKind.IDENT &&
+            tokens[index - 2].text == "coroutines" &&
+            tokens[index - 1].kind == TokenKind.DOT &&
+            (index == 4 || tokens[index - 5].kind != TokenKind.DOT)
+    }
+
+    private fun extractComparedCounterIdentifiers(condTokens: List<Token>): Set<String> {
+        val candidates = mutableSetOf<String>()
+        for (i in condTokens.indices) {
+            if (!condTokens[i].isComparisonOperator()) continue
+            if (i > 0 && condTokens[i - 1].kind == TokenKind.IDENT) {
+                val isMemberAccess = i >= 2 && condTokens[i - 2].kind == TokenKind.DOT
+                val name = condTokens[i - 1].text
+                if (!isMemberAccess && name != "true" && name != "false" && name != "null") {
+                    candidates += name
+                }
+            }
+            if (i + 1 < condTokens.size && condTokens[i + 1].kind == TokenKind.IDENT) {
+                val nextKind = condTokens.getOrNull(i + 2)?.kind
+                val isCallOrReceiver = nextKind == TokenKind.LPAREN || nextKind == TokenKind.DOT
+                val name = condTokens[i + 1].text
+                if (!isCallOrReceiver && name != "true" && name != "false" && name != "null") {
+                    candidates += name
+                }
+            }
+        }
+        return candidates
+    }
+
+    private fun mutatesAnyIdentifier(
+        bodyTokens: List<Token>,
+        candidates: Set<String>,
+    ): Boolean {
+        for (i in bodyTokens.indices) {
+            val tok = bodyTokens[i]
+            if (tok.kind != TokenKind.IDENT || tok.text !in candidates) continue
+            val isMemberAccess = i > 0 && bodyTokens[i - 1].kind == TokenKind.DOT
+            if (isMemberAccess) continue
+
+            // Prefix ++ident / --ident
+            if (
+                i >= 2 &&
+                bodyTokens[i - 2].kind == TokenKind.OTHER &&
+                bodyTokens[i - 1].kind == TokenKind.OTHER &&
+                (
+                    (bodyTokens[i - 2].text == "+" && bodyTokens[i - 1].text == "+") ||
+                        (bodyTokens[i - 2].text == "-" && bodyTokens[i - 1].text == "-")
+                    ) &&
+                (i + 1 >= bodyTokens.size || bodyTokens[i + 1].kind != TokenKind.DOT)
+            ) {
+                return true
+            }
+
+            // Postfix ident++ / ident--
+            if (
+                i + 2 < bodyTokens.size &&
+                bodyTokens[i + 1].kind == TokenKind.OTHER &&
+                bodyTokens[i + 2].kind == TokenKind.OTHER &&
+                (
+                    (bodyTokens[i + 1].text == "+" && bodyTokens[i + 2].text == "+") ||
+                        (bodyTokens[i + 1].text == "-" && bodyTokens[i + 2].text == "-")
+                    )
+            ) {
+                return true
+            }
+
+            // Compound assignment ident += ... / ident -= ...
+            if (
+                i + 2 < bodyTokens.size &&
+                bodyTokens[i + 1].kind == TokenKind.OTHER &&
+                (bodyTokens[i + 1].text == "+" || bodyTokens[i + 1].text == "-") &&
+                bodyTokens[i + 2].kind == TokenKind.OTHER &&
+                bodyTokens[i + 2].text == "="
+            ) {
+                return true
+            }
+
+            // Plain assignment ident = ... (excluding local val/var declarations and named call arguments)
+            if (
+                i + 1 < bodyTokens.size &&
+                bodyTokens[i + 1].kind == TokenKind.OTHER &&
+                bodyTokens[i + 1].text == "="
+            ) {
+                val prev = bodyTokens.getOrNull(i - 1)
+                val isDeclaration = prev?.kind == TokenKind.IDENT && (prev.text == "val" || prev.text == "var")
+                val isNamedArg = prev?.kind == TokenKind.LPAREN || prev?.kind == TokenKind.COMMA
+                if (!isDeclaration && !isNamedArg) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private fun containsSleepOrDelay(tokens: List<Token>): Boolean {
         for (i in tokens.indices) {
             val tok = tokens[i]
             if (tok.kind == TokenKind.IDENT && tok.text == "delay" && i + 1 < tokens.size && tokens[i + 1].kind == TokenKind.LPAREN) {
-                val isUnqualified = i == 0 || tokens[i - 1].kind != TokenKind.DOT
-                val isKotlinxCoroutinesDelay =
-                    i >= 4 &&
-                        tokens[i - 4].kind == TokenKind.IDENT &&
-                        tokens[i - 4].text == "kotlinx" &&
-                        tokens[i - 3].kind == TokenKind.DOT &&
-                        tokens[i - 2].kind == TokenKind.IDENT &&
-                        tokens[i - 2].text == "coroutines" &&
-                        tokens[i - 1].kind == TokenKind.DOT
-                if (isUnqualified || isKotlinxCoroutinesDelay) {
+                if (isUnqualifiedOrKotlinxCoroutinesCall(tokens, i)) {
                     return true
                 }
             }
