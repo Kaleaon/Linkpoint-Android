@@ -3562,6 +3562,7 @@ class GlesWorldRenderer(
                                 GlesGeometryBuilder.uploadRiggedFaces(
                                     face = f,
                                     maxBoneIndex = maxBoneIdx,
+                                    dynamicUsage = true,
                                     isEs3 = isEs3,
                                     scratchPool = sharedPool.geometryScratchPool,
                                     supportsUintIndices = supportsUintIndices,
@@ -3581,6 +3582,7 @@ class GlesWorldRenderer(
                                 GlesGeometryBuilder.uploadRiggedFaces(
                                     face = f,
                                     maxBoneIndex = maxBoneIdx,
+                                    dynamicUsage = true,
                                     isEs3 = isEs3,
                                     scratchPool = sharedPool.geometryScratchPool,
                                     supportsUintIndices = supportsUintIndices,
@@ -3689,6 +3691,7 @@ class GlesWorldRenderer(
                                     GlesGeometryBuilder.uploadRiggedFaces(
                                         face = cf.face,
                                         maxBoneIndex = maxCompactedIdx,
+                                        dynamicUsage = true,
                                         isEs3 = isEs3,
                                         scratchPool = sharedPool.geometryScratchPool,
                                         supportsUintIndices = supportsUintIndices,
@@ -3718,6 +3721,7 @@ class GlesWorldRenderer(
                                     GlesGeometryBuilder.uploadRiggedFaces(
                                         face = cf.face,
                                         maxBoneIndex = maxCompactedIdx,
+                                        dynamicUsage = true,
                                         isEs3 = isEs3,
                                         scratchPool = sharedPool.geometryScratchPool,
                                         supportsUintIndices = supportsUintIndices,
@@ -4835,6 +4839,7 @@ class GlesWorldRenderer(
         currentAnimNowNanos = animNowNanos
         val activeShadowDetail = if (softwareRendererCaps.allowShadowMaps) shadowDetail else 0
         lib.beginFrame(softwareRendererCaps.maxShaderCompilesPerFrame)
+        uniformBuffers.beginFrame()
         lib.updateWarmupPolicy(deviceTier = deviceTier, shadowDetail = activeShadowDetail)
         if (lib.updateShaderProfile(deviceTier)) {
             drawShadowState.reset()

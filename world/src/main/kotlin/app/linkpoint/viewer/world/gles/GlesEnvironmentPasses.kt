@@ -69,12 +69,15 @@ import app.linkpoint.viewer.world.HudSyncGate
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.NativeBufferPool
+import app.linkpoint.viewer.world.RegionWaterMeshTierState
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.TerrainPbrArrayUploader
 import app.linkpoint.viewer.world.TerrainPbrLayerState
 import app.linkpoint.viewer.world.TerrainPbrSliceCache
 import app.linkpoint.viewer.world.TerrainSecondaryTrimCooldown
 import app.linkpoint.viewer.world.VirtualWorldNode
+import app.linkpoint.viewer.world.WaterLodGrid
+import app.linkpoint.viewer.world.WaterMaterialDriver
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.createTerrainPbrStagingPool
 import app.linkpoint.viewer.world.reconcileTerrainPbrLayers
@@ -157,9 +160,28 @@ internal object GlesWaterUniformPolicy {
         val useRippleMap: Float,
     )
 
+    data class VertexWaveUniformState(
+        val cameraFollow: Float,
+        val displacementScale: Float,
+        val dynamicWaves: Float,
+    )
+
+    // Four-wave analytic swell tables matching Filament's WaterMaterialDriver (WATER_WAVES).
+    val WAVE_FREQUENCY: FloatArray = floatArrayOf(17.951958f, 12.566371f, 8.975979f, 15.707963f)
+    val WAVE_PHASE: FloatArray = floatArrayOf(1.73f, 0.64f, 1.27f, 0.9f)
+    val WAVE_AMPLITUDE: FloatArray = floatArrayOf(0.5f, 0.5f, 0.3f, 0.4f)
+    val WAVE_DIRECTION_01: FloatArray = floatArrayOf(1f, 0.3f, 0.4f, 0.75f)
+    val WAVE_DIRECTION_23: FloatArray = floatArrayOf(-0.5f, 0.7f, 0.63f, -0.3f)
+
     private val PRIM_SURFACE_FLAGS = SurfaceFlags(
         useTerrainHeight = 0f,
         useRippleMap = 0f,
+    )
+
+    private val FLAT_VERTEX_WAVES = VertexWaveUniformState(
+        cameraFollow = 0f,
+        displacementScale = 0f,
+        dynamicWaves = 0f,
     )
 
     fun resolveRegionSurfaceFlags(
@@ -171,6 +193,21 @@ internal object GlesWaterUniformPolicy {
     )
 
     fun resolvePrimSurfaceFlags(): SurfaceFlags = PRIM_SURFACE_FLAGS
+
+    fun resolveRegionVertexWaves(
+        usesLodGrid: Boolean,
+        deviceTier: DeviceTier,
+    ): VertexWaveUniformState {
+        if (!usesLodGrid) return FLAT_VERTEX_WAVES
+        val scale = WaterMaterialDriver.waveDisplacementScaleForTier(deviceTier)
+        return VertexWaveUniformState(
+            cameraFollow = 1f,
+            displacementScale = scale,
+            dynamicWaves = if (scale > 0f) 1f else 0f,
+        )
+    }
+
+    fun resolvePrimVertexWaves(): VertexWaveUniformState = FLAT_VERTEX_WAVES
 
     data class UnderwaterUniformState(
         val isUnderwater: Boolean,
@@ -267,6 +304,149 @@ internal object GlesWaterUniformPolicy {
             }
         }
         return count
+    }
+}
+
+internal data class GlesWaterPlaneBuffers(
+    val vbo: Int,
+    val ibo: Int,
+    val vboBytes: Long,
+    val iboBytes: Long,
+    val indexCount: Int,
+)
+
+internal interface GlesWaterMeshGlOps {
+    fun upload(mesh: WaterLodGrid.Mesh): GlesWaterPlaneBuffers?
+
+    fun delete(buffers: GlesWaterPlaneBuffers)
+}
+
+internal object DefaultGlesWaterMeshGlOps : GlesWaterMeshGlOps {
+    override fun upload(mesh: WaterLodGrid.Mesh): GlesWaterPlaneBuffers? {
+        val vBytes = mesh.positions.size * 4
+        val iBytes = mesh.indices.size * 2
+        val vBuf =
+            ByteBuffer.allocateDirect(vBytes).order(ByteOrder.nativeOrder()).apply {
+                asFloatBuffer().put(mesh.positions)
+                position(0)
+                limit(vBytes)
+            }
+        val iBuf =
+            ByteBuffer.allocateDirect(iBytes).order(ByteOrder.nativeOrder()).apply {
+                asShortBuffer().put(mesh.indices)
+                position(0)
+                limit(iBytes)
+            }
+        val ids = IntArray(2)
+        GLES20.glGenBuffers(2, ids, 0)
+        val vbo = ids[0]
+        val ibo = ids[1]
+        if (vbo == 0 || ibo == 0) {
+            val partial = intArrayOf(vbo, ibo).filter { it != 0 }.toIntArray()
+            if (partial.isNotEmpty()) {
+                GLES20.glDeleteBuffers(partial.size, partial, 0)
+            }
+            return null
+        }
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, vBuf.remaining(), vBuf, GLES20.GL_STATIC_DRAW)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ibo)
+        GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, iBuf.remaining(), iBuf, GLES20.GL_STATIC_DRAW)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+        return GlesWaterPlaneBuffers(
+            vbo = vbo,
+            ibo = ibo,
+            vboBytes = vBytes.toLong(),
+            iboBytes = iBytes.toLong(),
+            indexCount = mesh.indexCount,
+        )
+    }
+
+    override fun delete(buffers: GlesWaterPlaneBuffers) {
+        val bufs = intArrayOf(buffers.vbo, buffers.ibo).filter { it != 0 }.toIntArray()
+        if (bufs.isNotEmpty()) {
+            GLES20.glDeleteBuffers(bufs.size, bufs, 0)
+        }
+    }
+}
+
+/**
+ * Pure-Kotlin tier-gated GPU buffer controller for the OpenGL ES region water mesh.
+ *
+ * Reuses [RegionWaterMeshTierState] so `DeviceTier.STANDARD` / `DeviceTier.HIGH_END` upload the
+ * 8-ring concentric [WaterLodGrid] while `DeviceTier.CONSTRAINED` stays on the 4-vertex flat quad.
+ * Releases old GPU buffers only after a tier-boundary swap succeeds.
+ */
+internal class GlesWaterMeshTierController(
+    initialTier: DeviceTier = DeviceTier.STANDARD,
+    private val glOps: GlesWaterMeshGlOps = DefaultGlesWaterMeshGlOps,
+) {
+    private class UploadFailedException : RuntimeException()
+
+    private var tierState = RegionWaterMeshTierState<GlesWaterPlaneBuffers>(initialTier = initialTier)
+    private var allocatedBuffers: GlesWaterPlaneBuffers? = null
+
+    val currentDeviceTier: DeviceTier get() = tierState.currentDeviceTier
+    val usesLodGrid: Boolean get() = tierState.usesLodGrid
+    val waterCameraFollow: Boolean get() = tierState.waterCameraFollow
+    val waveDisplacementScale: Float get() = tierState.waveDisplacementScale
+    val vbo: Int get() = allocatedBuffers?.vbo ?: 0
+    val ibo: Int get() = allocatedBuffers?.ibo ?: 0
+    val indexCount: Int get() = allocatedBuffers?.indexCount ?: 0
+    val vboBytes: Long get() = allocatedBuffers?.vboBytes ?: 0L
+    val iboBytes: Long get() = allocatedBuffers?.iboBytes ?: 0L
+    val totalBytes: Long get() = if (vbo != 0 || ibo != 0) vboBytes + iboBytes else 0L
+    val hasAllocatedBuffers: Boolean get() = vbo != 0 && ibo != 0
+
+    fun initialize(): Boolean {
+        val previous = allocatedBuffers
+        val uploaded =
+            try {
+                tierState.initialize { mesh ->
+                    val next = glOps.upload(mesh) ?: throw UploadFailedException()
+                    if (next.vbo == 0 || next.ibo == 0) {
+                        glOps.delete(next)
+                        throw UploadFailedException()
+                    }
+                    next
+                }
+            } catch (_: UploadFailedException) {
+                return false
+            }
+        allocatedBuffers = uploaded
+        if (previous != null && previous !== uploaded) {
+            glOps.delete(previous)
+        }
+        return true
+    }
+
+    fun updateDeviceTier(tier: DeviceTier): Boolean = try {
+        tierState.updateDeviceTier(
+            tier = tier,
+            canSwapGeometry = hasAllocatedBuffers,
+            upload = { mesh -> glOps.upload(mesh) ?: throw UploadFailedException() },
+            bindGeometry = { next, _ ->
+                if (next.vbo == 0 || next.ibo == 0) {
+                    throw UploadFailedException()
+                }
+                allocatedBuffers = next
+            },
+            destroy = { old -> glOps.delete(old) },
+        )
+    } catch (_: UploadFailedException) {
+        false
+    }
+
+    fun handleContextLost() {
+        allocatedBuffers = null
+        tierState = RegionWaterMeshTierState(initialTier = tierState.currentDeviceTier)
+    }
+
+    fun destroy() {
+        allocatedBuffers?.let(glOps::delete)
+        allocatedBuffers = null
+        tierState = RegionWaterMeshTierState(initialTier = tierState.currentDeviceTier)
     }
 }
 
@@ -540,10 +720,7 @@ class GlesEnvironmentPasses(
     private var terrainTriplanarEnabled: Boolean = false
 
     // ---- Water ----
-    private var waterVbo = 0
-    private var waterIbo = 0
-    private var waterVboBytes = 0L
-    private var waterIboBytes = 0L
+    private val waterMeshController = GlesWaterMeshTierController(initialTier = deviceTier)
     private var waterScaleAbove = 0.0299f
     private var waterScaleBelow = 0.2f
     private var waterRawFogDensity = 2f
@@ -719,7 +896,7 @@ class GlesEnvironmentPasses(
             }
             return computeGlesEnvironmentGeometryBytes(
                 skyBytes = if (skyVbo != 0 || skyIbo != 0) skyVboBytes + skyIboBytes else 0L,
-                waterPlaneBytes = if (waterVbo != 0 || waterIbo != 0) waterVboBytes + waterIboBytes else 0L,
+                waterPlaneBytes = waterMeshController.totalBytes,
                 terrainChunkBytes = terrainBytes,
                 particleBufferBytes = if (particleVbo != 0 || particleIbo != 0) particleVboBytes + particleIboBytes else 0L,
                 weatherBufferBytes = if (weatherVbo != 0 || weatherIbo != 0) weatherVboBytes + weatherIboBytes else 0L,
@@ -767,6 +944,7 @@ class GlesEnvironmentPasses(
     fun updateDeviceTier(tier: DeviceTier) {
         val upgraded = tier.ordinal > currentDeviceTier.ordinal
         currentDeviceTier = tier
+        waterMeshController.updateDeviceTier(tier)
         if (upgraded) {
             secondaryTrimCooldown.clear()
         }
@@ -1993,6 +2171,12 @@ class GlesEnvironmentPasses(
         val uFogDensityLoc = program.uniform("uFogDensity")
         val uFresnelLoc = program.uniform("uFresnelParams")
         val uWaveDirsLoc = program.uniform("uWaveDirs")
+        val uWaterWaveParamsLoc = program.uniform("uWaterWaveParams")
+        val uWaveFrequencyLoc = program.uniform("uWaveFrequency")
+        val uWavePhaseLoc = program.uniform("uWavePhase")
+        val uWaveAmplitudeLoc = program.uniform("uWaveAmplitude")
+        val uWaveDirection01Loc = program.uniform("uWaveDirection01")
+        val uWaveDirection23Loc = program.uniform("uWaveDirection23")
         val uUnderwaterParamsLoc = program.uniform("uUnderwaterParams")
         val uUnderwaterOpticsLoc = program.uniform("uUnderwaterOptics")
         val uDisplacerCountLoc = program.uniform("uDisplacerCount")
@@ -2235,26 +2419,61 @@ class GlesEnvironmentPasses(
             if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, flags.useRippleMap)
         }
 
-        // 1. Region water plane
-        if (waterVbo != 0 && waterIbo != 0) {
+        fun uploadVertexWaves(waves: GlesWaterUniformPolicy.VertexWaveUniformState) {
+            if (uWaterWaveParamsLoc >= 0) {
+                GLES20.glUniform4f(
+                    uWaterWaveParamsLoc,
+                    waves.cameraFollow,
+                    waves.displacementScale,
+                    waves.dynamicWaves,
+                    0f,
+                )
+            }
+        }
+
+        if (uWaveFrequencyLoc >= 0) {
+            GLES20.glUniform4fv(uWaveFrequencyLoc, 1, GlesWaterUniformPolicy.WAVE_FREQUENCY, 0)
+        }
+        if (uWavePhaseLoc >= 0) {
+            GLES20.glUniform4fv(uWavePhaseLoc, 1, GlesWaterUniformPolicy.WAVE_PHASE, 0)
+        }
+        if (uWaveAmplitudeLoc >= 0) {
+            GLES20.glUniform4fv(uWaveAmplitudeLoc, 1, GlesWaterUniformPolicy.WAVE_AMPLITUDE, 0)
+        }
+        if (uWaveDirection01Loc >= 0) {
+            GLES20.glUniform4fv(uWaveDirection01Loc, 1, GlesWaterUniformPolicy.WAVE_DIRECTION_01, 0)
+        }
+        if (uWaveDirection23Loc >= 0) {
+            GLES20.glUniform4fv(uWaveDirection23Loc, 1, GlesWaterUniformPolicy.WAVE_DIRECTION_23, 0)
+        }
+        val regionVertexWaves = GlesWaterUniformPolicy.resolveRegionVertexWaves(
+            usesLodGrid = waterMeshController.usesLodGrid,
+            deviceTier = waterMeshController.currentDeviceTier,
+        )
+        uploadVertexWaves(regionVertexWaves)
+
+        // 1. Region water plane (tier-gated WaterLodGrid or flat quad)
+        val activeWaterVbo = waterMeshController.vbo
+        val activeWaterIbo = waterMeshController.ibo
+        val activeWaterIndexCount = waterMeshController.indexCount
+        if (activeWaterVbo != 0 && activeWaterIbo != 0 && activeWaterIndexCount > 0) {
             Matrix.setIdentityM(waterModelMatrix, 0)
             waterModelMatrix[14] = waterHeight
             GLES20.glUniformMatrix4fv(uModelLoc, 1, false, waterModelMatrix, 0)
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, waterVbo)
-            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, waterIbo)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, activeWaterVbo)
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, activeWaterIbo)
             val locPos = program.attrib("aPosition")
             val locUv = program.attrib("aUv")
             if (locPos >= 0) {
                 GLES20.glEnableVertexAttribArray(locPos)
-                GLES20.glVertexAttribPointer(locPos, 3, GLES20.GL_FLOAT, false, 20, 0)
+                GLES20.glVertexAttribPointer(locPos, 3, GLES20.GL_FLOAT, false, 12, 0)
             }
             if (locUv >= 0) {
-                GLES20.glEnableVertexAttribArray(locUv)
-                GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, 20, 12)
+                GLES20.glDisableVertexAttribArray(locUv)
+                GLES20.glVertexAttrib2f(locUv, 0f, 0f)
             }
-            GLES20.glDrawElements(GLES20.GL_TRIANGLES, 6, GLES20.GL_UNSIGNED_SHORT, 0)
-            counters?.recordIndexedTriangles(6)
-            if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
+            GLES20.glDrawElements(GLES20.GL_TRIANGLES, activeWaterIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+            counters?.recordIndexedTriangles(activeWaterIndexCount)
             if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
             GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
@@ -2269,6 +2488,7 @@ class GlesEnvironmentPasses(
                 }
                 if (!drewAnyPrim) {
                     uploadSurfaceFlags(GlesWaterUniformPolicy.resolvePrimSurfaceFlags())
+                    uploadVertexWaves(GlesWaterUniformPolicy.resolvePrimVertexWaves())
                     drewAnyPrim = true
                 }
                 Matrix.setIdentityM(waterModelMatrix, 0)
@@ -2323,6 +2543,7 @@ class GlesEnvironmentPasses(
                 uploadUnderwater(regionUnderwater)
                 uploadDisplacers(regionDisplacers)
                 uploadSurfaceFlags(regionSurfaceFlags)
+                uploadVertexWaves(regionVertexWaves)
                 if (isEs3) {
                     if (uWaterPassFlagsLoc >= 0) {
                         GLES20.glUniform4f(
@@ -2844,54 +3065,7 @@ class GlesEnvironmentPasses(
     }
 
     private fun buildWaterPlane() {
-        val lo = 128f - 1536f
-        val hi = 128f + 1536f
-        val verts =
-            floatArrayOf(
-                lo,
-                lo,
-                0f,
-                0f,
-                0f,
-                hi,
-                lo,
-                0f,
-                1f,
-                0f,
-                hi,
-                hi,
-                0f,
-                1f,
-                1f,
-                lo,
-                hi,
-                0f,
-                0f,
-                1f,
-            )
-        val idx = shortArrayOf(0, 1, 2, 0, 2, 3)
-        val vBuf =
-            ByteBuffer.allocateDirect(verts.size * 4).order(ByteOrder.nativeOrder()).also { b ->
-                verts.forEach { b.putFloat(it) }
-                b.flip()
-            }
-        val iBuf =
-            ByteBuffer.allocateDirect(idx.size * 2).order(ByteOrder.nativeOrder()).also { b ->
-                idx.forEach { b.putShort(it) }
-                b.flip()
-            }
-        val ids = IntArray(2)
-        GLES20.glGenBuffers(2, ids, 0)
-        waterVbo = ids[0]
-        waterIbo = ids[1]
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, waterVbo)
-        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, vBuf.remaining(), vBuf, GLES20.GL_STATIC_DRAW)
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, waterIbo)
-        GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, iBuf.remaining(), iBuf, GLES20.GL_STATIC_DRAW)
-        waterVboBytes = if (waterVbo != 0) vBuf.remaining().toLong() else 0L
-        waterIboBytes = if (waterIbo != 0) iBuf.remaining().toLong() else 0L
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+        waterMeshController.initialize()
     }
 
     private fun ensureParticleBuffers(): Boolean {
@@ -3174,10 +3348,7 @@ class GlesEnvironmentPasses(
         skyIbo = 0
         skyVboBytes = 0L
         skyIboBytes = 0L
-        waterVbo = 0
-        waterIbo = 0
-        waterVboBytes = 0L
-        waterIboBytes = 0L
+        waterMeshController.handleContextLost()
         projectorShadowPass.resetContextLost()
         particleVbo = 0
         particleIbo = 0
@@ -3227,8 +3398,9 @@ class GlesEnvironmentPasses(
         waterRippleField.destroy()
         releaseParticleBuffers()
         releaseWeatherBuffers()
+        waterMeshController.destroy()
         val bufs =
-            intArrayOf(skyVbo, skyIbo, waterVbo, waterIbo)
+            intArrayOf(skyVbo, skyIbo)
                 .filter {
                     it !=
                         0
@@ -3238,10 +3410,6 @@ class GlesEnvironmentPasses(
         skyIbo = 0
         skyVboBytes = 0L
         skyIboBytes = 0L
-        waterVbo = 0
-        waterIbo = 0
-        waterVboBytes = 0L
-        waterIboBytes = 0L
     }
 
     private fun buildIcosphere(subdivisions: Int): Pair<FloatArray, IntArray> {

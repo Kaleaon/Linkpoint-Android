@@ -2245,15 +2245,73 @@ object GlesShaderCatalog {
             vertexSource =
             """
                 ${d.header}
-                precision highp float;
+                ${d.vertPrecisionPreamble("                ")}
                 ${d.attr} vec3 aPosition;
                 ${d.attr} vec2 aUv;
                 uniform mat4 uViewProj;
                 uniform mat4 uModel;
-                ${d.vOut} vec3 vWorldPos;
+                uniform ${d.highp} vec3 uCameraPos;
+                uniform ${d.highp} float uTime;
+                uniform vec4 uWaterWaveParams;
+                uniform vec4 uWaveFrequency;
+                uniform vec4 uWavePhase;
+                uniform vec4 uWaveAmplitude;
+                uniform vec4 uWaveDirection01;
+                uniform vec4 uWaveDirection23;
+                ${d.vOut} ${d.highp} vec3 vWorldPos;
                 ${d.vOut} vec2 vUv;
+                const float WATER_GRID_SNAP_STEP = 8.0;
+                const float WATER_GRID_RADIUS = 1536.0;
+                const float WATER_BOUNDS_MIN = 128.0 - 1536.0;
+                const float WATER_BOUNDS_MAX = 128.0 + 1536.0;
+                const float WATER_SWELL_FREQ_SCALE = 0.05;
+                const float WATER_ATTEN_START = 64.0;
+                const float WATER_ATTEN_END = 256.0;
+                float mapWaterGridAxis(float localCoord, float origin) {
+                    if (localCoord < -WATER_ATTEN_END) {
+                        float t = (localCoord + WATER_GRID_RADIUS) / (WATER_GRID_RADIUS - WATER_ATTEN_END);
+                        return mix(WATER_BOUNDS_MIN, origin - WATER_ATTEN_END, t);
+                    }
+                    if (localCoord > WATER_ATTEN_END) {
+                        float t = (localCoord - WATER_ATTEN_END) / (WATER_GRID_RADIUS - WATER_ATTEN_END);
+                        return mix(origin + WATER_ATTEN_END, WATER_BOUNDS_MAX, t);
+                    }
+                    return localCoord + origin;
+                }
+                vec3 computeWaterVertexWorldPosition(vec2 localPos, float baseZ) {
+                    vec2 camXY = uCameraPos.xy;
+                    vec2 worldXY = localPos;
+                    if (uWaterWaveParams.x > 0.5) {
+                        vec2 snappedOrigin = floor(camXY / WATER_GRID_SNAP_STEP + 0.5) * WATER_GRID_SNAP_STEP;
+                        float outerMargin = WATER_ATTEN_END + WATER_GRID_SNAP_STEP;
+                        snappedOrigin = clamp(snappedOrigin, vec2(WATER_BOUNDS_MIN + outerMargin), vec2(WATER_BOUNDS_MAX - outerMargin));
+                        worldXY = vec2(mapWaterGridAxis(localPos.x, snappedOrigin.x), mapWaterGridAxis(localPos.y, snappedOrigin.y));
+                    }
+                    float z = baseZ;
+                    float dispScale = uWaterWaveParams.y;
+                    if (dispScale > 0.0001) {
+                        float distFromCam = length(worldXY - camXY);
+                        float atten = 1.0 - smoothstep(WATER_ATTEN_START, WATER_ATTEN_END, distFromCam);
+                        if (atten > 0.0001) {
+                            vec4 frequency = uWaveFrequency * WATER_SWELL_FREQ_SCALE;
+                            vec4 phase = uWavePhase;
+                            vec4 amplitude = uWaveAmplitude;
+                            float t = uTime * uWaterWaveParams.z;
+                            float h = 0.0;
+                            h += amplitude.x * sin(dot(uWaveDirection01.xy, worldXY) * frequency.x + t * phase.x);
+                            h += amplitude.y * sin(dot(uWaveDirection01.zw, worldXY) * frequency.y + t * phase.y);
+                            h += amplitude.z * sin(dot(uWaveDirection23.xy, worldXY) * frequency.z + t * phase.z);
+                            h += amplitude.w * sin(dot(uWaveDirection23.zw, worldXY) * frequency.w + t * phase.w);
+                            z += h * dispScale * atten;
+                        }
+                    }
+                    return vec3(worldXY, z);
+                }
                 void main() {
                     vec4 wp = uModel * vec4(aPosition, 1.0);
+                    if (uWaterWaveParams.x > 0.5 || uWaterWaveParams.y > 0.0001) {
+                        wp.xyz = computeWaterVertexWorldPosition(wp.xy, wp.z);
+                    }
                     vWorldPos = wp.xyz;
                     vUv = aUv;
                     gl_Position = uViewProj * wp;
@@ -3608,7 +3666,8 @@ object GlesShaderCatalog {
                     if (uEmissiveMask > 0.5) {
                         emissive += base.rgb * tex.a;
                     }
-                    vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * (ndl * shadow);
+                    ${GlesSkyIblShaderSnippets.iblDiffuseAmbientSnippet("                    ")}
+                    vec3 accum = legacyAmb + uLightColor * (ndl * shadow);
                     ${blinnPhongPointLightsSnippet(d.highp, maxEs3PointLights, "                    ")}
                     vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb);$legacyMirrorBlock
                     lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
