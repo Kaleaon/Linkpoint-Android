@@ -638,7 +638,7 @@ internal fun Main(
             windowClass = windowClass,
             desktopFloatersEnabled = desktopFloatersEnabled,
         )
-    val initialSplitEligible = initialSplitMode != SplitCockpitMode.NONE
+    val initialSplitEligible = initialSplitMode.isDockedSplitCockpit
     val initialDesktopTaskbarActive = !keypadActive &&
         windowClass.useWideRail &&
         initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
@@ -650,6 +650,9 @@ internal fun Main(
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
+    var desktopFloatersModeActive by remember {
+        mutableStateOf(initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS)
+    }
     var desktopTaskbarActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
@@ -853,6 +856,7 @@ internal fun Main(
                     worldViewportOverride(isWorldVisible, isZen, toggleZen, focusChat)
                 } else {
                     val isSplitCockpitDocked = isWorldVisible && !isZen && splitCockpitAvailable && splitCockpitEnabled
+                    val isDesktopFloatersActive = isWorldVisible && !isZen && desktopFloatersModeActive
                     WorldScreen(
                         host = host,
                         isActive = isWorldVisible,
@@ -880,6 +884,7 @@ internal fun Main(
                             destination = NavDestination.MAP
                         },
                         isSplitCockpitDocked = isSplitCockpitDocked,
+                        isDesktopFloatersActive = isDesktopFloatersActive,
                         onOpenDockedPane = { pane ->
                             zenMode = false
                             splitCockpitEnabled = true
@@ -1156,9 +1161,12 @@ internal fun Main(
                                 desktopFloatersEnabled = desktopFloatersEnabled,
                                 containerWidthDp = postRailWidthDp,
                             )
-                            val canSplit = splitMode != SplitCockpitMode.NONE
+                            val canSplit = splitMode.isDockedSplitCockpit
                             val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowClass)
-                            SideEffect { splitCockpitAvailable = canSplit }
+                            SideEffect {
+                                splitCockpitAvailable = canSplit
+                                desktopFloatersModeActive = splitMode == SplitCockpitMode.DESKTOP_FLOATERS
+                            }
                             val useDesktopFloaters = currentDestination == NavDestination.WORLD &&
                                 !isZen &&
                                 splitMode == SplitCockpitMode.DESKTOP_FLOATERS
@@ -1609,6 +1617,7 @@ internal fun Main(
                             telemetry = shellTelemetry,
                             desktopChrome = desktopChrome,
                             splitMode = if (isSplitCockpitOpen || desktopModeEnabled) shellSplitMode else SplitCockpitMode.NONE,
+                            isSplitCockpitOpen = isSplitCockpitOpen,
                             viewportWidthDp = maxWidth,
                             subscreenHeader = if (hostMoreHeaderInShell && destination == NavDestination.MORE) {
                                 moreSubscreenHeader
@@ -1957,6 +1966,7 @@ internal fun RootSplitCockpitContent(
     val overlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
     val overlayBottom = overlayInsets.calculateBottomPadding()
     val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    val primaryConsumedEdge = if (isVerticalSplit) WindowInsetsSides.Bottom else WindowInsetsSides.End
     val primaryOverlayInsets = if (isVerticalSplit) {
         PaddingValues(
             start = overlayStart,
@@ -2012,13 +2022,8 @@ internal fun RootSplitCockpitContent(
         bookFallbackPrimaryWeight = 0.5f,
         bookFallbackSecondaryWeight = 0.5f,
         primaryContent = { paneModifier ->
-            val primaryModifier = if (isVerticalSplit) {
-                paneModifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-            } else {
-                paneModifier
-            }
-            CompositionLocalProvider(LocalShellOverlayInsets provides primaryOverlayInsets) {
-                Box(primaryModifier) {
+            Box(paneModifier.consumeWindowInsets(WindowInsets.safeDrawing.only(primaryConsumedEdge))) {
+                CompositionLocalProvider(LocalShellOverlayInsets provides primaryOverlayInsets) {
                     if (mountWorldViewport) {
                         worldViewport(true, false, toggleZen) {
                             onSelectSplitPaneTab(SplitCockpitPane.CHAT)
@@ -5982,6 +5987,32 @@ internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color {
 
 internal fun resolveOrbitalRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 58.dp else 10.dp
 
+internal fun resolveOrbitalWideCanopyMaxWidth(
+    splitMode: SplitCockpitMode,
+    viewportWidthDp: Dp?,
+    startInset: Dp,
+    horizontalPadding: Dp,
+    isSplitCockpitOpen: Boolean = true,
+    bookLeadingPaneWidthDp: Dp? = null,
+): Dp {
+    if (!isSplitCockpitOpen || viewportWidthDp == null) {
+        return ORBITAL_WIDE_CANOPY_MAX_WIDTH
+    }
+    val primaryPaneWidth = when (splitMode) {
+        SplitCockpitMode.BOOK -> bookLeadingPaneWidthDp ?: (viewportWidthDp * 0.5f)
+
+        SplitCockpitMode.WIDE_HORIZONTAL -> viewportWidthDp * SPLIT_COCKPIT_WORLD_WEIGHT
+
+        SplitCockpitMode.NONE,
+        SplitCockpitMode.TABLETOP,
+        SplitCockpitMode.PORTRAIT_STACKED,
+        SplitCockpitMode.DESKTOP_FLOATERS,
+        -> return ORBITAL_WIDE_CANOPY_MAX_WIDTH
+    }
+    val availableWidth = (primaryPaneWidth - startInset - horizontalPadding).coerceAtLeast(0.dp)
+    return minOf(ORBITAL_WIDE_CANOPY_MAX_WIDTH, availableWidth)
+}
+
 /** 7. Orbital HUD: floating translucent spatial canopy + glowing capsule pill dock. */
 @Composable
 private fun OrbitalHudShell(
@@ -6334,11 +6365,33 @@ private fun OrbitalHudShell(
                         ) {}
                     }
                 } else {
+                    val posture = LocalWindowPosture.current
+                    val bookLeadingPaneWidthDp = remember(state.splitMode, state.viewportWidthDp, posture, density) {
+                        if (state.splitMode == SplitCockpitMode.BOOK && state.viewportWidthDp != null) {
+                            posture.hingeBoundsPx?.let { bounds ->
+                                with(density) {
+                                    val minGapDp = resolveMinHingeGapDp(posture)
+                                    computeHingeSplitGeometry(
+                                        containerOriginPx = 0f,
+                                        containerSizePx = state.viewportWidthDp.toPx(),
+                                        hingeStartPx = bounds.left.toFloat(),
+                                        hingeEndPx = bounds.right.toFloat(),
+                                        minHingeGapPx = minGapDp.dp.toPx(),
+                                        minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
+                                    )?.leadingSizePx?.toDp()
+                                }
+                            }
+                        } else {
+                            null
+                        }
+                    }
                     val wideCanopyMaxWidth = resolveOrbitalWideCanopyMaxWidth(
                         splitMode = state.splitMode,
                         viewportWidthDp = state.viewportWidthDp,
                         startInset = startInset,
                         horizontalPadding = panelGap * 2,
+                        isSplitCockpitOpen = state.isSplitCockpitOpen,
+                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
                     )
                     Box(
                         modifier = Modifier
@@ -6411,29 +6464,6 @@ private fun OrbitalHudShell(
             )
         }
     }
-}
-
-internal fun resolveOrbitalWideCanopyMaxWidth(
-    splitMode: SplitCockpitMode,
-    viewportWidthDp: Dp?,
-    startInset: Dp,
-    horizontalPadding: Dp,
-): Dp {
-    val viewportWidth = viewportWidthDp ?: return ORBITAL_WIDE_CANOPY_MAX_WIDTH
-    val primaryPaneFraction = when (splitMode) {
-        SplitCockpitMode.BOOK -> 0.5f
-
-        SplitCockpitMode.WIDE_HORIZONTAL -> SPLIT_COCKPIT_WORLD_WEIGHT
-
-        SplitCockpitMode.NONE,
-        SplitCockpitMode.TABLETOP,
-        SplitCockpitMode.PORTRAIT_STACKED,
-        SplitCockpitMode.DESKTOP_FLOATERS,
-        -> return ORBITAL_WIDE_CANOPY_MAX_WIDTH
-    }
-    val availablePrimaryWidth = (viewportWidth * primaryPaneFraction - startInset - horizontalPadding)
-        .coerceAtLeast(0.dp)
-    return minOf(ORBITAL_WIDE_CANOPY_MAX_WIDTH, availablePrimaryWidth)
 }
 
 @Composable

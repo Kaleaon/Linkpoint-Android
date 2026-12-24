@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Stop
@@ -1193,7 +1192,7 @@ private fun AddBlockDialog(
                                     trailingContent = if (isSelected) {
                                         {
                                             Icon(
-                                                imageVector = Icons.Filled.Check,
+                                                imageVector = LinkpointIcons.Status.Confirm,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                             )
@@ -1261,7 +1260,7 @@ private fun AddBlockDialog(
                                     trailingContent = if (isSelected) {
                                         {
                                             Icon(
-                                                imageVector = Icons.Filled.Check,
+                                                imageVector = LinkpointIcons.Status.Confirm,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                             )
