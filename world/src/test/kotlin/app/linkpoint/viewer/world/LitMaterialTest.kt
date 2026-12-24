@@ -1161,6 +1161,8 @@ class LitMaterialTest {
             "prim_lit_mask.mat" to "transparent",
             "prim_lit_ext.mat" to "transparent",
             "prim_lit_ext_mask.mat" to "transparent",
+            "prim_lit_ext_probe.mat" to "transparent",
+            "prim_lit_ext_probe_mask.mat" to "transparent",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "transparent",
         )
@@ -1168,6 +1170,7 @@ class LitMaterialTest {
             "prim_lit_blend.mat" to ("add" to "default"),
             "prim_lit_blend_2pass.mat" to ("add" to "default"),
             "prim_lit_ext_blend.mat" to ("add" to "default"),
+            "prim_lit_ext_probe_blend.mat" to ("add" to "default"),
             "water_lit.mat" to (null to "screenspace"),
         )
 
@@ -1574,6 +1577,9 @@ class LitMaterialTest {
             "prim_lit_ext.mat",
             "prim_lit_ext_mask.mat",
             "prim_lit_ext_blend.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_mask.mat",
+            "prim_lit_ext_probe_blend.mat",
         )
         for (name in litPrimMaterials) {
             val src = mat(name)
@@ -1619,6 +1625,25 @@ class LitMaterialTest {
             val prepareIdx = body.indexOf("prepareMaterial(material);")
             assertTrue("$name: material.clearCoatNormal must be assigned strictly before prepareMaterial(material)", ccNormalIdx in 0 until prepareIdx)
         }
+
+        val extProbeMats = listOf(
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_mask.mat",
+            "prim_lit_ext_probe_blend.mat",
+        )
+        for (name in extProbeMats) {
+            val src = mat(name)
+            val parsed = MatFileParser.parse(src)
+            val byName = parsed.parameters.associateBy { it.name }
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertEquals("$name must declare exactly 9 samplers", 9, samplerCount)
+            assertEquals("$name must keep variantFilter = [stereo] without ssr or vsm", listOf("stereo"), parsed.variantFilter)
+            assertEquals("$name: uClearcoatMap must be sampler2d", "sampler2d", byName["uClearcoatMap"]?.type)
+            assertEquals("$name: uClearcoatNormalMap must be sampler2d", "sampler2d", byName["uClearcoatNormalMap"]?.type)
+            assertEquals("$name: uSheenMap must be sampler2d", "sampler2d", byName["uSheenMap"]?.type)
+            assertEquals("$name: uLocalProbeMap must be samplerCubemap", "samplerCubemap", byName["uLocalProbeMap"]?.type)
+            assertNull("$name must replace uAnisotropyMap with uLocalProbeMap to stay within 9 samplers", byName["uAnisotropyMap"])
+        }
     }
 
     @Test
@@ -1633,6 +1658,15 @@ class LitMaterialTest {
         assertNotEquals(baseOpaque, LitMaterialKey.ofOpaque(face, 1L, basePbr.copy(anisotropyRotation = 0.7f), id, 2L, id, 3L, id, 4L, id))
         assertNotEquals(baseOpaque, LitMaterialKey.ofOpaque(face, 1L, basePbr.copy(clearcoatNormalScale = 0.5f), id, 2L, id, 3L, id, 4L, id))
         assertNotEquals(baseOpaque, LitMaterialKey.ofOpaque(face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id, useExtendedPbr = true))
+        assertNotEquals(baseOpaque, LitMaterialKey.ofOpaque(face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id, localProbeId = 101L))
+        assertNotEquals(
+            LitMaterialKey.ofOpaque(face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id, localProbeId = 101L),
+            LitMaterialKey.ofOpaque(face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id, localProbeId = 202L),
+        )
+        assertNotEquals(
+            LitMaterialKey.ofOpaque(face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id, useExtendedPbr = true, useExtendedPbrProbe = false),
+            LitMaterialKey.ofOpaque(face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id, useExtendedPbr = true, useExtendedPbrProbe = true),
+        )
 
         val extBase = LitMaterialKey.ofOpaque(
             face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id,
@@ -1674,6 +1708,9 @@ class LitMaterialTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
         )) {
             assertFalse("CONSTRAINED must disable $matName", constrained.isMaterialEnabled(matName))
             assertTrue("STANDARD must enable $matName", standard.isMaterialEnabled(matName))
@@ -1683,6 +1720,48 @@ class LitMaterialTest {
                 WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(matName),
             )
         }
+
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                extProbeMaterialReady = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit_mask",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit_blend",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+            ),
+        )
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND))
 
         assertEquals(
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,

@@ -406,6 +406,29 @@ class LocalProbeCapturePass(
         return readyShByTexture[readyTexture]
     }
 
+    /** Ready cubemap + optional SH irradiance for [probeLocalId], or `null` if not yet ready. */
+    fun readyResultFor(probeLocalId: Long): LocalProbeReady? {
+        drainCompletedSh()
+        return readyResultFor(scheduler.readyTextureFor(probeLocalId))
+    }
+
+    /**
+     * Select the next probe from [candidates] that needs capture or GGX prefilter work on this
+     * frame, amortizing the 1-face/1-mip per-frame budget across up to [MAX_CACHED_PROBES] active
+     * probes.
+     */
+    fun selectNextCaptureCandidate(
+        candidates: List<LocalProbeCaptureScheduler.ProbeCaptureCandidate>,
+        structuralVersion: Long,
+        allowCapture: Boolean,
+        allowDynamicRecapture: Boolean,
+    ): LocalProbeCaptureScheduler.ProbeCaptureCandidate? = scheduler.selectNextCandidate(
+        candidates = candidates,
+        structuralVersion = structuralVersion,
+        allowCapture = allowCapture,
+        allowDynamicRecapture = allowDynamicRecapture,
+    )
+
     private fun retireTexture(texture: Texture) {
         if (textureDestroyer != null) {
             textureDestroyer.enqueue(texture)

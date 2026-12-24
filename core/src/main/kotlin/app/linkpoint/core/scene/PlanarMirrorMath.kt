@@ -569,6 +569,68 @@ class LocalProbeCaptureScheduler<T : Any>(
         return effectivePhase == StagingPhase.CAPTURING
     }
 
+    /** Candidate probe descriptor for multi-probe amortized capture selection. */
+    data class ProbeCaptureCandidate(
+        val localId: Long,
+        val isDynamic: Boolean,
+    )
+
+    /**
+     * Read-only check indicating whether [probeLocalId] already has a ready cached cubemap
+     * matching [structuralVersion], without mutating LRU access order.
+     */
+    fun isCachedAndFresh(probeLocalId: Long, structuralVersion: Long): Boolean {
+        for (entry in cache.entries) {
+            if (entry.key == probeLocalId) {
+                return entry.value.structuralVersion == structuralVersion
+            }
+        }
+        return false
+    }
+
+    /**
+     * Selects the next probe from prioritized [candidates] (camera-enclosing probe first, then
+     * nearest visible probes, up to [MAX_CACHED_STATIC_PROBES]) to advance on this frame.
+     *
+     * Prioritizes an uncached or stale primary (camera-enclosing) probe first, then preserves any
+     * in-flight capture/prefilter session whose probe is still in [candidates] to avoid mid-capture
+     * thrashing, then captures any other uncached/stale candidate in priority order, and finally
+     * schedules dynamic refreshes when [allowDynamicRecapture] is enabled.
+     */
+    fun selectNextCandidate(
+        candidates: List<ProbeCaptureCandidate>,
+        structuralVersion: Long,
+        allowCapture: Boolean,
+        allowDynamicRecapture: Boolean,
+    ): ProbeCaptureCandidate? {
+        if (!allowCapture || candidates.isEmpty()) return null
+        val primary = candidates[0]
+        if (!isCachedAndFresh(primary.localId, structuralVersion)) {
+            return primary
+        }
+        val activeStagingId = stagingProbeLocalId
+        if (activeStagingId != null && stagingPhase != StagingPhase.IDLE) {
+            for (candidate in candidates) {
+                if (candidate.localId == activeStagingId) {
+                    return candidate
+                }
+            }
+        }
+        for (candidate in candidates) {
+            if (!isCachedAndFresh(candidate.localId, structuralVersion)) {
+                return candidate
+            }
+        }
+        if (allowDynamicRecapture) {
+            for (candidate in candidates) {
+                if (candidate.isDynamic) {
+                    return candidate
+                }
+            }
+        }
+        return null
+    }
+
     /**
      * Advance the amortized capture/prefilter scheduler by one frame for the active non-mirror
      * probe [probeLocalId] (or `null` when the camera is outdoors).
