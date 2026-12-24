@@ -4139,6 +4139,7 @@ convention_plugin_required_tokens = (
     ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
     ("linkpoint.${camelModuleName}TestMaxParallelForks", "per-module TestMaxParallelForks support"),
     ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
+    ("linkpoint.robolectric-test-limiter", "shared Robolectric test limiter plugin (linkpoint.robolectric-test-limiter)"),
 )
 
 errors: list[str] = []
@@ -4213,6 +4214,44 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
 
     verified_modules.append((module_name, rel_path))
 
+android_plugin_re = re.compile(
+    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library|test)|linkpoint\.android-library)\"\s*\)"
+    r"|alias\s*\(\s*libs\.plugins\.android\.(?:application|library|test)\s*\))"
+)
+robolectric_limiter_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.robolectric-test-limiter\"\s*\)")
+android_library_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)")
+verified_test_limiter_modules: list[str] = []
+
+for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
+    module_dir = build_file.parent
+    if module_dir.name == "build-logic":
+        continue
+    if not (module_dir / "src/test").is_dir():
+        continue
+    stripped_module = strip_gradle_comments(build_file.read_text(encoding="utf-8"))
+    if not android_plugin_re.search(stripped_module):
+        continue
+    rel_build = build_file.relative_to(repo_root).as_posix()
+    has_direct_limiter = bool(robolectric_limiter_re.search(stripped_module))
+    has_convention_plugin = bool(android_library_convention_re.search(stripped_module))
+    if has_convention_plugin:
+        plugin_file = repo_root / convention_plugin_rel
+        if not plugin_file.is_file():
+            errors.append(
+                f"check_repo_guardrails error: {rel_build}: applies linkpoint.android-library but {convention_plugin_rel} is missing."
+            )
+        else:
+            plugin_stripped = strip_gradle_comments(plugin_file.read_text(encoding="utf-8"))
+            if "\"linkpoint.robolectric-test-limiter\"" not in plugin_stripped:
+                errors.append(
+                    f"check_repo_guardrails error: {convention_plugin_rel}: missing required shared Robolectric test limiter plugin (linkpoint.robolectric-test-limiter)."
+                )
+    elif not has_direct_limiter:
+        errors.append(
+            f"check_repo_guardrails error: {rel_build}: Android module with src/test must apply id(\"linkpoint.robolectric-test-limiter\") (directly or via id(\"linkpoint.android-library\"))."
+        )
+    verified_test_limiter_modules.append(f":{module_dir.name}")
+
 if errors:
     for err in errors:
         print(err, file=sys.stderr)
@@ -4223,4 +4262,10 @@ for module_name, rel_path in skipped_modules:
 
 for module_name, rel_path in verified_modules:
     print(f"[check_repo_guardrails] OK: {rel_path} ({module_name}) unit test memory, GC flags, and doFirst fork caps verified.")
+
+if verified_test_limiter_modules:
+    joined_limiter_modules = ", ".join(verified_test_limiter_modules)
+    print(
+        f"[check_repo_guardrails] OK: Android modules with src/test apply linkpoint.robolectric-test-limiter ({joined_limiter_modules})."
+    )
 ' "$REPO_ROOT"
