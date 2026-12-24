@@ -67,6 +67,7 @@ import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.HudSlotLayoutState
 import app.linkpoint.viewer.world.HudSyncGate
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.TerrainPbrArrayUploader
@@ -150,6 +151,26 @@ internal object GlesSkyColorPolicy {
  * fog density modulation, waterline meniscus intensity, and up-to-four displacer cut slots.
  */
 internal object GlesWaterUniformPolicy {
+    data class SurfaceFlags(
+        val useTerrainHeight: Float,
+        val useRippleMap: Float,
+    )
+
+    private val PRIM_SURFACE_FLAGS = SurfaceFlags(
+        useTerrainHeight = 0f,
+        useRippleMap = 0f,
+    )
+
+    fun resolveRegionSurfaceFlags(
+        hasTerrainHeight: Boolean,
+        rippleActive: Boolean,
+    ): SurfaceFlags = SurfaceFlags(
+        useTerrainHeight = if (hasTerrainHeight) 1f else 0f,
+        useRippleMap = if (rippleActive) 1f else 0f,
+    )
+
+    fun resolvePrimSurfaceFlags(): SurfaceFlags = PRIM_SURFACE_FLAGS
+
     data class UnderwaterUniformState(
         val isUnderwater: Boolean,
         val fogDensity: Float,
@@ -596,7 +617,10 @@ class GlesEnvironmentPasses(
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTex)
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, if (particleTex?.isTopDown == true) 1f else 0f)
                 if (activeParticleUseSceneDepthLoc >= 0) {
-                    GLES20.glUniform1f(activeParticleUseSceneDepthLoc, if (activeParticleUseSceneDepth) 1f else 0f)
+                    GLES20.glUniform1f(
+                        activeParticleUseSceneDepthLoc,
+                        resolveParticleSoftFadeMode(activeParticleUseSceneDepth, blendMode),
+                    )
                 }
                 if (activeParticleFogModeLoc >= 0) {
                     GLES20.glUniform1f(activeParticleFogModeLoc, resolveParticleFogMode(blendMode))
@@ -616,7 +640,7 @@ class GlesEnvironmentPasses(
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, 0f)
                 if (activeParticleUseSceneDepthLoc >= 0) {
-                    GLES20.glUniform1f(activeParticleUseSceneDepthLoc, 0f)
+                    GLES20.glUniform1f(activeParticleUseSceneDepthLoc, PARTICLE_SOFT_FADE_DISABLED)
                 }
                 if (activeParticleFogModeLoc >= 0) {
                     GLES20.glUniform1f(activeParticleFogModeLoc, PARTICLE_FOG_MODE_DISABLED)
@@ -1996,6 +2020,11 @@ class GlesEnvironmentPasses(
         GLES20.glUniform1f(program.uniform("uNormalMapFlipY"), if (hasNorm && waterNormalFlipY) 1f else 0f)
 
         val hasTerrainHeight = waterTerrainHeightTex != 0
+        val rippleActive = waterRippleField.isActive && waterRippleField.activeTextureId != 0
+        val regionSurfaceFlags = GlesWaterUniformPolicy.resolveRegionSurfaceFlags(
+            hasTerrainHeight = hasTerrainHeight,
+            rippleActive = rippleActive,
+        )
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
         GLES20.glBindTexture(
             GLES20.GL_TEXTURE_2D,
@@ -2004,7 +2033,7 @@ class GlesEnvironmentPasses(
         val uTerrainHeightMapLoc = program.uniform("uTerrainHeightMap")
         if (uTerrainHeightMapLoc >= 0) GLES20.glUniform1i(uTerrainHeightMapLoc, 1)
         val uUseTerrainHeightLoc = program.uniform("uUseTerrainHeight")
-        if (uUseTerrainHeightLoc >= 0) GLES20.glUniform1f(uUseTerrainHeightLoc, if (hasTerrainHeight) 1f else 0f)
+        if (uUseTerrainHeightLoc >= 0) GLES20.glUniform1f(uUseTerrainHeightLoc, regionSurfaceFlags.useTerrainHeight)
         val uTerrainHeightRangeLoc = program.uniform("uTerrainHeightRange")
         if (uTerrainHeightRangeLoc >= 0) {
             GLES20.glUniform2f(uTerrainHeightRangeLoc, waterTerrainHeightMinZ, waterTerrainHeightSpanZ)
@@ -2106,7 +2135,6 @@ class GlesEnvironmentPasses(
         }
 
         val rippleUnit = if (isEs3) 5 else 2
-        val rippleActive = waterRippleField.isActive && waterRippleField.activeTextureId != 0
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + rippleUnit)
         GLES20.glBindTexture(
             GLES20.GL_TEXTURE_2D,
@@ -2129,7 +2157,12 @@ class GlesEnvironmentPasses(
             }
         }
         val uUseRippleMapLoc = program.uniform("uUseRippleMap")
-        if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, if (rippleActive) 1f else 0f)
+        if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, regionSurfaceFlags.useRippleMap)
+
+        fun uploadSurfaceFlags(flags: GlesWaterUniformPolicy.SurfaceFlags) {
+            if (uUseTerrainHeightLoc >= 0) GLES20.glUniform1f(uUseTerrainHeightLoc, flags.useTerrainHeight)
+            if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, flags.useRippleMap)
+        }
 
         // 1. Region water plane
         if (waterVbo != 0 && waterIbo != 0) {
@@ -2163,7 +2196,10 @@ class GlesEnvironmentPasses(
                 if (frustumCuller != null && !GlesWaterPrimRenderer.isSurfaceVisible(prim, frustumCuller)) {
                     continue
                 }
-                drewAnyPrim = true
+                if (!drewAnyPrim) {
+                    uploadSurfaceFlags(GlesWaterUniformPolicy.resolvePrimSurfaceFlags())
+                    drewAnyPrim = true
+                }
                 Matrix.setIdentityM(waterModelMatrix, 0)
                 waterModelMatrix[14] = prim.waterLevel
                 val primUnderwater = GlesWaterUniformPolicy.resolvePrimUnderwater(
@@ -2215,6 +2251,7 @@ class GlesEnvironmentPasses(
                 GLES20.glUniform4fv(uWaveDirsLoc, 1, waterWaveDirs, 0)
                 uploadUnderwater(regionUnderwater)
                 uploadDisplacers(regionDisplacers)
+                uploadSurfaceFlags(regionSurfaceFlags)
                 if (isEs3) {
                     if (uWaterPassFlagsLoc >= 0) {
                         GLES20.glUniform4f(
@@ -3294,6 +3331,9 @@ class GlesEnvironmentPasses(
         internal const val PARTICLE_FOG_MODE_DISABLED: Float = 0f
         internal const val PARTICLE_FOG_MODE_ALPHA: Float = 1f
         internal const val PARTICLE_FOG_MODE_ADDITIVE: Float = 2f
+        internal const val PARTICLE_SOFT_FADE_DISABLED: Float = 0f
+        internal const val PARTICLE_SOFT_FADE_ALPHA: Float = 1f
+        internal const val PARTICLE_SOFT_FADE_RGB_AND_ALPHA: Float = 2f
         internal const val STANDARD_PARTICLE_BLEND_SRC: Int = GLES20.GL_SRC_ALPHA
         const val STANDARD_PARTICLE_BLEND_DST: Int = GLES20.GL_ONE_MINUS_SRC_ALPHA
 
@@ -3333,6 +3373,17 @@ class GlesEnvironmentPasses(
             PARTICLE_FOG_MODE_ADDITIVE
         } else {
             PARTICLE_FOG_MODE_ALPHA
+        }
+
+        /**
+         * Classifies a particle batch's soft depth fade mode from [useSceneDepth] and its packed
+         * LSL [blendMode]: `GL_ONE` source batches ignore source alpha during blending, so both
+         * `outCol.rgb` and `outCol.a` are attenuated; all other source factors fade alpha only.
+         */
+        internal fun resolveParticleSoftFadeMode(useSceneDepth: Boolean, blendMode: Int): Float = when {
+            !useSceneDepth -> PARTICLE_SOFT_FADE_DISABLED
+            resolveParticleBlendSrcFactor(blendMode) == GLES20.GL_ONE -> PARTICLE_SOFT_FADE_RGB_AND_ALPHA
+            else -> PARTICLE_SOFT_FADE_ALPHA
         }
     }
 }
@@ -4629,7 +4680,7 @@ internal object GlesHudDrawPlanner {
             val khrEmissiveRot = khrEmissive?.rotation ?: 0f
             val khrEmissiveCos = if (khrEmissiveRot != 0f) cos(khrEmissiveRot) else 1f
             val khrEmissiveSin = if (khrEmissiveRot != 0f) sin(khrEmissiveRot) else 0f
-            val emissiveFactor = pbr?.emissive
+            val emissiveFactor = pbr?.let { LitMaterial.resolveLitEmissive(it) }
             val cmd = GlesHudDrawCommand(
                 orderIndex = candidate.orderIndex,
                 viewZ = candidate.viewZ,

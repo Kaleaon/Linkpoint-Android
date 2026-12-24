@@ -778,4 +778,123 @@ class SharedParticleStepCoordinatorTest {
         )
         assertEquals(2, coordinator.activeEmitterCount)
     }
+
+    @Test
+    fun `emits particles for non-head worn Animesh linksets in HIDE_HEAD_ONLY mouselook while suppressing head-slot Animesh and avatar rigged heads`() {
+        val scene = SceneStore()
+        val selfAv = testAvatar(localId = 100L, position = Vec3(0f, 5f, 0f))
+        val headMeshId = UUID(0x7002L, 1L)
+        val avatarHeadTex = UUID(0x8002L, 1L)
+        val animeshRootTex = UUID(0x8002L, 2L)
+        val animeshChildTex = UUID(0x8002L, 3L)
+        val headSlotAnimeshTex = UUID(0x8002L, 4L)
+
+        // Avatar-bound rigged head on Avatar Center (slot 40) -> suppressed.
+        val avatarHead = SimObject(
+            localId = 101L,
+            fullId = UUID(0L, 101L),
+            pcode = PCode.PRIM,
+            parentId = selfAv.localId,
+            attachmentPoint = 40,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.3f, 0.3f, 0.3f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = avatarHeadTex),
+        )
+        // Non-head worn Animesh companion on Right Shoulder (slot 9): root carries isAnimesh = true,
+        // child prim carries head-weighted mesh (isAnimesh = false). Both must emit.
+        val animeshRoot = SimObject(
+            localId = 102L,
+            fullId = UUID(0L, 102L),
+            pcode = PCode.PRIM,
+            parentId = selfAv.localId,
+            attachmentPoint = 9,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.3f, 0.3f, 0.3f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = animeshRootTex),
+            isAnimesh = true,
+        )
+        val animeshChild = SimObject(
+            localId = 103L,
+            fullId = UUID(0L, 103L),
+            pcode = PCode.PRIM,
+            parentId = animeshRoot.localId,
+            attachmentPoint = 0,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.2f, 0.2f, 0.2f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = animeshChildTex),
+            isAnimesh = false,
+        )
+        // Head-slot worn Animesh on Skull (slot 2) -> suppressed by AttachmentPoint.isHeadRegion.
+        val headSlotAnimesh = SimObject(
+            localId = 104L,
+            fullId = UUID(0L, 104L),
+            pcode = PCode.PRIM,
+            parentId = selfAv.localId,
+            attachmentPoint = 2,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.3f, 0.3f, 0.3f),
+            sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            particles = testParams(textureId = headSlotAnimeshTex),
+            isAnimesh = true,
+        )
+
+        scene.putForTest(selfAv)
+        scene.putForTest(avatarHead)
+        scene.putForTest(animeshRoot)
+        scene.putForTest(animeshChild)
+        scene.putForTest(headSlotAnimesh)
+
+        val filter = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+        val snapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = scene,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            selfLocalId = selfAv.localId,
+            selfAvatarId = selfAv.fullId,
+            isHeadRiggedMesh = { it == headMeshId },
+        )
+
+        val coordinator = newCoordinator()
+        val result = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = filter,
+            isMouselook = true,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            ownLocalId = selfAv.localId,
+            selfUuid = selfAv.fullId,
+            mouselookSelfVisibility = snapshot,
+        )
+
+        assertTrue(
+            "Avatar-bound rigged head particles must remain suppressed in HIDE_HEAD_ONLY mouselook",
+            !result.batches.contains(avatarHeadTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Non-head worn Animesh root particles must emit in HIDE_HEAD_ONLY mouselook",
+            result.batches.contains(animeshRootTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Non-head worn Animesh child particles must emit in HIDE_HEAD_ONLY mouselook",
+            result.batches.contains(animeshChildTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertTrue(
+            "Head-slot worn Animesh particles must remain suppressed in HIDE_HEAD_ONLY mouselook",
+            !result.batches.contains(headSlotAnimeshTex, ParticleParams.DEFAULT_BLEND_MODE),
+        )
+        assertEquals(2, coordinator.activeEmitterCount)
+    }
 }
