@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -603,6 +604,7 @@ internal fun RezStudioPlanWizardDialog(
         canDismiss = !isRunning,
         showCloseButton = !isRunning,
         closeTestTag = "rez_studio_plan_close_icon",
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         modifier = Modifier.testTag("rez_studio_plan_wizard_dialog"),
         dismissButton = {
             if (isRunning) {

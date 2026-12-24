@@ -600,7 +600,7 @@ fun SnapshotPreviewSheet(
         canDismiss = canDismiss,
         delegateHeaderFocus = true,
         headerFocusRequester = headerFocusRequester,
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrimTestTag = "snapshot_preview_backdrop",
     ) {
         val isBottomSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.BOTTOM_SHEET
