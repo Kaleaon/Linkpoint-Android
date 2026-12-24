@@ -135,9 +135,8 @@ class AccountMaturityUiContractTest {
 
     @Test
     fun settingsTeleportAndGridSearchWireMaturityControlsAndRecovery() {
-        val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt").readText() +
+        val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText() +
             "\n" +
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText() + "\n" +
             resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AccountMaturitySettingsPanel.kt").readText()
         assertTrue(moreSrc.contains("SETTINGS_MATURITY_PANEL_KEY"))
         assertTrue(moreSrc.contains("AccountMaturitySettingsPanel"))
