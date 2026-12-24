@@ -109,7 +109,7 @@ internal fun ParcelSearchListingCard(
                                 color = cs.onSurfaceVariant,
                             )
                             Text(
-                                text = draft.searchCategory.label,
+                                text = stringResource(draft.searchCategory.labelRes()),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (canManage) cs.onSurface else cs.onSurfaceVariant,
                                 maxLines = 1,
@@ -130,7 +130,7 @@ internal fun ParcelSearchListingCard(
                 ) {
                     for (category in ParcelCategory.entries) {
                         ThemedDropdownMenuItem(
-                            text = { Text(category.label) },
+                            text = { Text(stringResource(category.labelRes())) },
                             onClick = {
                                 categoryMenuExpanded = false
                                 if (canManage) {

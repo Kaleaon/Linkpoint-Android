@@ -482,4 +482,51 @@ class BinauralEnvironmentAcousticsTest {
         val mixed = mixer.renderBlock(buf)
         assertEquals(8, mixed)
     }
+
+    @Test
+    fun setActiveSourceLimitNotifiesOnChannelFinishedOutsideLockForEvictedSlots() {
+        val tone = sineWave(freqHz = 660f, frames = 2048, amplitude = 0.4f)
+        val evictedChannels = mutableListOf<Int>()
+        val lockFreeDuringCallback = mutableListOf<Boolean>()
+        lateinit var mixer: BinauralHrtfMixer
+        mixer = BinauralHrtfMixer(
+            maxSources = 12,
+            onChannelFinished = { channelId ->
+                evictedChannels += channelId
+                // Verify mixer lock is NOT held while onChannelFinished runs by probing from another thread.
+                val probeDone = java.util.concurrent.CountDownLatch(1)
+                val probe = Thread {
+                    val _ = mixer.currentActiveSourceLimit
+                    probeDone.countDown()
+                }
+                probe.start()
+                lockFreeDuringCallback += probeDone.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                probe.join(2_000L)
+            },
+        ).apply { setListenerPose(eastListener) }
+
+        for (ch in 1..10) {
+            val started = mixer.startSource(
+                channel = ch,
+                pcmMono44k = tone,
+                loop = true,
+                fallbackLeft = 0.5f,
+                fallbackRight = 0.5f,
+                pose = frontPose,
+            )
+            assertTrue("Expected channel $ch to start", started)
+        }
+        assertEquals(10, mixer.activeSourceCount)
+
+        // Shrinking from 10 active slots to 6 must evict 4 channels and notify onChannelFinished outside lock.
+        mixer.setActiveSourceLimit(6)
+        assertEquals(6, mixer.currentActiveSourceLimit)
+        assertEquals(6, mixer.activeSourceCount)
+        assertEquals(4, evictedChannels.size)
+        assertEquals(setOf(7, 8, 9, 10), evictedChannels.toSet())
+        assertTrue(
+            "Expected mixer lock to be released before invoking onChannelFinished",
+            lockFreeDuringCallback.all { it },
+        )
+    }
 }

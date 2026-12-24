@@ -84,7 +84,8 @@ class UiSemanticTokenGuardrailTest {
      * `.copy(alpha = ...)` usages under `viewer/ui/` (verified non-text decorative, sheet, or
      * legacy fills).
      *
-     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface()` (`0.95f` alpha floor) to
+     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface(look)` (`0.95f` alpha floor,
+     * `1.0f` in Brutalist mode) to
      * preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes over `#000000`
      * and `#FFFFFF` scenes. Do not add new files or increase ceilings here; lower or remove entries
      * as remaining usages are migrated.
@@ -95,12 +96,10 @@ class UiSemanticTokenGuardrailTest {
         "BomLayerCards.kt" to 1,
         "BuildStudioAlignUi.kt" to 1,
         "ChatRichContent.kt" to 1,
-        "ChatTranscriptRowStyle.kt" to 1,
         "GestureEditorDialog.kt" to 2,
         "GesturesScreen.kt" to 1,
         "LookCompareOverlay.kt" to 1,
         "MapScreen.kt" to 1,
-        "PeopleScreens.kt" to 2,
         "PhototoolsDrawer.kt" to 2,
         "PresenceAndLogsUi.kt" to 1,
         "Root.kt" to 2,
@@ -112,8 +111,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldGesturesSheet.kt" to 1,
         "WorldMovementPadOverlay.kt" to 1,
         "WorldPhototoolsOverlay.kt" to 1,
-        "WorldRadialPieMenu.kt" to 2,
-        "components/PipBoyHudPrimitives.kt" to 1,
+        "WorldRadialPieMenu.kt" to 1,
         "components/TeleportHistoryDropdown.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 1,
     )
@@ -140,6 +138,7 @@ class UiSemanticTokenGuardrailTest {
     private val iconTintAssignmentLineRegex = Regex("""\btint\s*=""")
     private val selfTintedSemanticFillHelperExemptFiles = setOf(
         "components/AccessibleControls.kt",
+        "components/ThemedInlineStatusBanner.kt",
     )
 
     /**
@@ -431,7 +430,7 @@ class UiSemanticTokenGuardrailTest {
 
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
-        "components/AccessibleControls.kt",
+        "components/AccessibleModalOverlayHost.kt",
     )
 
     private val rawDropdownMenuExemptFiles = setOf(
@@ -470,14 +469,14 @@ class UiSemanticTokenGuardrailTest {
      */
     private val circularBoxAllowlist = mapOf(
         // Geometric viewport optics (3 files)
-        "VirtualTouchJoystick.kt" to 2,
+        "VirtualTouchJoystick.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
         "ClassicAppShells.kt" to 2,
         "FloaterWindowFrame.kt" to 2,
         "components/LiquidGlassShaders.kt" to 1,
-        "components/SkinNativeControls.kt" to 18,
+        "components/SkinNativeControls.kt" to 16,
     )
 
     /**
@@ -1825,7 +1824,7 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Found translucent surface/surfaceContainer/surfaceContainerLow/surfaceContainerHigh .copy(alpha = ...) " +
                 "fills below HUD_OVERLAY_SURFACE_ALPHA ($HUD_OVERLAY_SURFACE_ALPHA) under viewer/ui/ " +
-                "(use cs.hudOverlaySurface() on floating HUD overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast " +
+                "(use cs.hudOverlaySurface(look) on floating HUD overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast " +
                 "across all 128 canonical palette modes):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -1839,7 +1838,7 @@ class UiSemanticTokenGuardrailTest {
             "val b = cs.surfaceContainer.copy(alpha = 0.92f)",
             "val c = cs.surfaceContainerLow.copy(alpha = 0.85f)",
             "val d = cs.surfaceContainerHigh.copy(alpha = 0.94f)",
-            "val e = cs.hudOverlaySurface()",
+            "val e = cs.hudOverlaySurface(look)",
             "val f = cs.surfaceContainer.copy(alpha = 0.95f)",
             "val g = cs.surface.copy(alpha = 1.0f)",
             "val h = cs.surface.copy(alpha = 0f)",
@@ -3326,20 +3325,47 @@ class UiSemanticTokenGuardrailTest {
         )
     }
 
+    private val canonicalThemeRegistryFiles = setOf(
+        "GeneratedCanonicalLayoutPacks.kt",
+        "GeneratedCanonicalPalettes.kt",
+        "LayoutPacks.kt",
+        "Palettes.kt",
+    )
+
+    private fun listLcarsGuardrailSourceFiles(): List<Pair<String, File>> {
+        val uiDir = resolveUiDir()
+        val themeDir = File(uiDir.parentFile, "theme")
+        val uiFiles = listUiKotlinFiles(uiDir)
+            .filter { (relPath, _) -> relPath != "components/LcarsPrimitives.kt" }
+        val themeFiles = listUiKotlinFiles(themeDir)
+            .filter { (relPath, _) -> relPath !in canonicalThemeRegistryFiles }
+            .map { (relPath, file) -> "theme/$relPath" to file }
+        return uiFiles + themeFiles
+    }
+
     private val rawColorBlackRegex = Regex("""\bColor\.Black\b""")
     private val lcarsContextHeaderRegex = Regex(
-        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP)\b""",
+        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b""",
     )
     private val lcarsShapeContextHeaderRegex = Regex(
-        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP)\b""",
+        """\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LCARS_SPLIT_FRAME|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|isSweepDesk)\b|\bchrome\.(?:elbowBadge|showElbowBar)\b""",
     )
+    private val lcarsFloaterElbowContextHeaderRegex = Regex("""\bchrome\.(?:elbowBadge|showElbowBar)\b""")
     private val literalPill999Regex = Regex("""\bRoundedCornerShape\s*\(\s*999(?:\.0)?\.dp\s*\)""")
     private val inlineLcarsShapeRegex = Regex("""\bRoundedCornerShape\s*\(""")
+    private val inlineLiteralLcarsShapeRegex = Regex(
+        """\bRoundedCornerShape\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
+    )
     private val inlineLcarsElbowCanvasRegex = Regex("""\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(""")
     private val hardcodedLcarsGeometryDpRegex = Regex(
         """\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
-            """|\b(?:LCARS_ELBOW|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME)\s*->\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
+            """|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""" +
+            """|\b(?:LCARS_ELBOW|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
     )
+    private val hardcodedLcarsElbowPaddingRegex = Regex(
+        """\bpadding\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b""",
+    )
+    private val whenArrowRegex = Regex("""->""")
 
     private fun findLcarsBranchViolations(
         relPath: String,
@@ -3359,8 +3385,15 @@ class UiSemanticTokenGuardrailTest {
                 return@forEachIndexed
             }
             val code = inlineCommentStripRegex.replace(line, "")
+            val isHeaderLine = contextHeaderRegex.find(code) != null
 
-            if (!inLcarsBranch && contextHeaderRegex.find(code) != null) {
+            if (inLcarsBranch && !branchSawBrace && !isHeaderLine) {
+                if (trimmed.isEmpty() || trimmed.startsWith("}") || whenArrowRegex.find(code) != null) {
+                    inLcarsBranch = false
+                }
+            }
+
+            if (!inLcarsBranch && isHeaderLine) {
                 inLcarsBranch = true
                 branchBraceDepth = 0
                 branchSawBrace = false
@@ -3417,11 +3450,9 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun noLiteralPill999RoundedCornerShapeInLcarsBranchesOutsidePrimitives() {
-        val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
 
-        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            if (relPath == "components/LcarsPrimitives.kt") continue
+        for ((relPath, file) in listLcarsGuardrailSourceFiles()) {
             violations += findLcarsBranchViolations(relPath, readSourceLines(file), literalPill999Regex)
         }
 
@@ -3435,11 +3466,9 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun noInlineLcarsCanvasElbowPathsOutsidePrimitives() {
-        val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
 
-        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            if (relPath == "components/LcarsPrimitives.kt") continue
+        for ((relPath, file) in listLcarsGuardrailSourceFiles()) {
             violations += findLcarsBranchViolations(relPath, readSourceLines(file), inlineLcarsElbowCanvasRegex)
         }
 
@@ -3453,17 +3482,22 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun noHardcodedLcarsGeometryDpLiteralsOutsidePrimitives() {
-        val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
 
-        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            if (relPath == "components/LcarsPrimitives.kt") continue
-            violations += findLcarsBranchViolations(relPath, readSourceLines(file), hardcodedLcarsGeometryDpRegex)
+        for ((relPath, file) in listLcarsGuardrailSourceFiles()) {
+            val lines = readSourceLines(file)
+            violations += findLcarsBranchViolations(relPath, lines, hardcodedLcarsGeometryDpRegex)
+            violations += findLcarsBranchViolations(
+                relPath = relPath,
+                lines = lines,
+                forbiddenRegex = hardcodedLcarsElbowPaddingRegex,
+                contextHeaderRegex = lcarsFloaterElbowContextHeaderRegex,
+            )
         }
 
         assertTrue(
-            "Found hardcoded LCARS geometry dp literal(s) outside components/LcarsPrimitives.kt " +
-                "(derive from LocalLinkpointLook.current.lcars tokens instead):\n" +
+            "Found hardcoded LCARS geometry, border, padding, or clamp dp literal(s) outside components/LcarsPrimitives.kt " +
+                "(derive from LocalLinkpointLook.current.lcars or desktopAdaptation tokens instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -3471,15 +3505,18 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun noInlineLcarsRoundedCornerShapeOutsidePrimitives() {
-        val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
 
-        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            if (relPath == "components/LcarsPrimitives.kt") continue
+        for ((relPath, file) in listLcarsGuardrailSourceFiles()) {
+            val shapeRegex = if (relPath.startsWith("theme/")) {
+                inlineLiteralLcarsShapeRegex
+            } else {
+                inlineLcarsShapeRegex
+            }
             violations += findLcarsBranchViolations(
                 relPath = relPath,
                 lines = readSourceLines(file),
-                forbiddenRegex = inlineLcarsShapeRegex,
+                forbiddenRegex = shapeRegex,
                 contextHeaderRegex = lcarsShapeContextHeaderRegex,
             )
         }
@@ -3535,6 +3572,48 @@ class UiSemanticTokenGuardrailTest {
         assertEquals(2, shapeViolations.size)
         assertEquals(1, elbowViolations.size)
         assertEquals(4, dpViolations.size)
+
+        val themeAndFloaterFixture = listOf(
+            "isSweepDesk -> {",
+            "    val topRadius = wc.panelRadius.coerceAtLeast(22.dp)",
+            "    val bottomRadius = (topRadius - 8.dp).coerceAtLeast(14.dp)",
+            "    RoundedCornerShape(22.dp)",
+            "}",
+            "isSweepDesk -> wc.borderWidth.coerceAtLeast(2.dp)",
+            "if (chrome.elbowBadge.visible) {",
+            "    Box(Modifier.padding(horizontal = 10.dp))",
+            "}",
+            "if (chrome.showElbowBar) {",
+            "    Box(Modifier.width((chrome.elbowWidth / 4f).coerceAtLeast(4.dp)))",
+            "}",
+            "PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)",
+        )
+        val themeDpViolations = findLcarsBranchViolations(
+            "theme/SampleLookResolver.kt",
+            themeAndFloaterFixture,
+            hardcodedLcarsGeometryDpRegex,
+        ) + findLcarsBranchViolations(
+            "theme/SampleLookResolver.kt",
+            themeAndFloaterFixture,
+            hardcodedLcarsElbowPaddingRegex,
+            contextHeaderRegex = lcarsFloaterElbowContextHeaderRegex,
+        )
+        val themeLiteralShapeViolations = findLcarsBranchViolations(
+            "theme/SampleLookResolver.kt",
+            themeAndFloaterFixture,
+            inlineLiteralLcarsShapeRegex,
+            contextHeaderRegex = lcarsShapeContextHeaderRegex,
+        )
+        assertEquals(
+            "Expected 6 hardcoded LCARS clamp/border/padding violations, got: $themeDpViolations",
+            6,
+            themeDpViolations.size,
+        )
+        assertEquals(
+            "Expected 1 literal RoundedCornerShape(22.dp) violation in theme fixture, got: $themeLiteralShapeViolations",
+            1,
+            themeLiteralShapeViolations.size,
+        )
     }
 
     private val namedExcessiveFontWeightRegex = Regex("""\bFontWeight\.(?:Black|ExtraBold|W800|W900)\b""")
