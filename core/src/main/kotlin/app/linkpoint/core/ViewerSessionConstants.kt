@@ -5,6 +5,8 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.SimObject
@@ -561,3 +563,14 @@ internal data class PendingObjectSitTransition(
     val previousSitCamera: SitCameraConfig?,
     val staged: Boolean,
 )
+
+// The null UUID and the blank/invisible/BoM texture sentinels can never
+// name a notecard, landmark, or LSL text asset: a slot carrying one
+// (corrupt or hand-edited data) has no asset to fetch, so never serve a
+// poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
+// for it. Same sentinel set the mesh/material/anim/settings/sound
+// fetchers refuse.
+internal fun isSentinelTextAssetId(assetId: UUID): Boolean = assetId == Messages.NULL_UUID ||
+    assetId == FaceAppearance.BLANK_ID ||
+    AvatarTextureSlots.isInvisibleTexture(assetId) ||
+    AvatarTextureSlots.isBomSentinel(assetId)

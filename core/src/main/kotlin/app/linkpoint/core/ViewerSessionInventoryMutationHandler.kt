@@ -4070,7 +4070,7 @@ internal class ViewerSessionInventoryMutationHandler(
 
     suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
         with(session) {
-            if (assetId == Messages.NULL_UUID) {
+            if (isSentinelTextAssetId(assetId)) {
                 throw java.io.IOException("This notecard has no readable asset ID.")
             }
             val cacheKey = "notecard_$assetId"

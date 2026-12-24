@@ -28,7 +28,7 @@ internal class ViewerSessionGroupNotecardHandler(
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> {
         with(session) {
-            if (assetId == Messages.NULL_UUID) {
+            if (isSentinelTextAssetId(assetId)) {
                 throw java.io.IOException("This notecard has no readable asset ID.")
             }
             val cacheKey = "notecard_$assetId"

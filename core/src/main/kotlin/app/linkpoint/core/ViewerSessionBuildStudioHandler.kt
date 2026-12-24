@@ -1326,10 +1326,10 @@ internal class ViewerSessionBuildStudioHandler(
      */
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
         with(session) {
-            if (assetType == 7) return readNotecard(assetId).first
-            if (assetId == Messages.NULL_UUID) {
+            if (isSentinelTextAssetId(assetId)) {
                 throw java.io.IOException("This asset has no readable asset ID.")
             }
+            if (assetType == 7) return readNotecard(assetId).first
             if (assetType == FT_LANDMARK) {
                 return String(fetchLandmarkAssetBytes(assetId, timeoutMs = 20_000), Charsets.UTF_8)
             }
@@ -1591,6 +1591,9 @@ internal class ViewerSessionBuildStudioHandler(
      */
     suspend fun fetchLandmarkAssetBytes(assetId: UUID, timeoutMs: Int): ByteArray {
         with(session) {
+            if (isSentinelTextAssetId(assetId)) {
+                throw java.io.IOException("This landmark has no readable asset ID.")
+            }
             val canonicalKey = "landmark_id_$assetId"
             val legacyKey = "landmark_$assetId"
             val cached = withContext(Dispatchers.IO) {
