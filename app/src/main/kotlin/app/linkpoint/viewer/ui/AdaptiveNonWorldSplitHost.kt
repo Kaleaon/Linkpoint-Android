@@ -1318,8 +1318,8 @@ internal fun PersistentRadarMapPane(
                                             Modifier
                                         },
                                     )
-                                    .padding(contentPadding)
-                                    .shellOverlayBottomPadding(),
+                                    .shellOverlayBottomPadding()
+                                    .padding(contentPadding),
                                 verticalArrangement = Arrangement.spacedBy(contentPadding),
                             ) {
                                 val radarSectionModifier = if (useScrollableVerticalBoth) {

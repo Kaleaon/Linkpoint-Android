@@ -54,7 +54,6 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
@@ -1917,92 +1916,6 @@ private fun SettingsChatTypingSection(host: ViewerHost) {
         checked = sendImTypingIndicators,
         onCheckedChange = { enabled -> host.setSendImTypingIndicators(enabled) },
         modifier = Modifier.testTag("settings_send_im_typing_indicators_toggle"),
-    )
-}
-
-@Composable
-private fun SettingsOverheadChatBubblesSection(
-    host: ViewerHost,
-) {
-    val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
-    val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
-    val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
-    val showObjectChatBubbles by host.showObjectChatBubbles.collectAsStateWithLifecycle()
-    val cs = MaterialTheme.colorScheme
-
-    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    ThemedSectionTitle(stringResource(R.string.settings_overhead_chat_bubbles_section_title))
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_overhead_chat_bubbles_toggle_title),
-        summary =
-        stringResource(
-            if (showChatBubbles) {
-                R.string.settings_overhead_chat_bubbles_toggle_summary_on
-            } else {
-                R.string.settings_overhead_chat_bubbles_toggle_summary_off
-            },
-        ),
-        checked = showChatBubbles,
-        onCheckedChange = { enabled -> host.setShowChatBubbles(enabled) },
-        modifier = Modifier.testTag("settings_overhead_chat_bubbles_toggle"),
-    )
-    ThemedLabeledSlider(
-        label = stringResource(R.string.settings_overhead_chat_bubbles_opacity_label),
-        value = chatBubbleOpacity,
-        onValueChange = { host.setChatBubbleOpacity(it) },
-        sliderModifier = Modifier.testTag("settings_overhead_chat_bubbles_opacity_slider"),
-        valueRange = Prefs.MIN_CHAT_BUBBLE_OPACITY..Prefs.MAX_CHAT_BUBBLE_OPACITY,
-        steps = 11,
-        unit = SliderValueUnit.PERCENT,
-        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
-        summary = stringResource(R.string.settings_overhead_chat_bubbles_opacity_summary),
-        enabled = showChatBubbles,
-    )
-    Text(
-        text = stringResource(R.string.settings_overhead_chat_bubbles_fade_label),
-        style = MaterialTheme.typography.labelLarge,
-        color = if (showChatBubbles) cs.onSurface else cs.onSurfaceVariant,
-    )
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-    ) {
-        for (seconds in Prefs.CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS) {
-            ThemedChip(
-                selected = chatBubbleFadeSeconds == seconds,
-                onClick = { host.setChatBubbleFadeSeconds(seconds) },
-                enabled = showChatBubbles,
-                label = {
-                    Text(
-                        pluralStringResource(
-                            R.plurals.settings_overhead_chat_bubbles_fade_seconds,
-                            seconds,
-                            seconds,
-                        ),
-                    )
-                },
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_overhead_chat_bubbles_duration_${seconds}s"),
-            )
-        }
-    }
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_overhead_chat_bubbles_object_title),
-        summary =
-        stringResource(
-            if (showObjectChatBubbles) {
-                R.string.settings_overhead_chat_bubbles_object_summary_on
-            } else {
-                R.string.settings_overhead_chat_bubbles_object_summary_off
-            },
-        ),
-        checked = showObjectChatBubbles,
-        onCheckedChange = { enabled -> host.setShowObjectChatBubbles(enabled) },
-        enabled = showChatBubbles,
-        modifier = Modifier.testTag("settings_overhead_chat_bubbles_object_toggle"),
     )
 }
 
