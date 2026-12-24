@@ -153,6 +153,46 @@ internal data class DesktopDockButtonState(
 )
 
 /**
+ * Shared blocking predicate combining shell-level modal state and active world overlay state
+ * (`host.worldInput.overlayOpen`) for desktop shortcut resolution and persistent pane cycling.
+ */
+internal fun hasBlockingDesktopShortcutOverlay(
+    hasOpenShellModal: Boolean,
+    hasOpenWorldOverlay: Boolean,
+): Boolean = hasOpenShellModal || hasOpenWorldOverlay
+
+/**
+ * Live gating state controlling whether global desktop shortcuts and persistent pane cycling
+ * (`Ctrl+K`) are suppressed.
+ */
+@Immutable
+internal data class DesktopShortcutGatingState(
+    val textInputFocused: Boolean = false,
+    val hasOpenShellModal: Boolean = false,
+    val hasOpenWorldOverlay: Boolean = false,
+) {
+    /**
+     * True when any shell-level modal dialog/sheet or active world overlay blocks global
+     * desktop shortcuts and persistent pane cycling.
+     */
+    val hasBlockingOverlay: Boolean
+        get() = hasBlockingDesktopShortcutOverlay(
+            hasOpenShellModal = hasOpenShellModal,
+            hasOpenWorldOverlay = hasOpenWorldOverlay,
+        )
+}
+
+/**
+ * Outcome of resolving a shell-level preview hardware key event across persistent pane cycling
+ * (`Ctrl+K`) and global desktop shortcuts.
+ */
+internal sealed interface ShellPreviewShortcutOutcome {
+    data object CyclePersistentSidePane : ShellPreviewShortcutOutcome
+
+    data class DispatchDesktopAction(val action: DesktopMenuAction) : ShellPreviewShortcutOutcome
+}
+
+/**
  * Desktop menu bar, floater pill, quick-chat, camera HUD, and dock button state & callbacks
  * carried inside [ShellChromeState].
  */
@@ -171,6 +211,7 @@ internal data class DesktopChromeState(
     val onSendNearbyChat: (String) -> Unit = {},
     val onToggleCamHud: () -> Unit = {},
     val onDockButtonClick: (DesktopDockButtonId) -> Unit = {},
+    val shortcutGating: DesktopShortcutGatingState = DesktopShortcutGatingState(),
     val onPreviewShortcutKeyEvent: ((KeyEvent) -> Boolean)? = null,
 )
 
@@ -611,7 +652,7 @@ internal object DesktopMenuNavigationReducer {
  * Pure-Kotlin resolver mapping hardware keyboard shortcuts to [DesktopMenuAction]s for `Root.kt`.
  *
  * Strictly returns `null` while [textInputFocused] is true or [hasOpenModal] is true so typing
- * in chat fields or modal dialogs is never intercepted.
+ * in chat fields, modal dialogs, or active world overlays is never intercepted.
  */
 internal fun resolveDesktopShortcutAction(
     key: Key,
@@ -629,6 +670,44 @@ internal fun resolveDesktopShortcutAction(
         isShiftPressed = isShiftPressed,
         isAltPressed = isAltPressed,
     )
+}
+
+/**
+ * Unified shell preview key-event resolver shared by `Root.kt` for persistent pane cycling
+ * (`Ctrl+K`) and global desktop shortcuts, gated on combined shell modal, world overlay, and
+ * text-input focus state in [gating].
+ */
+internal fun resolveShellPreviewShortcut(
+    key: Key,
+    type: KeyEventType,
+    isCtrlPressed: Boolean,
+    isShiftPressed: Boolean,
+    isAltPressed: Boolean,
+    gating: DesktopShortcutGatingState,
+    isPersistentRadarMapVisible: Boolean,
+): ShellPreviewShortcutOutcome? {
+    val hasBlockingOverlay = gating.hasBlockingOverlay
+    if (shouldCyclePersistentPaneOnKeyEvent(
+            key = key,
+            type = type,
+            isCtrlPressed = isCtrlPressed,
+            textInputFocused = gating.textInputFocused,
+            hasOpenModal = hasBlockingOverlay,
+            isPersistentRadarMapVisible = isPersistentRadarMapVisible,
+        )
+    ) {
+        return ShellPreviewShortcutOutcome.CyclePersistentSidePane
+    }
+    val action = resolveDesktopShortcutAction(
+        key = key,
+        type = type,
+        isCtrlPressed = isCtrlPressed,
+        isShiftPressed = isShiftPressed,
+        isAltPressed = isAltPressed,
+        textInputFocused = gating.textInputFocused,
+        hasOpenModal = hasBlockingOverlay,
+    ) ?: return null
+    return ShellPreviewShortcutOutcome.DispatchDesktopAction(action)
 }
 
 /**

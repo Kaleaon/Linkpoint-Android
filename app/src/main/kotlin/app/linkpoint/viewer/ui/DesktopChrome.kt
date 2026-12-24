@@ -559,8 +559,8 @@ internal fun DesktopMenuButtonsRow(
                                         isCtrlPressed = keyEvent.isCtrlPressed,
                                         isShiftPressed = keyEvent.isShiftPressed,
                                         isAltPressed = keyEvent.isAltPressed,
-                                        textInputFocused = false,
-                                        hasOpenModal = false,
+                                        textInputFocused = desktopChrome.shortcutGating.textInputFocused,
+                                        hasOpenModal = desktopChrome.shortcutGating.hasBlockingOverlay,
                                     )
                                     if (shortcut != null) {
                                         navState = DesktopMenuNavigationReducer.closeMenu(

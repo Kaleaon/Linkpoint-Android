@@ -3706,6 +3706,226 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(0.02.em, metroStyle.letterSpacing)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuDropdownFallbackRespectsLiveShortcutGatingState() {
+        val dispatched = mutableListOf<DesktopMenuAction>()
+        var gating by mutableStateOf(
+            DesktopShortcutGatingState(
+                textInputFocused = false,
+                hasOpenShellModal = false,
+                hasOpenWorldOverlay = true,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                onMenuAction = { dispatched += it },
+                                shortcutGating = gating,
+                                onPreviewShortcutKeyEvent = null,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val dropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_file")
+        val _ = dropdown.assertIsDisplayed()
+
+        // 1. World overlay open -> fallback must suppress Ctrl+Q, Ctrl+Shift+H, and Ctrl+M.
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+            withKeyDown(Key.CtrlLeft) {
+                withKeyDown(Key.ShiftLeft) { pressKey(Key.H) }
+            }
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.M) }
+        }
+        composeRule.waitForIdle()
+        assertTrue("World overlay must suppress fallback shortcuts", dispatched.isEmpty())
+        val _ = dropdown.assertIsDisplayed()
+
+        // 2. Shell modal open -> fallback must suppress shortcuts.
+        gating = DesktopShortcutGatingState(
+            textInputFocused = false,
+            hasOpenShellModal = true,
+            hasOpenWorldOverlay = false,
+        )
+        composeRule.waitForIdle()
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.M) }
+        }
+        composeRule.waitForIdle()
+        assertTrue("Shell modal must suppress fallback shortcuts", dispatched.isEmpty())
+        val _ = dropdown.assertIsDisplayed()
+
+        // 3. Text input focused -> fallback must suppress shortcuts.
+        gating = DesktopShortcutGatingState(
+            textInputFocused = true,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = false,
+        )
+        composeRule.waitForIdle()
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+            withKeyDown(Key.CtrlLeft) {
+                withKeyDown(Key.ShiftLeft) { pressKey(Key.H) }
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue("Focused text input must suppress fallback shortcuts", dispatched.isEmpty())
+        val _ = dropdown.assertIsDisplayed()
+
+        // 4. Clearing all gates restores fallback shortcut dispatch and closes the dropdown.
+        gating = DesktopShortcutGatingState()
+        composeRule.waitForIdle()
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.Logout), dispatched)
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            withKeyDown(Key.CtrlLeft) {
+                withKeyDown(Key.ShiftLeft) { pressKey(Key.H) }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(DesktopMenuAction.Logout, DesktopMenuAction.TeleportHome),
+            dispatched,
+        )
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.M) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                DesktopMenuAction.Logout,
+                DesktopMenuAction.TeleportHome,
+                DesktopMenuAction.ToggleWorldMap,
+            ),
+            dispatched,
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun rootShellSuppressesDesktopShortcutsWhileWorldOverlayIsOpenAndRestoresOnClose() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousTextInputFocused = host.worldInput.textInputFocused
+        val previousOverlayOpen = host.worldInput.overlayOpen
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        host.setDesktopFloatersEnabled(true)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "WORLD")
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
+        try {
+            composeRule.setContent {
+                inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            worldViewportOverride = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+            }
+            composeRule.waitForIdle()
+
+            // Simulate an open world overlay synced via WorldEngineLifecycleEffects -> host.worldInput.overlayOpen.
+            host.worldInput.overlayOpen = true
+            composeRule.waitForIdle()
+
+            val fileHeader = composeRule.onNodeWithTag("desktop_menu_header_file")
+            val _ = fileHeader.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+
+            // Ctrl+I and Ctrl+M from the menu header must be suppressed while world overlay is open.
+            val _ = fileHeader.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.I) }
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.M) }
+            }
+            composeRule.waitForIdle()
+            assertFalse(
+                "Ctrl+I must be suppressed while host.worldInput.overlayOpen is true",
+                host.layoutState.value.panels["inventory"]?.open == true,
+            )
+
+            // Open the File dropdown while world overlay is open: Ctrl+I must stay suppressed and keep dropdown open.
+            val _ = fileHeader.performClick()
+            composeRule.waitForIdle()
+            val dropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_file")
+            val _ = dropdown.assertIsDisplayed()
+            val _ = dropdown.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.I) }
+            }
+            composeRule.waitForIdle()
+            val _ = dropdown.assertIsDisplayed()
+            assertFalse(
+                "Dropdown shortcut forwarding must suppress Ctrl+I while host.worldInput.overlayOpen is true",
+                host.layoutState.value.panels["inventory"]?.open == true,
+            )
+
+            // Closing the world overlay restores global desktop shortcuts immediately.
+            host.worldInput.overlayOpen = false
+            composeRule.waitForIdle()
+            val _ = dropdown.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.I) }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+            assertTrue(
+                "Ctrl+I must resume opening Inventory after host.worldInput.overlayOpen returns to false",
+                host.layoutState.value.panels["inventory"]?.open == true,
+            )
+        } finally {
+            host.worldInput.overlayOpen = previousOverlayOpen
+            host.worldInput.textInputFocused = previousTextInputFocused
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,

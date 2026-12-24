@@ -936,6 +936,8 @@ internal fun Main(
         abuseReportTarget != null ||
         teleportSession != null
     val hasOpenModalState = rememberUpdatedState(hasOpenModal)
+    val shortcutTextInputFocused by host.worldInput.textInputFocusedState.collectAsStateWithLifecycle()
+    val hasOpenWorldOverlay by host.worldInput.overlayOpenState.collectAsStateWithLifecycle()
 
     val isPersistentRadarMapPaneVisible: (NavDestination, LinkpointWindowClass) -> Boolean =
         { targetDestination, targetWindowClass ->
@@ -1051,33 +1053,33 @@ internal fun Main(
     val handleShellPreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
         val currentWindowClass = activeShellWindowClass
         val persistentRadarMapVisible = isPersistentRadarMapPaneVisible(destination, currentWindowClass)
-        if (shouldCyclePersistentPaneOnKeyEvent(
-                key = keyEvent.key,
-                type = keyEvent.type,
-                isCtrlPressed = keyEvent.isCtrlPressed,
-                textInputFocused = host.worldInput.textInputFocused,
-                hasOpenModal = hasOpenModal,
-                isPersistentRadarMapVisible = persistentRadarMapVisible,
-            )
-        ) {
-            cyclePersistentSidePane(destination, false)
-            true
-        } else {
-            val desktopShortcut = resolveDesktopShortcutAction(
+        val shortcutGating = DesktopShortcutGatingState(
+            textInputFocused = host.worldInput.textInputFocused,
+            hasOpenShellModal = hasOpenModal,
+            hasOpenWorldOverlay = host.worldInput.overlayOpen,
+        )
+        when (
+            val outcome = resolveShellPreviewShortcut(
                 key = keyEvent.key,
                 type = keyEvent.type,
                 isCtrlPressed = keyEvent.isCtrlPressed,
                 isShiftPressed = keyEvent.isShiftPressed,
                 isAltPressed = keyEvent.isAltPressed,
-                textInputFocused = host.worldInput.textInputFocused,
-                hasOpenModal = hasOpenModal,
+                gating = shortcutGating,
+                isPersistentRadarMapVisible = persistentRadarMapVisible,
             )
-            if (desktopShortcut != null) {
-                dispatchDesktopMenuAction(desktopShortcut)
+        ) {
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane -> {
+                cyclePersistentSidePane(destination, false)
                 true
-            } else {
-                false
             }
+
+            is ShellPreviewShortcutOutcome.DispatchDesktopAction -> {
+                dispatchDesktopMenuAction(outcome.action)
+                true
+            }
+
+            null -> false
         }
     }
 
@@ -1572,6 +1574,11 @@ internal fun Main(
                         onDockButtonClick = { buttonId ->
                             dispatchDesktopMenuAction(resolveDesktopDockAction(buttonId))
                         },
+                        shortcutGating = DesktopShortcutGatingState(
+                            textInputFocused = shortcutTextInputFocused,
+                            hasOpenShellModal = hasOpenModal,
+                            hasOpenWorldOverlay = hasOpenWorldOverlay,
+                        ),
                         onPreviewShortcutKeyEvent = handleShellPreviewKeyEvent,
                     )
                     val effectiveNavChrome = resolveEffectiveNavChrome(
