@@ -5333,6 +5333,84 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf("Above keyboard"), sentMessages)
     }
 
+    @Test
+    fun macAquaTaskbar_fitsAllEightDockButtonsWithoutClippingAt1024DpAndShowsOverflowCuesWhenConstrained() {
+        var containerWidth by mutableStateOf(1024.dp)
+        val openFloaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "radar" -> floater.copy(isOpen = true, isFocused = true)
+                "chat" -> floater.copy(isOpen = true, isFocused = false)
+                "friends" -> floater.copy(isOpen = true, isMinimized = true)
+                else -> floater.copy(isOpen = false)
+            }
+        }
+        val aquaPalette = Palettes.byKey("aqua_pinstripe")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = aquaPalette,
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                Box(modifier = Modifier.size(width = containerWidth, height = 160.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = openFloaters,
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // At 1024.dp under Mac Aqua (1000.dp inner width), all 8 default dock buttons fit inside
+        // desktop_taskbar_dock_buttons with zero clipping and no scroll overflow cues.
+        val dockBounds = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val floaterPillsBounds = composeRule.onNodeWithTag("desktop_taskbar_floater_pills")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected floater pills strip >= 120.dp at 1024.dp under Mac Aqua, got ${floaterPillsBounds.width}",
+            floaterPillsBounds.width >= DESKTOP_FLOATER_PILLS_MIN_WIDTH,
+        )
+        for (buttonId in DesktopDockButtonId.DEFAULT_DOCK_IDS) {
+            val buttonBounds = composeRule.onNodeWithTag("desktop_dock_btn_${buttonId.id}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Dock button ${buttonId.id} left (${buttonBounds.left}) clipped outside dock left (${dockBounds.left})",
+                buttonBounds.left >= dockBounds.left - 1.dp,
+            )
+            assertTrue(
+                "Dock button ${buttonId.id} right (${buttonBounds.right}) clipped outside dock right (${dockBounds.right})",
+                buttonBounds.right <= dockBounds.right + 1.dp,
+            )
+        }
+        composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end").assertDoesNotExist()
+
+        // Shrink viewport to 720.dp where 8 dock buttons must scroll horizontally -> end overflow cue appears.
+        composeRule.runOnIdle {
+            containerWidth = 720.dp
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_start").assertDoesNotExist()
+
+        // Scroll to the last dock button (SUN) -> start overflow cue appears.
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_sun").performScrollTo()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_start").assertIsDisplayed()
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,

@@ -681,6 +681,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">빌드 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_bulk_upload_spool_label">대량 업로드 임시 저장소</string>
     <string name="settings_cache_shared_chat_logs_label">레거시 채팅 기록</string>
+    <string name="settings_cache_shared_collada_export_stage_label">COLLADA 내보내기 임시 저장소</string>
     <string name="settings_cache_shared_exports_label">공유 내보내기</string>
     <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
     <string name="settings_cache_shared_hop_itineraries_label">홉 일정</string>

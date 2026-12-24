@@ -529,7 +529,7 @@ fun AppearanceBottomSheet(
                         ) {
                             Row(
                                 modifier = Modifier.padding(
-                                    vertical = LocalLinkpointDensity.current.cardPadding,
+                                    vertical = 8.dp,
                                     horizontal = if (compactTabLayout) 2.dp else 4.dp,
                                 ),
                                 verticalAlignment = Alignment.CenterVertically,

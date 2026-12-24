@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -28,7 +29,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 
 /** Keep the visual header label compact; report unread counts independently to accessibility. */
@@ -37,7 +37,6 @@ internal fun CompanionAltMonitorBadge(
     activeCount: Int,
     unreadCount: Int,
     onOpen: () -> Unit,
-    playInteractionSound: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -51,18 +50,17 @@ internal fun CompanionAltMonitorBadge(
         borderColor = if (unreadCount > 0) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .padding(end = 2.dp)
-            .semantics(mergeDescendants = true) {
-                contentDescription = badgeLabel
-                stateDescription = unreadLabel
-            }.testTag("topbar_alt_monitor_badge")
+            .defaultMinSize(minHeight = 48.dp)
             .minimumInteractiveComponentSize()
             .clip(MaterialTheme.shapes.extraLarge)
             .audioClickable(
                 role = Role.Button,
                 onClickLabel = openLabel,
-                sound = if (playInteractionSound) UiInteractionSound.BUTTON_TAP else null,
                 onClick = onOpen,
-            ),
+            ).semantics(mergeDescendants = true) {
+                contentDescription = badgeLabel
+                stateDescription = unreadLabel
+            }.testTag("topbar_alt_monitor_badge"),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.listSpacing, vertical = 5.dp),
