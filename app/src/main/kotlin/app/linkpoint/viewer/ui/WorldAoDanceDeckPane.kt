@@ -249,6 +249,7 @@ internal fun AoDanceDeckPane(
                         } else {
                             ThemedButtonVariant.PRIMARY
                         },
+                        checked = danceDeck.isPlaying,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("ao_dance_play_pause_button"),

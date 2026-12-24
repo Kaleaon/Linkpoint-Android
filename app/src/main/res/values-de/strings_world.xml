@@ -548,6 +548,8 @@
     <string name="outfits_avatar_health_open_button">Öffnen</string>
     <string name="outfits_remove_folder_failed_fallback">%1$s konnte nicht entfernt werden</string>
     <string name="outfits_remove_folder_success_fallback">%1$s entfernt</string>
+    <string name="phototools_action_stage_avatars">Avatare aufstellen</string>
+    <string name="phototools_action_stage_avatars_count">Avatare aufstellen (%1$d)</string>
     <string name="phototools_camera_rail_default_name">Schiene %1$d (%2$ds)</string>
     <string name="phototools_clear_reference_a">A lösen</string>
     <string name="phototools_clear_reference_a_cd">Angehefteten Referenz-Look A entfernen</string>
@@ -1483,7 +1485,10 @@
     <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Die Studio-Plandatei überschreitet das Limit von %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Das Rezzen von Prim \"%1$s\" wurde von der Viewer-Sitzung blockiert.</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierte eingebettete Asset-Daten fehlen. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="one">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierter eingebetteter Asset-Datensatz fehlt. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</item>
+        <item quantity="other">Rez wurde vor jedem Upload und jedem Prim gestoppt: %1$d referenzierte eingebettete Asset-Datensätze fehlen. Exportiere den Plan erneut mit seinen Assets oder schalte den Upload eingebetteter Assets aus.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rezzen fehlgeschlagen (%2$s). %1$d Prim wurde bereits in der Welt gerezzt.</item>
@@ -1597,7 +1602,6 @@
     <string name="world_build_studio_alpha_mode_mask">Alpha-Maskierung</string>
     <string name="world_build_studio_alpha_mode_none">Keine</string>
     <string name="world_build_studio_apply_shape_parameters">Anwenden von Formparametern</string>
-    <string name="world_build_studio_apply_texture_color">Tragen Sie Textur und Farbe auf</string>
     <string name="world_build_studio_apply_texture_material">Textur &amp; Material anwenden</string>
     <string name="world_build_studio_apply_transform">Anwenden von Transform</string>
     <string name="world_build_studio_base_material_load_failed">Basismaterial-Asset konnte nicht geladen werden.</string>
@@ -1790,7 +1794,14 @@
     <string name="world_build_studio_grid_units_label">Einheiten (m)</string>
     <string name="world_build_studio_grid_units_range_error">Wert zwischen 0,01 und 5,0 eingeben</string>
     <string name="world_build_studio_hide_uuid">Verstecken UUID</string>
+    <string name="world_build_studio_hole_size_x">Lochgröße X</string>
+    <string name="world_build_studio_hole_size_y">Lochgröße Y</string>
     <string name="world_build_studio_hollow">Hohlraum</string>
+    <string name="world_build_studio_hollow_shape">Hohlraumform</string>
+    <string name="world_build_studio_hollow_shape_circle">Kreis</string>
+    <string name="world_build_studio_hollow_shape_default">Standard</string>
+    <string name="world_build_studio_hollow_shape_square">Quadrat</string>
+    <string name="world_build_studio_hollow_shape_triangle">Dreieck</string>
     <string name="world_build_studio_inspect">Inspizieren</string>
     <string name="world_build_studio_invalid_number_error">Ungültige Zahl</string>
     <string name="world_build_studio_invalid_uuid_error">Geben Sie einen gültigen 36-stelligen UUID ein oder wählen Sie aus dem Inventar.</string>
@@ -2006,9 +2017,11 @@
     <string name="world_build_studio_prev_part">Vorheriges Teil</string>
     <string name="world_build_studio_price_l">Preis (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Skulptiert</string>
     <string name="world_build_studio_profile_cut_begin">Profilschnitt Beginn</string>
     <string name="world_build_studio_profile_cut_end">Profilschnitt Ende</string>
     <string name="world_build_studio_quick_permissions">Schnelle Berechtigungen</string>
+    <string name="world_build_studio_radius_offset">Radiusversatz</string>
     <string name="world_build_studio_read">Lesen</string>
     <string name="world_build_studio_region_pos_section">Regionsposition (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Regionsposition %1$s, %2$s, %3$s</string>
@@ -2016,6 +2029,7 @@
     <string name="world_build_studio_remove_from_object_title">Vom Objekt entfernen?</string>
     <string name="world_build_studio_repeat_u">Wiederholen U</string>
     <string name="world_build_studio_repeat_v">Wiederhol V</string>
+    <string name="world_build_studio_revolutions">Umdrehungen</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d (RGB)</string>
     <string name="world_build_studio_rot_x">Dreh. X</string>
     <string name="world_build_studio_rot_y">Dreh. Y</string>
@@ -2093,6 +2107,18 @@
         <item quantity="one">%1$d Skript in %2$s gestoppt</item>
         <item quantity="other">%1$d Skripte in %2$s gestoppt</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Skulpturparameter anwenden</string>
+    <string name="world_build_studio_sculpt_invert">Invertieren</string>
+    <string name="world_build_studio_sculpt_map_label">Skulpturtextur</string>
+    <string name="world_build_studio_sculpt_map_pick">Textur auswählen</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Skulpturtextur auswählen</string>
+    <string name="world_build_studio_sculpt_mirror">Spiegeln</string>
+    <string name="world_build_studio_sculpt_status_updated">Aktualisierung der Skulpturparameter gesendet</string>
+    <string name="world_build_studio_sculpt_stitching">Nahttyp</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Zylinder</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Ebene</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Kugel</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Torus</string>
     <string name="world_build_studio_select_movable_only_label">Nur bewegliche Objekte auswählen</string>
     <string name="world_build_studio_select_movable_only_summary">Gesperrte oder unbewegliche Objekte überspringen</string>
     <string name="world_build_studio_select_owned_only_label">Nur eigene Objekte auswählen</string>
@@ -2103,6 +2129,7 @@
         <item quantity="other">%1$d Prims ausgewählt · Wurzel #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Verkauf festlegen</string>
+    <string name="world_build_studio_shape_mesh_read_only">Hochgeladene Mesh-Objekte haben eine schreibgeschützte Formgeometrie und können hier nicht geändert werden.</string>
     <string name="world_build_studio_shininess">Glanz</string>
     <string name="world_build_studio_shininess_high">Hoch</string>
     <string name="world_build_studio_shininess_low">Niedrig</string>
@@ -2123,6 +2150,7 @@
     <string name="world_build_studio_size_x">Größe X</string>
     <string name="world_build_studio_size_y">Größe Y</string>
     <string name="world_build_studio_size_z">Größe Z</string>
+    <string name="world_build_studio_skew">Scherung</string>
     <string name="world_build_studio_specular_color">Glanzfarbe</string>
     <string name="world_build_studio_specular_map">Specular-Map</string>
     <string name="world_build_studio_specular_uv">Specular-UV</string>
@@ -2279,7 +2307,6 @@
     <string name="world_command_palette_category_routines">Routinen</string>
     <string name="world_command_palette_category_settings">Einstellungen</string>
     <string name="world_command_palette_category_social">Sozial</string>
-    <string name="world_command_palette_chip_cd">Befehlspalette öffnen</string>
     <string name="world_command_palette_chip_label">Befehle</string>
     <string name="world_command_palette_clear_cd">Suche löschen</string>
     <string name="world_command_palette_confirm_title">Bestätigung erforderlich: %1$s</string>
@@ -2288,7 +2315,10 @@
     <string name="world_command_palette_kill_switch_banner">Der Not-Aus ist aktiv. Alle Befehlsausführungen sind deaktiviert, bis er im Agenten-Kontrollzentrum wieder freigegeben wird.</string>
     <string name="world_command_palette_listening">Hört zu… Befehl sprechen</string>
     <string name="world_command_palette_listening_muted_voice">Hört zu… Raumstimme vorübergehend stummgeschaltet</string>
-    <string name="world_command_palette_matches_announcement">%1$d Treffer. Bester Treffer: %2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="one">%1$d Treffer. Bester Treffer: %2$s</item>
+        <item quantity="other">%1$d Treffer. Bester Treffer: %2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">Keine passenden Befehle</string>
     <string name="world_command_palette_routine_started">Routine gestartet: %1$s</string>
     <string name="world_command_palette_run">Ausführen</string>
@@ -2877,11 +2907,14 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Maximale #include-Tiefe (%1$d) beim Einbinden von \"%2$s\" überschritten</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Maximale Gesamtanzahl an #include-Expansionen (%1$d) beim Einbinden von \"%2$s\" überschritten</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Maximale Anzahl Makroexpansionen (%1$d) beim Expandieren von %2$s überschritten</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">Vorverarbeitete Skriptgröße (%1$d Bytes) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">Vorverarbeitete Skriptgröße (%1$d Byte) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</item>
+        <item quantity="other">Vorverarbeitete Skriptgröße (%1$d Bytes) überschreitet das Upload-Limit von %2$d Bytes (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Doppeltes default:-Label in switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">\'{\' nach switch(%1$s) erwartet</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Nicht abgeschlossener switch-Block (\'}\' fehlt)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Nicht abgeschlossener switch(...)-Ausdruck</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Nicht abgeschlossener switch(…)-Ausdruck</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">Unerwartetes #elif ohne passendes #if</string>
     <string name="world_lsl_preproc_diag_unexpected_else">Unerwartetes #else ohne passendes #if</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">Unerwartetes #endif ohne passendes #if</string>
@@ -3397,7 +3430,15 @@
     <string name="world_oxp_backup_deny_unsupported_asset">Nicht unterstützter Asset-Typ für .oxp-Export</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">Export gestoppt: %1$s überschreitet das Limit von %2$d MB pro Asset für dieses Gerät.</string>
     <string name="world_oxp_backup_export_button">.oxp exportieren</string>
-    <string name="world_oxp_backup_failed_downloads_detail">%1$d Assets und %2$d Inhaltselemente konnten nicht heruntergeladen werden.</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="one">%1$d Asset konnte nicht heruntergeladen werden</item>
+        <item quantity="other">%1$d Assets konnten nicht heruntergeladen werden</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="one">%1$d Inhaltselement konnte nicht heruntergeladen werden</item>
+        <item quantity="other">%1$d Inhaltselemente konnten nicht heruntergeladen werden</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
     <string name="world_oxp_backup_failed_summary">Export fehlgeschlagen (%1$d von %2$d Assets heruntergeladen): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Erlaubte Skripte, Notizkarten, Sounds und Animationen einbinden</string>
     <string name="world_oxp_backup_include_contents_title">Objektinhalte einschließen</string>
@@ -3745,6 +3786,8 @@
     <string name="world_pose_stand_stance_neutral_stand">Stehen</string>
     <string name="world_pose_stand_stance_t_pose">T-Haltung</string>
     <string name="world_pose_stand_title">Posierständer</string>
+    <string name="world_poser_align_face_target">Ziel ansehen</string>
+    <string name="world_poser_align_match_height">Höhe angleichen</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="one">%1$d Knochen lokal posiert</item>
         <item quantity="other">%1$d Knochen lokal posiert</item>
@@ -3798,8 +3841,11 @@
         <item quantity="one">%1$d Gelenk aus der Posenerfassung angewendet (tippe auf Rückgängig zum Zurücksetzen).</item>
         <item quantity="other">%1$d Gelenke aus der Posenerfassung angewendet (tippe auf Rückgängig zum Zurücksetzen).</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">„%1$s“ aus den gespeicherten Gruppenszenen entfernen?</string>
+    <string name="world_poser_confirm_delete_group_preset_title">Gruppen-Vorlage löschen?</string>
     <string name="world_poser_confirm_delete_preset_message">Entfernt dauerhaft die gespeicherte benutzerdefinierte Pose-Preset \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">Pose Preset löschen?</string>
+    <string name="world_poser_delete_group_preset_cd">Gruppen-Vorlage %1$s löschen</string>
     <string name="world_poser_delete_preset_cd">Vorlage %1$s löschen</string>
     <string name="world_poser_enable_local_title">Lokalen Poser aktivieren</string>
     <string name="world_poser_export_anim_action">.anim exportieren</string>
@@ -3810,6 +3856,7 @@
         <item quantity="one">Validierte .anim v1.0-Datei exportiert (%1$d Gelenk).</item>
         <item quantity="other">Validierte .anim v1.0-Datei exportiert (%1$d Gelenke).</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">Wendet Rollen lokal auf dich und nahe Avatare an</string>
     <string name="world_poser_invalid_pose">Ungültige Pose</string>
     <string name="world_poser_joint_pitch">%1$s Neigen</string>
     <string name="world_poser_joint_roll">%1$s Rollen</string>
@@ -3822,6 +3869,10 @@
         <item quantity="other">%1$d Knochen aktiv · Lokale Vorschau</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">Live-Gelenkanpassungen &amp; Voreinstellungen</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="one">%1$d Avatar aufgestellt</item>
+        <item quantity="other">%1$d Avatare aufgestellt</item>
+    </plurals>
     <string name="world_poser_panel_title">Avatar-Poser-Studio</string>
     <string name="world_poser_publish_anim_action">Animation veröffentlichen</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -3869,13 +3920,30 @@
     <string name="world_poser_publish_success">\"%1$s\" wurde in das Inventar Animationen hochgeladen.</string>
     <string name="world_poser_publish_success_playing">\"%1$s\" wurde in Animationen hochgeladen und in der Welt gestartet.</string>
     <string name="world_poser_publish_uploading">.anim wird in Animationen hochgeladen…</string>
+    <string name="world_poser_reset_all_avatars">Alle zurücksetzen</string>
+    <string name="world_poser_reset_all_avatars_undo">Alle aufgestellten Avatar-Posen und Versätze gelöscht</string>
     <string name="world_poser_reset_all_undo">Zurücksetzen aller posierten Avatarknochen</string>
     <string name="world_poser_reset_joint_chip">Gelenk zurücksetzen</string>
+    <string name="world_poser_reset_target">Ziel zurücksetzen</string>
     <string name="world_poser_save">Speichern</string>
+    <string name="world_poser_save_group_preset_name">Name der Gruppen-Vorlage</string>
     <string name="world_poser_save_pose_name">Posennamen speichern</string>
     <string name="world_poser_section_body_group_joint">Körpergruppe &amp; Gelenk</string>
+    <string name="world_poser_section_group_presets">Gruppenszenen-Vorlagen</string>
     <string name="world_poser_section_publish_capture">Veröffentlichen, Exportieren &amp; Erfassen</string>
     <string name="world_poser_section_quick_presets">Schnellposen-Vorlagen</string>
+    <string name="world_poser_section_spatial_alignment">Räumliche Ausrichtung (Lokal)</string>
+    <string name="world_poser_section_target_avatar">Ziel-Avatar</string>
+    <string name="world_poser_spatial_dec_cd">%1$s verringern</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">%1$s erhöhen</string>
+    <string name="world_poser_spatial_offset_x">Versatz X</string>
+    <string name="world_poser_spatial_offset_y">Versatz Y</string>
+    <string name="world_poser_spatial_offset_yaw">Drehung</string>
+    <string name="world_poser_spatial_offset_z">Höhe Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s (Vereinfacht)</string>
+    <string name="world_poser_target_jellydoll_notice">Dieser Avatar ist derzeit vereinfacht (JellyDoll). Lokale räumliche Ausrichtung funktioniert weiterhin; erhöhe die Komplexität oder rendere ihn immer, um Gelenkposen zu sehen.</string>
+    <string name="world_poser_target_self">Ich (Selbst)</string>
     <string name="world_poser_timeline_add_keyframe">Keyframe hinzufügen</string>
     <string name="world_poser_timeline_delete_keyframe">Löschen</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplizieren</string>

@@ -1083,6 +1083,7 @@ class GesturePlaybackSessionTest {
                 val sentinelGestures = listOf(
                     app.linkpoint.core.scene.FaceAppearance.BLANK_ID,
                     app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE,
+                    app.linkpoint.core.scene.AvatarTextureSlots.IMG_DEFAULT_AVATAR,
                     app.linkpoint.core.scene.AvatarTextureSlots.BOM_HEAD,
                     app.linkpoint.core.scene.AvatarTextureSlots.BOM_AUX3,
                 ).map { sentinel ->
@@ -1138,6 +1139,7 @@ class GesturePlaybackSessionTest {
                     Messages.NULL_UUID,
                     app.linkpoint.core.scene.FaceAppearance.BLANK_ID,
                     app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE,
+                    app.linkpoint.core.scene.AvatarTextureSlots.IMG_DEFAULT_AVATAR,
                     app.linkpoint.core.scene.AvatarTextureSlots.BOM_HEAD,
                     app.linkpoint.core.scene.AvatarTextureSlots.BOM_AUX3,
                 )

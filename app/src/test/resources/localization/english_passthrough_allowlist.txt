@@ -820,8 +820,6 @@ string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
 string:dest_grid_console_severity_info
 string:hop_itinerary_hud_pause
-string:offline_build_studio_alpha
-string:offline_build_studio_position_section
 string:shell_soft_key_options
 string:split_detail_label_distance
 string:split_detail_label_position
@@ -1246,8 +1244,6 @@ string:world_lag_meter_severity_normal
 string:dest_grid_console_severity_info
 string:hop_itinerary_hud_pause
 string:offline_build_shape_torus
-string:offline_build_studio_alpha
-string:offline_build_studio_position_section
 string:split_detail_label_position
 string:split_detail_label_prims
 string:split_detail_label_region

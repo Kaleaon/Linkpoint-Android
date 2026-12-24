@@ -564,7 +564,7 @@ internal data class PendingObjectSitTransition(
     val staged: Boolean,
 )
 
-// The null UUID and the blank/invisible/BoM texture sentinels can never
+// The null UUID and the blank/invisible/default-avatar/BoM texture sentinels can never
 // name a notecard, landmark, or LSL text asset: a slot carrying one
 // (corrupt or hand-edited data) has no asset to fetch, so never serve a
 // poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
@@ -573,4 +573,5 @@ internal data class PendingObjectSitTransition(
 internal fun isSentinelTextAssetId(assetId: UUID): Boolean = assetId == Messages.NULL_UUID ||
     assetId == FaceAppearance.BLANK_ID ||
     AvatarTextureSlots.isInvisibleTexture(assetId) ||
+    assetId == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
     AvatarTextureSlots.isBomSentinel(assetId)

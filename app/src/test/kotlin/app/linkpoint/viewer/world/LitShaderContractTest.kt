@@ -658,6 +658,8 @@ class LitShaderContractTest {
             "prim_lit_ext_mask",
             "prim_lit_ext_blend",
             "prim_lit_refract",
+            "avatar_skin_sss",
+            "avatar_skin_sss_mask",
         )
         val staticShadowCasters = setOf(
             "prim_mirror",

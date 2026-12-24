@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
@@ -169,7 +170,35 @@ class CompanionSessionManager(
     private val clock: () -> Long = System::currentTimeMillis,
     private val listener: CompanionEventListener = CompanionEventListener.NoOp,
     private val isAltActivelyViewed: (accountScope: String) -> Boolean = { false },
+    private val maxCompanionSessionsProvider: () -> Int = { MAX_COMPANION_SESSIONS },
+    private val deviceTierProvider: () -> DeviceTier = { DeviceTier.STANDARD },
 ) {
+    internal class BoundedDeduplicationSet<T>(
+        private val maxSize: Int,
+    ) {
+        init {
+            require(maxSize > 0) { "maxSize must be positive: $maxSize" }
+        }
+
+        private val entries = LinkedHashSet<T>()
+
+        val size: Int
+            get() = entries.size
+
+        operator fun contains(element: T): Boolean = element in entries
+
+        fun add(element: T): Boolean {
+            if (!entries.add(element)) return false
+            while (entries.size > maxSize) {
+                val iterator = entries.iterator()
+                if (!iterator.hasNext()) break
+                val _ = iterator.next()
+                iterator.remove()
+            }
+            return true
+        }
+    }
+
     private class ManagedCompanion(
         val accountScope: String,
         val profile: SavedAccountProfile,
@@ -186,10 +215,10 @@ class CompanionSessionManager(
         val paymentItems: ArrayList<CompanionInboxItem.Payment> = ArrayList(),
         val offerItems: LinkedHashMap<UUID, CompanionInboxItem.InventoryOffer> = LinkedHashMap(),
         val groupNoticeItems: ArrayList<CompanionInboxItem.GroupNoticeItem> = ArrayList(),
-        val seenImIds: HashSet<Long> = HashSet(),
-        val seenPaymentIds: HashSet<Long> = HashSet(),
-        val seenOfferIds: HashSet<UUID> = HashSet(),
-        val seenNoticeIds: HashSet<UUID> = HashSet(),
+        val seenImIds: BoundedDeduplicationSet<Long> = BoundedDeduplicationSet(MAX_SEEN_IDS_PER_CATEGORY),
+        val seenPaymentIds: BoundedDeduplicationSet<Long> = BoundedDeduplicationSet(MAX_SEEN_IDS_PER_CATEGORY),
+        val seenOfferIds: BoundedDeduplicationSet<UUID> = BoundedDeduplicationSet(MAX_SEEN_IDS_PER_CATEGORY),
+        val seenNoticeIds: BoundedDeduplicationSet<UUID> = BoundedDeduplicationSet(MAX_SEEN_IDS_PER_CATEGORY),
     ) {
         fun toSnapshot(): CompanionAltState {
             val combined = ArrayList<CompanionInboxItem>(
@@ -226,6 +255,9 @@ class CompanionSessionManager(
 
     /** Observable list of active or connecting headless companion alts (at most [MAX_COMPANION_SESSIONS]). */
     val companionAlts: StateFlow<List<CompanionAltState>> = _companionAlts.asStateFlow()
+
+    /** Effective concurrent companion session cap for the current device tier (1..[MAX_COMPANION_SESSIONS]). */
+    fun maxCompanionSessions(): Int = maxCompanionSessionsProvider().coerceIn(1, MAX_COMPANION_SESSIONS)
 
     /** Number of active or connecting companion sessions (0..[MAX_COMPANION_SESSIONS]). */
     fun activeSessionCount(): Int = synchronized(lock) {
@@ -273,12 +305,13 @@ class CompanionSessionManager(
             return CompanionStartResult.MissingSavedPassword
         }
 
+        val maxSessions = maxCompanionSessions()
         val entry: ManagedCompanion
         synchronized(lock) {
             if (accountScope in companions) {
                 return CompanionStartResult.AlreadyActive(accountScope)
             }
-            if (companions.size >= MAX_COMPANION_SESSIONS) {
+            if (companions.size >= maxSessions) {
                 return CompanionStartResult.LimitReached
             }
             val sessionScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
@@ -429,6 +462,75 @@ class CompanionSessionManager(
         for (scope in scopes) {
             disconnectCompanion(scope)
         }
+    }
+
+    /**
+     * Trims memory held by active companion [ViewerSession] instances according to [tier].
+     *
+     * On [MemoryTrimTier.MODERATE] and [MemoryTrimTier.NORMAL], companions stay connected while
+     * trimming navigation, inventory, and local-texture caches. On [MemoryTrimTier.AGGRESSIVE],
+     * excess companions beyond [maxCompanionSessions] and non-viewed companions on
+     * [DeviceTier.CONSTRAINED] devices are cleanly disconnected via [disconnectCompanion], while
+     * retained companions also trim settings-asset and recent avatar animation caches.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        val aggressive = tier.isAggressive
+        val cap = maxCompanionSessions()
+        val isConstrained = deviceTierProvider() == DeviceTier.CONSTRAINED
+        val snapshot = synchronized(lock) { companions.values.toList() }
+        if (snapshot.isEmpty()) return
+
+        val scopesToDisconnect = if (aggressive) {
+            selectScopesToDisconnectOnAggressive(
+                entries = snapshot,
+                cap = cap,
+                isConstrained = isConstrained,
+            )
+        } else {
+            emptySet()
+        }
+
+        for (entry in snapshot) {
+            if (entry.accountScope in scopesToDisconnect) continue
+            entry.session.trimNavigationCaches(tier)
+            val _ = entry.session.trimInventoryMemory(aggressive = aggressive)
+            val _ = entry.session.trimLocalTextures(aggressive = aggressive)
+            if (aggressive) {
+                entry.session.settingsAssets.trimMemory()
+                entry.session.scene.trimRecentAvatarAnimations()
+            }
+        }
+
+        if (scopesToDisconnect.isNotEmpty()) {
+            val _ = parentScope.launch {
+                for (scopeKey in scopesToDisconnect) {
+                    disconnectCompanion(scopeKey)
+                }
+            }
+        }
+    }
+
+    private fun selectScopesToDisconnectOnAggressive(
+        entries: List<ManagedCompanion>,
+        cap: Int,
+        isConstrained: Boolean,
+    ): Set<String> {
+        val toDisconnect = LinkedHashSet<String>()
+        val retained = ArrayList<ManagedCompanion>(entries.size)
+        for (entry in entries) {
+            if (isConstrained && !isAltActivelyViewed(entry.accountScope)) {
+                val _ = toDisconnect.add(entry.accountScope)
+            } else {
+                val _ = retained.add(entry)
+            }
+        }
+        if (retained.size > cap) {
+            val prioritized = retained.sortedByDescending { isAltActivelyViewed(it.accountScope) }
+            for (index in cap until prioritized.size) {
+                val _ = toDisconnect.add(prioritized[index].accountScope)
+            }
+        }
+        return toDisconnect
     }
 
     private fun attachSessionObservers(entry: ManagedCompanion) {
@@ -640,6 +742,9 @@ class CompanionSessionManager(
 
         /** Maximum retained unified inbox items per companion alt. */
         const val MAX_INBOX_ITEMS_PER_ALT: Int = 100
+
+        /** Fixed per-category deduplication set bound (4x [MAX_INBOX_ITEMS_PER_ALT]) to prevent unbounded heap growth. */
+        const val MAX_SEEN_IDS_PER_CATEGORY: Int = MAX_INBOX_ITEMS_PER_ALT * 4
 
         /**
          * Creates a low-power headless [ViewerSession] with 3D/mesh/texture caches disabled and
