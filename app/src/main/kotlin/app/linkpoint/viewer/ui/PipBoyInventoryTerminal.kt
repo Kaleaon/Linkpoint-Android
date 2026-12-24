@@ -570,7 +570,7 @@ internal fun PipBoyInventoryCommandBar(
                             }
                         }
                     },
-                    leadingIcon = { Icon(LinkpointIcons.System.Sliders, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(LinkpointIcons.System.SlidersHorizontal, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     shape = look.badgeShape,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -2553,7 +2553,7 @@ internal fun InventoryUtilityChipRow(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = LinkpointIcons.System.Sliders,
+                        imageVector = LinkpointIcons.System.SlidersHorizontal,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
