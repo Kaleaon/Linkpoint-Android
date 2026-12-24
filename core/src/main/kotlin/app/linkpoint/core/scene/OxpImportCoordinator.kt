@@ -1169,7 +1169,10 @@ fun evaluateOxpImportPreflight(
             rootIndex = archive.rootIndex,
         ),
     )
-    return if (archive.linkset.size > OxpImportCoordinator.MAX_LINKSET_PRIMS) {
+    return if (
+        archive.linkset.size > OxpImportCoordinator.MAX_LINKSET_PRIMS &&
+        base.blockers.none { it is StudioPlanPreflightBlocker.LinksetLimitExceeded }
+    ) {
         base.copy(
             blockers = base.blockers + StudioPlanPreflightBlocker.LinksetLimitExceeded(
                 primCount = archive.linkset.size,

@@ -1421,6 +1421,11 @@
         <item quantity="many">%1$d prims possèdent des animations de texture qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
         <item quantity="other">%1$d prims possèdent des animations de texture qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="one">%1$d prim supprimé effacé dans le monde.</item>
+        <item quantity="many">%1$d prims supprimés effacés dans le monde.</item>
+        <item quantity="other">%1$d prims supprimés effacés dans le monde.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d prim rezzé et lié.</item>
         <item quantity="many">%1$d prims rezzés et liés.</item>
@@ -1436,6 +1441,11 @@
         <item quantity="many">%1$d prims rezzés.</item>
         <item quantity="other">%1$d prims rezzés.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="one">%1$d prim supprimé retiré du manifeste de synchronisation.</item>
+        <item quantity="many">%1$d prims supprimés retirés du manifeste de synchronisation.</item>
+        <item quantity="other">%1$d prims supprimés retirés du manifeste de synchronisation.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Écraser à distance</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Ignorer les conflits</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1444,6 +1454,8 @@
         <item quantity="other">%1$d prims ont été modifiées en monde depuis la dernière synchronisation. Choisissez comment continuer.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">L\'estimation indicative (~%1$d LI) dépasse la capacité restante de la parcelle (%2$d). Vérifiez GetObjectCost après le rez.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">Supprimer les prims retirés dans le monde</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Délier et supprimer les prims retirés de la région ; désactivé, ils sont uniquement retirés du manifeste de synchronisation.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Sélectionnez un fichier PrimForge Studio (.pfs) enregistré pour vérifier la parcelle et les frais d\'importation.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Impossible d\'ouvrir le fichier sélectionné.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Le fichier de plan Studio dépasse la limite de %1$d Mo.</string>
@@ -1524,9 +1536,15 @@
         <item quantity="many">%1$d prims synchronisées (%2$d mises à jour, %3$d ignorées).</item>
         <item quantity="other">%1$d prims synchronisées (%2$d mises à jour, %3$d ignorées).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="one">%1$d prim a été retiré de ce plan depuis la dernière synchronisation.</item>
+        <item quantity="many">%1$d prims ont été retirés de ce plan depuis la dernière synchronisation.</item>
+        <item quantity="other">%1$d prims ont été retirés de ce plan depuis la dernière synchronisation.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezzer le plan</string>
     <string name="world_build_rez_studio_plan_section_plan">Plan sélectionné</string>
     <string name="world_build_rez_studio_plan_section_preflight">Vérification de la parcelle</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">Prims retirés</string>
     <string name="world_build_rez_studio_plan_section_textures">Textures locales</string>
     <string name="world_build_rez_studio_plan_subtitle">Diffuser un plan .pfs local directement sur cette parcelle</string>
     <string name="world_build_rez_studio_plan_title">Rezzer le plan studio ici</string>

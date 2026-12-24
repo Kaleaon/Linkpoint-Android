@@ -41,6 +41,7 @@ import app.linkpoint.core.scene.OxpArchiveCodec
 import app.linkpoint.core.scene.OxpCodecException
 import app.linkpoint.core.scene.OxpParseFailure
 import app.linkpoint.core.scene.StudioBuildConflictResolution
+import app.linkpoint.core.scene.StudioBuildDeletionPolicy
 import app.linkpoint.core.scene.StudioBuildSyncManifestStore
 import app.linkpoint.core.scene.StudioPlan
 import app.linkpoint.core.scene.StudioPlanCodec
@@ -190,6 +191,8 @@ internal fun RezStudioPlanWizardDialog(
 
     val connectionState by rezSession.state.collectAsStateWithLifecycle()
     val parcel by rezSession.parcel.collectAsStateWithLifecycle()
+    val region by rezSession.region.collectAsStateWithLifecycle()
+    val sceneRevision by rezSession.scene.structuralRevision.collectAsStateWithLifecycle()
     val activeGroupId by rezSession.activeGroupId.collectAsStateWithLifecycle()
     val groups by rezSession.groups.collectAsStateWithLifecycle()
 
@@ -200,6 +203,7 @@ internal fun RezStudioPlanWizardDialog(
     val targetParcelBudget = remember(initialTargetParcelBudget) { initialTargetParcelBudget?.takeIf { it > 0 } }
     var loadError by remember { mutableStateOf<String?>(null) }
     var uploadLocalTextures by remember { mutableStateOf(true) }
+    var deleteRemovedPrims by remember { mutableStateOf(false) }
     var isQuoting by remember { mutableStateOf(false) }
     var quoteSummary by remember { mutableStateOf<StudioPlanTextureQuoteSummary?>(null) }
     var quoteError by remember { mutableStateOf<String?>(null) }
@@ -209,8 +213,26 @@ internal fun RezStudioPlanWizardDialog(
     var progress by remember { mutableStateOf<StudioPlanRezProgress?>(null) }
     var outcome by remember { mutableStateOf<StudioPlanRezOutcome?>(null) }
 
+    val reconcilePreview = remember(
+        selectedProject,
+        region,
+        manifestStore,
+        accountScope,
+        sceneRevision,
+    ) {
+        selectedProject?.let { project ->
+            val manifest = coordinator.loadManifest(project)
+            if (manifest != null) {
+                coordinator.planReconciliation(project = project, manifest = manifest)
+            } else {
+                null
+            }
+        }
+    }
+
     val preflight = remember(
         selectedProject,
+        reconcilePreview,
         connectionState,
         parcel,
         activeGroupId,
@@ -227,6 +249,7 @@ internal fun RezStudioPlanWizardDialog(
                 groups = groups,
                 rlvaAllowsRez = rlvaAllowsRez && rezSession.rlvaAllowsRez,
                 project = project,
+                requiredNewPrims = reconcilePreview?.primsToRezCount ?: project.prims.size,
                 targetParcelBudget = targetParcelBudget,
             )
         }
@@ -235,6 +258,7 @@ internal fun RezStudioPlanWizardDialog(
     LaunchedEffect(selectedProject) {
         quoteSummary = null
         quoteError = null
+        deleteRemovedPrims = false
     }
 
     val filePicker = rememberLauncherForActivityResult(
@@ -416,12 +440,18 @@ internal fun RezStudioPlanWizardDialog(
             )
             activeJob = scope.launch {
                 try {
+                    val deletionPolicy = if (deleteRemovedPrims) {
+                        StudioBuildDeletionPolicy.DELETE_REMOTE
+                    } else {
+                        StudioBuildDeletionPolicy.UNTRACK_ONLY
+                    }
                     val result = coordinator.rezOrReconcileProject(
                         project = project,
                         uploadBundledAssets = uploadLocalTextures,
                         prequotedTextureUploads = quoteSummary?.quotesByLocalId.orEmpty(),
                         prequotedMaterialUploads = quoteSummary?.materialQuotesByLocalId.orEmpty(),
                         conflictResolution = conflictResolution,
+                        deletionPolicy = deletionPolicy,
                         onProgress = { snapshot -> progress = snapshot },
                     )
                     outcome = result
@@ -448,7 +478,29 @@ internal fun RezStudioPlanWizardDialog(
                                 result.rezzedCount,
                             )
                         }
-                        onStatus(summaryMsg, false)
+                        val removalSuffix = buildString {
+                            if (result.deletedCount > 0) {
+                                append(' ')
+                                append(
+                                    resources.getQuantityString(
+                                        R.plurals.world_build_rez_studio_plan_completed_deleted,
+                                        result.deletedCount,
+                                        result.deletedCount,
+                                    ),
+                                )
+                            }
+                            if (result.untrackedCount > 0) {
+                                append(' ')
+                                append(
+                                    resources.getQuantityString(
+                                        R.plurals.world_build_rez_studio_plan_completed_untracked,
+                                        result.untrackedCount,
+                                        result.untrackedCount,
+                                    ),
+                                )
+                            }
+                        }
+                        onStatus(summaryMsg + removalSuffix, false)
                     }
                 } finally {
                     progress = null
@@ -586,6 +638,16 @@ internal fun RezStudioPlanWizardDialog(
             } else if (selectedProject != null && preflight != null) {
                 ThemedHorizontalDivider()
                 RezStudioPlanPreflightSection(preflight = preflight)
+
+                val removedCount = reconcilePreview?.removedCount ?: 0
+                if (removedCount > 0) {
+                    ThemedHorizontalDivider()
+                    RezStudioPlanRemovedPrimsSection(
+                        removedCount = removedCount,
+                        deleteRemoteEnabled = deleteRemovedPrims,
+                        onDeleteRemoteEnabledChange = { deleteRemovedPrims = it },
+                    )
+                }
 
                 val referencedLocalIds = remember(selectedProject) {
                     selectedProject?.referencedUploadableTextureIds().orEmpty()
@@ -876,6 +938,45 @@ private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String
 }
 
 @Composable
+private fun RezStudioPlanRemovedPrimsSection(
+    removedCount: Int,
+    deleteRemoteEnabled: Boolean,
+    onDeleteRemoteEnabledChange: (Boolean) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val cs = MaterialTheme.colorScheme
+    ThemedSectionTitle(stringResource(R.string.world_build_rez_studio_plan_section_removed_prims))
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("rez_studio_plan_removed_prims_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = pluralStringResource(
+                    R.plurals.world_build_rez_studio_plan_removed_prims_count,
+                    removedCount,
+                    removedCount,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                modifier = Modifier.testTag("rez_studio_plan_removed_prims_count"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_build_rez_studio_plan_delete_remote_toggle),
+                summary = stringResource(R.string.world_build_rez_studio_plan_delete_remote_toggle_summary),
+                checked = deleteRemoteEnabled,
+                onCheckedChange = onDeleteRemoteEnabledChange,
+                modifier = Modifier.testTag("rez_studio_plan_delete_remote_toggle"),
+            )
+        }
+    }
+}
+
+@Composable
 private fun RezStudioPlanTexturesSection(
     referencedCount: Int,
     uploadEnabled: Boolean,
@@ -1111,6 +1212,28 @@ private fun RezStudioPlanOutcomeSection(
                     tone = StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
                 )
+                if (outcome.deletedCount > 0) {
+                    ThemedInlineStatusBanner(
+                        message = pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_completed_deleted,
+                            outcome.deletedCount,
+                            outcome.deletedCount,
+                        ),
+                        tone = StatusBadgeTone.PRIMARY,
+                        modifier = Modifier.testTag("rez_studio_plan_outcome_deleted_banner"),
+                    )
+                }
+                if (outcome.untrackedCount > 0) {
+                    ThemedInlineStatusBanner(
+                        message = pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_completed_untracked,
+                            outcome.untrackedCount,
+                            outcome.untrackedCount,
+                        ),
+                        tone = StatusBadgeTone.PRIMARY,
+                        modifier = Modifier.testTag("rez_studio_plan_outcome_untracked_banner"),
+                    )
+                }
                 if (outcome.uploadedTexturesCount > 0) {
                     ThemedInlineStatusBanner(
                         message = pluralStringResource(

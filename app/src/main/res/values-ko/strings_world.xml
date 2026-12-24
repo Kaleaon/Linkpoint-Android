@@ -1309,6 +1309,9 @@
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 텍스처 애니메이션이 있어 생략됩니다.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="other">제거된 프림 %1$d개를 인월드에서 삭제했습니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">프림 %1$d개를 레즈하고 연결했습니다.</item>
     </plurals>
@@ -1318,12 +1321,17 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">프림 %1$d개를 레즈했습니다.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="other">제거된 프림 %1$d개를 동기화 매니페스트에서 추적 해제했습니다.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">원격 덮어쓰기</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">충돌 건너뛰기</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="other">마지막 동기화 이후 인월드에서 프림 %1$d개가 편집되었습니다. 진행 방법을 선택하세요.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">참고 추정치(~%1$d LI)가 남은 구획 용량(%2$d)을 초과합니다. 레즈 후 공식 GetObjectCost를 확인하세요.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">제거된 프림을 인월드에서 삭제</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">제거된 프림의 링크를 해제하고 리전에서 삭제합니다. 끄면 동기화 매니페스트에서만 추적 해제됩니다.</string>
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
     <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>
@@ -1386,9 +1394,13 @@
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="other">프림 %1$d개 동기화됨 (업데이트 %2$d, 건너뜀 %3$d).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="other">마지막 동기화 이후 이 계획에서 프림 %1$d개가 제거되었습니다.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">플랜 레즈</string>
     <string name="world_build_rez_studio_plan_section_plan">선택한 플랜</string>
     <string name="world_build_rez_studio_plan_section_preflight">구획 사전 점검</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">제거된 프림</string>
     <string name="world_build_rez_studio_plan_section_textures">로컬 텍스처</string>
     <string name="world_build_rez_studio_plan_subtitle">로컬 .pfs 플랜을 이 구획으로 직접 스트리밍</string>
     <string name="world_build_rez_studio_plan_title">여기에 스튜디오 플랜 레즈</string>

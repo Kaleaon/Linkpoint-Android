@@ -29,7 +29,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -738,6 +741,24 @@ fun evaluateStudioProjectPreflight(
     }
     if (project.prims.isEmpty()) {
         blockers += StudioPlanPreflightBlocker.EmptyPlan
+    } else if (project.prims.size > StudioPlanRezCoordinator.MAX_LINKSET_PRIMS) {
+        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(project.prims.size)
+        for (prim in project.prims) {
+            primsByLocalId[prim.localId] = prim
+        }
+        val countsByRoot = LinkedHashMap<Long, Int>()
+        for (prim in project.prims) {
+            val rootId = resolveProjectLinksetRootId(prim, primsByLocalId)
+            countsByRoot[rootId] = (countsByRoot[rootId] ?: 0) + 1
+        }
+        for (count in countsByRoot.values) {
+            if (count > StudioPlanRezCoordinator.MAX_LINKSET_PRIMS) {
+                blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(
+                    primCount = count,
+                    maxPrims = StudioPlanRezCoordinator.MAX_LINKSET_PRIMS,
+                )
+            }
+        }
     }
 
     if (parcel == null || parcel.localId < 0) {
@@ -813,6 +834,19 @@ fun evaluateStudioPlanPreflight(
     targetParcelBudget = targetParcelBudget,
 )
 
+private fun resolveProjectLinksetRootId(
+    prim: LocalScenePrim,
+    primsByLocalId: Map<Long, LocalScenePrim>,
+): Long {
+    var current = prim
+    val visited = HashSet<Long>()
+    while (current.parentId != 0L && visited.add(current.localId)) {
+        val parent = primsByLocalId[current.parentId] ?: break
+        current = parent
+    }
+    return current.localId
+}
+
 private fun UUID?.isNonNil(): Boolean = this != null && (mostSignificantBits != 0L || leastSignificantBits != 0L)
 
 private fun canCreateObjectsOnParcel(
@@ -872,18 +906,32 @@ data class StudioBuildReconcileItem(
     val livePropertyHash: String? = null,
 )
 
+/** Persisted manifest prim that was removed from the `.pfs` project since the last sync. */
+data class StudioBuildRemovedPrimItem(
+    val localPrimId: Long,
+    val manifestRecord: StudioBuildSyncPrimRecord,
+    val existingFullId: UUID? = null,
+    val existingLocalId: Long? = null,
+    val liveParentId: Long = 0L,
+    val isLiveInScene: Boolean = false,
+)
+
 /** Deterministic reconciliation diff between a `.pfs` [PrimforgeProject], manifest, and live [SceneStore]. */
 data class StudioBuildReconcilePlan(
     val projectId: String,
     val regionId: String,
     val anchorPosition: Vec3,
     val items: List<StudioBuildReconcileItem>,
+    val removedItems: List<StudioBuildRemovedPrimItem> = emptyList(),
 ) {
     val newCount: Int get() = items.count { it.kind == StudioBuildReconcileActionKind.REZ_NEW }
     val updateCount: Int get() = items.count { it.kind == StudioBuildReconcileActionKind.UPDATE_IN_PLACE }
     val unchangedCount: Int get() = items.count { it.kind == StudioBuildReconcileActionKind.SKIP_UNCHANGED }
     val conflictCount: Int get() = items.count { it.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT }
+    val removedCount: Int get() = removedItems.size
+    val liveRemovedCount: Int get() = removedItems.count { it.isLiveInScene }
     val hasConflicts: Boolean get() = conflictCount > 0
+    val hasRemovals: Boolean get() = removedItems.isNotEmpty()
     val primsToRezCount: Int get() = newCount
     val conflictedItems: List<StudioBuildReconcileItem>
         get() = items.filter { it.kind == StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT }
@@ -894,6 +942,12 @@ enum class StudioBuildConflictResolution {
     PAUSE_ON_CONFLICT,
     SKIP_CONFLICTS,
     OVERWRITE_REMOTE,
+}
+
+/** How [StudioPlanRezCoordinator] handles prims tracked in the sync manifest that were removed from the `.pfs` project. */
+enum class StudioBuildDeletionPolicy {
+    UNTRACK_ONLY,
+    DELETE_REMOTE,
 }
 
 /** High-level execution stage emitted during live streaming/reconciliation of a `.pfs` project. */
@@ -960,6 +1014,8 @@ sealed interface StudioPlanRezOutcome {
         val updatedCount: Int = 0,
         val skippedCount: Int = 0,
         val uploadedMaterialsCount: Int = 0,
+        val deletedCount: Int = 0,
+        val untrackedCount: Int = 0,
     ) : StudioPlanRezOutcome
 
     data class ConflictDetected(
@@ -1057,6 +1113,8 @@ interface StudioPlanRezSession : PrimRezSession {
     fun updateObjectAnimesh(localId: Long, enabled: Boolean)
     fun updateObjectClickAction(localId: Long, clickAction: Int)
     fun linkObjects(localIds: List<Long>)
+    fun delinkObjects(localIds: List<Long>)
+    fun deleteObject(localId: Long)
 }
 
 /** Direct adapter from a live [ViewerSession] to [StudioPlanRezSession]. */
@@ -1159,6 +1217,10 @@ class ViewerSessionStudioPlanAdapter(
     override fun updateObjectClickAction(localId: Long, clickAction: Int) = session.updateObjectClickAction(localId, clickAction)
 
     override fun linkObjects(localIds: List<Long>) = session.linkObjects(localIds)
+
+    override fun delinkObjects(localIds: List<Long>) = session.delinkObjects(localIds)
+
+    override fun deleteObject(localId: Long) = session.deleteObject(localId)
 }
 
 /**
@@ -1306,11 +1368,35 @@ class StudioPlanRezCoordinator(
                 )
             }
         }
+        val projectLocalIds = HashSet<Long>(project.prims.size)
+        for (prim in project.prims) {
+            val _ = projectLocalIds.add(prim.localId)
+        }
+        val removedItems = ArrayList<StudioBuildRemovedPrimItem>()
+        if (manifest != null) {
+            for ((localPrimId, record) in manifest.prims) {
+                if (localPrimId in projectLocalIds) continue
+                val fullUuid = record.gridFullUuidOrNull()
+                val liveObj = fullUuid?.let { session.scene.findByFullId(it) }
+                    ?: record.lastGridLocalId?.let { session.scene.get(it) }?.takeIf {
+                        fullUuid == null || it.fullId == fullUuid
+                    }
+                removedItems += StudioBuildRemovedPrimItem(
+                    localPrimId = localPrimId,
+                    manifestRecord = record,
+                    existingFullId = liveObj?.fullId ?: fullUuid,
+                    existingLocalId = liveObj?.localId,
+                    liveParentId = liveObj?.parentId ?: 0L,
+                    isLiveInScene = liveObj != null,
+                )
+            }
+        }
         return StudioBuildReconcilePlan(
             projectId = project.manifest.projectId,
             regionId = regionId,
             anchorPosition = anchor,
             items = items,
+            removedItems = removedItems,
         )
     }
 
@@ -1426,6 +1512,7 @@ class StudioPlanRezCoordinator(
         prequotedMaterialUploads: Map<UUID, AssetUploadQuote> = emptyMap(),
         anchorOverride: Vec3? = null,
         conflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+        deletionPolicy: StudioBuildDeletionPolicy = StudioBuildDeletionPolicy.UNTRACK_ONLY,
         relativeToRoot: Boolean = true,
         onProgress: (StudioPlanRezProgress) -> Unit = {},
     ): StudioPlanRezOutcome {
@@ -1521,6 +1608,8 @@ class StudioPlanRezCoordinator(
         var rezzedCount = 0
         var updatedCount = 0
         var skippedCount = 0
+        var deletedCount = 0
+        var untrackedCount = 0
         var manifestDirty = false
         val promotedTextureMap = LinkedHashMap<UUID, UUID>(initialPromotedTextures)
         val promotedMaterialMap = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
@@ -1905,19 +1994,112 @@ class StudioPlanRezCoordinator(
                 }
             }
 
-            // Phase 4: Partition project.prims into independent linksets by parentId and link every
-            // unlinked linkset (even on resume runs when newlyRezzedLocalIds is empty).
-            var linked = false
-            val linksetGroups = buildLinksetGroups(project.prims, liveLocalIdsByProjectPrim)
-            val linksetsNeedingLink = linksetGroups.filter { group ->
-                val rootLiveId = group.first()
-                group.any { it in newlyRezzedLocalIds } ||
-                    group.drop(1).any { childLiveId ->
-                        val liveChild = session.scene.get(childLiveId)
-                        liveChild == null || liveChild.parentId != rootLiveId
+            // Phase 3.5: Process manifest prims removed from project.prims according to deletionPolicy.
+            if (reconcilePlan.removedItems.isNotEmpty()) {
+                val survivingLiveIds = liveLocalIdsByProjectPrim.values.toSet()
+                when (deletionPolicy) {
+                    StudioBuildDeletionPolicy.UNTRACK_ONLY -> {
+                        for (removed in reconcilePlan.removedItems) {
+                            if (manifestPrims.remove(removed.localPrimId) != null) {
+                                untrackedCount += 1
+                                manifestDirty = true
+                            }
+                        }
+                        if (manifestDirty) {
+                            persistManifestSnapshot()
+                        }
                     }
+
+                    StudioBuildDeletionPolicy.DELETE_REMOTE -> {
+                        for (removed in reconcilePlan.removedItems) {
+                            currentCoroutineContext().ensureActive()
+                            if (session.state.value != ConnectionState.CONNECTED) {
+                                return StudioPlanRezOutcome.Interrupted(
+                                    rezzedCount = rezzedCount,
+                                    localIds = trackedLocalIds.toList(),
+                                    interruptionReason = StudioPlanRezInterruptionReason.ConnectionLost,
+                                )
+                            }
+                            val liveObj = removed.existingLocalId?.let { session.scene.get(it) }
+                                ?: removed.existingFullId?.let { session.scene.findByFullId(it) }
+                            if (liveObj == null) {
+                                if (manifestPrims.remove(removed.localPrimId) != null) {
+                                    untrackedCount += 1
+                                    manifestDirty = true
+                                }
+                                persistManifestSnapshot()
+                                continue
+                            }
+                            val liveId = liveObj.localId
+                            val liveChildren = findLiveChildren(liveId)
+                            val isChild = liveObj.parentId != 0L
+                            if (isChild || liveChildren.isNotEmpty()) {
+                                val idsToDelink = when {
+                                    isChild && liveChildren.isNotEmpty() -> listOf(liveId) + liveChildren
+                                    isChild -> listOf(liveId)
+                                    else -> liveChildren
+                                }
+                                session.delinkObjects(idsToDelink)
+                                val _ = awaitPrimSafeToDelete(liveId, survivingLiveIds)
+                            }
+                            if (session.state.value != ConnectionState.CONNECTED) {
+                                return StudioPlanRezOutcome.Interrupted(
+                                    rezzedCount = rezzedCount,
+                                    localIds = trackedLocalIds.toList(),
+                                    interruptionReason = StudioPlanRezInterruptionReason.ConnectionLost,
+                                )
+                            }
+                            val currentLive = session.scene.get(liveId)
+                            if (currentLive == null) {
+                                if (manifestPrims.remove(removed.localPrimId) != null) {
+                                    untrackedCount += 1
+                                    manifestDirty = true
+                                }
+                                persistManifestSnapshot()
+                                continue
+                            }
+                            if (!isPrimSafeToDelete(liveId, survivingLiveIds)) {
+                                // Never call deleteObject while SceneStore still shows the prim linked
+                                // to a parent or surviving project prims.
+                                continue
+                            }
+                            session.deleteObject(liveId)
+                            val _ = manifestPrims.remove(removed.localPrimId)
+                            deletedCount += 1
+                            manifestDirty = true
+                            persistManifestSnapshot()
+                        }
+                    }
+                }
             }
-            if (linksetsNeedingLink.isNotEmpty()) {
+
+            // Phase 4: Delink detached or re-parented prims, then partition project.prims into
+            // independent linksets by parentId and link every unlinked linkset.
+            var linked = false
+            val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(project.prims.size)
+            for (prim in project.prims) {
+                primsByLocalId[prim.localId] = prim
+            }
+            val delinkIds = ArrayList<Long>()
+            for (prim in project.prims) {
+                val liveId = liveLocalIdsByProjectPrim[prim.localId] ?: continue
+                val liveObj = session.scene.get(liveId) ?: continue
+                if (liveObj.parentId == 0L) continue
+                val targetRootProjectId = resolveProjectLinksetRootId(prim, primsByLocalId)
+                if (targetRootProjectId == prim.localId) {
+                    // Detached (parentId == 0L) or promoted to root: must delink from stale parent.
+                    delinkIds += liveId
+                } else {
+                    val targetRootLiveId = liveLocalIdsByProjectPrim[targetRootProjectId]
+                    if (targetRootLiveId == null || liveObj.parentId != targetRootLiveId) {
+                        // Re-parented to a different linkset root: must delink before re-linking.
+                        delinkIds += liveId
+                    }
+                }
+            }
+            val delinkedLocalIds = HashSet<Long>(delinkIds.size)
+            var emittedLinkingProgress = false
+            if (delinkIds.isNotEmpty()) {
                 currentCoroutineContext().ensureActive()
                 if (session.state.value != ConnectionState.CONNECTED) {
                     return StudioPlanRezOutcome.Interrupted(
@@ -1943,6 +2125,48 @@ class StudioPlanRezCoordinator(
                         totalMaterialsCount = materialUploadQueue.size,
                     ),
                 )
+                emittedLinkingProgress = true
+                session.delinkObjects(delinkIds)
+                val _ = delinkedLocalIds.addAll(delinkIds)
+            }
+
+            val linksetGroups = buildLinksetGroups(project.prims, liveLocalIdsByProjectPrim)
+            val linksetsNeedingLink = linksetGroups.filter { group ->
+                val rootLiveId = group.first()
+                group.any { it in newlyRezzedLocalIds || it in delinkedLocalIds } ||
+                    group.drop(1).any { childLiveId ->
+                        val liveChild = session.scene.get(childLiveId)
+                        liveChild == null || liveChild.parentId != rootLiveId
+                    }
+            }
+            if (linksetsNeedingLink.isNotEmpty()) {
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    return StudioPlanRezOutcome.Interrupted(
+                        rezzedCount = rezzedCount,
+                        localIds = trackedLocalIds.toList(),
+                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedBeforeLinking(
+                            rezzedCount = rezzedCount,
+                        ),
+                    )
+                }
+                if (!emittedLinkingProgress) {
+                    onProgress(
+                        StudioPlanRezProgress(
+                            phase = StudioPlanRezPhase.LINKING,
+                            currentStep = completedSteps + 1,
+                            totalSteps = totalSteps,
+                            rezzedPrimsCount = rezzedCount,
+                            totalPrimsCount = project.prims.size,
+                            uploadedTexturesCount = uploadedTexturesCount,
+                            totalTexturesCount = textureUploadQueue.size,
+                            activeLabel = project.manifest.projectName,
+                            updatedPrimsCount = updatedCount,
+                            uploadedMaterialsCount = uploadedMaterialsCount,
+                            totalMaterialsCount = materialUploadQueue.size,
+                        ),
+                    )
+                }
                 for (rootFirstIds in linksetsNeedingLink) {
                     currentCoroutineContext().ensureActive()
                     if (session.state.value != ConnectionState.CONNECTED) {
@@ -1995,6 +2219,8 @@ class StudioPlanRezCoordinator(
                 updatedCount = updatedCount,
                 skippedCount = skippedCount,
                 uploadedMaterialsCount = uploadedMaterialsCount,
+                deletedCount = deletedCount,
+                untrackedCount = untrackedCount,
             )
         } catch (e: PhaseDisconnectedException) {
             StudioPlanRezOutcome.Interrupted(
@@ -2175,18 +2401,49 @@ class StudioPlanRezCoordinator(
         return groups
     }
 
+    private fun findLiveChildren(parentLocalId: Long): List<Long> {
+        val children = ArrayList<Long>()
+        session.scene.forEachObject { obj ->
+            if (obj.parentId == parentLocalId) {
+                children += obj.localId
+            }
+        }
+        return children
+    }
+
+    private fun isPrimSafeToDelete(targetLocalId: Long, survivingLiveIds: Set<Long>): Boolean {
+        val live = session.scene.get(targetLocalId) ?: return true
+        if (live.parentId != 0L) return false
+        var hasLinkedChild = false
+        session.scene.forEachObject { obj ->
+            if (obj.parentId == targetLocalId) {
+                if (obj.localId in survivingLiveIds || obj.localId != targetLocalId) {
+                    hasLinkedChild = true
+                }
+            }
+        }
+        return !hasLinkedChild
+    }
+
+    private suspend fun awaitPrimSafeToDelete(targetLocalId: Long, survivingLiveIds: Set<Long>): Boolean {
+        if (isPrimSafeToDelete(targetLocalId, survivingLiveIds)) return true
+        return withTimeoutOrNull(rezObjectTimeoutMs) {
+            val _ = combine(
+                session.state,
+                session.scene.structuralRevision,
+            ) { connState, _ ->
+                connState
+            }.first { connState ->
+                connState != ConnectionState.CONNECTED || isPrimSafeToDelete(targetLocalId, survivingLiveIds)
+            }
+            session.state.value == ConnectionState.CONNECTED && isPrimSafeToDelete(targetLocalId, survivingLiveIds)
+        } ?: false
+    }
+
     private fun resolveLinksetRootId(
         prim: LocalScenePrim,
         primsByLocalId: Map<Long, LocalScenePrim>,
-    ): Long {
-        var current = prim
-        val visited = HashSet<Long>()
-        while (current.parentId != 0L && visited.add(current.localId)) {
-            val parent = primsByLocalId[current.parentId] ?: break
-            current = parent
-        }
-        return current.localId
-    }
+    ): Long = resolveProjectLinksetRootId(prim, primsByLocalId)
 
     private fun computeTargetPosition(anchor: Vec3, rootOrigin: Vec3, prim: LocalScenePrim): Vec3 {
         val maxX = session.regionSizeX.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
@@ -2287,6 +2544,7 @@ class StudioPlanRezCoordinator(
         const val DEFAULT_REZ_OBJECT_TIMEOUT_MS: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS
         const val REZ_MATCH_RADIUS_METERS: Float = RezzedPrimCorrelator.DEFAULT_REZ_MATCH_RADIUS_METERS
         const val MAX_REGION_Z: Float = 4096f
+        const val MAX_LINKSET_PRIMS: Int = 255
 
         /** Reorder [localIds] so the prim at [rootIndex] is placed first for `ObjectLink`. */
         fun buildRootFirstLinkOrder(localIds: List<Long>, rootIndex: Int): List<Long> {

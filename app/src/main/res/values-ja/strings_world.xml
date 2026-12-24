@@ -1309,6 +1309,9 @@
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="other">%1$d 個のプリムにテクスチャアニメーションがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="other">削除されたプリム %1$d 個をインワールドから削除しました。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">%1$d 個のプリムをRezしてリンクしました。</item>
     </plurals>
@@ -1318,12 +1321,17 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">%1$d 個のプリムをRezしました。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="other">削除されたプリム %1$d 個を同期マニフェストから除外しました。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">リモートを上書き</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">競合をスキップ</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="other">前回の同期以降に %1$d 個のプリムがインワールドで編集されました。続行方法を選択してください。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">参考推定値 (~%1$d LI) が区画の残り容量 (%2$d) を超えています。レズ後に GetObjectCost を確認してください。</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">削除されたプリムをインワールドで削除</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">削除されたプリムのリンクを解除してリージョンから削除します。オフの場合は同期マニフェストから追跡を解除するだけです。</string>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
     <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
     <string name="world_build_rez_studio_plan_error_too_large">スタジオプランファイルが上限の %1$d MB を超えています。</string>
@@ -1386,9 +1394,13 @@
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="other">%1$d 個のプリムを同期しました（更新 %2$d、スキップ %3$d）。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="other">前回の同期以降、このプランから %1$d 個のプリムが削除されました。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">プランをRez</string>
     <string name="world_build_rez_studio_plan_section_plan">選択中のプラン</string>
     <string name="world_build_rez_studio_plan_section_preflight">区画の事前確認</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">削除されたプリム</string>
     <string name="world_build_rez_studio_plan_section_textures">ローカルテクスチャ</string>
     <string name="world_build_rez_studio_plan_subtitle">ローカルの.pfsプランをこの区画へ直接ストリーミング</string>
     <string name="world_build_rez_studio_plan_title">スタジオプランをここにRez</string>
