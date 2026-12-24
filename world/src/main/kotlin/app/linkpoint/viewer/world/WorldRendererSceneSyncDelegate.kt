@@ -650,7 +650,17 @@ internal class WorldRendererSceneSyncDelegate(
                         } else {
                             o
                         }
-                        val wt = session.scene.interpolatedWorldTransform(poseTarget, nowNanos) ?: continue
+                        val rawWt = session.scene.interpolatedWorldTransform(poseTarget, nowNanos) ?: continue
+                        val wt = if (o.isAvatar) {
+                            avatarRenderer.applySpatialOffset(
+                                avatarFullId = o.fullId,
+                                worldPos = rawWt.first,
+                                worldRot = rawWt.second,
+                                isSelf = o.fullId != null && o.fullId == session.selfId,
+                            )
+                        } else {
+                            rawWt
+                        }
                         applyTransformAndMarkProjectorShadow(
                             d,
                             wt.first.x,
@@ -670,7 +680,13 @@ internal class WorldRendererSceneSyncDelegate(
                         if (localId !in animatedDrawnIds) {
                             val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
                             val attachRoot = session.scene.attachmentRoot(o) ?: continue
-                            val avatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
+                            val rawAvatarWt = session.scene.interpolatedWorldTransform(owner, nowNanos) ?: continue
+                            val avatarWt = avatarRenderer.applySpatialOffset(
+                                avatarFullId = owner.fullId,
+                                worldPos = rawAvatarWt.first,
+                                worldRot = rawAvatarWt.second,
+                                isSelf = owner.fullId != null && owner.fullId == session.selfId,
+                            )
                             val tr = avatarRenderer.attachmentWorldTransform(
                                 owner,
                                 avatarWt.first,
@@ -2853,6 +2869,7 @@ internal class WorldRendererSceneSyncDelegate(
             val extAnisotropyKhr = extPbr?.anisotropyKhr
             val useBomSkinSubsurface = isNonPbrBomSkinFace(
                 isBom = isBom,
+                bomSlot = effectiveResolvedBase.bomSlot,
                 pbr = resolved,
                 legacyMaterial = legacyMat,
                 hud = hud,
