@@ -2050,12 +2050,7 @@ internal class WorldRendererFrameLoopDelegate(
         frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
     ) {
         with(host) {
-            val geometryBytes =
-                primCache.totalEstimatedBytes +
-                    foliageCache.totalEstimatedBytes +
-                    meshCache.totalEstimatedBytes +
-                    riggedMeshCache.totalEstimatedBytes +
-                    sculptCache.totalEstimatedBytes
+            val geometryBytes = totalTrackedGeometryBytes()
             val drawLoad = computeTotalFrameDrawLoad()
             PostFrameGovernorReconciliation.recordRenderedTelemetry(
                 frameTelemetry = frameTelemetry,

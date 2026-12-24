@@ -1643,7 +1643,7 @@ class AgentWearablesAndCofSyncTest {
         FakeSim().use { sim ->
             installDefaultShapeResponder(sim, shapeAssetId)
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val session = ViewerSession(
                 buildHttp(
                     includeAis = true,
@@ -1704,7 +1704,7 @@ class AgentWearablesAndCofSyncTest {
         FakeSim().use { sim ->
             installDefaultShapeResponder(sim, shapeAssetId)
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val session = ViewerSession(
                 buildHttp(
                     includeAis = true,
@@ -1765,7 +1765,7 @@ class AgentWearablesAndCofSyncTest {
         FakeSim().use { sim ->
             installDefaultShapeResponder(sim, shapeAssetId)
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val session = ViewerSession(
                 buildHttp(
                     includeAis = true,
@@ -1829,7 +1829,7 @@ class AgentWearablesAndCofSyncTest {
             val shirt2ItemId = UUID.fromString("11111111-0000-4000-8000-000000000602")
             val shirt2AssetId = UUID.fromString("22222222-0000-4000-8000-000000000602")
             val calls = CopyOnWriteArrayList<HttpCall>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val login = buildLogin(sim).copy(
                 inventorySkeleton = skeleton() + InventoryFolder(stackOutfitFolderId, myOutfitsId, "Layered Shirts", -1, 1),
             )
@@ -1931,7 +1931,7 @@ class AgentWearablesAndCofSyncTest {
             val shirt3AssetId = UUID.fromString("22222222-0000-4000-8000-000000000604")
             val calls = CopyOnWriteArrayList<HttpCall>()
             val patchedDescriptionsByUrl = CopyOnWriteArrayList<Pair<String, String>>()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val login = buildLogin(sim).copy(
                 inventorySkeleton = skeleton() + InventoryFolder(stackOutfitFolderId, myOutfitsId, "Double Shirt Addon", -1, 1),
             )

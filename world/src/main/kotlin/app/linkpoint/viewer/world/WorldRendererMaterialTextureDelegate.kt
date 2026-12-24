@@ -1616,8 +1616,10 @@ internal class WorldRendererMaterialTextureDelegate(
             if (avOwnerId != null && !d.isBodyAttachment) {
                 destroyAvatarSilhouetteResources(avOwnerId)
             }
-            if (d.ownsFaces) {
-                for (f in d.faces) f.destroy(engine)
+            for (i in d.faces.indices) {
+                if (d.ownsFace(i)) {
+                    d.faces[i].destroy(engine)
+                }
             }
         }
     }

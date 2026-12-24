@@ -3128,6 +3128,10 @@ class ViewerSession(
         requests: List<InventoryCopyBatchRequest>,
         targetFolderId: UUID,
     ): InventoryCopyBatchResult = inventoryMutationHandler.copyInventoryItemsBatchAsync(requests, targetFolderId)
+    suspend fun prefetchUnresolvedCurrentOutfitLinksAsync(): Int = shapeAppearanceHandler.prefetchUnresolvedCurrentOutfitLinksAsync()
+    suspend fun remediateCurrentOutfitForHypergridAsync(
+        targetGridHost: String,
+    ): HypergridSuitcaseRemediationResult = shapeAppearanceHandler.remediateCurrentOutfitForHypergridAsync(targetGridHost)
     suspend fun trashInventoryItemAsync(itemId: UUID) = inventoryMutationHandler.trashInventoryItemAsync(itemId)
     suspend fun replaceInventoryLinksAsync(
         links: List<InventoryItem>,

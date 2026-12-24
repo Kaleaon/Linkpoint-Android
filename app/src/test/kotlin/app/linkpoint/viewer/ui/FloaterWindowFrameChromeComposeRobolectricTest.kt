@@ -362,6 +362,103 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
+    fun orbitalHudFloaterRendersFrostedCapsuleCornersAcrossExpandedShadedAndGlassStates() {
+        var glassEnabled by mutableStateOf(true)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var shadeClicks = 0
+        var minimiseClicks = 0
+        var closeClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.ORBITAL,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = isShaded,
+                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "orbital_chat",
+                            title = "Orbital Chat",
+                            rect = LpRect(40, 40, 380, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = isShaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { shadeClicks++ },
+                            onMinimise = { minimiseClicks++ },
+                            onClose = { closeClicks++ },
+                        ) {
+                            Text(text = "Orbital Body", modifier = Modifier.testTag("orbital_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expanded + glass enabled: 26dp capsule corners
+        val activeExpanded = requireNotNull(capturedChrome)
+        assertTrue("ORBITAL_HUD floater must resolve glass chrome", activeExpanded.isGlassChrome)
+        assertEquals(RoundedCornerShape(26.dp), activeExpanded.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_orbital_chat").assertIsDisplayed()
+
+        // Shaded + glass enabled: 14dp capsule corners and collapsed height
+        composeRule.runOnIdle { isShaded = true }
+        composeRule.waitForIdle()
+        val activeShaded = requireNotNull(capturedChrome)
+        assertTrue(activeShaded.isGlassChrome)
+        assertEquals(RoundedCornerShape(14.dp), activeShaded.shape)
+        composeRule.onNodeWithTag("floater_body_orbital_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat")
+            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+
+        // Shaded + glass disabled: opaque titlebar fallback clips cleanly inside 14dp capsule
+        composeRule.runOnIdle {
+            glassEnabled = false
+            isFocused = false
+        }
+        composeRule.waitForIdle()
+        val inactiveShadedOpaque = requireNotNull(capturedChrome)
+        assertTrue(inactiveShadedOpaque.isGlassChrome)
+        assertEquals(RoundedCornerShape(14.dp), inactiveShadedOpaque.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_orbital_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_body_orbital_chat").assertDoesNotExist()
+
+        // Expanded + glass disabled: opaque fallback with 26dp capsule corners
+        composeRule.runOnIdle {
+            isShaded = false
+            isFocused = true
+        }
+        composeRule.waitForIdle()
+        val activeExpandedOpaque = requireNotNull(capturedChrome)
+        assertEquals(RoundedCornerShape(26.dp), activeExpandedOpaque.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_orbital_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_orbital_chat").assertIsDisplayed()
+
+        // Interactive caption buttons remain wired
+        val _ = composeRule.onNodeWithTag("floater_shade_orbital_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_minimise_orbital_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_close_orbital_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, shadeClicks)
+        assertEquals(1, minimiseClicks)
+        assertEquals(1, closeClicks)
+    }
+
+    @Test
     fun brutalistFloaterRendersSharpOneDpZeroTrackingChromeAcrossActiveAndShadedStates() {
         var isFocused by mutableStateOf(true)
         var isShaded by mutableStateOf(false)
@@ -1006,10 +1103,11 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Open geometry popover and dismiss via Done button: only DRAWER_CLOSE (no BUTTON_TAP).
+        // Open geometry popover: plays DRAWER_OPEN without duplicate trigger cue, then Done emits only DRAWER_CLOSE.
         val _ = composeRule.onNodeWithTag("floater_geometry_geo_audio").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), sounds)
 
         sounds.clear()
         val _ = composeRule.onNodeWithTag("floater_geometry_done_geo_audio").performClick()
@@ -1017,10 +1115,12 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertDoesNotExist()
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
 
-        // Reopen geometry popover and dismiss via Escape: single DRAWER_CLOSE.
+        // Reopen geometry popover (single DRAWER_OPEN) and dismiss via Escape (single DRAWER_CLOSE).
+        sounds.clear()
         val _ = composeRule.onNodeWithTag("floater_geometry_geo_audio").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), sounds)
 
         sounds.clear()
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_geo_audio").performKeyInput {
@@ -1060,7 +1160,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Trigger Escape followed by Done while popover remains composed: DRAWER_CLOSE fires once.
+        // Trigger Escape followed by Done while popover remains composed: DRAWER_OPEN fired once on open and DRAWER_CLOSE fires once.
         val _ = composeRule.onNodeWithTag("floater_geometry_popover_oneshot").performKeyInput {
             pressKey(Key.Escape)
         }
@@ -1068,7 +1168,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(1, dismissCalls)
-        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE), sounds)
     }
 
     @Test

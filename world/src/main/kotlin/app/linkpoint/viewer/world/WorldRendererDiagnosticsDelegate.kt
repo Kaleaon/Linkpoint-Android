@@ -8,8 +8,10 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.STOPPED_TRIM_FLUSH_TIM
 import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
+import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
+import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
@@ -25,11 +27,7 @@ internal class WorldRendererDiagnosticsDelegate(
             if (destroyed) {
                 return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
             }
-            val geometryBytes = primCache.totalEstimatedBytes +
-                foliageCache.totalEstimatedBytes +
-                meshCache.totalEstimatedBytes +
-                riggedMeshCache.totalEstimatedBytes +
-                sculptCache.totalEstimatedBytes
+            val geometryBytes = totalTrackedGeometryBytes()
             return app.linkpoint.viewer.RendererMemoryResidency(
                 gpuTextureBytes =
                 gpuTextures.textureBytesUsed +
@@ -117,6 +115,7 @@ internal class WorldRendererDiagnosticsDelegate(
             Geometry.releaseScratchBuffers()
             clearReadyFlexGeometry()
             reclaimUnusedRetiredMaterials()
+            downgradeRemoteMorphedAvatarBodiesOnTrim()
             val activeFaces = collectActiveGpuFaces()
             primCache.trim(aggressive, activeFaces)
             foliageCache.trim(aggressive, activeFaces)
@@ -228,6 +227,60 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
+    private fun downgradeRemoteMorphedAvatarBodiesOnTrim() {
+        with(host) {
+            val neutralCompacted = AvatarBodyMesh.COMPACTED_MESH
+            val neutralMaxIdx = (neutralCompacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
+            val neutralCacheKey = RiggedMeshCacheKey(
+                assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
+                lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
+                maxBoneIndex = neutralMaxIdx,
+                maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
+                meshLevelCompacted = true,
+            )
+            val sharedNeutralFaces = riggedMeshCache[neutralCacheKey] ?: return
+            val sharedNeutralJoints = riggedCompactedActiveJoints[neutralCacheKey] ?: neutralCompacted.activeJointIndices
+            val downgraded = SplitAvatarBodyOwnership.downgradeRemoteMorphedAvatars(
+                drawn = drawn,
+                isEligibleForDowngrade = { d ->
+                    !d.isSelfAvatar &&
+                        d.isGpuSkinned &&
+                        d.hasOwnedFaces &&
+                        d.geometryKind == "AvatarBody"
+                },
+                downgradeEntry = { localId, current ->
+                    val obj = session.scene.get(localId) ?: return@downgradeRemoteMorphedAvatars false
+                    val replacement = buildDrawn(
+                        o = obj,
+                        sig = current.signature,
+                        faces = sharedNeutralFaces,
+                        ownsFaces = false,
+                        ownedFaces = null,
+                        ownerAvatarLocalId = current.ownerAvatarLocalId,
+                        jointBounds = current.jointBounds,
+                        isGpuSkinned = true,
+                        boneCount = sharedNeutralJoints.size,
+                        activeJointIndices = sharedNeutralJoints,
+                        castShadows = current.appliedCastShadows,
+                        isSelfAvatar = false,
+                        geometryKind = current.geometryKind,
+                    ) ?: return@downgradeRemoteMorphedAvatars false
+                    avatarRenderer.uploadInitialAvatarBodyBones(localId, obj.scale.z, replacement, rm)
+                    replacement.appliedVertexMorphRevision = 0L
+                    replacement.appliedVertexMorphs = ClassicVertexMorphWeights.NEUTRAL
+                    destroyDrawn(current)
+                    drawn[localId] = replacement
+                    ownedDrawnGeometryTracker.onReplace(current.ownedGeometryBytes, replacement.ownedGeometryBytes)
+                    val _ = avatarRenderer.resetRemoteVertexMorphToNeutral(localId)
+                    true
+                },
+            )
+            if (downgraded > 0) {
+                forceSync = true
+            }
+        }
+    }
+
     private fun refreshGpuMemoryStatsAfterTrim() {
         with(host) {
             val textureBytes =
@@ -235,12 +288,7 @@ internal class WorldRendererDiagnosticsDelegate(
                     gpuTextures.mediaTextureBytesUsed +
                     splitSpecularGpuBytes() +
                     terrain.estimatedGpuTextureBytes
-            val geometryBytes =
-                primCache.totalEstimatedBytes +
-                    foliageCache.totalEstimatedBytes +
-                    meshCache.totalEstimatedBytes +
-                    riggedMeshCache.totalEstimatedBytes +
-                    sculptCache.totalEstimatedBytes
+            val geometryBytes = totalTrackedGeometryBytes()
             val shadowBufferBytes = estimateShadowAndPassBufferBytes()
             frameTelemetry.recordGpuMemory(
                 textureBytes = textureBytes,
@@ -487,6 +535,7 @@ internal class WorldRendererDiagnosticsDelegate(
                     if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
                         destroyDrawn(d)
                         it.remove()
+                        ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
                         readyAttachmentsVersion++
                     }
                 }

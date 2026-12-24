@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedNavigationBarItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioToggleable
@@ -570,7 +571,10 @@ internal fun PipBoyConsoleShell(
                             // consumed system top/bottom safe-area insets; overlayInsets reports
                             // only the floating telemetry strip height so World HUD overlays clear
                             // it without double-counting system bars.
-                            CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+                            CompositionLocalProvider(
+                                LocalShellOverlayInsets provides overlayInsets,
+                                LocalShellCompactHeightPolicy provides compactPolicy,
+                            ) {
                                 content()
                             }
                             if (worldTelemetryExpanded) {
@@ -600,7 +604,9 @@ internal fun PipBoyConsoleShell(
                             }
                         }
                     } else {
-                        content()
+                        CompositionLocalProvider(LocalShellCompactHeightPolicy provides compactPolicy) {
+                            content()
+                        }
                     }
                 },
             )
@@ -2374,7 +2380,7 @@ internal fun M3ExpressiveShell(
                         NavDestination.COMPACT_ITEMS.forEach { dest ->
                             val active = state.selectedDestination.compactSelection() == dest
                             val interactionSource = remember { MutableInteractionSource() }
-                            NavigationBarItem(
+                            ThemedNavigationBarItem(
                                 selected = active,
                                 onClick = { state.onSelectDestination(dest) },
                                 icon = {
@@ -2402,6 +2408,7 @@ internal fun M3ExpressiveShell(
                                     unselectedTextColor = cs.onSurfaceVariant,
                                 ),
                                 interactionSource = interactionSource,
+                                playInteractionSound = false,
                                 modifier = Modifier
                                     .shellTabFocusRing(interactionSource, navShape)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = false)

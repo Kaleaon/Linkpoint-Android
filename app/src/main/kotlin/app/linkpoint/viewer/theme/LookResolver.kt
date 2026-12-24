@@ -277,6 +277,7 @@ enum class HudChipInactiveColorRole {
     ACCENT_ON_CONTAINER_LOW,
     ON_SURFACE_ON_CONTAINER_HIGH,
     FROSTED_ON_SURFACE_ON_CONTAINER_HIGH,
+    GLOSS_ON_SURFACE_ON_CONTAINER_HIGH,
 }
 
 /**
@@ -288,6 +289,7 @@ enum class HudChipBorderColorRole {
     OUTLINE_VARIANT_ALWAYS,
     ACCENT_WHEN_ACTIVE,
     FROSTED_ACCENT_WHEN_ACTIVE,
+    GLOSS_ACCENT_WHEN_ACTIVE,
 }
 
 /**
@@ -1045,6 +1047,15 @@ object LookResolver {
     fun isSharpBevel(look: ResolvedLook): Boolean = look.look.card == CardStyle.BEVEL && look.cornerProfile == CornerProfile.SHARP
 
     /**
+     * Returns true for frosted capsule-corner layout packs whose desktop floaters use
+     * [LayoutPack.cornerLarge] when expanded and [LayoutPack.cornerSmall] when shaded
+     * (`NavChrome.LIQUID_GLASS` and `NavChrome.ORBITAL_HUD`), while keeping
+     * `NavChrome.BOTTOM_DOCK` (`POLISHED`) and `NavChrome.PSP_XMB` on their
+     * `desktopAdaptation.windowChrome` corner overrides.
+     */
+    internal fun usesFrostedCapsuleFloaterCorners(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD
+
+    /**
      * Resolves semantic focus ring stroke style from [LayoutPack.look], matching
      * `[data-card-look="bevel"][data-head-look="titlebar"]` in `linkpoint-design`.
      */
@@ -1610,6 +1621,12 @@ object LookResolver {
             look.head == HeadStyle.PIVOT -> {
                 val bg = if (look.card == CardStyle.FLAT) colorScheme.surface else colorScheme.surfaceContainerLow
                 val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+                fg to bg
+            }
+
+            look.head == HeadStyle.RULE -> {
+                val bg = colorScheme.surfaceContainer
+                val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
 
@@ -2289,11 +2306,16 @@ object LookResolver {
             borderColorRole = HudChipBorderColorRole.FROSTED_ACCENT_WHEN_ACTIVE,
         )
 
+        NavChrome.FRUTIGER_AERO -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE,
+        )
+
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
-        NavChrome.FRUTIGER_AERO,
         NavChrome.MAC_AQUA,
         NavChrome.SWISS_GRID,
         NavChrome.SKEUOMORPH,
@@ -2713,9 +2735,9 @@ object LookResolver {
                 },
             )
 
-            (isGlossTreatment || layout.navChrome == NavChrome.LIQUID_GLASS) && isGlassChrome -> {
+            (isGlossTreatment || usesFrostedCapsuleFloaterCorners(layout)) && isGlassChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
-                if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
+                if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
             }
 
             isSweepDesk -> {
@@ -4020,12 +4042,17 @@ object LookResolver {
             layout.uppercaseHeaders -> 0.9.sp
             else -> 0.sp
         }
+        val isCyberpunkOrWireframeHud = usesWireframeHud || layout.navChrome == NavChrome.CYBERPUNK
         val hudOverlayBorderWidth = if (usesWireframeHud) controlBorderWidth else 1.5.dp
         val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else 0.94f
         val hudBannerSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
-        val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
-        val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
-        val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
+        val hudMacroStripSurfaceAlpha = when {
+            isBrutalist -> 1.0f
+            isCyberpunkOrWireframeHud -> HUD_OVERLAY_SURFACE_ALPHA
+            else -> 0.82f
+        }
+        val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) 1.0f else 0.85f
+        val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) 1.0f else 0.55f
         val statusDotShape = if (layout.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
         val hudStatusIndicatorShape = hudStatusIndicatorShapeFor(layout)
         val swatchShape = swatchShapeFor(layout)

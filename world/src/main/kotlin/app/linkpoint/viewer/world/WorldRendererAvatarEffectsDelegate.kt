@@ -305,6 +305,8 @@ internal class WorldRendererAvatarEffectsDelegate(
                     maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                     maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
                     exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
+                    maxMorphedRemoteAvatars = crowdBudget.maxMorphedRemoteAvatars,
+                    avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
                 )
             }
             ownerTransformCache.beginFrame()

@@ -35,6 +35,7 @@ import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
+import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
@@ -414,6 +416,7 @@ class WorldRenderer(
         val apps: List<FaceAppearance?>,
         val owner: Scene,
         val ownsFaces: Boolean = false,
+        val ownedFaces: BooleanArray? = null,
         val isRiggedAttachment: Boolean = false,
         val isAnimesh: Boolean = false,
         val animeshRootLocalId: Long? = null,
@@ -493,6 +496,19 @@ class WorldRenderer(
 
         /** True when any secondary PBR texture on face `i` is currently a predictive preview mipmap. */
         val appliedPbrPreview = BooleanArray(faces.size)
+
+        fun ownsFace(index: Int): Boolean = SplitAvatarBodyOwnership.ownsFace(index, ownsFaces, ownedFaces)
+
+        val hasOwnedFaces: Boolean =
+            SplitAvatarBodyOwnership.hasOwnedFaces(faces.size, ownsFaces, ownedFaces)
+
+        val ownedGeometryBytes: Long =
+            SplitAvatarBodyOwnership.computeOwnedGeometryBytes(
+                faces = faces,
+                ownsFaces = ownsFaces,
+                ownedFaces = ownedFaces,
+                estimatedBytesOf = { it.estimatedGpuBytes() },
+            )
         val appliedShaderPath = Array(faces.size) { "uninitialized" }
         val appliedPbrAlpha = arrayOfNulls<String>(faces.size)
         val appliedInvisibleTex = BooleanArray(faces.size)
@@ -555,6 +571,7 @@ class WorldRenderer(
     }
 
     internal val drawn = HashMap<Long, Drawn>()
+    internal val ownedDrawnGeometryTracker = OwnedDrawnGeometryTracker()
     internal val staticInstancePool = StaticInstancePool()
     internal val preparedStaticCandidateCache = PreparedStaticCandidateCache<CachedPreparedStaticCandidate>()
     internal val visibleStaticCandidateIds = HashSet<Long>()
@@ -573,7 +590,9 @@ class WorldRenderer(
     internal val cpuSkinRequiredIds = HashSet<Long>()
     internal var hasPendingStreams = false
     internal val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
-    internal val frameTelemetry = FramePacingTelemetry()
+    internal val frameTelemetry = FramePacingTelemetry(
+        gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+    )
     internal val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     internal val pssSampler = ThrottledPssSampler(frameTelemetry)
     internal val gpuCompletionTracker = FilamentGpuCompletionTracker()
@@ -3269,6 +3288,7 @@ class WorldRenderer(
         target: Scene = scene,
         hud: Boolean = false,
         ownsFaces: Boolean = false,
+        ownedFaces: BooleanArray? = null,
         isRiggedAttachment: Boolean = false,
         isAnimesh: Boolean = false,
         animeshRootLocalId: Long? = null,
@@ -3290,7 +3310,14 @@ class WorldRenderer(
         meshLod: String? = null,
         geometryKind: String = "Prim",
         pendingSceneAdditions: EntityBatchBuffer? = null,
-    ): Drawn? = sceneSyncDelegate.buildDrawn(o, sig, faces, target, hud, ownsFaces, isRiggedAttachment, isAnimesh, animeshRootLocalId, ownerAvatarLocalId, riggedSkin, jointBounds, initialPosedBounds, cpuSkinningFaces, baseFlexMesh, isGpuSkinned, boneCount, activeJointIndices, castShadows, isSelfAvatar, isBodyAttachment, isSelfAttachment, attachmentPointName, meshAssetId, meshLod, geometryKind, pendingSceneAdditions)
+    ): Drawn? = sceneSyncDelegate.buildDrawn(o, sig, faces, target, hud, ownsFaces, ownedFaces, isRiggedAttachment, isAnimesh, animeshRootLocalId, ownerAvatarLocalId, riggedSkin, jointBounds, initialPosedBounds, cpuSkinningFaces, baseFlexMesh, isGpuSkinned, boneCount, activeJointIndices, castShadows, isSelfAvatar, isBodyAttachment, isSelfAttachment, attachmentPointName, meshAssetId, meshLod, geometryKind, pendingSceneAdditions)
+
+    internal fun totalTrackedGeometryBytes(): Long = primCache.totalEstimatedBytes +
+        foliageCache.totalEstimatedBytes +
+        meshCache.totalEstimatedBytes +
+        riggedMeshCache.totalEstimatedBytes +
+        sculptCache.totalEstimatedBytes +
+        ownedDrawnGeometryTracker.totalBytes
     internal fun refreshTextures(d: Drawn, o: SimObject, hud: Boolean = false, distMeters: Float = 0f) = materialTextureDelegate.refreshTextures(d, o, hud, distMeters)
     internal fun fetchResolvedBaseFaceTexture(
         effectiveId: UUID,
@@ -3566,6 +3593,7 @@ class WorldRenderer(
                 recorder?.destroy()
                 for (d in drawn.values) destroyDrawn(d)
                 drawn.clear()
+                ownedDrawnGeometryTracker.clear()
                 preparedStaticCandidateCache.clear()
                 staticInstancePool.destroyAll()
                 readyAttachmentsVersion++
@@ -3727,6 +3755,7 @@ class WorldRenderer(
     internal fun abandonStalledEngineOnDestroy() {
         teardownAbandoned = true
         drawn.clear()
+        ownedDrawnGeometryTracker.clear()
         preparedStaticCandidateCache.clear()
         readyAttachmentsVersion++
         animatedDrawnIds.clear()

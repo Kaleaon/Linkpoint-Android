@@ -92,6 +92,7 @@ fun AvatarHealthSheet(
     },
     onOpenAnimationExplorer: () -> Unit = {},
 ) {
+    LocalOutfitsRecompositionObserver.current?.onAvatarHealthSheetComposed()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -105,21 +106,21 @@ fun AvatarHealthSheet(
     val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val hasAttachmentResourcesCap = !capabilities["AttachmentResources"].isNullOrBlank()
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
-    val structuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-    val objectProps by host.session.objectProperties.collectAsStateWithLifecycle()
-    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val initialLocalProps = remember(host) { host.filterLocalAttachmentObjectProperties() }
+    val localAttachmentProps by host.localAttachmentObjectProperties.collectAsStateWithLifecycle(initialValue = initialLocalProps)
     val scriptControls by host.session.scriptControls.collectAsStateWithLifecycle()
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
     val selfComplexity = remember(
         rendererSelfComplexity,
-        structuralRevision,
+        selfAttachmentRevision,
         maxAvatarComplexity,
-        objectProps,
+        localAttachmentProps,
         selfId,
     ) {
-        host.resolveSelfAvatarComplexity(rendererSelfComplexity)
+        host.resolveSelfAvatarComplexity(rendererSelfComplexity, localAttachmentProps)
     }
     var showAllComplexityAttachments by remember { mutableStateOf(false) }
     val snapshot = remember(appearanceRevision, scriptControls, connState) {
@@ -390,7 +391,7 @@ fun AvatarHealthSheet(
                             val resolvedName = resolveComplexityAttachmentName(
                                 entry = entry,
                                 host = host,
-                                inv = inv,
+                                inv = host.session.inventory.value,
                             )
                             val pointLabel = if (entry.attachmentPoint > 0) {
                                 AttachmentPoints.nameOf(entry.attachmentPoint)

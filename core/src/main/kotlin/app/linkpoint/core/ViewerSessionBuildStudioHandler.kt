@@ -1741,6 +1741,7 @@ internal class ViewerSessionBuildStudioHandler(
                         running = false,
                         errors = preproc.errors.map { it.formatForCompilerBanner() },
                         newAssetId = null,
+                        preprocessorDiagnostics = preproc.errors,
                     )
                 }
                 preproc.encodedOutput
@@ -1908,6 +1909,7 @@ internal class ViewerSessionBuildStudioHandler(
                         running = false,
                         errors = preproc.errors.map { it.formatForCompilerBanner() },
                         newAssetId = null,
+                        preprocessorDiagnostics = preproc.errors,
                     )
                 }
                 preproc.encodedOutput
