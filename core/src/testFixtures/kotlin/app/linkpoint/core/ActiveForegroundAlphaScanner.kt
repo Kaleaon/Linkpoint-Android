@@ -4,14 +4,15 @@ import java.io.File
 
 /**
  * Static scanner preventing `:app` Compose UI screens from introducing unallowlisted
- * `.copy(alpha = ...)` attenuation on active semantic text or icon foreground tokens.
+ * `.copy(alpha = ...)` attenuation on semantic text or icon foreground tokens, including
+ * disabled states.
  *
- * Alpha-blended active foregrounds undermine the opaque contrast clamping enforced by
- * `buildLinkpointColorScheme` and drop below WCAG AA (4.5:1 text / 3.0:1 non-text icons)
- * across Linkpoint's 128 palette modes (64 canonical palettes × standard & OLED void).
+ * Alpha-blended foregrounds undermine the opaque contrast clamping enforced by
+ * `buildLinkpointColorScheme` and `ThemedControlStateTokens`, dropping below WCAG AA
+ * (4.5:1 text / 3.0:1 non-text icons and disabled controls) across Linkpoint's 128 palette
+ * modes (64 canonical palettes × standard & OLED void).
  *
- * Legitimate disabled/inactive states, borders, dividers, surface tints, and canvas overlays
- * are permitted.
+ * Borders, dividers, surface tints, and canvas overlays are permitted.
  */
 object ActiveForegroundAlphaScanner {
 
@@ -20,8 +21,8 @@ object ActiveForegroundAlphaScanner {
         val lineNumber: Int,
         val line: String,
     ) {
-        override fun toString(): String = "$filePath:$lineNumber: unallowlisted alpha attenuation on active foreground token. " +
-            "Use an opaque contrast-clamped MaterialTheme.colorScheme role instead -> ${line.trim()}"
+        override fun toString(): String = "$filePath:$lineNumber: unallowlisted alpha attenuation on foreground token. " +
+            "Use an opaque contrast-clamped MaterialTheme.colorScheme role or ThemedControlStateTokens instead -> ${line.trim()}"
     }
 
     /**
@@ -81,10 +82,6 @@ object ActiveForegroundAlphaScanner {
 
     private val FOREGROUND_VAR_IF_REGEX = Regex(
         """\bval\s+(?:$FOREGROUND_VAR_NAMES)\s*=\s*if\b""",
-    )
-
-    private val DISABLED_STATE_REGEX = Regex(
-        """\bdisabled(?:Content|IconContent|LeadingIcon|TrailingIcon|Text)Color\s*=|\bif\s*\(\s*!?(?:(?:enabled|isEnabled|can[A-Z]\w*|isConnected|actionable|state\.[A-Za-z0-9_.]+|isFailed)\b|[A-Za-z0-9_.]+\.isNotBlank\(\))|![A-Za-z0-9_.]*enabled\b""",
     )
 
     private val NON_FOREGROUND_LINE_REGEX = Regex(
@@ -210,9 +207,6 @@ object ActiveForegroundAlphaScanner {
             if (alphaValue >= 1.0f) {
                 return@forEachIndexed
             }
-            if (DISABLED_STATE_REGEX.containsMatchIn(codeLine)) {
-                return@forEachIndexed
-            }
             if (NON_FOREGROUND_LINE_REGEX.containsMatchIn(codeLine)) {
                 return@forEachIndexed
             }
@@ -287,7 +281,7 @@ object ActiveForegroundAlphaScanner {
         for (i in lineIdx downTo start) {
             val code = lines[i].substringBefore("//")
             if (FOREGROUND_VAR_IF_REGEX.containsMatchIn(code)) {
-                return !DISABLED_STATE_REGEX.containsMatchIn(code)
+                return true
             }
             if (code.trimStart().startsWith("val ") && code.contains("= if")) {
                 return false
