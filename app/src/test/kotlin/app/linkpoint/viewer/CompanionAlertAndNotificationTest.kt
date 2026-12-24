@@ -27,13 +27,19 @@ class CompanionAlertAndNotificationTest {
 
     private class RecordingPoster : BackgroundNotificationPoster {
         val postedConversations = LinkedHashMap<Int, UnreadConversationSnapshot>()
+        val postEvents = ArrayList<Pair<UnreadConversationSnapshot, Boolean>>()
         val cancelledIds = ArrayList<Int>()
         var latestSummary: UnreadSummarySnapshot? = null
 
         override fun ensureChannelsRegistered() = Unit
 
-        override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+        override fun postConversation(
+            snapshot: UnreadConversationSnapshot,
+            onlyAlertOnce: Boolean,
+            silent: Boolean,
+        ) {
             postedConversations[snapshot.notificationId] = snapshot
+            val _ = postEvents.add(snapshot to onlyAlertOnce)
         }
 
         override fun postSummary(snapshot: UnreadSummarySnapshot) {
@@ -176,6 +182,328 @@ class CompanionAlertAndNotificationTest {
         assertEquals(2, poster.postedConversations.size)
         assertTrue(poster.postedConversations.values.all { it.title.startsWith("[Kai.Builder] ") })
         assertFalse(poster.postedConversations.values.any { it.title.startsWith("[Aria.Trader] ") })
+    }
+
+    @Test
+    fun companionBackgroundHandlersSuppressNotificationsInForegroundAndDeduplicateWorldAlerts() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val appInForeground = MutableStateFlow(true)
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = appInForeground,
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { 1_700_000_000_000L },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        val scopeAria = "secondlife|aria.trader"
+        val offer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Sora.K",
+            text = "Mesh Jacket Demo",
+            fromId = UUID.randomUUID(),
+            assetType = 6,
+        )
+        val payment = PaymentNotice(
+            id = 303L,
+            direction = PaymentDirection.INCOMING,
+            status = PaymentStatus.RECEIVED,
+            targetId = UUID.randomUUID(),
+            targetName = "Marcus.Vane",
+            isResident = true,
+            amount = 750,
+            description = "HUD Pack",
+            timestampMs = 1_700_000_020_000L,
+        )
+
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 11L,
+                fromId = UUID.randomUUID(),
+                fromName = "Luna.Sterling",
+                text = "Foreground ping",
+                kind = ChatKind.IM,
+                timestampMs = 1_700_000_010_000L,
+            ),
+        )
+        manager.onCompanionGroupNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = UUID.randomUUID(),
+                groupName = "Builders Guild",
+                senderName = "Mod.Elena",
+                subject = "Restart soon",
+                body = "Save work.",
+                timestampMs = 1_700_000_015_000L,
+            ),
+        )
+        manager.onCompanionInventoryOffer(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            offer = offer,
+            timestampMs = 1_700_000_020_000L,
+        )
+        manager.onCompanionPaymentNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = payment,
+        )
+
+        assertTrue(poster.postedConversations.isEmpty())
+        assertTrue(poster.postEvents.isEmpty())
+
+        // Transition to background and replay the exact same offer and payment alert keys:
+        // seenWorldAlertKeys recorded while in foreground must prevent re-posting.
+        appInForeground.value = false
+        manager.onCompanionInventoryOffer(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            offer = offer,
+            timestampMs = 1_700_000_025_000L,
+        )
+        manager.onCompanionPaymentNotice(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            notice = payment,
+        )
+
+        assertTrue(poster.postedConversations.isEmpty())
+        assertTrue(poster.postEvents.isEmpty())
+    }
+
+    @Test
+    fun companionIncomingImRespectsMutedSendersPrivateToggleAndKeywordRouting() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val notifyPrivateIm = MutableStateFlow(false)
+        val mutedSenderId = UUID.randomUUID()
+        val regularSenderId = UUID.randomUUID()
+        var nowMs = 1_700_000_000_000L
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(enabled = true, rawKeywords = "urgent"),
+        )
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = notifyPrivateIm,
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            alertCooldownMs = 30_000L,
+            keywordMatcherProvider = { matcher },
+            mutedIdsProvider = { setOf(mutedSenderId) },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        val scopeAria = "secondlife|aria.trader"
+
+        // Muted sender is always dropped, even when matching a keyword.
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 21L,
+                fromId = mutedSenderId,
+                fromName = "Blocked.User",
+                text = "urgent ping from muted sender",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertTrue(poster.postedConversations.isEmpty())
+
+        // Regular IM is suppressed when notifyPrivateIm is false.
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 22L,
+                fromId = regularSenderId,
+                fromName = "Luna.Sterling",
+                text = "Just checking in",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertTrue(poster.postedConversations.isEmpty())
+
+        // Keyword-matched IM still delivers on KEYWORD_ALERTS even when notifyPrivateIm is false.
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 23L,
+                fromId = regularSenderId,
+                fromName = "Luna.Sterling",
+                text = "This is urgent please check",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(1, poster.postEvents.size)
+        val (firstSnapshot, firstOnlyAlertOnce) = poster.postEvents[0]
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, firstSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, firstSnapshot.deliveryChannel)
+        assertFalse(firstOnlyAlertOnce)
+
+        // A second keyword-matched IM within the cooldown window bypasses cooldown (onlyAlertOnce == false).
+        nowMs += 5_000L
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 24L,
+                fromId = regularSenderId,
+                fromName = "Luna.Sterling",
+                text = "Another urgent update",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(2, poster.postEvents.size)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postEvents[1].first.deliveryChannel)
+        assertFalse(poster.postEvents[1].second)
+
+        // Enabling notifyPrivateIm allows a regular IM, which respects cooldown on the same conversation.
+        notifyPrivateIm.value = true
+        nowMs += 5_000L
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 25L,
+                fromId = regularSenderId,
+                fromName = "Luna.Sterling",
+                text = "Normal follow-up",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(3, poster.postEvents.size)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, poster.postEvents[2].first.deliveryChannel)
+        assertTrue(poster.postEvents[2].second)
+    }
+
+    @Test
+    fun companionIncomingImRoutesVipFriendsBypassingDndAndRespectingVipToggle() = runTest(UnconfinedTestDispatcher()) {
+        val poster = RecordingPoster()
+        val notifyVipFriendIm = MutableStateFlow(true)
+        val vipId = UUID.randomUUID()
+        val nonVipId = UUID.randomUUID()
+        var nowMs = 1_700_000_000_000L
+        val session = ViewerSession(
+            http = UrlConnectionHttp(),
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        )
+        session.setDoNotDisturb(true)
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = backgroundScope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(false),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyInventoryOffers = MutableStateFlow(true),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { nowMs },
+            alertCooldownMs = 30_000L,
+            notifyVipFriendIm = notifyVipFriendIm,
+            isVipFriend = { it == vipId },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
+        val scopeAria = "secondlife|aria.trader"
+
+        // Non-VIP IM is suppressed under DND.
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 31L,
+                fromId = nonVipId,
+                fromName = "Other.Resident",
+                text = "Hello during DND",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertTrue(poster.postEvents.isEmpty())
+
+        // VIP IM bypasses DND and routes to VIP_FRIEND_IM even when notifyPrivateIm is false.
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 32L,
+                fromId = vipId,
+                fromName = "Vip.Friend",
+                text = "Need you right now",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(1, poster.postEvents.size)
+        val (vipSnapshot, vipOnlyAlertOnce) = poster.postEvents[0]
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, vipSnapshot.baseChannel)
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, vipSnapshot.deliveryChannel)
+        assertEquals(NotificationDestination.ALT_MONITOR, vipSnapshot.deepLink.destination)
+        assertFalse(vipOnlyAlertOnce)
+
+        // Second VIP IM within cooldown window still bypasses cooldown.
+        nowMs += 5_000L
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 33L,
+                fromId = vipId,
+                fromName = "Vip.Friend",
+                text = "Second urgent VIP message",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(2, poster.postEvents.size)
+        assertFalse(poster.postEvents[1].second)
+
+        // Turning off notifyVipFriendIm suppresses regular VIP IMs.
+        notifyVipFriendIm.value = false
+        nowMs += 5_000L
+        manager.onCompanionIncomingIm(
+            accountScope = scopeAria,
+            companionResidentName = "Aria.Trader",
+            entry = ChatEntry(
+                id = 34L,
+                fromId = vipId,
+                fromName = "Vip.Friend",
+                text = "Should be suppressed when VIP toggle is off",
+                kind = ChatKind.IM,
+                timestampMs = nowMs,
+            ),
+        )
+        assertEquals(2, poster.postEvents.size)
     }
 
     @Test
