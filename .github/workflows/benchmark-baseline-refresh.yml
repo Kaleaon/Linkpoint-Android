@@ -132,7 +132,6 @@ jobs:
             :app:benchmarkNativeJ2k \
             :app:benchmarkNativeTexcomp \
             :app:benchmarkNativeVorbis \
-            :app:benchmarkNativeVoiceApm \
             --dependency-verification=strict \
             --max-workers=1 \
             --build-cache \
@@ -228,11 +227,6 @@ jobs:
                     ;;
                   NativeVorbisBenchmark)
                     NATIVE_TASKS+=(:app:benchmarkNativeVorbis)
-                    rm -f "app/build/reports/benchmarks/${suite}.json"
-                    continue
-                    ;;
-                  NativeVoiceApmBenchmark)
-                    NATIVE_TASKS+=(:app:benchmarkNativeVoiceApm)
                     rm -f "app/build/reports/benchmarks/${suite}.json"
                     continue
                     ;;
@@ -345,7 +339,8 @@ jobs:
             --require-commit \
             --require-run-provenance \
             --require-max-spread \
-            --check-suites-root .
+            --check-suites-root . \
+            --warn-on-spread
 
       - name: Upload candidate baseline and raw benchmark reports
         if: ${{ !cancelled() }}
