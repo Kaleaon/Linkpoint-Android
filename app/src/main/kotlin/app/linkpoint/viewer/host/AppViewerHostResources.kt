@@ -205,6 +205,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_CURRENT_OUTFIT_ITEM -> R.string.inventory_share_blocked_current_outfit_item
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_LINKS -> R.string.inventory_share_blocked_folder_contains_links
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_NON_TRANSFERABLE -> R.string.inventory_share_blocked_folder_contains_non_transferable
+        ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_WORN_NO_COPY -> R.string.inventory_share_blocked_folder_contains_worn_no_copy
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_GENERIC -> R.string.inventory_share_blocked_folder_generic
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_ITEM_GENERIC -> R.string.inventory_share_blocked_item_generic
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_LIBRARY_FOLDER -> R.string.inventory_share_blocked_library_folder
@@ -216,6 +217,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_TRASH_FOLDER -> R.string.inventory_share_blocked_trash_folder
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_TRASH_ITEM -> R.string.inventory_share_blocked_trash_item
         ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_USER_PROTECTED_FOLDER -> R.string.inventory_share_blocked_user_protected_folder
+        ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_WORN_NO_COPY_ITEM -> R.string.inventory_share_blocked_worn_no_copy_item
         ViewerHostStringKey.INVENTORY_TAB_ALL -> R.string.inventory_tab_all
         ViewerHostStringKey.INVENTORY_TAB_INBOX -> R.string.inventory_tab_inbox
         ViewerHostStringKey.INVENTORY_TAB_LIBRARY -> R.string.inventory_tab_library
@@ -771,10 +773,15 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.RELATIVE_AGE_HOURS_AGO -> R.string.relative_age_hours_ago
         ViewerHostStringKey.RELATIVE_AGE_DAYS_AGO -> R.string.relative_age_days_ago
         ViewerHostStringKey.RELATIVE_AGE_MONTHS_AGO -> R.string.relative_age_months_ago
+        ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR -> R.string.try_on_notice_partial_revert_pair
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED -> R.string.try_on_notice_revert_cof_sync_failed
         ViewerHostStringKey.TRY_ON_NOTICE_REVERT_NOT_CONNECTED -> R.string.try_on_notice_revert_not_connected
         ViewerHostStringKey.TRY_ON_NOTICE_RLVA_BLOCKED_REVERT -> R.string.try_on_notice_rlva_blocked_revert
         ViewerHostStringKey.TRY_ON_NOTICE_SLOT_LIST_PAIR -> R.string.try_on_notice_slot_list_pair
+        ViewerHostStringKey.TRY_ON_NOTICE_UNRESOLVED_REVERT -> R.string.try_on_notice_unresolved_revert
+        ViewerHostStringKey.QS_TILE_POCKET_MODE_LABEL -> R.string.qs_tile_pocket_mode_label
+        ViewerHostStringKey.QS_TILE_POCKET_MODE_OFF -> R.string.qs_tile_pocket_mode_off
+        ViewerHostStringKey.QS_TILE_POCKET_MODE_ON -> R.string.qs_tile_pocket_mode_on
     }
 
     @PluralsRes
@@ -822,6 +829,7 @@ internal object AppViewerHostResources {
 
     @DrawableRes
     fun resolveDrawableRes(key: ViewerHostDrawableKey): Int = when (key) {
+        ViewerHostDrawableKey.IC_QS_POCKET_MODE -> R.drawable.ic_qs_pocket_mode
         ViewerHostDrawableKey.IC_QS_PRESENCE_AWAY -> R.drawable.ic_qs_presence_away
         ViewerHostDrawableKey.IC_QS_PRESENCE_ONLINE -> R.drawable.ic_qs_presence_online
         ViewerHostDrawableKey.IC_QS_PRIVACY_SHIELD -> R.drawable.ic_qs_privacy_shield

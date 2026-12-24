@@ -774,6 +774,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             ".github/workflows/macrobenchmark-baseline-refresh.yml",
             ".github/workflows/baseline-profile-refresh.yml",
             ".github/workflows/pss-soak-baseline-refresh.yml",
+            ".github/workflows/physical-device-lab.yml",
         )
         for path in (
             "macrobenchmark/build.gradle.kts",
@@ -781,9 +782,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/BaselineProfileGenerator.kt",
             "app/src/benchmark/res/xml/network_security_config.xml",
             "tools/ci/macrobenchmark_baseline.json",
+            "tools/ci/macrobenchmark_baseline_physical.json",
             "tools/ci/pss_soak_baseline.json",
+            "tools/ci/pss_soak_baseline_physical.json",
             "tools/ci/report_pss_soak.py",
             "tools/ci/thermal_stability_baseline.json",
+            "tools/ci/thermal_stability_baseline_physical.json",
             "tools/ci/verify_thermal_stability_report.py",
             *refresh_workflows,
             "tools/ci/report_benchmarks.py",
@@ -842,6 +846,14 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["app_instrumentation"], flags)
                 self.assertFalse(flags["core"], flags)
                 self.assertFalse(flags["mockgrid"], flags)
+
+    def test_world_test_fixtures_memory_soak_telemetry_triggers_app_and_instrumentation_without_app_build(self) -> None:
+        flags = detector.classify_changed_files([
+            "world/src/testFixtures/kotlin/app/linkpoint/viewer/MemorySoakTelemetry.kt",
+        ])
+        self.assertTrue(flags["app"], flags)
+        self.assertTrue(flags["app_instrumentation"], flags)
+        self.assertFalse(flags["app_build"], flags)
 
     def test_core_build_gradle_triggers_app_build_and_instrumentation(self) -> None:
         for path in ("core/build.gradle.kts", "core/build.gradle"):
@@ -2734,7 +2746,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_opensim_live_workflow_consolidated_single_job_and_draft_guard(self) -> None:
         wf_text = (self.REPO_ROOT / ".github/workflows/opensim-live.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, closed]", wf_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", wf_text)
         self.assertIn(
             "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
             wf_text,
@@ -3050,7 +3062,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
     def test_ci_and_pr_audit_workflow_contracts(self) -> None:
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, closed]", ci_text)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", ci_text)
         self.assertIn(
             "group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
             ci_text,
@@ -3065,7 +3077,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr'))",
             ci_text,
         )
         self.assertIn("assemble_apks: ${{ github.event_name != 'pull_request' }}", ci_text)
@@ -3357,14 +3369,14 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertEqual(jobs["lib-lint-debug"].get("needs"), ["detect-changes"])
         self.assertEqual(
             jobs["lib-lint-debug"].get("if"),
-            "github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'",
+            "needs.detect-changes.outputs.app == 'true'",
         )
 
         self.assertIn("app-lint-debug", jobs, "Expected dedicated parallel 'app-lint-debug' job in reusable-verify.yml")
         self.assertEqual(jobs["app-lint-debug"].get("needs"), ["detect-changes"])
         self.assertEqual(
             jobs["app-lint-debug"].get("if"),
-            "github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'",
+            "needs.detect-changes.outputs.app == 'true'",
         )
         debug_lint_uses = [str(step.get("uses") or "") for step in jobs["app-lint-debug"].get("steps", [])]
         self.assertIn("./.github/actions/setup-android-sdk", debug_lint_uses)
@@ -3420,11 +3432,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_env = verify_gate_steps[0].get("env", {}) if verify_gate_steps else {}
         self.assertEqual(
             verify_gate_env.get("RUN_LIB_LINT_DEBUG"),
-            "${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
+            "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
         self.assertEqual(
             verify_gate_env.get("RUN_APP_LINT_DEBUG"),
-            "${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
+            "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in verify_gate_steps)
         self.assertIn('check_job "app-checks"', verify_gate_runs)

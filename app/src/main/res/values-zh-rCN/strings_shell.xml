@@ -266,7 +266,7 @@
     <string name="experiences_refresh_cd">刷新体验列表</string>
     <string name="experiences_retry">重试</string>
     <string name="experiences_search_label">按名称、所有者或 UUID 搜索</string>
-    <string name="experiences_unsupported_body">此网格未提供 AgentExperiences 或 UpdateAgentExperiences。Second Life 体验在 OpenSim 和本地网格上不可用。</string>
+    <string name="experiences_unsupported_body">此网格未提供 GetExperiences 或 ExperiencePreferences。Second Life 体验在 OpenSim 和本地网格上不可用。</string>
     <string name="experiences_unsupported_title">此网格不支持体验功能</string>
     <string name="experiences_view_allowed">显示已允许</string>
     <string name="experiences_view_blocked">显示已屏蔽</string>

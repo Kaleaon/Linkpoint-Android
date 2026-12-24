@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -394,10 +395,10 @@ fun ReportAbuseDialog(
         }
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
+        ThemedFlowActionRow(
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             if (submittedResult != null) {
                 ThemedButton(
@@ -419,7 +420,6 @@ fun ReportAbuseDialog(
                 ) {
                     Text(stringResource(R.string.report_abuse_cancel))
                 }
-                Spacer(Modifier.width(8.dp))
                 val canSubmit = ReportAbuseValidation.canSubmit(
                     category = selectedCategory,
                     summary = summary,

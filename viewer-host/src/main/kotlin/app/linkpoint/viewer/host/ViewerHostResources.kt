@@ -204,6 +204,7 @@ enum class ViewerHostStringKey(
     INVENTORY_SHARE_BLOCKED_CURRENT_OUTFIT_ITEM("Items in Current Outfit cannot be shared directly."),
     INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_LINKS("Folders containing inventory links cannot be shared directly."),
     INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_NON_TRANSFERABLE("Folders containing non-transferable items cannot be shared."),
+    INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_WORN_NO_COPY("Folders containing actively worn no-copy items cannot be shared. Take off or detach worn items first."),
     INVENTORY_SHARE_BLOCKED_FOLDER_GENERIC("This folder cannot be shared."),
     INVENTORY_SHARE_BLOCKED_ITEM_GENERIC("This item cannot be shared."),
     INVENTORY_SHARE_BLOCKED_LIBRARY_FOLDER("Library folders cannot be shared directly."),
@@ -215,6 +216,7 @@ enum class ViewerHostStringKey(
     INVENTORY_SHARE_BLOCKED_TRASH_FOLDER("Move this folder out of Trash before sharing it."),
     INVENTORY_SHARE_BLOCKED_TRASH_ITEM("Move this item out of Trash before sharing it."),
     INVENTORY_SHARE_BLOCKED_USER_PROTECTED_FOLDER("Protected folders cannot be shared. Unprotect the folder first."),
+    INVENTORY_SHARE_BLOCKED_WORN_NO_COPY_ITEM("This no-copy item is currently worn. Take it off or detach it before sharing."),
     INVENTORY_TAB_ALL("All"),
     INVENTORY_TAB_INBOX("Inbox"),
     INVENTORY_TAB_LIBRARY("Library"),
@@ -770,10 +772,15 @@ enum class ViewerHostStringKey(
     RELATIVE_AGE_HOURS_AGO("%1\$sh ago"),
     RELATIVE_AGE_DAYS_AGO("%1\$sd ago"),
     RELATIVE_AGE_MONTHS_AGO("%1\$smo ago"),
+    TRY_ON_NOTICE_PARTIAL_REVERT_PAIR("%1\$s. %2\$s"),
     TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED("Failed to update Current Outfit folder while reverting try-on changes."),
     TRY_ON_NOTICE_REVERT_NOT_CONNECTED("Not connected to Second Life. Connect first to revert try-on changes."),
     TRY_ON_NOTICE_RLVA_BLOCKED_REVERT("RLVa blocked revert for: %1\$s"),
     TRY_ON_NOTICE_SLOT_LIST_PAIR("%1\$s, %2\$s"),
+    TRY_ON_NOTICE_UNRESOLVED_REVERT("Could not restore missing baseline items: %1\$s"),
+    QS_TILE_POCKET_MODE_LABEL("Pocket 3D-Off"),
+    QS_TILE_POCKET_MODE_OFF("3D Active"),
+    QS_TILE_POCKET_MODE_ON("3D Off"),
 }
 
 enum class ViewerHostPluralKey(
@@ -822,6 +829,7 @@ enum class ViewerHostPluralKey(
 }
 
 enum class ViewerHostDrawableKey {
+    IC_QS_POCKET_MODE,
     IC_QS_PRESENCE_AWAY,
     IC_QS_PRESENCE_ONLINE,
     IC_QS_PRIVACY_SHIELD,

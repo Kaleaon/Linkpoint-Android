@@ -936,6 +936,11 @@ class WorldInputController(
     /** Observable state mirror of [textInputFocused] for Compose effects such as pointer-capture gating. */
     val textInputFocusedState: StateFlow<Boolean> = _textInputFocusedState.asStateFlow()
 
+    private val _overlayOpenState = MutableStateFlow(false)
+
+    /** Observable state mirror of [overlayOpen] for Compose consumers such as shell shortcut gating. */
+    val overlayOpenState: StateFlow<Boolean> = _overlayOpenState.asStateFlow()
+
     private val _connectedGamepads = MutableStateFlow<List<String>>(emptyList())
     val connectedGamepads: StateFlow<List<String>> = _connectedGamepads.asStateFlow()
 
@@ -998,6 +1003,7 @@ class WorldInputController(
         set(value) {
             val prev = _overlayOpen
             _overlayOpen = value
+            _overlayOpenState.value = value
             if (!prev && value) clearHeld()
         }
 

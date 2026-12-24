@@ -46,10 +46,10 @@ class GridSearchControlsContractTest {
             src.contains("CategoryChipStrip"),
         )
 
-        // Single async loading surface and stationary per-item inspection / group-join spinners
-        assertFalse(
-            "GridSearchScreen must not stack top-level SkeletonCardList above LinkpointAsyncStateContainer",
-            src.contains("SkeletonCardList"),
+        // Single async loading surface (SkeletonCardList via LinkpointAsyncStateContainer loadingContent) and stationary per-item spinners
+        assertTrue(
+            "GridSearchScreen must pass SkeletonCardList via LinkpointAsyncStateContainer loadingContent",
+            src.contains("loadingContent = { label -> SkeletonCardList(contentDescription = label) }"),
         )
         assertTrue(
             "Item inspections must track active item ID for inline loading feedback",

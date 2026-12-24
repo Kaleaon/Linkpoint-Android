@@ -708,10 +708,12 @@
     <string name="settings_cache_shared_appsearch_index_label">Índice de búsqueda heredado</string>
     <string name="settings_cache_shared_bug_reports_label">Informes de diagnóstico de errores</string>
     <string name="settings_cache_shared_build_studio_projects_label">Proyectos de Build Studio</string>
+    <string name="settings_cache_shared_bulk_upload_spool_label">Almacenamiento temporal de cargas masivas</string>
     <string name="settings_cache_shared_chat_logs_label">Transcripciones de chat heredadas</string>
     <string name="settings_cache_shared_exports_label">Exportaciones compartidas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiales de shader compilados</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerarios de salto</string>
+    <string name="settings_cache_shared_inbound_shares_label">Imágenes compartidas entrantes</string>
     <string name="settings_cache_shared_linden_ledger_label">Libro de transacciones L$</string>
     <string name="settings_cache_shared_notecard_drafts_label">Borradores de notas</string>
     <string name="settings_cache_shared_offline_outbox_label">Cola de salida sin conexión</string>
@@ -729,6 +731,7 @@
     <string name="settings_cache_shared_ui_sounds_label">Caché de sonidos de interfaz</string>
     <string name="settings_cache_shared_unknown_contributor_label">Otro almacenamiento de la app</string>
     <string name="settings_cache_shared_update_apks_label">Paquetes de actualización de la aplicación</string>
+    <string name="settings_cache_shared_video_clip_temp_label">Clips de video temporales</string>
     <string name="settings_cache_shared_webview_overhead_label">Sobrecarga compartida de WebView</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -2253,6 +2256,8 @@
     <string name="settings_parcel_admin_subtitle">Región: %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Admin. de parcela</string>
     <string name="settings_parcel_admin_unban">Desbloquear</string>
+    <string name="settings_parcel_admin_undo_terrain">Deshacer última edición de terreno</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">Se solicitó deshacer la última edición de terreno.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Usa un canal de voz privado de la parcela en lugar de la voz de la finca</string>
     <string name="settings_parcel_admin_voice_restrict_title">Restringir la voz a esta parcela</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Esperando datos de paquetes de la región…</string>

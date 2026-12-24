@@ -335,6 +335,7 @@ internal object CockpitDropRouter {
         selfId: UUID?,
         rlvaEnabled: Boolean,
         rlvaAllowsShare: Boolean,
+        activeWornItemIds: Set<UUID> = emptySet(),
         resolveShareBlockedReason: (InventoryShareBlockedReason) -> UiText = { UiText.StringResource(it.messageResId) },
     ): ChatDropAction {
         val item = inv.findItem(payload.itemId)
@@ -357,7 +358,11 @@ internal object CockpitDropRouter {
         if (!InventorySharePickerLogic.canOpenForRecipient(isConnected = true, recipientId = recipient.first, selfId = selfId)) {
             return ChatDropAction.Rejected(UiText.StringResource(R.string.world_drop_err_select_other_resident, item.name))
         }
-        val eval = InventorySharePickerLogic.evaluateItem(inv, item)
+        val eval = InventorySharePickerLogic.evaluateItem(
+            state = inv,
+            item = item,
+            activeWornItemIds = activeWornItemIds,
+        )
         if (!eval.canShare) {
             val reason = eval.blockedReason?.let(resolveShareBlockedReason)
                 ?: UiText.StringResource(R.string.inventory_share_blocked_item_generic)

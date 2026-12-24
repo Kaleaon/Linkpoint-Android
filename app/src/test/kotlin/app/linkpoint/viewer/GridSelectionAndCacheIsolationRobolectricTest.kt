@@ -1524,7 +1524,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             )
 
             // Manual cache clear must preserve sync manifests (PRESERVED_ON_MANUAL_CLEAR).
-            host.clearAllCaches()
+            host.clearGridCache(customGridKey)
             awaitCacheOperationIdleBlocking(host)
             assertEquals(aliceManifest, host.studioBuildSyncManifestStore.load(customAliceScope, "proj-alice", "region-custom"))
             assertEquals(bobManifest, host.studioBuildSyncManifestStore.load(customBobScope, "proj-bob", "region-custom"))

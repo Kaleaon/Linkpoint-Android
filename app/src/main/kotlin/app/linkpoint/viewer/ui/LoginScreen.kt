@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -1231,9 +1232,12 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.FRUTIGER_AERO_GLOSS -> {
+            val badgeRadius = layout.cornerLarge
+            val badgeLabelColor = resolveAeroLoginHeaderLabelColor(cs)
             Box(
                 modifier = Modifier
-                    .frutigerAeroGloss(cornerRadius = 20.dp, tint = cs.primaryContainer)
+                    .clip(RoundedCornerShape(badgeRadius))
+                    .frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
                     .padding(horizontal = 12.dp, vertical = 5.dp)
                     .testTag("login_header_frutiger_aero"),
             ) {
@@ -1241,7 +1245,7 @@ private fun ColumnScope.LoginBrandHeader(
                     text = stringResource(R.string.shell_login_aero_glass_grid_access),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onPrimaryContainer,
+                    color = badgeLabelColor,
                 )
             }
         }
@@ -4490,16 +4494,11 @@ internal fun LoginCardShell(
         }
 
         CardStyle.GLOSS -> {
-            val glossMod = if (glassEnabled) {
-                modifier.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
-            } else {
-                modifier
-            }
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                modifier = glossMod,
+                modifier = modifier,
                 shape = look.cardShape,
-                containerColor = if (glassEnabled) Color.Transparent else look.cardSurface,
+                containerColor = cs.surfaceContainerHigh,
                 contentColor = look.cardContentColor,
                 border = if (glassEnabled) null else look.cardBorder,
                 useDefaultBorder = false,
@@ -4596,7 +4595,7 @@ internal fun LoginCardShell(
                     modifier.stargateTacticalFrame(
                         borderColor = tactical.border,
                         chevronColor = tactical.chevronActive,
-                        chamferSize = layout.cornerLarge,
+                        chamferSize = resolveLoginCardShellChamferSize(layout),
                     )
                 }
 
@@ -4622,6 +4621,10 @@ internal fun LoginCardShell(
         }
     }
 }
+
+internal fun resolveLoginCardShellChamferSize(
+    layout: app.linkpoint.viewer.theme.LayoutPack,
+): Dp = layout.cornerMedium.coerceAtLeast(6.dp)
 
 internal fun resolveLoginCardShellBorder(
     layout: app.linkpoint.viewer.theme.LayoutPack,
@@ -4651,4 +4654,10 @@ internal fun resolveWinampLoginHeaderColors(colorScheme: ColorScheme): WinampLog
         colorScheme.surfaceContainerHighest,
         ColorContrast.WCAG_AA_TEXT,
     ),
+)
+
+internal fun resolveAeroLoginHeaderLabelColor(colorScheme: ColorScheme): Color = ColorContrast.bestOnGlossedColor(
+    base = colorScheme.primaryContainer,
+    highlight = ColorContrast.specularHighlightFor(colorScheme),
+    preferred = colorScheme.onPrimaryContainer,
 )

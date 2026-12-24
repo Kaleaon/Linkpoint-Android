@@ -182,6 +182,7 @@ jobs:
             --require-commit \
             --require-run-provenance \
             --require-max-spread \
+            --require-renderer-trace-baselines \
             --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
 
       - name: Upload candidate macrobenchmark baseline and raw reports

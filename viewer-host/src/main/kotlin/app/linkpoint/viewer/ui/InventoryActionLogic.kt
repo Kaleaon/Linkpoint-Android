@@ -40,12 +40,14 @@ enum class InventoryShareBlockedReason(
     CURRENT_OUTFIT_FOLDER(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_CURRENT_OUTFIT_FOLDER)),
     FOLDER_CONTAINS_LINKS(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_LINKS)),
     FOLDER_CONTAINS_NON_TRANSFERABLE(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_NON_TRANSFERABLE)),
+    FOLDER_CONTAINS_WORN_NO_COPY(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_CONTAINS_WORN_NO_COPY)),
     FOLDER_CANNOT_BE_SHARED(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_FOLDER_GENERIC)),
     LIBRARY_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_LIBRARY_ITEM)),
     CURRENT_OUTFIT_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_CURRENT_OUTFIT_ITEM)),
     TRASH_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_TRASH_ITEM)),
     LINK_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_LINK_ITEM)),
     NON_TRANSFERABLE_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_NON_TRANSFERABLE_ITEM)),
+    WORN_NO_COPY_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_WORN_NO_COPY_ITEM)),
     ITEM_CANNOT_BE_SHARED(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_ITEM_GENERIC)),
     RLVA_RESTRICTED(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_RLVA)),
 }
@@ -2361,6 +2363,8 @@ object InventoryActionLogic {
                 val inTrashSubtree = isTrashRoot || inTrash
                 val inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
                 val hasWornDescendant = activeWornItemIds.isNotEmpty() && state.hasWornDescendant(folder.id, activeWornItemIds)
+                val hasWornNoCopyDescendant =
+                    activeWornItemIds.isNotEmpty() && state.hasWornNoCopyDescendant(folder.id, activeWornItemIds)
                 var hasUnshareableDescendant = false
                 var hasNoCopyDescendant = false
                 var hasUnloadedDescendant = false
@@ -2384,7 +2388,7 @@ object InventoryActionLogic {
                     }
                 }
                 val canShareFolder =
-                    rlvaAllowsShare && !mutationBlocked && !inTrash && !isTrashRoot && !inCurrentOutfit && !hasUnshareableDescendant
+                    rlvaAllowsShare && !mutationBlocked && !inTrash && !isTrashRoot && !inCurrentOutfit && !hasUnshareableDescendant && !hasWornNoCopyDescendant
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = isSystemProtected,
                     isUserProtectedFolder = isUserProtected,
@@ -2446,7 +2450,9 @@ object InventoryActionLogic {
                 val inTrashOrTargetInTrash = state.isItemOrTargetInTrash(item)
                 val inCurrentOutfit = state.isItemInCurrentOutfit(item)
                 val isActivelyWorn = item.id in activeWornItemIds
-                val transferable = rlvaAllowsShare && !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer
+                val isActivelyWornNoCopy = isActivelyWorn && !item.canOwnerCopy
+                val transferable =
+                    rlvaAllowsShare && !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer && !isActivelyWornNoCopy
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = false,
                     isTrashRootFolder = false,
@@ -2952,6 +2958,7 @@ object InventoryActionLogic {
         state: InventoryState,
         target: InventoryTarget,
         rlvaAllowsShare: Boolean = true,
+        activeWornItemIds: Set<UUID> = emptySet(),
     ): InventoryShareBlockedReason? {
         if (!rlvaAllowsShare) return InventoryShareBlockedReason.RLVA_RESTRICTED
         val trashId = state.trashFolderId()
@@ -2986,7 +2993,11 @@ object InventoryActionLogic {
                                 }
                             }
                         }
-                        null
+                        if (activeWornItemIds.isNotEmpty() && state.hasWornNoCopyDescendant(folder.id, activeWornItemIds)) {
+                            InventoryShareBlockedReason.FOLDER_CONTAINS_WORN_NO_COPY
+                        } else {
+                            null
+                        }
                     }
                 }
             }
@@ -2999,6 +3010,7 @@ object InventoryActionLogic {
                     state.isItemInTrash(item) -> InventoryShareBlockedReason.TRASH_ITEM
                     item.isLink -> InventoryShareBlockedReason.LINK_ITEM
                     !item.canOwnerTransfer -> InventoryShareBlockedReason.NON_TRANSFERABLE_ITEM
+                    !item.canOwnerCopy && item.id in activeWornItemIds -> InventoryShareBlockedReason.WORN_NO_COPY_ITEM
                     else -> null
                 }
             }
@@ -3046,10 +3058,16 @@ object InventoryActionLogic {
         state: InventoryState,
         targets: List<InventoryTarget>,
         rlvaAllowsShare: Boolean = true,
+        activeWornItemIds: Set<UUID> = emptySet(),
     ): InventoryShareBlockedReason? {
         if (!rlvaAllowsShare) return InventoryShareBlockedReason.RLVA_RESTRICTED
         for (target in targets) {
-            val reason = shareValidationError(state, target, rlvaAllowsShare = rlvaAllowsShare)
+            val reason = shareValidationError(
+                state = state,
+                target = target,
+                rlvaAllowsShare = rlvaAllowsShare,
+                activeWornItemIds = activeWornItemIds,
+            )
             if (reason != null) return reason
         }
         return null

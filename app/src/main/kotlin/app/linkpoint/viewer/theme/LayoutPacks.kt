@@ -916,7 +916,41 @@ object LayoutPacks {
     val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS.copy(
         desktopAdaptation = LIQUID_GLASS_DESKTOP_ADAPTATION,
     )
-    val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE
+    private val M3_EXPRESSIVE_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = DesktopAdaptation.DEFAULT.windowChrome.titleBarHeight,
+            headerStyle = DesktopHeaderStyle.STANDARD,
+            cornerStyle = DesktopCornerStyle.ROUNDED,
+            panelRadius = 24.dp,
+            controlRadius = 12.dp,
+            borderWidth = 0.dp,
+            shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = DesktopAdaptation.DEFAULT.menuBar.height,
+            fontSize = DesktopAdaptation.DEFAULT.menuBar.fontSize,
+            letterSpacingEm = 0.0f,
+            textTransform = DesktopTextTransform.NONE,
+            dropdownRadius = 16.dp,
+            dropdownShadow = DesktopAdaptation.DEFAULT.menuBar.dropdownShadow,
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = DesktopAdaptation.DEFAULT.taskbar.height,
+            buttonRadius = 16.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 16.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 20.dp,
+            buttonRadius = 12.dp,
+            shadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
+        ),
+        sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),
+    )
+
+    val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE.copy(
+        desktopAdaptation = M3_EXPRESSIVE_DESKTOP_ADAPTATION,
+    )
     val CYBERPUNK: LayoutPack = CanonicalLayoutPacks.CYBERPUNK
     val WIN95: LayoutPack = CanonicalLayoutPacks.WIN95
     val RETRO_OS: LayoutPack = CanonicalLayoutPacks.WIN95
@@ -932,6 +966,7 @@ object LayoutPacks {
             RULE_RAIL.key -> RULE_RAIL
             PRESS.key -> PRESS
             LIQUID_GLASS.key -> LIQUID_GLASS
+            M3_EXPRESSIVE.key -> M3_EXPRESSIVE
             else -> pack
         }
     }
