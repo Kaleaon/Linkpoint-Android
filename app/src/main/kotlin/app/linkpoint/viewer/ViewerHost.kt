@@ -479,7 +479,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -496,7 +495,6 @@ import java.io.File
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
 
 internal const val LOCAL_GRID_START_TIMEOUT_MS = 10_000L
 internal const val LOCAL_GRID_BACKGROUND_START_MESSAGE =
@@ -18786,80 +18784,6 @@ internal fun closeNotificationDrawerIfOpen(
     if (!drawerOpen.compareAndSet(expect = true, update = false)) return false
     onClosed()
     return true
-}
-
-/**
- * Pure-Kotlin deep-link routing helper used by [ViewerHost.handleNotificationDeepLink], extracted
- * so JVM unit tests can verify exact target routing for Private IMs, Group Chat, Group Notices,
- * Local Chat, and World Alerts.
- */
-internal fun applyNotificationDeepLink(
-    deepLink: NotificationDeepLink,
-    knownName: (UUID) -> String?,
-    knownGroupName: (UUID) -> String?,
-    openPrivateIm: (targetId: UUID, label: String) -> Unit,
-    openGroupChat: (groupId: UUID, label: String, showNotices: Boolean) -> Unit,
-    openLocalChat: () -> Unit,
-    openChatTab: (tabMode: Int) -> Unit,
-    openWorldAlerts: () -> Unit,
-    knownConferenceName: (UUID) -> String? = { null },
-    openConferenceChat: (sessionId: UUID, label: String) -> Unit = { _, _ -> openChatTab(1) },
-    openMcpControlCenter: () -> Unit = {},
-    openAltMonitor: () -> Unit = {},
-) {
-    when (deepLink.destination) {
-        NotificationDestination.PRIVATE_IM -> {
-            val targetId = deepLink.targetId
-            if (targetId != null) {
-                val label = deepLink.displayName?.takeIf { it.isNotBlank() }
-                    ?: knownName(targetId)
-                    ?: "Resident"
-                openPrivateIm(targetId, label)
-            } else {
-                openChatTab(1)
-            }
-        }
-
-        NotificationDestination.CONFERENCE_CHAT -> {
-            val confId = deepLink.targetId
-            if (confId != null) {
-                val label = deepLink.displayName?.takeIf { it.isNotBlank() }
-                    ?: knownConferenceName(confId)
-                    ?: "Conference"
-                openConferenceChat(confId, label)
-            } else {
-                openChatTab(1)
-            }
-        }
-
-        NotificationDestination.GROUP_CHAT -> {
-            val groupId = deepLink.targetId
-            if (groupId != null) {
-                val label = deepLink.displayName?.takeIf { it.isNotBlank() }
-                    ?: knownGroupName(groupId)
-                    ?: "Group"
-                openGroupChat(groupId, label, deepLink.showNotices)
-            } else {
-                openChatTab(2)
-            }
-        }
-
-        NotificationDestination.LOCAL_CHAT -> {
-            openLocalChat()
-        }
-
-        NotificationDestination.WORLD_ALERTS -> {
-            openWorldAlerts()
-        }
-
-        NotificationDestination.MCP_CONTROL_CENTER -> {
-            openMcpControlCenter()
-        }
-
-        NotificationDestination.ALT_MONITOR -> {
-            openAltMonitor()
-        }
-    }
 }
 
 /**

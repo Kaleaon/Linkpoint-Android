@@ -12686,10 +12686,10 @@
         <item quantity="other">Создано %1$d примов.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_untracked">
-        <item quantity="one">Снято отслеживание %1$d убранного прима из манифеста синхронизации.</item>
-        <item quantity="few">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
-        <item quantity="many">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
-        <item quantity="other">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
+        <item quantity="one">Из манифеста синхронизации исключён %1$d убранный прим.</item>
+        <item quantity="few">Из манифеста синхронизации исключено %1$d убранных прима.</item>
+        <item quantity="many">Из манифеста синхронизации исключено %1$d убранных примов.</item>
+        <item quantity="other">Из манифеста синхронизации исключено %1$d убранного прима.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Перезаписать удалённые</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Пропустить конфликты</string>
