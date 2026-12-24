@@ -501,6 +501,24 @@
     <string name="settings_appearance_preview_chip_friends">الأصدقاء</string>
     <string name="settings_appearance_preview_chip_groups">المجموعات</string>
     <string name="settings_appearance_preview_chip_nearby">بالقرب</string>
+    <string name="settings_audio_voice_3d_ambient_summary">صوت العناصر والبيئة داخل العالم</string>
+    <string name="settings_audio_voice_3d_ambient_title">أصوات محيطية ثلاثية الأبعاد</string>
+    <string name="settings_audio_voice_head_tracked_summary_off">توزيع ستيريو ثابت بدون تتبع الرأس</string>
+    <string name="settings_audio_voice_head_tracked_summary_on">الصوت المكاني بتتبع الرأس مفعل لسماعات الرأس المدعومة</string>
+    <string name="settings_audio_voice_master_note">يتحكم في صوت العالم والموسيقى ووسائط القطعة.</string>
+    <string name="settings_audio_voice_master_volume_label">مستوى الصوت الرئيسي</string>
+    <string name="settings_audio_voice_open_mixer_button">فتح مازج الصوت المباشر</string>
+    <string name="settings_audio_voice_panel_title">الصوت والمحادثة الصوتية</string>
+    <string name="settings_audio_voice_parcel_media_summary">تشغيل فيديو ووسائط الويب المشتركة للقطعة</string>
+    <string name="settings_audio_voice_parcel_media_title">تشغيل وسائط القطعة تلقائيا (MOAP)</string>
+    <string name="settings_audio_voice_parcel_music_summary">تشغيل روابط موسيقى القطعة تلقائيا عند الدخول</string>
+    <string name="settings_audio_voice_parcel_music_title">بث موسيقى القطعة</string>
+    <string name="settings_audio_voice_spatial_avatar_summary">تتبع الأذنان موضع جسم الأفاتار بدلا من الكاميرا</string>
+    <string name="settings_audio_voice_spatial_camera_summary">تتبع الأذنان موضع الكاميرا بدلا من الأفاتار</string>
+    <string name="settings_audio_voice_spatial_camera_title">الصوت المكاني من الكاميرا</string>
+    <string name="settings_audio_voice_subtitle_active">الرئيسي %1$d%% · الصوت المكاني مفعل</string>
+    <string name="settings_audio_voice_subtitle_muted" formatted="false">الرئيسي 0% · مكتوم</string>
+    <string name="settings_audio_voice_subtitle_spatial_off">الرئيسي %1$d%% · الصوت المكاني متوقف</string>
     <string name="settings_auto_replace_add_entry">إضافة إدخال</string>
     <string name="settings_auto_replace_add_entry_dialog_title">إضافة إدخال استبدال تلقائي</string>
     <string name="settings_auto_replace_back_cd">رجوع</string>
@@ -746,6 +764,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">صور سجل السفر المصغرة</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s مشتركة عبر جميع الشبكات</string>
     <string name="settings_cache_shared_storage_title">تخزين التطبيق المشترك</string>
+    <string name="settings_cache_shared_studio_build_sync_label">بيانات مزامنة استوديو البناء</string>
     <string name="settings_cache_shared_studio_local_textures_label">خامات استوديو البناء المحلية</string>
     <string name="settings_cache_shared_track_journal_label">سجل المقاطع الصوتية</string>
     <string name="settings_cache_shared_translation_models_label">حزم لغات الترجمة دون اتصال (ML Kit)</string>
@@ -2233,6 +2252,7 @@
     <string name="settings_overhead_chat_bubbles_toggle_title">إظهار فقاعات الدردشة العلوية</string>
     <string name="settings_panel_category_account_safety">الحساب والأمان</string>
     <string name="settings_panel_category_appearance">المظهر</string>
+    <string name="settings_panel_category_audio_voice">الصوت والمحادثة الصوتية</string>
     <string name="settings_panel_category_chat_alerts">الدردشة والتنبيهات</string>
     <string name="settings_panel_category_connections_integrations">الاتصالات والتكاملات</string>
     <string name="settings_panel_category_graphics_controls">الرسوميات والتحكم</string>
@@ -2465,6 +2485,7 @@
     <string name="settings_search_empty_title">لا توجد إعدادات مطابقة</string>
     <string name="settings_search_keywords_advanced">متقدم القيود المالكون الأوامر</string>
     <string name="settings_search_keywords_appearance">المظهر السمة التخطيط الألوان داكن فاتح النمط</string>
+    <string name="settings_search_keywords_audio_voice">صوت مستوى كتم محادثة مكاني موسيقى قطعة وسائط تشغيل تلقائي vivox moap</string>
     <string name="settings_search_keywords_backup_restore_reset">نسخ احتياطي استعادة إعادة تعيين تصدير استيراد الافتراضي التخزين</string>
     <string name="settings_search_keywords_brand_header">نظرة عامة إصدار قناة لوحة ألوان تخطيط معلومات التطبيق</string>
     <string name="settings_search_keywords_chat_ai">دردشة ذكاء اصطناعي ملخص ردود ذكية aicore</string>

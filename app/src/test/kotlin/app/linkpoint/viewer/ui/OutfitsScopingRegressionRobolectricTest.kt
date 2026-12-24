@@ -2,7 +2,9 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
@@ -273,5 +275,215 @@ class OutfitsScopingRegressionRobolectricTest {
         assertEquals(savedTabBefore, observer.tabCount)
         assertTrue(observer.heroCount > savedHeroBefore)
         assertEquals(savedSubViewBefore, observer.savedCount)
+    }
+
+    @Test
+    fun cofLinkTargetLoadAndRenameRefreshHeroAndWornViews() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        session.scene.clear()
+        setAgentId(session, selfId)
+
+        val objectsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000831")
+        val cofAttachmentLinkId = UUID.fromString("00000000-0000-4000-8000-000000000832")
+        val targetAttachmentId = UUID.fromString("00000000-0000-4000-8000-000000000833")
+
+        val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+        val cof = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+        val myOutfits = InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1)
+        val objectsFolder = InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1)
+        val cofLink = InventoryItem(
+            id = cofAttachmentLinkId,
+            parentId = cofId,
+            name = "Unresolved Link Placeholder",
+            description = "",
+            assetType = 24,
+            invType = 0,
+            assetId = targetAttachmentId,
+        )
+        setInventory(
+            session,
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to root,
+                    cofId to cof,
+                    myOutfitsId to myOutfits,
+                    objectsFolderId to objectsFolder,
+                ),
+                items = mapOf(cofId to listOf(cofLink)),
+                loaded = setOf(rootId, cofId, myOutfitsId),
+            ),
+        )
+
+        val selfLocalId = 510L
+        session.scene.putObject(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitsAppearanceScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialRev = session.outfitsInventorySnapshot.value.linkTargetRevision
+        composeRule.onNodeWithText("Plasma Visor", substring = true).assertDoesNotExist()
+
+        // 1. Asynchronously load the COF AT_LINK target in Objects folder -> worn view & hero recompute.
+        val resolvedAttachment = InventoryItem(
+            id = targetAttachmentId,
+            parentId = objectsFolderId,
+            name = "Plasma Visor",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            assetId = UUID.randomUUID(),
+        )
+        setInventory(
+            session,
+            session.inventory.value.copy(
+                items = session.inventory.value.items + (objectsFolderId to listOf(resolvedAttachment)),
+                loaded = session.inventory.value.loaded + objectsFolderId,
+            ),
+        )
+        composeRule.waitForIdle()
+
+        val revAfterLoad = session.outfitsInventorySnapshot.value.linkTargetRevision
+        assertTrue("Expected linkTargetRevision to advance when COF link target loads", revAfterLoad > initialRev)
+        val _ = composeRule.onNodeWithText("Plasma Visor", substring = true).assertExists()
+
+        // 2. Rename the COF link target -> worn view reflects the updated name immediately.
+        setInventory(
+            session,
+            session.inventory.value.copy(
+                items = session.inventory.value.items + (
+                    objectsFolderId to listOf(resolvedAttachment.copy(name = "Plasma Visor Mk II"))
+                    ),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected linkTargetRevision to advance when COF link target renames",
+            session.outfitsInventorySnapshot.value.linkTargetRevision > revAfterLoad,
+        )
+        val _ = composeRule.onNodeWithText("Plasma Visor Mk II", substring = true).assertExists()
+    }
+
+    @Test
+    fun ancestorFolderTrashAndRestoreRefreshSavedOutfitTrashBadgeAndControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        session.scene.clear()
+        setAgentId(session, selfId)
+
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000841")
+        val wardrobeId = UUID.fromString("00000000-0000-4000-8000-000000000842")
+        val jacketsId = UUID.fromString("00000000-0000-4000-8000-000000000843")
+        val outfitLinkId = UUID.fromString("00000000-0000-4000-8000-000000000844")
+        val jacketTargetId = UUID.fromString("00000000-0000-4000-8000-000000000845")
+
+        val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+        val cof = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+        val myOutfits = InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1)
+        val outfitA = InventoryFolder(outfitAId, myOutfitsId, "Cyber Streetwear", 47, 1)
+        val trash = InventoryFolder(trashId, rootId, "Trash", 14, 1)
+        val wardrobe = InventoryFolder(wardrobeId, rootId, "Wardrobe", 5, 1)
+        val jackets = InventoryFolder(jacketsId, wardrobeId, "Jackets", 5, 1)
+
+        val outfitLink = InventoryItem(
+            id = outfitLinkId,
+            parentId = outfitAId,
+            name = "Neon Trench Link",
+            description = "",
+            assetType = 24,
+            invType = 18,
+            flags = 11,
+            assetId = jacketTargetId,
+        )
+        val jacketTarget = InventoryItem(
+            id = jacketTargetId,
+            parentId = jacketsId,
+            name = "Neon Trench Coat",
+            description = "",
+            assetType = 5,
+            invType = 18,
+            flags = 11,
+            assetId = UUID.randomUUID(),
+        )
+        setInventory(
+            session,
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to root,
+                    cofId to cof,
+                    myOutfitsId to myOutfits,
+                    outfitAId to outfitA,
+                    trashId to trash,
+                    wardrobeId to wardrobe,
+                    jacketsId to jackets,
+                ),
+                items = mapOf(
+                    outfitAId to listOf(outfitLink),
+                    jacketsId to listOf(jacketTarget),
+                ),
+                loaded = setOf(rootId, cofId, myOutfitsId, outfitAId, jacketsId),
+            ),
+        )
+
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitsAppearanceScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expand saved outfit card to inspect item row trash badge and Wear/Add controls.
+        val _ = composeRule.onNodeWithTag("outfit_expand_$outfitAId").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("outfit_item_trash_badge_$outfitLinkId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("outfit_item_primary_$outfitLinkId").assertExists()
+
+        // 1. Move ancestor folder (Wardrobe) into Trash -> In Trash badge appears and Wear/Add is hidden.
+        val revBeforeTrash = session.outfitsInventorySnapshot.value.linkTargetRevision
+        setInventory(
+            session,
+            session.inventory.value.copy(
+                folders = session.inventory.value.folders + (wardrobeId to wardrobe.copy(parentId = trashId)),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        val revAfterTrash = session.outfitsInventorySnapshot.value.linkTargetRevision
+        assertTrue("Expected linkTargetRevision to advance when ancestor folder moves to Trash", revAfterTrash > revBeforeTrash)
+        val _ = composeRule.onNodeWithTag("outfit_item_trash_badge_$outfitLinkId").assertExists()
+        composeRule.onNodeWithTag("outfit_item_primary_$outfitLinkId").assertDoesNotExist()
+
+        // 2. Restore ancestor folder (Wardrobe) from Trash -> In Trash badge disappears and Wear/Add returns.
+        setInventory(
+            session,
+            session.inventory.value.copy(
+                folders = session.inventory.value.folders + (wardrobeId to wardrobe.copy(parentId = rootId)),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected linkTargetRevision to advance when ancestor folder is restored from Trash",
+            session.outfitsInventorySnapshot.value.linkTargetRevision > revAfterTrash,
+        )
+        composeRule.onNodeWithTag("outfit_item_trash_badge_$outfitLinkId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("outfit_item_primary_$outfitLinkId").assertExists()
     }
 }

@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -1431,10 +1432,11 @@ internal fun InventoryPickerBrowserContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (itemAction != null) 8.dp else 10.dp),
                         ) {
+                            val stateTokens = rememberThemedControlStateTokens()
                             Icon(
                                 imageVector = iconForAssetType(item.assetType),
                                 contentDescription = null,
-                                tint = if (actionable) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.55f),
+                                tint = if (actionable) cs.primary else stateTokens.listRowDisabledIconColor,
                             )
                             Column(
                                 modifier = Modifier

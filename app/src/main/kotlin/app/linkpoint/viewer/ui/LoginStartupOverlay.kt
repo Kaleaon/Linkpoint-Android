@@ -79,6 +79,7 @@ internal fun LoginStartupOverlay(
                     host = host,
                     onOpenControls = { onNavigateOverlay(StartupOverlay.CONTROLS) },
                     onOpenDeveloperSettings = { onNavigateOverlay(StartupOverlay.DEVELOPER_SETTINGS) },
+                    onOpenSoundMixer = { onNavigateOverlay(StartupOverlay.SOUND) },
                     onEdit2dHudLayout = null,
                 )
 
