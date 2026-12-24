@@ -614,6 +614,8 @@
     <string name="offline_grid_iar_limit_folders">Архив превышает лимит папок (%1$s)</string>
     <string name="offline_grid_iar_limit_items">Архив превышает лимит предметов (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">Архив превышает лимит распакованного объёма (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Достигнут предел объёма локального хранилища ресурсов (%1$s); существующие ресурсы сохранены</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Достигнут предел количества локальных ресурсов (%1$s); существующие ресурсы сохранены</string>
     <string name="offline_grid_iar_malformed_path">Архив содержит небезопасный или некорректный путь.</string>
     <string name="offline_grid_iar_open_failed">Не удалось открыть выбранный архив .iar.</string>
     <string name="offline_grid_iar_select_folders">Выберите папки для импорта</string>
