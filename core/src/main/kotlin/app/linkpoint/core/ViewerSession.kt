@@ -16301,11 +16301,10 @@ class ViewerSession(
     // poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
     // for it. Same sentinel set the mesh/material/anim/settings/sound
     // fetchers refuse.
-    private fun isSentinelTextAssetId(assetId: UUID): Boolean =
-        assetId == Messages.NULL_UUID ||
-            assetId == FaceAppearance.BLANK_ID ||
-            AvatarTextureSlots.isInvisibleTexture(assetId) ||
-            AvatarTextureSlots.isBomSentinel(assetId)
+    private fun isSentinelTextAssetId(assetId: UUID): Boolean = assetId == Messages.NULL_UUID ||
+        assetId == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        AvatarTextureSlots.isBomSentinel(assetId)
 
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
         if (isSentinelTextAssetId(assetId)) {

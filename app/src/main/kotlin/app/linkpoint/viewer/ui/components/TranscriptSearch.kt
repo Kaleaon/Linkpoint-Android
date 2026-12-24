@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -545,7 +546,7 @@ fun InlineTranscriptSearchBar(
                                     .clip(inputShape)
                                     .background(inputCs.surfaceContainerHigh)
                                     .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
-                                    .padding(start = 12.dp, end = 2.dp)
+                                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = 2.dp)
                             },
                         ),
                     verticalAlignment = Alignment.CenterVertically,
@@ -652,12 +653,12 @@ fun InlineTranscriptSearchBar(
                                 searchInputField(
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding),
                                 )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 4.dp),
+                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
@@ -686,7 +687,12 @@ fun InlineTranscriptSearchBar(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = bottomPadding),
+                                    .padding(
+                                        start = LocalLinkpointDensity.current.screenPadding,
+                                        end = 4.dp,
+                                        top = 6.dp,
+                                        bottom = bottomPadding,
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
@@ -876,7 +882,7 @@ internal fun ImInboxFilterBar(
         singleLine = true,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .worldTextInputFocus(worldInput)
             .testTag("im_inbox_search_input"),
     )

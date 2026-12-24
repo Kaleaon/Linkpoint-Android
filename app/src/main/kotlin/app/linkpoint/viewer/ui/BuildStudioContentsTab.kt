@@ -42,6 +42,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -236,7 +237,7 @@ internal fun BuildStudioContentsTab(
             modifier = Modifier.fillMaxWidth().testTag("contents_scripts_strip"),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
@@ -475,8 +476,8 @@ internal fun BuildStudioContentsTab(
                 Row(
                     modifier =
                     Modifier.fillMaxWidth().padding(
-                        horizontal = 12.dp,
-                        vertical = 10.dp,
+                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                        vertical = LocalLinkpointDensity.current.rowVerticalPadding,
                     ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -558,8 +559,8 @@ internal fun BuildStudioContentsTab(
                     Column(
                         modifier =
                         Modifier.fillMaxWidth().padding(
-                            horizontal = 10.dp,
-                            vertical = 8.dp,
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
                         ),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {

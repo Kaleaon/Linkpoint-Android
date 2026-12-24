@@ -123,11 +123,11 @@ class SpotProjectorMaterialTest {
                     !src.contains("material.postLightingColor = vec4(projDiffuse + projSpec + projAmb, 1.0);"),
             )
         }
-        assertTrue("prim_lit.mat: writes exposed postAdd with alpha 0.0 above water", lit.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"))
-        assertTrue("prim_lit_mask.mat: writes exposed postAdd with alpha 0.0 above water", masked.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"))
+        assertTrue("prim_lit.mat: writes exposed postAdd with aerial fogFactor above water", lit.contains("material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);"))
+        assertTrue("prim_lit_mask.mat: writes exposed postAdd with aerial fogFactor above water", masked.contains("material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);"))
         assertTrue("prim_lit_blend.mat: writes exposed postAdd + waterFogAdd with alpha 0.0", blend.contains("material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);"))
         assertTrue("prim_lit_blend_2pass.mat: writes exposed postAdd + waterFogAdd with alpha 0.0", blend2Pass.contains("material.postLightingColor = vec4((postAdd + waterFogAdd) * getExposure(), 0.0);"))
-        assertTrue("terrain.mat: writes exposed postAdd with alpha 0.0 above water", terrain.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"))
+        assertTrue("terrain.mat: writes exposed postAdd with aerial fogFactor above water", terrain.contains("material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);"))
 
         // Translucent blend materials must opt into alpha-scaling for dielectric projSpec
         // and local box-probe radiance so alpha==0 cutout texels emit zero additive reflection,
