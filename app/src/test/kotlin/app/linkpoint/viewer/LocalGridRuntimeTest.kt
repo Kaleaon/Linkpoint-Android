@@ -1,15 +1,30 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.image.MinimalRgbaPngCodec
+import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.sim.LocalGridOarCodec
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.OarLimitExceededException
 import app.linkpoint.core.sim.OarLimitType
 import app.linkpoint.core.sim.OarReadLimits
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -17,6 +32,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
+import java.util.UUID
 
 class LocalGridRuntimeTest {
 
@@ -107,6 +123,130 @@ class LocalGridRuntimeTest {
             LocalGridRuntime.trimMemory(MemoryTrimTier.NORMAL)
             LocalGridRuntime.trimMemory(MemoryTrimTier.AGGRESSIVE)
             assertTrue(LocalGridRuntime.status.value is LocalGridStatus.Hosting)
+        } finally {
+            LocalGridRuntime.update(LocalGridStatus.Stopped)
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pfsImportExportAutosaveAndRecoverPreserveMetadataPbrMaterialsOverridesAndLocalTextures() {
+        val dir = Files.createTempDirectory("local-grid-runtime-pfs-v2").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+        ).start()
+        try {
+            LocalGridRuntime.update(
+                LocalGridStatus.Hosting(server.endpoint.loginUrl, shareable = false, inviteCode = null),
+                secret = "secret",
+                server = server,
+            )
+
+            val assetStore = StudioLocalAssetStore(
+                projectDir = dir.resolve("local-assets"),
+                pngCodec = MinimalRgbaPngCodec,
+                autoLoad = false,
+            )
+            val rgba = ByteArray(4 * 4 * 4) { 0x6C.toByte() }
+            val (localTexEntry, _) = assetStore.register(
+                displayName = "Local PBR Texture",
+                width = 4,
+                height = 4,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+            )
+            val expectedPng = assetStore.readPngBytes(localTexEntry.id)!!
+            val matId = UUID.fromString("11111111-2222-4333-8444-555555555555")
+            val objId = UUID.fromString("22222222-3333-4444-8555-666666666666")
+            val inspect = ObjectInspectInfo(objectId = objId, name = "Town Clock", description = "Centerpiece")
+            val script = TaskInventoryItem(
+                itemId = UUID.fromString("33333333-4444-4555-8666-777777777777"),
+                parentId = objId,
+                assetId = UUID.fromString("44444444-5555-4666-8777-888888888888"),
+                name = "ClockChime.lsl",
+                description = "Chimes hourly",
+                assetType = 10,
+                invType = 10,
+            )
+            val override = MaterialOverride(
+                metallicFactor = 0.7f,
+                roughnessFactor = 0.25f,
+                textures = listOf(localTexEntry.id),
+            )
+            val media = listOf(MediaEntry(homeUrl = "https://clock.local", currentUrl = "https://clock.local"))
+            val prim = LocalScenePrim(
+                localId = 501L,
+                name = "Town Clock",
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                sx = 2f,
+                sy = 2f,
+                sz = 4f,
+                fullId = objId,
+                materialIds = listOf(matId),
+                mediaEntries = media,
+                inspectInfo = inspect,
+                taskInventory = listOf(script),
+                faceMaterialOverrides = mapOf(0 to override),
+            )
+            val pbrMaterial = GltfMaterial(
+                metallicFactor = 0.85f,
+                roughnessFactor = 0.15f,
+                textures = mapOf(TextureSlot.BASE_COLOR to localTexEntry.id),
+            )
+            val sourceArchive = ByteArrayOutputStream().also { out ->
+                val _ = PrimforgeProjectCodec.write(
+                    project = PrimforgeProject(
+                        manifest = PfsManifest(projectName = "Town Square"),
+                        regionName = LocalGridServer.REGION_NAME,
+                        prims = listOf(prim),
+                        pbrMaterials = mapOf(matId to pbrMaterial),
+                        assets = mapOf(
+                            localTexEntry.id to PfsBundledAsset(
+                                id = localTexEntry.id,
+                                extension = "png",
+                                bytes = expectedPng,
+                                kind = PfsAssetKind.TEXTURE,
+                            ),
+                        ),
+                    ),
+                    output = out,
+                )
+            }.toByteArray()
+
+            // 1. Import into LocalGridRuntime and verify exportPfs retains PBR materials & assets.
+            val imported = LocalGridRuntime.importPfs(ByteArrayInputStream(sourceArchive))
+            assertEquals(1, imported.project.prims.size)
+            assertTrue(matId in imported.project.pbrMaterials)
+
+            val reExportedBytes = ByteArrayOutputStream()
+            val exportRes = LocalGridRuntime.exportPfs(reExportedBytes, projectName = "Town Square Re-Export")
+            assertEquals(1, exportRes.primCount)
+            assertTrue(exportRes.assetCount >= 2)
+            val reParsed = PrimforgeProjectCodec.read(ByteArrayInputStream(reExportedBytes.toByteArray()))
+            assertEquals(prim, reParsed.project.prims.single())
+            assertTrue(matId in reParsed.project.pbrMaterials)
+            assertArrayEquals(expectedPng, reParsed.project.assets[localTexEntry.id]?.bytes)
+
+            // 2. Autosave and recoverProject preserve full metadata, PBR materials, and assets.
+            val autosaved = LocalGridRuntime.autosaveProject(
+                filesDir = dir,
+                projectName = "Town Square Autosave",
+                textureStore = assetStore,
+            )
+            assertEquals(1, autosaved.primCount)
+            assertTrue(autosaved.assetCount >= 2)
+
+            val recovered = LocalGridRuntime.recoverProject(filesDir = dir)
+            assertNotNull(recovered.project)
+            assertEquals(prim, recovered.project!!.prims.single())
+            assertTrue(matId in recovered.project!!.pbrMaterials)
+            assertArrayEquals(expectedPng, recovered.project!!.assets[localTexEntry.id]?.bytes)
         } finally {
             LocalGridRuntime.update(LocalGridStatus.Stopped)
             server.close()

@@ -16,6 +16,9 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.image.LocalTextureStore
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.sim.LocalGridAccountInfo
 import app.linkpoint.core.sim.LocalGridAccountStore
 import app.linkpoint.core.sim.LocalGridOarCodec
@@ -25,6 +28,7 @@ import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.OarExportResult
 import app.linkpoint.core.sim.OarImportResult
 import app.linkpoint.core.sim.OarReadLimits
+import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsExportResult
 import app.linkpoint.core.sim.PfsImportResult
 import app.linkpoint.core.sim.PfsManifest
@@ -53,6 +57,7 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.security.SecureRandom
 import java.util.Collections
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
@@ -86,11 +91,19 @@ object LocalGridRuntime {
 
     @Volatile private var activeServer: LocalGridServer? = null
 
+    @Volatile private var retainedPbrMaterials: Map<UUID, GltfMaterial> = emptyMap()
+
+    @Volatile private var retainedAssets: Map<UUID, PfsBundledAsset> = emptyMap()
+
     internal fun activeSecret(): String? = secret
 
     internal fun update(status: LocalGridStatus, secret: String? = null, server: LocalGridServer? = null) {
         this.secret = if (status is LocalGridStatus.Hosting) secret else null
         this.activeServer = if (status is LocalGridStatus.Hosting) server else null
+        if (status !is LocalGridStatus.Hosting) {
+            retainedPbrMaterials = emptyMap()
+            retainedAssets = emptyMap()
+        }
         mutableStatus.value = status
     }
 
@@ -186,20 +199,73 @@ object LocalGridRuntime {
         clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
     )
 
+    private fun retainProjectResources(project: PrimforgeProject) {
+        retainedPbrMaterials = project.pbrMaterials.toMap()
+        retainedAssets = project.assets.toMap()
+    }
+
+    private fun buildProjectSnapshot(
+        projectName: String,
+        prims: List<LocalScenePrim>,
+        pbrMaterials: Map<UUID, GltfMaterial>,
+        assets: Map<UUID, PfsBundledAsset>,
+        textureStore: LocalTextureStore?,
+    ): PrimforgeProject {
+        val mergedPbrMaterials = LinkedHashMap<UUID, GltfMaterial>(retainedPbrMaterials.size + pbrMaterials.size)
+        mergedPbrMaterials.putAll(retainedPbrMaterials)
+        mergedPbrMaterials.putAll(pbrMaterials)
+
+        val localTextureAssets = if (textureStore != null) {
+            LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+                prims = prims,
+                textureStore = textureStore,
+                pbrMaterials = mergedPbrMaterials,
+            )
+        } else {
+            emptyMap()
+        }
+        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
+            retainedAssets.size + assets.size + localTextureAssets.size,
+        )
+        mergedAssets.putAll(retainedAssets)
+        mergedAssets.putAll(assets)
+        mergedAssets.putAll(localTextureAssets)
+
+        return PrimforgeProject(
+            manifest = PfsManifest(projectName = projectName),
+            regionName = LocalGridServer.REGION_NAME,
+            prims = prims,
+            pbrMaterials = mergedPbrMaterials,
+            assets = mergedAssets,
+        )
+    }
+
     fun exportPfs(
         output: OutputStream,
         projectName: String = LocalGridServer.REGION_NAME,
+        pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
+        assets: Map<UUID, PfsBundledAsset> = emptyMap(),
+        textureStore: LocalTextureStore? = null,
     ): PfsExportResult {
         val running = activeServer
+        val prims = running?.sceneObjectsSnapshot().orEmpty()
+        val snapshot = buildProjectSnapshot(
+            projectName = projectName,
+            prims = prims,
+            pbrMaterials = pbrMaterials,
+            assets = assets,
+            textureStore = textureStore,
+        )
         return if (running != null) {
-            running.exportPfs(output = output, projectName = projectName)
+            running.exportPfs(
+                output = output,
+                projectName = projectName,
+                pbrMaterials = snapshot.pbrMaterials,
+                assets = snapshot.assets,
+            )
         } else {
             PrimforgeProjectCodec.write(
-                project = PrimforgeProject(
-                    manifest = PfsManifest(projectName = projectName),
-                    regionName = LocalGridServer.REGION_NAME,
-                    prims = emptyList(),
-                ),
+                project = snapshot,
                 output = output,
             )
         }
@@ -210,11 +276,13 @@ object LocalGridRuntime {
         limits: PfsReadLimits = DeviceTierDefaults.STANDARD.pfsReadLimits,
     ): PfsImportResult {
         val running = activeServer
-        return if (running != null) {
+        val result = if (running != null) {
             running.importPfs(input = input, limits = limits)
         } else {
             PrimforgeProjectCodec.read(input = input, limits = limits)
         }
+        retainProjectResources(result.project)
+        return result
     }
 
     private val autosaveLock = Any()
@@ -223,12 +291,17 @@ object LocalGridRuntime {
         filesDir: File,
         projectName: String = LocalGridServer.REGION_NAME,
         tierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+        pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
+        assets: Map<UUID, PfsBundledAsset> = emptyMap(),
+        textureStore: LocalTextureStore? = null,
     ): PfsExportResult = synchronized(autosaveLock) {
         val store = studioProjectStore(filesDir, tierDefaults)
-        val project = PrimforgeProject(
-            manifest = PfsManifest(projectName = projectName),
-            regionName = LocalGridServer.REGION_NAME,
+        val project = buildProjectSnapshot(
+            projectName = projectName,
             prims = sceneObjects(),
+            pbrMaterials = pbrMaterials,
+            assets = assets,
+            textureStore = textureStore,
         )
         store.saveAtomic(project, clearJournal = true)
     }
@@ -245,9 +318,12 @@ object LocalGridRuntime {
         val result = studioProjectStore(filesDir, tierDefaults).openWithRecovery(
             limits = tierDefaults.pfsReadLimits,
         )
-        val recoveredPrims = result.project?.prims.orEmpty()
-        if (recoveredPrims.isNotEmpty()) {
-            activeServer?.replaceSceneObjects(recoveredPrims)
+        val recoveredProject = result.project
+        if (recoveredProject != null) {
+            retainProjectResources(recoveredProject)
+            if (recoveredProject.prims.isNotEmpty()) {
+                activeServer?.replaceSceneObjects(recoveredProject.prims)
+            }
         }
         return result
     }
