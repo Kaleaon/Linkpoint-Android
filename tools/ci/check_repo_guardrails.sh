@@ -3195,6 +3195,250 @@ else
   end
 end
 
+# 12. Enforce physical-device-lab.yml build-vs-FTL-dispatch isolation, environment, main-only gate, input validation, and OIDC credential shredding.
+unless ruleset_only
+  pdl_wf_path = File.join(repo_root, ".github", "workflows", "physical-device-lab.yml")
+  if !File.file?(pdl_wf_path)
+    errors << "physical-device-lab.yml: missing workflow file"
+  else
+    pdl_wf = YAML.safe_load(File.read(pdl_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+    if !pdl_wf.is_a?(Hash)
+      errors << "physical-device-lab.yml: invalid YAML mapping"
+    else
+      pdl_raw_triggers = pdl_wf.key?("on") ? pdl_wf["on"] : pdl_wf[true]
+      pdl_trigger_names = case pdl_raw_triggers
+                          when Hash then pdl_raw_triggers.keys.map(&:to_s)
+                          when Array then pdl_raw_triggers.map(&:to_s)
+                          when String then [pdl_raw_triggers]
+                          else []
+                          end
+      %w[schedule workflow_dispatch].each do |req_trigger|
+        unless pdl_trigger_names.include?(req_trigger)
+          errors << "physical-device-lab.yml: must declare #{req_trigger} trigger (got #{pdl_trigger_names.inspect})"
+        end
+      end
+      %w[pull_request pull_request_target].each do |forbidden_trigger|
+        if pdl_trigger_names.include?(forbidden_trigger)
+          errors << "physical-device-lab.yml: must not declare #{forbidden_trigger} trigger"
+        end
+      end
+
+      pdl_top_perms = pdl_wf["permissions"]
+      unless pdl_top_perms.is_a?(Hash) && pdl_top_perms == { "contents" => "read" }
+        errors << "physical-device-lab.yml: top-level permissions must be strictly {contents: read} (got #{pdl_top_perms.inspect})"
+      end
+
+      pdl_jobs = pdl_wf["jobs"]
+      if !pdl_jobs.is_a?(Hash) || pdl_jobs.empty?
+        errors << "physical-device-lab.yml: missing jobs mapping"
+      else
+        expected_build_jobs = {
+          "build-instrumentation-apks" => "-Plinkpoint.debugAbis=arm64-v8a",
+          "build-benchmark-apks" => "-Plinkpoint.benchmarkAbis=arm64-v8a"
+        }
+        expected_ftl_jobs = {
+          "ftl-instrumentation" => "build-instrumentation-apks",
+          "ftl-macrobenchmark" => "build-benchmark-apks",
+          "ftl-baseline-profile" => "build-benchmark-apks"
+        }
+        expected_report_jobs = {
+          "report-instrumentation" => "ftl-instrumentation",
+          "report-macrobenchmark" => "ftl-macrobenchmark"
+        }
+
+        (expected_build_jobs.keys + expected_ftl_jobs.keys + expected_report_jobs.keys).each do |req_job|
+          unless pdl_jobs[req_job].is_a?(Hash)
+            errors << "physical-device-lab.yml: missing required job #{req_job}"
+          end
+        end
+
+        check_pdl_no_secrets = lambda do |node, path_label|
+          case node
+          when Hash
+            node.each { |k, v| check_pdl_no_secrets.call(v, "#{path_label}.#{k}") }
+          when Array
+            node.each_with_index { |item, idx| check_pdl_no_secrets.call(item, "#{path_label}[#{idx}]") }
+          when String
+            if node.match?(/\bsecrets\s*(?:\.|\[)/)
+              errors << "physical-device-lab.yml (#{path_label}): unprivileged job must not reference secrets.*"
+            end
+          end
+        end
+
+        pdl_jobs.each do |job_id, job|
+          next unless job.is_a?(Hash)
+
+          job_id_s = job_id.to_s
+          job_perms = job["permissions"]
+          grants_id_token = job_perms.is_a?(Hash) && job_perms["id-token"].to_s.strip == "write"
+          is_ftl_job = grants_id_token || expected_ftl_jobs.key?(job_id_s)
+          job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
+
+          if is_ftl_job
+            unless job_perms.is_a?(Hash) && job_perms == { "contents" => "read", "id-token" => "write" }
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch permissions must be strictly {contents: read, id-token: write} (got #{job_perms.inspect})"
+            end
+
+            raw_env = job["environment"]
+            env_name = raw_env.is_a?(Hash) ? raw_env["name"].to_s.strip : raw_env.to_s.strip
+            unless env_name == "physical-device-lab"
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must target environment: physical-device-lab (got #{raw_env.inspect})"
+            end
+
+            job_if = job["if"].to_s.strip
+            unless job_if.include?("github.repository == '\''Kaleaon/Linkpoint-Android'\''") &&
+                   job_if.include?("github.ref == '\''refs/heads/main'\''")
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must guard with github.repository == '\''Kaleaon/Linkpoint-Android'\'' and github.ref == '\''refs/heads/main'\'' (got #{job["if"].inspect})"
+            end
+            if job_if.match?(/workflow_dispatch[^\n&]*\|\|[^\n&]*refs\/heads\/main|refs\/heads\/main[^\n&]*\|\|[^\n&]*workflow_dispatch/)
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must not allow workflow_dispatch to bypass refs/heads/main (got #{job["if"].inspect})"
+            end
+
+            if expected_ftl_jobs.key?(job_id_s)
+              raw_needs = job["needs"]
+              needs_list = case raw_needs
+                           when Array then raw_needs.map(&:to_s)
+                           when String then [raw_needs]
+                           else []
+                           end
+              req_build = expected_ftl_jobs[job_id_s]
+              unless needs_list.include?(req_build)
+                errors << "physical-device-lab.yml (job #{job_id_s}): must declare needs including #{req_build} (got #{raw_needs.inspect})"
+              end
+            end
+
+            if job_id_s == "ftl-baseline-profile" && !job_if.include?("needs.build-benchmark-apks.outputs.run_baseline_profile == '\''true'\''")
+              errors << "physical-device-lab.yml (job #{job_id_s}): must enforce weekly Sunday schedule gate via needs.build-benchmark-apks.outputs.run_baseline_profile == '\''true'\''"
+            end
+
+            has_pinned_download = false
+            has_model_validation = false
+            has_os_validation = false
+            has_timeout_validation = false
+            has_umask_before_oidc = false
+            has_always_shred = false
+
+            job_steps.each_with_index do |step, idx|
+              next unless step.is_a?(Hash)
+
+              step_label = step["name"] || "step ##{idx + 1}"
+              uses = step["uses"].to_s.strip
+              run_script = step["run"].to_s
+              uncommented_run = run_script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+
+              if uses.start_with?("actions/checkout@")
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): id-token: write job must not run actions/checkout"
+              end
+              if uncommented_run.match?(/(?:^|\s)\.\/gradlew(?:\s|$)/)
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): id-token: write job must not invoke ./gradlew"
+              end
+              if uncommented_run.match?(/tools\/ci\/[A-Za-z0-9_.-]+\.py/)
+                errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): id-token: write job must not execute repository Python scripts"
+              end
+
+              if uses.start_with?("actions/download-artifact@")
+                if uses =~ /\Aactions\/download-artifact@[0-9a-f]{40}\z/
+                  has_pinned_download = true
+                else
+                  errors << "physical-device-lab.yml (job #{job_id_s}, #{step_label.inspect}): actions/download-artifact must be pinned to a 40-character commit SHA (got #{uses.inspect})"
+                end
+              end
+
+              non_echo_run = uncommented_run.lines.reject { |line| line.lstrip.start_with?("echo ") }.join
+              if non_echo_run.match?(/DEVICE_MODEL[^\n]*=~\s*\^\[a-zA-Z0-9\._-\]\{1,64\}\$/)
+                has_model_validation = true
+              end
+              if non_echo_run.match?(/DEVICE_OS_VERSION[^\n]*=~\s*\^\[0-9\]\{2,3\}\$/)
+                has_os_validation = true
+              end
+              if non_echo_run.match?(/DEVICE_TIMEOUT[^\n]*=~\s*\^\(\[1-9\]\|\[1-3\]\[0-9\]\|4\[0-5\]\)m\$/)
+                has_timeout_validation = true
+              end
+
+              if uncommented_run.include?("github-oidc-token.txt") && uncommented_run.include?("gcp-wif-cred.json")
+                umask_idx = uncommented_run.index("umask 077")
+                token_idx = uncommented_run.index("github-oidc-token.txt")
+                if umask_idx && token_idx && umask_idx < token_idx
+                  has_umask_before_oidc = true
+                end
+              end
+
+              step_if = step["if"].to_s.strip
+              if step_if.match?(/\A(?:\$\{\{\s*)?always\(\)(?:\s*\}\})?\z/) &&
+                 uncommented_run.include?("github-oidc-token.txt") &&
+                 uncommented_run.include?("gcp-wif-cred.json") &&
+                 uncommented_run.include?("shred -u -z -n 3") &&
+                 uncommented_run.include?("rm -f")
+                has_always_shred = true
+              end
+            end
+
+            unless has_pinned_download
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must download APK artifacts via SHA-pinned actions/download-artifact"
+            end
+            unless has_model_validation && has_os_validation && has_timeout_validation
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must validate DEVICE_MODEL, DEVICE_OS_VERSION, and DEVICE_TIMEOUT before invoking gcloud"
+            end
+            unless has_umask_before_oidc
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must set umask 077 before creating temporary OIDC/WIF credential files"
+            end
+            unless has_always_shred
+              errors << "physical-device-lab.yml (job #{job_id_s}): FTL dispatch job must shred github-oidc-token.txt and gcp-wif-cred.json in an if: always() step with shred -u -z -n 3 and rm -f fallback"
+            end
+          else
+            unless job_perms.is_a?(Hash) && job_perms == { "contents" => "read" }
+              errors << "physical-device-lab.yml (job #{job_id_s}): unprivileged job permissions must be strictly {contents: read} (got #{job_perms.inspect})"
+            end
+            if job.key?("environment")
+              errors << "physical-device-lab.yml (job #{job_id_s}): unprivileged job must not target an environment (got #{job["environment"].inspect})"
+            end
+            check_pdl_no_secrets.call(job, "job #{job_id_s}")
+
+            if expected_build_jobs.key?(job_id_s)
+              expected_abi_flag = expected_build_jobs[job_id_s]
+              build_scripts = job_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+              unless build_scripts.include?(expected_abi_flag) && build_scripts.include?("--dependency-verification=strict")
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must invoke Gradle with #{expected_abi_flag} and --dependency-verification=strict"
+              end
+              apk_uploads = job_steps.select { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@") }
+              if apk_uploads.empty?
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must upload compiled APKs via actions/upload-artifact"
+              else
+                apk_uploads.each do |up|
+                  with_cfg = up["with"].is_a?(Hash) ? up["with"] : {}
+                  overwrite = with_cfg["overwrite"]
+                  unless overwrite == true || overwrite.to_s.strip.downcase == "true"
+                    errors << "physical-device-lab.yml (job #{job_id_s}): APK actions/upload-artifact must set overwrite: true"
+                  end
+                  if with_cfg["name"].to_s.include?("github.run_attempt")
+                    errors << "physical-device-lab.yml (job #{job_id_s}): cross-job APK artifact name must be run-scoped without github.run_attempt"
+                  end
+                end
+              end
+            end
+
+            if expected_report_jobs.key?(job_id_s)
+              req_ftl = expected_report_jobs[job_id_s]
+              raw_needs = job["needs"]
+              needs_list = case raw_needs
+                           when Array then raw_needs.map(&:to_s)
+                           when String then [raw_needs]
+                           else []
+                           end
+              unless needs_list.include?(req_ftl)
+                errors << "physical-device-lab.yml (job #{job_id_s}): report job must declare needs including #{req_ftl} (got #{raw_needs.inspect})"
+              end
+              unless job_steps.any? { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/download-artifact@") }
+                errors << "physical-device-lab.yml (job #{job_id_s}): report job must download raw FTL results via actions/download-artifact"
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
 unless errors.empty?
   errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
   exit 1
