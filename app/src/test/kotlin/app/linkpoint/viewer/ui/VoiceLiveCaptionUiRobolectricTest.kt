@@ -727,4 +727,123 @@ class VoiceLiveCaptionUiRobolectricTest {
         composeRule.onNodeWithTag("voice_captions_model_download_dismiss").assertIsDisplayed()
         composeRule.onNodeWithTag("voice_caption_line_7").assertIsDisplayed()
     }
+
+    @Test
+    fun captionOverlayClampsCompactLandscapeDragAndTopDetentBelowTopChrome() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val density = context.resources.displayMetrics.density
+        val compactBounds = computeVoiceCaptionVerticalBounds(
+            viewportHeightDp = 360.dp,
+            topChromeClearanceDp = 64.dp,
+            topBannerHeightDp = 48.dp,
+            bottomChatBarHeightDp = 56.dp,
+            captionHeightDp = 96.dp,
+            bottomPaddingDp = 6.dp,
+            interItemSpacingDp = 4.dp,
+        )
+        var lastPersistedFraction: Float? = null
+        var lastReportedOffsetPx: Int? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 198.dp),
+                ) {
+                    VoiceLiveCaptionOverlayContent(
+                        state = VoiceCaptionState(supported = true, enabled = true, active = true),
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onHideCaptions = {},
+                        verticalBounds = compactBounds,
+                        onVerticalOffsetFractionChange = { lastPersistedFraction = it },
+                        onOffsetYPxChanged = { lastReportedOffsetPx = it },
+                    )
+                }
+            }
+        }
+
+        val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
+        val positionButton = composeRule.onNodeWithTag("voice_captions_position_button")
+        val initialY = overlay.fetchSemanticsNode().positionInRoot.y
+        val expectedMinOffsetPx = compactBounds.minOffsetDp * density
+        val topSafeBoundaryPx = (64f + 48f + HUD_SLOT_VERTICAL_GUTTER.value) * density
+
+        // Aggressive upward drag must clamp cleanly at compactBounds.minOffsetDp (below top chrome + banner).
+        overlay.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -320f * density))
+            up()
+        }
+        composeRule.waitForIdle()
+        val draggedY = overlay.fetchSemanticsNode().positionInRoot.y
+        assertEquals(initialY + expectedMinOffsetPx, draggedY, 2f)
+        assertTrue(
+            "Expected dragged caption top ($draggedY) >= top safe boundary ($topSafeBoundaryPx)",
+            draggedY >= topSafeBoundaryPx - 2f,
+        )
+        assertNotNull(lastPersistedFraction)
+        assertEquals(-1f, lastPersistedFraction!!, 0.02f)
+        assertNotNull(lastReportedOffsetPx)
+        assertEquals(expectedMinOffsetPx, lastReportedOffsetPx!!.toFloat(), 2f)
+
+        // Reset via cycling: TOP -> BOTTOM -> DEFAULT -> MIDDLE -> TOP.
+        positionButton.performClick() // BOTTOM
+        positionButton.performClick() // DEFAULT
+        positionButton.performClick() // MIDDLE
+        positionButton.performClick() // TOP
+        composeRule.waitForIdle()
+        val topDetentY = overlay.fetchSemanticsNode().positionInRoot.y
+        assertEquals(initialY + expectedMinOffsetPx, topDetentY, 2f)
+        assertTrue(topDetentY >= topSafeBoundaryPx - 2f)
+    }
+
+    @Test
+    fun captionOverlayRestoresPersistedNormalizedOffsetAcrossViewportBoundsChanges() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val density = context.resources.displayMetrics.density
+        val portraitBounds = VoiceCaptionVerticalBounds(minOffsetDp = -260f, maxOffsetDp = 24f)
+        val landscapeBounds = VoiceCaptionVerticalBounds(minOffsetDp = -80f, maxOffsetDp = 24f)
+        var activeBounds by mutableStateOf(portraitBounds)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 300.dp),
+                ) {
+                    VoiceLiveCaptionOverlayContent(
+                        state = VoiceCaptionState(
+                            supported = true,
+                            enabled = true,
+                            active = true,
+                            verticalOffsetFraction = -0.5f,
+                        ),
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onHideCaptions = {},
+                        verticalBounds = activeBounds,
+                    )
+                }
+            }
+        }
+
+        val overlay = composeRule.onNodeWithTag("voice_live_caption_overlay")
+        val baseY = 300f * density
+
+        // In portrait, -0.5f restores to -130dp.
+        assertEquals(baseY - 130f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+
+        // Simulated rotation to compact landscape scales -0.5f to -40dp.
+        composeRule.runOnIdle { activeBounds = landscapeBounds }
+        composeRule.waitForIdle()
+        assertEquals(baseY - 40f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+
+        // Rotating back to portrait restores -130dp.
+        composeRule.runOnIdle { activeBounds = portraitBounds }
+        composeRule.waitForIdle()
+        assertEquals(baseY - 130f * density, overlay.fetchSemanticsNode().positionInRoot.y, 2f)
+    }
 }
