@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1677,6 +1676,41 @@ internal fun Modifier.compactTabFullLabelSemantics(
 }
 
 /**
+ * Returns true when [destination]'s [NavDestination.railLabelRes] is an abbreviated or symbolic
+ * form of [NavDestination.labelRes] (such as `Inv`, `Muted`, or `L$`) that needs the full
+ * localized name attached for TalkBack, as opposed to longer or distinct rail labels such as
+ * `3D World` or `Friends`.
+ */
+internal fun hasAbbreviatedRailLabel(destination: NavDestination): Boolean = when (destination) {
+    NavDestination.INVENTORY,
+    NavDestination.MUTE_LIST,
+    NavDestination.TRANSACTIONS,
+    -> destination.railLabelRes != destination.labelRes
+
+    else -> false
+}
+
+/**
+ * Preserves the full localized destination name ([NavDestination.labelRes]) in TalkBack semantics
+ * whenever a navigation rail tab displays an abbreviated [NavDestination.railLabelRes], while
+ * leaving non-abbreviated rail labels (`3D World`, `Friends`) and child badge semantics intact.
+ */
+@Composable
+internal fun Modifier.railTabFullLabelSemantics(
+    destination: NavDestination,
+): Modifier {
+    if (!hasAbbreviatedRailLabel(destination)) {
+        return this
+    }
+    val railLabel = stringResource(destination.railLabelRes)
+    val fullLabel = stringResource(destination.labelRes)
+    if (railLabel.equals(fullLabel, ignoreCase = true)) {
+        return this
+    }
+    return semantics { contentDescription = fullLabel }
+}
+
+/**
  * Resolves a [NavDestination]'s localized label from `strings_shell.xml` and applies [casing].
  *
  * Non-scrollable narrow compact bars (`< 400.dp`, or `< 480.dp` for monospace/Terminal bars)
@@ -1756,8 +1790,40 @@ internal fun ShellTabBadge(
     }
 }
 
+private val SHELL_TAB_BADGE_MIN_HEIGHT: Dp = 16.dp
+private val SHELL_TAB_BADGE_BASE_TOP_CLEARANCE: Dp = 5.dp
+private val SHELL_TAB_BADGE_END_CLEARANCE: Dp = 8.dp
+
+/**
+ * Reserved clearance inside [ShellBadgedTabIcon] so [ShellTabBadge] stays within the icon container
+ * and clipped [ShellTabSurface] boundaries without relying on unguarded negative offsets.
+ */
+@Immutable
+internal data class ShellTabBadgeClearance(
+    val top: Dp,
+    val end: Dp,
+)
+
+/**
+ * Computes reserved top and end clearance for [ShellTabBadge], scaling top clearance with effective
+ * [fontScale] as the badge grows taller than its `16.dp` minimum height.
+ */
+internal fun resolveShellTabBadgeClearance(
+    fontScale: Float = 1f,
+): ShellTabBadgeClearance {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val badgeHeightGrowth = (SHELL_TAB_BADGE_MIN_HEIGHT * (safeFontScale - 1f)).coerceAtLeast(0.dp)
+    return ShellTabBadgeClearance(
+        top = SHELL_TAB_BADGE_BASE_TOP_CLEARANCE + badgeHeightGrowth * 0.5f,
+        end = SHELL_TAB_BADGE_END_CLEARANCE,
+    )
+}
+
 /**
  * Renders a primary navigation tab icon with an optional top-end [ShellTabBadge] overlay.
+ *
+ * When [badgeCount] is positive, top and end clearance is reserved inside the container so the
+ * badge remains inside clipped [ShellTabSurface] boundaries across default and enlarged font scales.
  */
 @Composable
 internal fun ShellBadgedTabIcon(
@@ -1768,6 +1834,12 @@ internal fun ShellBadgedTabIcon(
     iconSize: Dp = 20.dp,
     active: Boolean = false,
 ) {
+    val showBadge = badgeCount > 0
+    val clearance = if (showBadge) {
+        resolveShellTabBadgeClearance(currentEffectiveFontScale())
+    } else {
+        null
+    }
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
@@ -1776,16 +1848,22 @@ internal fun ShellBadgedTabIcon(
             imageVector = destination.icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(iconSize),
+            modifier = Modifier
+                .then(
+                    if (clearance != null) {
+                        Modifier.padding(top = clearance.top, end = clearance.end)
+                    } else {
+                        Modifier
+                    },
+                )
+                .size(iconSize),
         )
-        if (badgeCount > 0) {
+        if (showBadge) {
             ShellTabBadge(
                 count = badgeCount,
                 destination = destination,
                 active = active,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 8.dp, y = (-5).dp),
+                modifier = Modifier.align(Alignment.TopEnd),
             )
         }
     }
