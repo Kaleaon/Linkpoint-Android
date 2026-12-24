@@ -592,7 +592,15 @@ class LitShaderContractTest {
     }
 
     @Test
-    fun allShadowCastingMaterialSourcesKeepVsmVariantUnfiltered() {
+    fun extendedPbrShadersStayWithinFeatureLevelOneSamplerBudget() {
+        for (name in listOf("prim_lit_ext", "prim_lit_ext_mask", "prim_lit_ext_blend")) {
+            val header = extractMaterialHeaderBlock(mat("$name.mat"))
+            val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(header).count()
+            assertEquals("$name.mat must retain exactly nine user samplers", 9, samplerCount)
+        }
+    }
+
+ {
         val shadowCastingMaterials = listOf(
             "prim",
             "prim_mask",
