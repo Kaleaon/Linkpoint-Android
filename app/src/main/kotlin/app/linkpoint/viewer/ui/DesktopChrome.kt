@@ -76,6 +76,7 @@ import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopDockAlignment
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -325,15 +326,16 @@ internal fun DesktopWorkspaceShell(
 /**
  * Resolves the bar border for [DesktopMenuBar] and [DesktopTaskbar].
  * Omits the flat border under sharp retro [SurfaceTreatment.BEVEL] packs (`WIN95_CLASSIC`,
- * `WINAMP_CLASSIC`) so the 0dp 3D bevel frame remains unobstructed; otherwise prefers the
- * contrast-verified [ResolvedLook.panelBorder] and falls back to [ResolvedLook.borderStroke]
- * when a layout pack defines no panel border.
+ * `WINAMP_CLASSIC`) so the 0dp 3D bevel frame remains unobstructed, and under borderless
+ * [CardStyle.TONAL] packs (`M3_EXPRESSIVE`) whose [ResolvedLook.panelBorder] is `null`;
+ * otherwise prefers the contrast-verified [ResolvedLook.panelBorder] and falls back to
+ * [ResolvedLook.borderStroke] when a non-tonal layout pack defines no panel border.
  */
 internal fun resolveDesktopBarBorder(
     look: ResolvedLook,
     fallbackColor: Color,
     isSharpBevel: Boolean = LookResolver.isSharpBevel(LayoutPacks.byKey(look.layoutKey)),
-): BorderStroke? = if (isSharpBevel) {
+): BorderStroke? = if (isSharpBevel || (look.look.card == CardStyle.TONAL && look.panelBorder == null)) {
     null
 } else {
     look.panelBorder ?: look.borderStroke(fallbackColor)
@@ -424,6 +426,9 @@ internal fun DesktopMenuBar(
     } else {
         null
     }
+    val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
     val baseBarColors = resolveDesktopBarForegroundColors(
         surfaceTreatment = state.look.surfaceTreatment,
         barContainerColor = barContainerColor,
@@ -433,6 +438,9 @@ internal fun DesktopMenuBar(
         glassEnabled = glassEnabled,
         frostedAlpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+        paletteOverlayColor = overlayColor,
+        paletteOverlayOpacity = overlayOpacity,
+        paletteOverlayBlendMode = overlayBlendMode,
     )
     val barColors = if (aquaMenuColors != null) {
         baseBarColors.copy(
@@ -1013,6 +1021,9 @@ internal fun DesktopTaskbar(
         isGlossTreatment || isAquaPorcelain || useFrostedGlass -> cs.surfaceContainerHigh
         else -> cs.surfaceContainer
     }
+    val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
     val barColors = resolveDesktopBarForegroundColors(
         surfaceTreatment = state.look.surfaceTreatment,
         barContainerColor = barContainerColor,
@@ -1022,6 +1033,9 @@ internal fun DesktopTaskbar(
         glassEnabled = glassEnabled,
         frostedAlpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+        paletteOverlayColor = overlayColor,
+        paletteOverlayOpacity = overlayOpacity,
+        paletteOverlayBlendMode = overlayBlendMode,
     )
     val barBorder = if (isGloss || useFrostedGlass) {
         null

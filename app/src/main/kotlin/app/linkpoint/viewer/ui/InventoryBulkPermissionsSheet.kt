@@ -44,6 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -423,12 +424,13 @@ internal fun InventoryBulkPermissionsSheet(
 
             // Pinned Footer Bar
             ThemedHorizontalDivider()
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = {

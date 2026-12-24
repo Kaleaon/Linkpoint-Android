@@ -34,6 +34,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -178,7 +179,10 @@ internal fun GroupNoticeCard(
                         }
                         if (notice.attachmentState == NoticeAttachmentState.AVAILABLE) {
                             val onSecondaryContainer = MaterialTheme.colorScheme.onSecondaryContainer
-                            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                            ThemedFlowActionRow(
+                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            ) {
                                 ThemedButton(
                                     onClick = { host.session.acceptGroupNoticeAttachment(notice) },
                                     modifier = Modifier

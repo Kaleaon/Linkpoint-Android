@@ -100,6 +100,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -163,11 +164,17 @@ fun VoiceCockpitPill(
     modifier: Modifier = Modifier,
     minHeight: Dp = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
     itemSpacing: Dp = 6.dp,
+    iconOnly: Boolean = false,
 ) {
-    val pillMinSize = Modifier.defaultMinSize(
-        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-        minHeight = minHeight.coerceAtLeast(AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
-    )
+    val effectiveMinHeight = minHeight.coerceAtLeast(AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+    val pillMinSize = if (iconOnly) {
+        Modifier.size(effectiveMinHeight)
+    } else {
+        Modifier.defaultMinSize(
+            minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+            minHeight = effectiveMinHeight,
+        )
+    }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val voice = host.session.voice
@@ -270,10 +277,12 @@ fun VoiceCockpitPill(
         audioFocusSuspended = audioFocusSuspended,
     )
 
-    Row(
+    ThemedFlowActionRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalSpacing = itemSpacing,
+        verticalSpacing = itemSpacing,
+        itemVerticalAlignment = Alignment.CenterVertically,
+        fillMaxWidth = false,
     ) {
         if (directHoldToTalk) {
             val pack = LocalLinkpointLayout.current
@@ -329,6 +338,7 @@ fun VoiceCockpitPill(
                 )
             }
             val displayLabel = if (pack.uppercaseHeaders) holdLabel.uppercase() else holdLabel
+            val holdIcon = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff
             ThemedHoldActionButton(
                 active = pttActive,
                 onHoldStart = { voice.setUserPttState(true) },
@@ -343,32 +353,45 @@ fun VoiceCockpitPill(
                 pointerInputKey = voice,
                 modifier = pillMinSize.testTag("voice_cockpit_pill"),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
-                ) {
-                    Icon(
-                        imageVector = if (pttActive) LinkpointIcons.Media.VoiceMic else Icons.Filled.MicOff,
-                        contentDescription = null,
-                        tint = fg,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = displayLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = resolvedLook.hudChipLabelFontFamily,
-                            fontWeight = if (pttActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
-                                FontWeight.Bold
-                            } else {
-                                FontWeight.SemiBold
-                            },
-                            letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
-                        ),
-                        color = fg,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (iconOnly) {
+                    Box(
+                        modifier = Modifier.size(effectiveMinHeight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = holdIcon,
+                            contentDescription = null,
+                            tint = fg,
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
+                    ) {
+                        Icon(
+                            imageVector = holdIcon,
+                            contentDescription = null,
+                            tint = fg,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = displayLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = resolvedLook.hudChipLabelFontFamily,
+                                fontWeight = if (pttActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                                    FontWeight.Bold
+                                } else {
+                                    FontWeight.SemiBold
+                                },
+                                letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
+                            ),
+                            color = fg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         } else {
@@ -385,105 +408,130 @@ fun VoiceCockpitPill(
                         .testTag("voice_cockpit_error_status"),
                 )
             }
-            ThemedHudChip(
-                label = label,
-                icon = icon,
-                enabled = pillEnabled,
-                checked = voiceState == VoiceSessionState.CONNECTED && !audioFocusSuspended,
-                contentDescription = if (isAudioFocusSuspended) pausedResumeCd else null,
-                stateDescription = when {
-                    channelBusy -> stringResource(R.string.social_voice_state_connecting)
+            val voiceStateDesc = when {
+                channelBusy -> stringResource(R.string.social_voice_state_connecting)
 
-                    channelError != null -> channelError
+                channelError != null -> channelError
 
-                    voiceState == VoiceSessionState.CONNECTED -> when {
-                        audioFocusSuspended -> pausedStateDesc
-                        micMuted -> stringResource(R.string.social_voice_state_connected_muted)
-                        else -> stringResource(R.string.social_voice_state_connected_live)
-                    }
+                voiceState == VoiceSessionState.CONNECTED -> when {
+                    audioFocusSuspended -> pausedStateDesc
+                    micMuted -> stringResource(R.string.social_voice_state_connected_muted)
+                    else -> stringResource(R.string.social_voice_state_connected_live)
+                }
 
-                    voiceState == VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_state_connecting)
+                voiceState == VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_state_connecting)
 
-                    voiceState == VoiceSessionState.FAILED -> stringResource(R.string.social_voice_state_failed)
+                voiceState == VoiceSessionState.FAILED -> stringResource(R.string.social_voice_state_failed)
 
-                    else -> stringResource(R.string.social_voice_state_disconnected)
-                },
-                accent = when {
-                    voiceState == VoiceSessionState.FAILED || channelError != null -> cs.error
-                    isAudioFocusSuspended -> cs.tertiary
-                    else -> cs.primary
-                },
-                onClick = {
-                    when (voiceState) {
-                        VoiceSessionState.CONNECTED -> {
-                            when {
-                                audioFocusSuspended -> {
-                                    val _ = voice.resumeAudioFocus()
-                                }
-
-                                listenOnly -> {
-                                    micPermRequester.request(
-                                        onGranted = {
-                                            val currentState = voice.state.value
-                                            if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                                rejoinWithMicrophone()
-                                            } else {
-                                                joinVoice(listenOnlyJoin = false)
-                                            }
-                                        },
-                                        onDenied = {
-                                            val currentState = voice.state.value
-                                            if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                                voice.setMicrophoneMuted(true)
-                                            } else {
-                                                joinVoice(listenOnlyJoin = true)
-                                            }
-                                        },
-                                    )
-                                }
-
-                                moderatorMuted -> Unit
-
-                                pttEnabled -> {
-                                    if (pttToggleMode) {
-                                        voice.toggleUserPttState()
-                                    } else {
-                                        onOpenControls()
-                                    }
-                                }
-
-                                else -> voice.setMicrophoneMuted(!micMuted)
+                else -> stringResource(R.string.social_voice_state_disconnected)
+            }
+            val voiceAccent = when {
+                voiceState == VoiceSessionState.FAILED || channelError != null -> cs.error
+                isAudioFocusSuspended -> cs.tertiary
+                else -> cs.primary
+            }
+            val voiceChecked = voiceState == VoiceSessionState.CONNECTED && !audioFocusSuspended
+            val onVoicePillClick: () -> Unit = {
+                when (voiceState) {
+                    VoiceSessionState.CONNECTED -> {
+                        when {
+                            audioFocusSuspended -> {
+                                val _ = voice.resumeAudioFocus()
                             }
-                        }
 
-                        VoiceSessionState.CONNECTING -> Unit
+                            listenOnly -> {
+                                micPermRequester.request(
+                                    onGranted = {
+                                        val currentState = voice.state.value
+                                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                                            rejoinWithMicrophone()
+                                        } else {
+                                            joinVoice(listenOnlyJoin = false)
+                                        }
+                                    },
+                                    onDenied = {
+                                        val currentState = voice.state.value
+                                        if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                                            voice.setMicrophoneMuted(true)
+                                        } else {
+                                            joinVoice(listenOnlyJoin = true)
+                                        }
+                                    },
+                                )
+                            }
 
-                        else -> {
-                            micPermRequester.request(
-                                onGranted = {
-                                    val currentState = voice.state.value
-                                    if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                        rejoinWithMicrophone()
-                                    } else {
-                                        joinVoice(listenOnlyJoin = false)
-                                    }
-                                },
-                                onDenied = {
-                                    val currentState = voice.state.value
-                                    if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                                        voice.setMicrophoneMuted(true)
-                                    } else {
-                                        joinVoice(listenOnlyJoin = true)
-                                    }
-                                },
-                            )
+                            moderatorMuted -> Unit
+
+                            pttEnabled -> {
+                                if (pttToggleMode) {
+                                    voice.toggleUserPttState()
+                                } else {
+                                    onOpenControls()
+                                }
+                            }
+
+                            else -> voice.setMicrophoneMuted(!micMuted)
                         }
                     }
-                },
-                modifier = pillMinSize.testTag("voice_cockpit_pill"),
-            )
+
+                    VoiceSessionState.CONNECTING -> Unit
+
+                    else -> {
+                        micPermRequester.request(
+                            onGranted = {
+                                val currentState = voice.state.value
+                                if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                                    rejoinWithMicrophone()
+                                } else {
+                                    joinVoice(listenOnlyJoin = false)
+                                }
+                            },
+                            onDenied = {
+                                val currentState = voice.state.value
+                                if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
+                                    voice.setMicrophoneMuted(true)
+                                } else {
+                                    joinVoice(listenOnlyJoin = true)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            if (iconOnly) {
+                val iconOnlyCd = if (isAudioFocusSuspended) pausedResumeCd else label
+                ThemedHudIconButton(
+                    onClick = onVoicePillClick,
+                    enabled = pillEnabled,
+                    active = voiceChecked,
+                    accent = voiceAccent,
+                    modifier = pillMinSize
+                        .semantics {
+                            contentDescription = iconOnlyCd
+                            stateDescription = voiceStateDesc
+                        }
+                        .testTag("voice_cockpit_pill"),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                    )
+                }
+            } else {
+                ThemedHudChip(
+                    label = label,
+                    icon = icon,
+                    enabled = pillEnabled,
+                    checked = voiceChecked,
+                    contentDescription = if (isAudioFocusSuspended) pausedResumeCd else null,
+                    stateDescription = voiceStateDesc,
+                    accent = voiceAccent,
+                    onClick = onVoicePillClick,
+                    modifier = pillMinSize.testTag("voice_cockpit_pill"),
+                )
+            }
         }
-        if (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.FAILED) {
+        if (!iconOnly && (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.FAILED)) {
             ThemedHudChip(
                 label = stringResource(R.string.social_voice_pill_mixer),
                 icon = LinkpointIcons.System.SlidersHorizontal,
@@ -1412,10 +1460,12 @@ fun VoiceControlsSheet(
                     .weight(1f)
                     .testTag("voice_ptt_switch"),
             )
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
             ) {
                 ThemedChip(
                     selected = !pttToggleMode,

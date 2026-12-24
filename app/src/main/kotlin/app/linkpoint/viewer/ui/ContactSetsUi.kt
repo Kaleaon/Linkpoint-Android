@@ -1037,9 +1037,9 @@ internal fun ContactSetsManagerContent(
                         onCheckedChange = { sortByOnline = it },
                         modifier = Modifier.testTag("contact_set_sort_online_switch"),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+                    ThemedFlowActionRow(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                     ) {
                         ThemedButton(
                             onClick = { mode = ContactSetManagerMode.ListSets },
@@ -1152,9 +1152,9 @@ internal fun ContactSetsManagerContent(
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = { mode = ContactSetManagerMode.ListSets },
@@ -1220,9 +1220,10 @@ internal fun FriendAliasAndSetsSection(
                 .fillMaxWidth()
                 .testTag("friend_alias_input"),
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+        ThemedFlowActionRow(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
                 enabled = aliasChanged,

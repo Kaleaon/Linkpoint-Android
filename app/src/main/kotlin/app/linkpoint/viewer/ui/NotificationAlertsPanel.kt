@@ -13,12 +13,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,15 +54,20 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -404,6 +407,7 @@ internal fun VipDndOverrideStatusBanner(
         Row(
             modifier = modifier
                 .fillMaxWidth()
+                .linkpointPoliteStatus(mergeDescendants = true)
                 .testTag("${testTagPrefix}_active"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(listSpacing),
@@ -425,6 +429,7 @@ internal fun VipDndOverrideStatusBanner(
             accentBarColor = lp.warn,
             modifier = modifier
                 .fillMaxWidth()
+                .linkpointPoliteStatus()
                 .testTag("${testTagPrefix}_required"),
         ) {
             Column(
@@ -446,6 +451,7 @@ internal fun VipDndOverrideStatusBanner(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
+                        modifier = Modifier.linkpointHeading(),
                     )
                 }
                 Text(
@@ -887,6 +893,7 @@ internal fun NotificationAlertsAndTonesPanel(
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointAssertiveAlert()
                     .testTag("sound_notif_dnd_reenable_notice"),
             ) {
                 Column(
@@ -898,6 +905,7 @@ internal fun NotificationAlertsAndTonesPanel(
                     Text(
                         text = stringResource(R.string.sound_notif_dnd_reenable_title),
                         style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     Text(
                         text = stringResource(R.string.sound_notif_dnd_reenable_body),
@@ -984,6 +992,7 @@ internal fun NotificationAlertsAndTonesPanel(
                 dndStatusContent = if (spec.channel == BackgroundNotificationChannel.VIP_FRIEND_IM) {
                     {
                         VipDndOverrideStatusSection(
+                            channelTitle = rowTitle,
                             canBypassDnd = vipCanBypassDnd,
                             enabled = spec.enabled,
                             onOpenChannelSettings = { openChannelSettings(spec.channel) },
@@ -1034,6 +1043,7 @@ internal fun NotificationAlertsAndTonesPanel(
             ioDispatcher = ioDispatcher,
             dndStatusContent = {
                 VipDndOverrideStatusSection(
+                    channelTitle = vipIncomingVoiceTitle,
                     canBypassDnd = vipIncomingVoiceCanBypassDnd,
                     enabled = notifyIncomingVoiceCalls,
                     onOpenChannelSettings = { openIncomingVoiceCallChannelSettings(isVipCaller = true) },
@@ -1072,6 +1082,7 @@ internal fun NotificationAlertsAndTonesPanel(
             ioDispatcher = ioDispatcher,
             dndStatusContent = {
                 VipDndOverrideStatusSection(
+                    channelTitle = vipMissedVoiceTitle,
                     canBypassDnd = vipMissedVoiceCanBypassDnd,
                     enabled = notifyMissedVoiceCalls,
                     onOpenChannelSettings = { openMissedVoiceCallChannelSettings(isVipCaller = true) },
@@ -1126,6 +1137,7 @@ internal fun NotificationAlertsAndTonesPanel(
 
 @Composable
 private fun VipDndOverrideStatusSection(
+    channelTitle: String,
     canBypassDnd: Boolean,
     enabled: Boolean,
     onOpenChannelSettings: () -> Unit,
@@ -1142,6 +1154,7 @@ private fun VipDndOverrideStatusSection(
                 text = channelLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.linkpointHeading(),
             )
         }
         Text(
@@ -1158,18 +1171,20 @@ private fun VipDndOverrideStatusSection(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            modifier = Modifier.testTag(statusTestTag),
+            modifier = Modifier
+                .linkpointPoliteStatus()
+                .testTag(statusTestTag),
         )
         if (!canBypassDnd) {
-            ThemedButton(
+            ThemedEntityActionButton(
+                actionLabel = stringResource(R.string.sound_notif_vip_dnd_open_settings),
+                entityName = channelLabel ?: channelTitle,
                 onClick = onOpenChannelSettings,
                 enabled = enabled,
-                variant = ThemedButtonVariant.OUTLINED,
+                style = EntityActionButtonStyle.OUTLINED,
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 modifier = Modifier.testTag(buttonTestTag),
-            ) {
-                Text(text = stringResource(R.string.sound_notif_vip_dnd_open_settings))
-            }
+            )
         } else if (channelLabel != null) {
             ThemedButton(
                 onClick = onOpenChannelSettings,
@@ -1210,7 +1225,6 @@ private fun NotificationToneChannelRow(
         ioDispatcher = ioDispatcher,
     )
     val pickerTitle = stringResource(R.string.sound_notif_picker_title, title)
-    val previewCd = stringResource(R.string.sound_notif_preview_cd, title)
     val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1230,9 +1244,9 @@ private fun NotificationToneChannelRow(
         dndStatusContent?.invoke()
         NotificationChannelActionRow(
             channelId = channelId,
+            channelTitle = title,
             enabled = enabled,
             previewEnabled = enabled && !isSilent,
-            previewContentDescription = previewCd,
             onChooseTone = { onChooseTone(pickerTitle) },
             onPreview = onPreviewTone,
             onOpenOsSettings = onOpenChannelSettings,
@@ -1243,49 +1257,44 @@ private fun NotificationToneChannelRow(
 @Composable
 private fun NotificationChannelActionRow(
     channelId: String,
+    channelTitle: String,
     enabled: Boolean,
     previewEnabled: Boolean,
-    previewContentDescription: String,
     onChooseTone: () -> Unit,
     onPreview: () -> Unit,
     onOpenOsSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ThemedFlowActionRow(modifier = modifier) {
-        ThemedButton(
+        ThemedEntityActionButton(
+            actionLabel = stringResource(R.string.sound_notif_choose_tone),
+            entityName = channelTitle,
             onClick = onChooseTone,
             enabled = enabled,
-            variant = ThemedButtonVariant.OUTLINED,
+            style = EntityActionButtonStyle.OUTLINED,
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             modifier = Modifier.testTag("sound_notif_${channelId}_choose_tone"),
-        ) {
-            Text(text = stringResource(R.string.sound_notif_choose_tone))
-        }
-        ThemedButton(
+        )
+        ThemedEntityActionButton(
+            actionLabel = stringResource(R.string.sound_notif_preview),
+            entityName = channelTitle,
             onClick = onPreview,
             enabled = previewEnabled,
-            variant = ThemedButtonVariant.OUTLINED,
+            style = EntityActionButtonStyle.OUTLINED,
+            icon = LinkpointIcons.Media.VolumeOn,
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             playInteractionSound = false,
             modifier = Modifier.testTag("sound_notif_${channelId}_preview"),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Media.VolumeOn,
-                contentDescription = previewContentDescription,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(text = stringResource(R.string.sound_notif_preview))
-        }
-        ThemedButton(
+        )
+        ThemedEntityActionButton(
+            actionLabel = stringResource(R.string.sound_notif_os_settings),
+            entityName = channelTitle,
             onClick = onOpenOsSettings,
             enabled = enabled,
-            variant = ThemedButtonVariant.TEXT,
+            style = EntityActionButtonStyle.TEXT,
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             modifier = Modifier.testTag("sound_notif_${channelId}_os_settings"),
-        ) {
-            Text(text = stringResource(R.string.sound_notif_os_settings))
-        }
+        )
     }
 }
 

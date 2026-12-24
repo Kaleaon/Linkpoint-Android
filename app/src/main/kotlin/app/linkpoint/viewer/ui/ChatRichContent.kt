@@ -1616,6 +1616,7 @@ internal fun ImComposeResidentSheet(
         title = stringResource(R.string.chat_im_compose_title),
         subtitle = stringResource(R.string.chat_im_compose_subtitle),
         onClose = onDismiss,
+        scrollableBody = false,
         modifier = Modifier.testTag("im_compose_resident_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -1835,6 +1836,7 @@ internal fun ConferenceParticipantPickerSheet(
         subtitle = subtitle,
         onClose = { if (!isSubmitting) onDismiss() },
         canDismiss = !isSubmitting,
+        scrollableBody = false,
         modifier = modifier.testTag("conference_participant_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         footer = {

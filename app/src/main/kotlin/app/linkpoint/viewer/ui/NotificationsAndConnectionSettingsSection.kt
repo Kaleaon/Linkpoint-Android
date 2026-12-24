@@ -12,6 +12,7 @@ import android.media.RingtoneManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -629,14 +630,13 @@ internal fun NotificationsSettingsPanel(
         }
     }
 
+    val activity = LocalActivity.current
     val canRequestRuntimePermission = shouldRequestRuntimeNotificationPermission(
         sdkInt = Build.VERSION.SDK_INT,
         postNotificationsGranted = postNotificationsGranted,
         alreadyRequested = host.hasRequestedNotificationPermission(),
         shouldShowRationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            (ctx as? Activity)?.let {
-                it.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
-            } == true,
+            activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true,
     )
     ThemedToolPanel(
         title = stringResource(R.string.settings_notifications_panel_title),

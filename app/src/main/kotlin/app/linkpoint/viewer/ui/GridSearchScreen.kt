@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -760,9 +761,9 @@ private fun GridSearchScreenState.FilterControlsSection(
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                    verticalSpacing = density.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = {
@@ -1186,6 +1187,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_places)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_places),
                                 emptyAction = emptyClearAction,
@@ -1274,6 +1276,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = {
                                     EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_land_sales))
                                 },
@@ -1349,6 +1352,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_people)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_people),
                                 emptyAction = emptyClearAction,
@@ -1419,6 +1423,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_events)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_events),
                                 emptyAction = emptyClearAction,
@@ -1493,6 +1498,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_groups)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_groups),
                                 emptyAction = emptyClearAction,
@@ -1562,6 +1568,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
                                 loadingLabel = searchingTabLabel,
                                 loadingLayout = LinkpointLoadingLayout.Block,
+                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
                                 idleContent = { EmptySearchHint(stringResource(R.string.commerce_grid_search_idle_classifieds)) },
                                 emptyMessage = stringResource(R.string.commerce_grid_search_no_classifieds),
                                 emptyAction = emptyClearAction,
@@ -1664,9 +1671,9 @@ private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("grid_search_region_input"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             ) {
                 ThemedButton(
                     onClick = {

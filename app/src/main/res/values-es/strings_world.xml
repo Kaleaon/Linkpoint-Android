@@ -3036,6 +3036,9 @@
     <string name="world_map_jump_go">Ir</string>
     <string name="world_map_jump_grid_x">Red X (0–65535)</string>
     <string name="world_map_jump_grid_y">Red Y (0–65535)</string>
+    <string name="world_map_jump_to_coordinates">Ir a las coordenadas &lt;%1$d, %2$d, %3$d&gt;</string>
+    <string name="world_map_jump_to_coordinates_current_region">Región actual · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">Región seleccionada · %1$s</string>
     <string name="world_map_landmark_create_failed">No se pudo crear el hito</string>
     <string name="world_map_landmark_created_inventory">Hito creado en el inventario</string>
     <string name="world_map_landmark_saved_pinned">Hito guardado y fijado en Favoritos</string>

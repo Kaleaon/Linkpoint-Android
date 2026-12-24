@@ -314,25 +314,38 @@ internal fun resolveLinkpointSnackbarStyle(
     colorScheme: ColorScheme,
 ): LinkpointSnackbarStyle {
     val containerColor = colorScheme.inverseSurface
-    val contrastBackgrounds = if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
-        val opaqueContainer = containerColor.copy(alpha = 1f)
-        val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
-        val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
-        val frostedTint = ColorContrast.resolveLiquidGlassTint(
-            baseTint = opaqueContainer,
-            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-            highlight = highlight,
-            isLight = isLightBackdrop,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-        )
-        listOf(containerColor) + ColorContrast.liquidGlassCompositeEnvelope(
-            tint = frostedTint,
-            highlight = highlight,
-            isLight = isLightBackdrop,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-        )
-    } else {
-        listOf(containerColor)
+    val contrastBackgrounds = when (look.surfaceTreatment) {
+        SurfaceTreatment.FROSTED -> {
+            val opaqueContainer = containerColor.copy(alpha = 1f)
+            val isLightBackdrop = ColorContrast.relativeLuminance(opaqueContainer) >= 0.35
+            val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
+            val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = opaqueContainer,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            listOf(containerColor) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedTint,
+                highlight = highlight,
+                isLight = isLightBackdrop,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+        }
+
+        SurfaceTreatment.GLOSS -> {
+            val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
+            listOf(
+                containerColor,
+                ColorContrast.aeroGlossCompositedSurface(
+                    base = containerColor,
+                    highlight = glossHighlight,
+                ),
+            )
+        }
+
+        else -> listOf(containerColor)
     }
     val contentColor = ColorContrast.ensureMinContrastAgainstAll(
         colorScheme.inverseOnSurface,
