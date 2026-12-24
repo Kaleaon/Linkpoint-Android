@@ -397,6 +397,20 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         onDismiss = { visualLensTarget = null },
                     )
                 }
+                inspectAvatarAttachmentsTarget?.let { inspectTarget ->
+                    val complexityReport = nearbyAvatarComplexity[inspectTarget.avatarId]
+                        ?: renderer.avatarComplexityOf(inspectTarget.avatarId)
+                    InspectAvatarAttachmentsSheet(
+                        host = host,
+                        target = inspectTarget,
+                        avatarComplexity = complexityReport,
+                        onDismiss = { inspectAvatarAttachmentsTarget = null },
+                        modifier = Modifier.predictiveBackSheetPreview(
+                            progress = worldBackPreviewState.progress,
+                            reducedMotion = worldReducedMotion,
+                        ),
+                    )
+                }
                 arSpatialInspectorSubject?.let { arSubject ->
                     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
                     ArSpatialInspectorSheet(
@@ -765,6 +779,7 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 joystickHorizontalMode = joystickHorizontalMode,
                 isNarrowActionStack = isNarrowActionStack,
                 isTabletViewport = isTabletViewport,
+                compactDpadToolbar = maxHeight > 0.dp && maxHeight < 400.dp,
                 joystickDiameter = joystickDiameter,
                 dpadButtonSize = dpadButtonSize,
                 movementButtonSize = movementButtonSize,

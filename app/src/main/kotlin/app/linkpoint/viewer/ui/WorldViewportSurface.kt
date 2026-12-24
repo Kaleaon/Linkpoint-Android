@@ -46,6 +46,7 @@ internal fun WorldScreenState.WorldViewportSurface(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("world_camera_passthrough_preview"),
+                deviceTier = deviceTier,
             )
         }
         key(renderEngineBackend, filamentGraphicsApi, transparentSurfaceActive) {
@@ -211,6 +212,14 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                 onOpenProfile = { profileId, profileName ->
                     selectedPick = null
                     host.openProfile(profileId, profileName)
+                },
+                onInspectAttachments = { avatarId, avatarLocalId, avatarName ->
+                    selectedPick = null
+                    inspectAvatarAttachmentsTarget = InspectAvatarAttachmentsTarget(
+                        avatarId = avatarId,
+                        avatarLocalId = avatarLocalId,
+                        fallbackDisplayName = avatarName,
+                    )
                 },
                 onDismiss = { selectedPick = null },
                 modifier = Modifier.fillMaxSize(),
