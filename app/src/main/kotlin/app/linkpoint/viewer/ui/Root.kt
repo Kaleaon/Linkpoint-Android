@@ -967,6 +967,7 @@ internal fun Main(
         if (!zenMode && activeSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
             handleDesktopFloatersDestinationSelection(
                 tapped = tapped,
+                currentDestination = destination,
                 isMoreModalOpen = desktopMoreModalOpen,
                 performUiAudio = currentPerformUiAudio,
                 performHaptic = currentPerformHaptic,
@@ -1837,6 +1838,7 @@ private fun RootPendingNavigationEffects(
 
 internal fun handleDesktopFloatersDestinationSelection(
     tapped: NavDestination,
+    currentDestination: NavDestination,
     isMoreModalOpen: Boolean,
     performUiAudio: (UiInteractionSound) -> Unit,
     performHaptic: (HapticEffect) -> Unit,
@@ -1845,26 +1847,38 @@ internal fun handleDesktopFloatersDestinationSelection(
     onOpenMoreHubModal: () -> Unit,
     onDismissMoreModal: () -> Unit,
 ) {
-    performUiAudio(UiInteractionSound.TAB_SWITCH)
-    performHaptic(HapticEffect.SELECTION_TICK)
     onPinWorldDestination()
     val floaterPanelId = tapped.toDesktopFloaterPanelId()
     when {
         tapped == NavDestination.MORE -> {
             if (isMoreModalOpen) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                performHaptic(HapticEffect.SELECTION_TICK)
                 onDismissMoreModal()
             } else {
+                performHaptic(HapticEffect.SELECTION_TICK)
                 onOpenMoreHubModal()
             }
         }
 
         floaterPanelId != null -> {
-            onDismissMoreModal()
+            performUiAudio(UiInteractionSound.TAB_SWITCH)
+            performHaptic(HapticEffect.SELECTION_TICK)
+            if (isMoreModalOpen) {
+                onDismissMoreModal()
+            }
             onOpenFloater(floaterPanelId)
         }
 
         else -> {
-            onDismissMoreModal()
+            if (isMoreModalOpen) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                performHaptic(HapticEffect.SELECTION_TICK)
+                onDismissMoreModal()
+            } else if (currentDestination != NavDestination.WORLD) {
+                performUiAudio(UiInteractionSound.TAB_SWITCH)
+                performHaptic(HapticEffect.SELECTION_TICK)
+            }
         }
     }
 }
