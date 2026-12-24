@@ -749,25 +749,28 @@ class OpenSimWorkloadBenchmarkTest {
                     }
                     suspend fun seedOwnedTexture(slot: Int): UUID {
                         val name = "Live BoM Texture $idx-$slot"
-                        val size = 64
+                        // Match the dimensions of the previous source selection (the
+                        // generated crowded OAR uses 256x256 and 512x512); do not make the
+                        // timed bake artificially cheaper with small placeholder textures.
+                        val source = requireNotNull(textures.peek(decodedTexIds[(idx + slot) % decodedTexIds.size]))
+                        val width = source.width
+                        val height = source.height
                         val components = 3
-                        val pixels = ByteArray(size * size * components) { offset ->
+                        val pixels = ByteArray(width * height * components) { offset ->
                             val pixel = offset / components
-                            val x = pixel % size
-                            val y = pixel / size
-                            (x * 3 + y * 5 + idx * 17 + slot * 41 + (offset % components) * 79).toByte()
+                            val x = pixel % width
+                            val y = pixel / width
+                            val tile = 4 * (slot + 1)
+                            val checker = if (((x / tile) + (y / tile)) % 2 == 0) 48 else 160
+                            val wave = (x + y) * 47 / (width + height)
+                            (checker + wave + idx * 5 + slot * 3 + (offset % components) * 7).toByte()
                         }
-                        val codestream = J2kEncoder.encode(size, size, components, pixels).bytes
-                        val quote = account.session.requestAssetUploadQuote(
-                            assetType = "texture",
-                            inventoryType = "texture",
-                            assetTypeCode = 0,
-                            invTypeCode = 0,
-                            typeDefaultFolder = 0,
-                            name = name,
-                        )
+                        val encoded = J2kEncoder.encode(width, height, components, pixels)
+                        assertEquals("Seed texture width", width, encoded.width)
+                        assertEquals("Seed texture height", height, encoded.height)
+                        val quote = account.session.requestTextureUploadQuote(name = name)
                         assertEquals("Synthetic workload must not pay an upload fee", 0, quote.uploadPrice)
-                        val uploaded = account.session.confirmAssetUpload(quote, codestream)
+                        val uploaded = account.session.confirmAssetUpload(quote, encoded.bytes)
                         val fetched = account.session.fetchInventoryItems(
                             listOf(uploaded.inventoryItemId),
                             forceRefresh = true,
