@@ -846,26 +846,6 @@
       "p95": 9.187269,
       "p05": 2.461074
     },
-    "NativeVoiceApmBenchmark::apply_config_25000_calls": {
-      "suite": "NativeVoiceApmBenchmark",
-      "metric": "apply_config_25000_calls",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 30,
-      "median": 0.546242,
-      "p95": 0.660686,
-      "p05": 0.510154
-    },
-    "NativeVoiceApmBenchmark::create_and_configure_25000_calls": {
-      "suite": "NativeVoiceApmBenchmark",
-      "metric": "create_and_configure_25000_calls",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 30,
-      "median": 0.573517,
-      "p95": 0.647973,
-      "p05": 0.525671
-    },
     "NativeVorbisBenchmark::encode_1s_44100hz_mono_ogg_q04": {
       "suite": "NativeVorbisBenchmark",
       "metric": "encode_1s_44100hz_mono_ogg_q04",

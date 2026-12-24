@@ -88,6 +88,12 @@ internal class ArCoreFilamentSceneLayer(
     private var reticleIndexBuffer: IndexBuffer? = null
     private var reticleEntity: Int = 0
 
+    private var boundsBoxInstance: MaterialInstance? = null
+    private var boundsBoxVertexBuffer: VertexBuffer? = null
+    private var boundsBoxIndexBuffer: IndexBuffer? = null
+    private var boundsBoxEntity: Int = 0
+    private var boundsBoxAttached: Boolean = false
+
     private val lastUvs = FloatArray(8)
     private val videoUvsScratch = FloatArray(8)
     private val displayUvBuffer: FloatBuffer = ByteBuffer
@@ -178,6 +184,7 @@ internal class ArCoreFilamentSceneLayer(
             buildShadowCatcherPlane(shadowMat)
             flatMaterialProvider()?.let { flatMat ->
                 buildPlacementReticleRing(flatMat)
+                buildBoundingBoxWireframe(flatMat)
             }
 
             initialized = true
@@ -270,6 +277,10 @@ internal class ArCoreFilamentSceneLayer(
             if (cameraBgEntity != 0) cameraBgScene?.remove(cameraBgEntity)
             if (shadowCatcherEntity != 0) scene.remove(shadowCatcherEntity)
             if (reticleEntity != 0) scene.remove(reticleEntity)
+            if (boundsBoxAttached && boundsBoxEntity != 0) {
+                scene.remove(boundsBoxEntity)
+                boundsBoxAttached = false
+            }
             attachedToScene = false
         }
     }
@@ -332,17 +343,44 @@ internal class ArCoreFilamentSceneLayer(
         isAnchored: Boolean,
         hasDetectedPlane: Boolean,
     ) {
+        val safeScale = ArCoreCoordinateBridge.clampScale(avatarScale)
+        updateSubjectAnchorVisuals(
+            subjectBasePos = avatarFootPos,
+            subjectFootprintRadiusMeters = RETICLE_BASE_RADIUS_METERS / safeScale,
+            subjectScale = safeScale,
+            isAnchored = isAnchored,
+            hasDetectedPlane = hasDetectedPlane,
+        )
+    }
+
+    /**
+     * Position the transparent shadow-catcher ground plane and subtle cyan placement ring directly
+     * beneath an arbitrary bounding-box subject resting at [subjectBasePos] in Linkpoint Z-up space.
+     */
+    fun updateSubjectAnchorVisuals(
+        subjectBasePos: Vec3,
+        subjectFootprintRadiusMeters: Float,
+        subjectScale: Float,
+        isAnchored: Boolean,
+        hasDetectedPlane: Boolean,
+    ) {
         if (!attachedToScene) return
         val tm = engine.transformManager
-        val safeScale = ArCoreCoordinateBridge.clampScale(avatarScale)
+        val safeScale = ArCoreCoordinateBridge.clampSubjectScale(subjectScale)
+        val safeFootprint = if (subjectFootprintRadiusMeters.isFinite() && subjectFootprintRadiusMeters > 0.05f) {
+            subjectFootprintRadiusMeters
+        } else {
+            RETICLE_BASE_RADIUS_METERS
+        }
 
-        // Shadow catcher ground plane sits right at avatarFootPos.z, scaled generously around the avatar.
+        // Shadow catcher ground plane sits right at subjectBasePos.z, scaled generously around the subject.
         if (shadowCatcherEntity != 0) {
-            val shadowScale = (SHADOW_PLANE_BASE_SIZE_METERS / safeScale).coerceIn(2.0f, 8.0f)
+            val shadowScale = maxOf(safeFootprint * 5.0f, SHADOW_PLANE_BASE_SIZE_METERS / safeScale)
+                .coerceIn(1.5f, 120.0f)
             buildTranslationScaleMatrix(
-                x = avatarFootPos.x,
-                y = avatarFootPos.y,
-                z = avatarFootPos.z,
+                x = subjectBasePos.x,
+                y = subjectBasePos.y,
+                z = subjectBasePos.z,
                 scaleXY = shadowScale,
                 out = transformBuf,
             )
@@ -357,13 +395,14 @@ internal class ArCoreFilamentSceneLayer(
             }
         }
 
-        // Subtle cyan placement ring around the avatar's feet (brighter when scanning/ready, soft halo when anchored).
+        // Subtle cyan placement ring around the subject's footprint (brighter when scanning/ready, soft halo when anchored).
         if (reticleEntity != 0) {
-            val ringRadiusScale = (RETICLE_BASE_RADIUS_METERS / safeScale).coerceIn(0.45f, 1.4f)
+            val ringRadiusScale = (safeFootprint * 1.12f).coerceIn(0.12f, 40.0f)
+            val ringZOffset = (0.004f / safeScale).coerceIn(0.002f, 0.06f)
             buildTranslationScaleMatrix(
-                x = avatarFootPos.x,
-                y = avatarFootPos.y,
-                z = avatarFootPos.z + 0.004f,
+                x = subjectBasePos.x,
+                y = subjectBasePos.y,
+                z = subjectBasePos.z + ringZOffset,
                 scaleXY = ringRadiusScale,
                 out = transformBuf,
             )
@@ -372,11 +411,49 @@ internal class ArCoreFilamentSceneLayer(
                 tm.setTransform(inst, transformBuf)
             }
             val alpha = when {
-                isAnchored -> 0.42f
-                hasDetectedPlane -> 0.72f
-                else -> 0.22f
+                isAnchored -> 0.48f
+                hasDetectedPlane -> 0.78f
+                else -> 0.25f
             }
-            reticleInstance?.setParameter("uColor", 0.54f, 0.92f, 1.0f, alpha)
+            reticleInstance?.setParameter("uColor", 0.13f, 0.83f, 0.93f, alpha)
+        }
+    }
+
+    /**
+     * Show or hide the optional 3D metric bounding-box wireframe around a subject resting at
+     * [subjectBasePos] with metric dimensions [boundsSizeMeters].
+     */
+    fun updateBoundingBoxOverlay(
+        visible: Boolean,
+        subjectBasePos: Vec3,
+        boundsSizeMeters: Vec3,
+    ) {
+        if (boundsBoxEntity == 0) return
+        if (!visible) {
+            if (boundsBoxAttached) {
+                scene.remove(boundsBoxEntity)
+                boundsBoxAttached = false
+            }
+            return
+        }
+        if (!boundsBoxAttached) {
+            scene.addEntity(boundsBoxEntity)
+            boundsBoxAttached = true
+        }
+        val sx = boundsSizeMeters.x.coerceAtLeast(0.01f)
+        val sy = boundsSizeMeters.y.coerceAtLeast(0.01f)
+        val sz = boundsSizeMeters.z.coerceAtLeast(0.01f)
+        transformBuf.fill(0f)
+        transformBuf[0] = sx
+        transformBuf[5] = sy
+        transformBuf[10] = sz
+        transformBuf[12] = subjectBasePos.x
+        transformBuf[13] = subjectBasePos.y
+        transformBuf[14] = subjectBasePos.z + sz * 0.5f
+        transformBuf[15] = 1f
+        val inst = engine.transformManager.getInstance(boundsBoxEntity)
+        if (inst != 0) {
+            engine.transformManager.setTransform(inst, transformBuf)
         }
     }
 
@@ -411,6 +488,12 @@ internal class ArCoreFilamentSceneLayer(
             EntityManager.get().destroy(reticleEntity)
             reticleEntity = 0
         }
+        if (boundsBoxEntity != 0) {
+            engine.destroyEntity(boundsBoxEntity)
+            EntityManager.get().destroy(boundsBoxEntity)
+            boundsBoxEntity = 0
+        }
+        boundsBoxAttached = false
         cameraBgVertexBuffer?.let { engine.destroyVertexBuffer(it) }
         cameraBgVertexBuffer = null
         cameraBgIndexBuffer?.let { engine.destroyIndexBuffer(it) }
@@ -423,6 +506,10 @@ internal class ArCoreFilamentSceneLayer(
         reticleVertexBuffer = null
         reticleIndexBuffer?.let { engine.destroyIndexBuffer(it) }
         reticleIndexBuffer = null
+        boundsBoxVertexBuffer?.let { engine.destroyVertexBuffer(it) }
+        boundsBoxVertexBuffer = null
+        boundsBoxIndexBuffer?.let { engine.destroyIndexBuffer(it) }
+        boundsBoxIndexBuffer = null
 
         cameraBgInstance?.let { engine.destroyMaterialInstance(it) }
         cameraBgInstance = null
@@ -430,6 +517,8 @@ internal class ArCoreFilamentSceneLayer(
         shadowCatcherInstance = null
         reticleInstance?.let { engine.destroyMaterialInstance(it) }
         reticleInstance = null
+        boundsBoxInstance?.let { engine.destroyMaterialInstance(it) }
+        boundsBoxInstance = null
 
         cameraBgMaterial?.let { engine.destroyMaterial(it) }
         cameraBgMaterial = null
@@ -684,6 +773,66 @@ internal class ArCoreFilamentSceneLayer(
         reticleVertexBuffer = vb
         reticleIndexBuffer = ib
         reticleEntity = entity
+    }
+
+    private fun buildBoundingBoxWireframe(flatMaterial: Material) {
+        val inst = flatMaterial.createInstance()
+        inst.setParameter("uColor", 0.54f, 0.92f, 1.0f, 0.85f)
+        boundsBoxInstance = inst
+
+        // 8 corners of unit cube [-0.5, 0.5]^3
+        val positions = floatArrayOf(
+            -0.5f, -0.5f, -0.5f, // 0
+            0.5f, -0.5f, -0.5f, // 1
+            0.5f, 0.5f, -0.5f, // 2
+            -0.5f, 0.5f, -0.5f, // 3
+            -0.5f, -0.5f, 0.5f, // 4
+            0.5f, -0.5f, 0.5f, // 5
+            0.5f, 0.5f, 0.5f, // 6
+            -0.5f, 0.5f, 0.5f, // 7
+        )
+        // 12 edges as line pairs
+        val indices = shortArrayOf(
+            0, 1, 1, 2, 2, 3, 3, 0, // bottom loop
+            4, 5, 5, 6, 6, 7, 7, 4, // top loop
+            0, 4, 1, 5, 2, 6, 3, 7, // vertical edges
+        )
+
+        val vb = VertexBuffer.Builder()
+            .bufferCount(1)
+            .vertexCount(8)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
+            .build(engine)
+        val posBuf = ByteBuffer.allocateDirect(positions.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
+            put(positions)
+            position(0)
+        }
+        vb.setBufferAt(engine, 0, posBuf)
+
+        val ib = IndexBuffer.Builder()
+            .indexCount(indices.size)
+            .bufferType(IndexBuffer.Builder.IndexType.USHORT)
+            .build(engine)
+        val idxBuf = ByteBuffer.allocateDirect(indices.size * 2).order(ByteOrder.nativeOrder()).asShortBuffer().apply {
+            put(indices)
+            position(0)
+        }
+        ib.setBuffer(engine, idxBuf)
+
+        val entity = EntityManager.get().create()
+        RenderableManager.Builder(1)
+            .boundingBox(Box(0f, 0f, 0f, 0.5f, 0.5f, 0.5f))
+            .geometry(0, RenderableManager.PrimitiveType.LINES, vb, ib, 0, indices.size)
+            .material(0, inst)
+            .culling(false)
+            .castShadows(false)
+            .receiveShadows(false)
+            .priority(4)
+            .build(engine, entity)
+
+        boundsBoxVertexBuffer = vb
+        boundsBoxIndexBuffer = ib
+        boundsBoxEntity = entity
     }
 
     private fun buildTranslationScaleMatrix(
