@@ -23,6 +23,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -60,7 +61,7 @@ internal fun PlacesHomeActionsBar(
         ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
             horizontalSpacing = 6.dp,
             verticalSpacing = 4.dp,
         ) {
@@ -90,7 +91,7 @@ internal fun PlacesHomeActionsBar(
             ThemedButton(
                 enabled = canTeleportHome,
                 variant = ThemedButtonVariant.PRIMARY,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                 onClick = onTeleportHome,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -111,7 +112,7 @@ internal fun PlacesHomeActionsBar(
             ThemedButton(
                 enabled = canSetHome,
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                 onClick = onSetHome,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

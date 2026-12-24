@@ -1470,7 +1470,7 @@ class LitMaterialTest {
             assertTrue("$name must gate specular RGB on bit 1", src.contains("specMask >= 1.5"))
             val samplerCount = samplerRegex.findAll(src).count()
             assertTrue("$name must stay within Filament FL1 9-sampler ceiling (found $samplerCount)", samplerCount <= 9)
-            assertEquals("$name must keep variantFilter = [stereo] without ssr", listOf("stereo"), parsed.variantFilter)
+            assertEquals("$name must keep variantFilter = [stereo, fog] without ssr", listOf("stereo", "fog"), parsed.variantFilter)
         }
     }
 
