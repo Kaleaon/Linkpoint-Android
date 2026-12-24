@@ -3267,6 +3267,7 @@ class AccessibleControlsTest {
         ).joinToString("") { resolveAppFile(it).readText() }
         val hostFn = controlsSrc
             .substringAfter("fun AccessibleModalOverlayHost(")
+            .substringBefore("internal class WorldTextInputFocusHandle(")
         assertTrue("AccessibleModalOverlayHost must use Dialog", hostFn.contains("Dialog("))
         assertTrue(
             "AccessibleModalOverlayHost must configure DialogProperties with full-bleed non-outside-dismiss modal isolation",
