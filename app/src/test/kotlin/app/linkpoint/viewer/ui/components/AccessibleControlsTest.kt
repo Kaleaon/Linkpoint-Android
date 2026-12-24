@@ -1222,6 +1222,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesMoveLandmarkDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedInlineStatusBanner.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/components/HoldActionAccessibility.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",

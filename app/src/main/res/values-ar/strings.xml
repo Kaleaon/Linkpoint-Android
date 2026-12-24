@@ -2612,10 +2612,12 @@
     <string name="try_on_diff_wearable_reordered">نُقل %1$s من الطبقة %2$d إلى %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s استبدل %2$s</string>
     <string name="try_on_diff_wearables_section_title">الملابس وطبقات ألفا</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">تعذر تحديث مجلد الزي الحالي أثناء التراجع عن تغييرات التجربة.</string>
     <string name="try_on_notice_revert_not_connected">غير متصل بـ Second Life. اتصل أولاً للتراجع عن تغييرات التجربة.</string>
     <string name="try_on_notice_rlva_blocked_revert">منع RLVa التراجع عن: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s، %2$s</string>
+    <string name="try_on_notice_unresolved_revert">تعذر استعادة عناصر الأساس المفقودة: %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="zero">تغيرت %1$d خانة</item>
         <item quantity="one">تغيرت خانة واحدة (%1$d)</item>

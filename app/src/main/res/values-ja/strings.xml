@@ -2262,10 +2262,12 @@
     <string name="try_on_diff_wearable_reordered">%1$sをレイヤー%2$d → %3$dへ移動</string>
     <string name="try_on_diff_wearable_replaced">%1$sが%2$sを置換</string>
     <string name="try_on_diff_wearables_section_title">ウェアラブルとアルファレイヤー</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s。%2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">試着の変更を元に戻す際に現在のアウトフィットフォルダーの更新に失敗しました。</string>
     <string name="try_on_notice_revert_not_connected">Second Life に接続されていません。試着の変更を元に戻すには先に接続してください。</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa により元に戻せませんでした: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s、%2$s</string>
+    <string name="try_on_notice_unresolved_revert">見つからない元のアイテムを復元できませんでした: %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="other">%1$dスロット変更</item>
     </plurals>
