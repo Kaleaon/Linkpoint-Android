@@ -485,12 +485,14 @@ internal object LslScriptEditorLogic {
 
     fun shouldFetchSource(hasLoadedSource: Boolean, loadAttempt: Int): Boolean = !hasLoadedSource || loadAttempt > 0
 
-    // Null/blank/invisible/BoM sentinel asset IDs name no readable script asset:
+    // Null/blank/invisible/default-avatar/BoM sentinel asset IDs name no
+    // readable script asset:
     // task scripts must load via task transfer, never a ViewerAsset fetch.
     fun isMaskedOrMissingAssetId(assetId: UUID?): Boolean = assetId == null ||
         (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) ||
         assetId == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        assetId == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(assetId)
 
     fun resolveLoadMode(

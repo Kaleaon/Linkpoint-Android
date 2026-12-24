@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
@@ -155,9 +156,11 @@ class EnvironmentRenderer(
     private val materials: Materials,
     private val gpuTextures: GpuTextures,
     private val textureDestroyer: FilamentTextureDestroyer? = null,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) {
     private val skyMi: MaterialInstance = materials.sky.createInstance()
     private val waterDriver = WaterMaterialDriver(engine, materials, gpuTextures)
+    private val waterMeshState = RegionWaterMeshTierState<WaterGpuBuffers>(deviceTier)
     private val rippleField = WaterRippleGpuField(engine, textureDestroyer)
     private var lastRegionWaterHeight = 20f
 
@@ -175,9 +178,6 @@ class EnvironmentRenderer(
     private var skyIb: IndexBuffer? = null
     private var skyIndexCount = 0
     private var waterEntity = 0
-    private var waterVb: VertexBuffer? = null
-    private var waterIb: IndexBuffer? = null
-    private var waterIndexCount = 0
     private var cloudEntity = 0
     private var cloudVb: VertexBuffer? = null
     private var cloudIb: IndexBuffer? = null
@@ -226,7 +226,7 @@ class EnvironmentRenderer(
             if (skyInScene && skyIndexCount > 0) calls++
             if (cloudInScene && cloudIndexCount > 0) calls++
             if (starInScene && starIndexCount > 0) calls++
-            if (waterInScene && waterIndexCount > 0) calls++
+            if (waterInScene && waterMeshState.indexCount > 0) calls++
             if (auroraSkyInScene && auroraSkyIndexCount > 0) calls++
             if (godRaysInScene && godRaysIndexCount > 0) calls++
             return calls
@@ -239,7 +239,7 @@ class EnvironmentRenderer(
             if (skyInScene) tris += skyIndexCount / 3
             if (cloudInScene) tris += cloudIndexCount / 3
             if (starInScene) tris += starIndexCount / 3
-            if (waterInScene) tris += waterIndexCount / 3
+            if (waterInScene) tris += waterMeshState.indexCount / 3
             if (auroraSkyInScene) tris += auroraSkyIndexCount / 3
             if (godRaysInScene) tris += godRaysIndexCount / 3
             return tris
@@ -524,30 +524,57 @@ class EnvironmentRenderer(
         starIndexCount = quads.indices.size
     }
 
-    private fun buildWater() {
-        val lo = 128f - 1536f
-        val hi = 128f + 1536f
-        val vb = VertexBuffer.Builder().bufferCount(2).vertexCount(4)
+    private class WaterGpuBuffers(
+        val vb: VertexBuffer,
+        val ib: IndexBuffer,
+    ) {
+        fun destroy(engine: Engine) {
+            engine.destroyVertexBuffer(vb)
+            engine.destroyIndexBuffer(ib)
+        }
+    }
+
+    private fun uploadWaterMesh(mesh: WaterLodGrid.Mesh): WaterGpuBuffers {
+        val vb = VertexBuffer.Builder().bufferCount(2).vertexCount(mesh.vertexCount)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
             .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.SHORT4, 0, 8)
             .normalized(VertexBuffer.VertexAttribute.TANGENTS)
             .build(engine)
-        val vd = ByteBuffer.allocateDirect(48).order(ByteOrder.nativeOrder())
-        for ((x, y) in listOf(lo to lo, hi to lo, hi to hi, lo to hi)) vd.putFloat(x).putFloat(y).putFloat(0f)
-        vd.flip()
-        vb.setBufferAt(engine, 0, vd)
-        val td = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder())
-        repeat(4) { td.putShort(0).putShort(0).putShort(0).putShort(Short.MAX_VALUE) }
-        td.flip()
-        vb.setBufferAt(engine, 1, td)
-        val ib = IndexBuffer.Builder().indexCount(6).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
-        val id = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder())
-        for (i in shortArrayOf(0, 1, 2, 0, 2, 3)) id.putShort(i)
-        id.flip()
-        ib.setBuffer(engine, id)
+        var ib: IndexBuffer? = null
+        try {
+            val vd = ByteBuffer.allocateDirect(mesh.positions.size * 4).order(ByteOrder.nativeOrder())
+            for (v in mesh.positions) vd.putFloat(v)
+            vd.flip()
+            vb.setBufferAt(engine, 0, vd)
+            val td = ByteBuffer.allocateDirect(mesh.vertexCount * 8).order(ByteOrder.nativeOrder())
+            repeat(mesh.vertexCount) { td.putShort(0).putShort(0).putShort(0).putShort(Short.MAX_VALUE) }
+            td.flip()
+            vb.setBufferAt(engine, 1, td)
+            val indexBuffer = IndexBuffer.Builder().indexCount(mesh.indexCount)
+                .bufferType(IndexBuffer.Builder.IndexType.USHORT)
+                .build(engine)
+            ib = indexBuffer
+            val id = ByteBuffer.allocateDirect(mesh.indexCount * 2).order(ByteOrder.nativeOrder())
+            for (i in mesh.indices) id.putShort(i)
+            id.flip()
+            indexBuffer.setBuffer(engine, id)
+            return WaterGpuBuffers(vb = vb, ib = indexBuffer)
+        } catch (e: Throwable) {
+            ib?.let { engine.destroyIndexBuffer(it) }
+            engine.destroyVertexBuffer(vb)
+            throw e
+        }
+    }
+
+    private fun buildWater() {
+        val buffers = waterMeshState.initialize(::uploadWaterMesh)
+        waterDriver.setWaterCameraFollow(waterMeshState.waterCameraFollow)
+        waterDriver.setWaveDisplacementScale(waterMeshState.waveDisplacementScale)
         val e = EntityManager.get().create()
-        RenderableManager.Builder(1).boundingBox(Box(128f, 128f, 0f, 1536f, 1536f, 1f))
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 6).material(0, waterDriver.waterMi)
+        RenderableManager.Builder(1)
+            .boundingBox(Box(128f, 128f, 0f, WaterLodGrid.MAX_RADIUS_METERS, WaterLodGrid.MAX_RADIUS_METERS, WaterLodGrid.BOUNDING_BOX_HALF_HEIGHT))
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, buffers.vb, buffers.ib, 0, waterMeshState.indexCount)
+            .material(0, waterDriver.waterMi)
             .culling(false).priority(FilamentRenderPolicy.PRIORITY_WATER).castShadows(false).receiveShadows(false)
             // Water layer only: the refraction pass deselects this bit, so the
             // region water never appears in the behind-water target (see WaterRenderLayers).
@@ -561,9 +588,6 @@ class EnvironmentRenderer(
             waterInScene = true
         }
         waterEntity = e
-        waterVb = vb
-        waterIb = ib
-        waterIndexCount = 6
     }
 
     private fun buildAuroraSky() {
@@ -876,6 +900,8 @@ class EnvironmentRenderer(
                 skyZenithR = zenithSky[0].toFloat().coerceIn(0f, 4f),
                 skyZenithG = zenithSky[1].toFloat().coerceIn(0f, 4f),
                 skyZenithB = zenithSky[2].toFloat().coerceIn(0f, 4f),
+                waveDisplacementScale = waterMeshState.waveDisplacementScale,
+                waterCameraFollow = waterMeshState.waterCameraFollow,
             ),
             wantUnderwater = eyeBelow,
         )
@@ -939,6 +965,31 @@ class EnvironmentRenderer(
     /** Rebind region water normal-map samplers after [Materials.sampler] anisotropy changes. */
     fun rebindWaterSamplers() {
         waterDriver.rebindNormalMapSamplers()
+    }
+
+    /** Update region water geometry, camera-follow flag, and wave displacement scale when [DeviceTier] changes. */
+    fun updateDeviceTier(tier: DeviceTier) {
+        val inst = if (waterEntity != 0) engine.renderableManager.getInstance(waterEntity) else 0
+        val changed = waterMeshState.updateDeviceTier(
+            tier = tier,
+            canSwapGeometry = inst != 0,
+            upload = ::uploadWaterMesh,
+            bindGeometry = { buffers, indexCount ->
+                engine.renderableManager.setGeometryAt(
+                    inst,
+                    0,
+                    RenderableManager.PrimitiveType.TRIANGLES,
+                    buffers.vb,
+                    buffers.ib,
+                    0,
+                    indexCount,
+                )
+            },
+            destroy = { buffers -> buffers.destroy(engine) },
+        )
+        if (!changed) return
+        waterDriver.setWaterCameraFollow(waterMeshState.waterCameraFollow)
+        waterDriver.setWaveDisplacementScale(waterMeshState.waveDisplacementScale)
     }
 
     /** Enable or disable directional CSM shadow reception on the region water plane. */
@@ -1496,8 +1547,7 @@ class EnvironmentRenderer(
         godRaysInScene = false
         skyVb?.let { engine.destroyVertexBuffer(it) }
         skyIb?.let { engine.destroyIndexBuffer(it) }
-        waterVb?.let { engine.destroyVertexBuffer(it) }
-        waterIb?.let { engine.destroyIndexBuffer(it) }
+        waterMeshState.buffers?.destroy(engine)
         cloudVb?.let { engine.destroyVertexBuffer(it) }
         cloudIb?.let { engine.destroyIndexBuffer(it) }
         starVb?.let { engine.destroyVertexBuffer(it) }
@@ -1698,5 +1748,76 @@ internal class EnvironmentFrameAnimationState {
             cloudScrollDelta[0] += dt * cloudScrollRateX / 100.0
             cloudScrollDelta[1] += dt * cloudScrollRateY / 100.0
         }
+    }
+}
+
+/**
+ * Pure-Kotlin tier-gating and GPU buffer swap state for region water geometry in
+ * [EnvironmentRenderer], generic over buffer handle [B] so pure-JVM unit tests can verify
+ * flat-quad vs. LOD-grid selection, `uWaterCameraFollow` syncing, and leak-free swap failure
+ * recovery without Filament JNI.
+ */
+internal class RegionWaterMeshTierState<B : Any>(
+    initialTier: DeviceTier = DeviceTier.STANDARD,
+) {
+    var currentDeviceTier: DeviceTier = initialTier
+        private set
+
+    var usesLodGrid: Boolean = usesLodGridForTier(initialTier)
+        private set
+
+    var buffers: B? = null
+        private set
+
+    var indexCount: Int = 0
+        private set
+
+    val waterCameraFollow: Boolean get() = usesLodGrid
+
+    val waveDisplacementScale: Float
+        get() = WaterMaterialDriver.waveDisplacementScaleForTier(currentDeviceTier)
+
+    fun initialize(upload: (WaterLodGrid.Mesh) -> B): B {
+        val nextUsesLodGrid = usesLodGridForTier(currentDeviceTier)
+        val mesh = meshForTier(currentDeviceTier)
+        val uploaded = upload(mesh)
+        usesLodGrid = nextUsesLodGrid
+        buffers = uploaded
+        indexCount = mesh.indexCount
+        return uploaded
+    }
+
+    fun updateDeviceTier(
+        tier: DeviceTier,
+        canSwapGeometry: Boolean,
+        upload: (WaterLodGrid.Mesh) -> B,
+        bindGeometry: (buffers: B, indexCount: Int) -> Unit,
+        destroy: (B) -> Unit,
+    ): Boolean {
+        if (currentDeviceTier == tier) return false
+        val nextUsesLodGrid = usesLodGridForTier(tier)
+        if (nextUsesLodGrid != usesLodGrid && canSwapGeometry) {
+            val mesh = meshForTier(tier)
+            val nextBuffers = upload(mesh)
+            try {
+                bindGeometry(nextBuffers, mesh.indexCount)
+            } catch (e: Throwable) {
+                destroy(nextBuffers)
+                throw e
+            }
+            val oldBuffers = buffers
+            buffers = nextBuffers
+            indexCount = mesh.indexCount
+            usesLodGrid = nextUsesLodGrid
+            oldBuffers?.let(destroy)
+        }
+        currentDeviceTier = tier
+        return true
+    }
+
+    companion object {
+        fun usesLodGridForTier(deviceTier: DeviceTier): Boolean = WaterMaterialDriver.waveDisplacementScaleForTier(deviceTier) > 0f
+
+        fun meshForTier(deviceTier: DeviceTier): WaterLodGrid.Mesh = if (usesLodGridForTier(deviceTier)) WaterLodGrid.build() else WaterLodGrid.buildFlatQuad()
     }
 }

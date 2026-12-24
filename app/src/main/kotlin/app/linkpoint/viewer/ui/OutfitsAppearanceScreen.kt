@@ -674,6 +674,7 @@ private fun OutfitsSavedSubView(
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     val outfitColorsByFolder by host.outfitColorsByFolder.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val splitSelection = LocalNonWorldSplitSelection.current
@@ -929,7 +930,7 @@ private fun OutfitsSavedSubView(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
-            if (tryOnSession != null) {
+            if (tryOnSession != null || tryOnHandoff != null) {
                 item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
                     TryOnSandboxBannerHost(
                         host = host,
@@ -1143,6 +1144,7 @@ private fun OutfitsWornSubView(
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
     val initialLocalProps = remember(host) { host.filterLocalAttachmentObjectProperties() }
     val localAttachmentProps by host.localAttachmentObjectProperties.collectAsStateWithLifecycle(initialValue = initialLocalProps)
     val cs = MaterialTheme.colorScheme
@@ -1374,7 +1376,7 @@ private fun OutfitsWornSubView(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
-            if (tryOnSession != null) {
+            if (tryOnSession != null || tryOnHandoff != null) {
                 item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
                     TryOnSandboxBannerHost(
                         host = host,

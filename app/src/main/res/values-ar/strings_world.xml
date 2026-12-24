@@ -552,6 +552,8 @@
     <string name="outfits_avatar_health_open_button">فتح</string>
     <string name="outfits_remove_folder_failed_fallback">تعذرت إزالة %1$s</string>
     <string name="outfits_remove_folder_success_fallback">تمت إزالة %1$s</string>
+    <string name="phototools_action_stage_avatars">تنظيم الأفاتارات</string>
+    <string name="phototools_action_stage_avatars_count">تنظيم الأفاتارات (%1$d)</string>
     <string name="phototools_camera_rail_default_name">مسار %1$d (%2$d ث)</string>
     <string name="phototools_clear_reference_a">مسح أ</string>
     <string name="phototools_clear_reference_a_cd">مسح المظهر المرجعي المثبت أ</string>
@@ -4273,6 +4275,8 @@
     <string name="world_pose_stand_stance_neutral_stand">وقوف</string>
     <string name="world_pose_stand_stance_t_pose">وضعية T</string>
     <string name="world_pose_stand_title">منصة الوضعيات</string>
+    <string name="world_poser_align_face_target">مواجهة الهدف</string>
+    <string name="world_poser_align_match_height">مطابقة الارتفاع</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="zero">تم ضبط %1$d عظمة محلياً</item>
         <item quantity="one">تم ضبط %1$d عظمة محلياً</item>
@@ -4350,8 +4354,11 @@
         <item quantity="many">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="other">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">إزالة \"%1$s\" من إعدادات المشهد الجماعي المحفوظة؟</string>
+    <string name="world_poser_confirm_delete_group_preset_title">حذف الإعداد الجماعي؟</string>
     <string name="world_poser_confirm_delete_preset_message">يزيل نهائياً إعداد الوضعية المخصص المحفوظ \"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">تُحذف \"بوز بريست\"؟</string>
+    <string name="world_poser_delete_group_preset_cd">حذف الإعداد الجماعي %1$s</string>
     <string name="world_poser_delete_preset_cd">حذف الإعداد المسبق %1$s</string>
     <string name="world_poser_enable_local_title">تفعيل مُنسّق الوضعيات المحلي</string>
     <string name="world_poser_export_anim_action">تصدير .anim</string>
@@ -4366,6 +4373,7 @@
         <item quantity="many">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="other">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">يطبق الأدوار محلياً عليك وعلى الأفاتارات القريبة</string>
     <string name="world_poser_invalid_pose">وضعية غير صالحة</string>
     <string name="world_poser_joint_pitch">%1$s إمالة</string>
     <string name="world_poser_joint_roll">%1$s التفاف</string>
@@ -4382,6 +4390,14 @@
         <item quantity="other">%1$d عظمة نشطة · معاينة محلية</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">تعديل المفاصل المباشر والإعدادات المسبقة</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="zero">تم تنظيم %1$d أفاتار</item>
+        <item quantity="one">تم تنظيم %1$d أفاتار</item>
+        <item quantity="two">تم تنظيم أفاتارين (%1$d)</item>
+        <item quantity="few">تم تنظيم %1$d أفاتارات</item>
+        <item quantity="many">تم تنظيم %1$d أفاتاراً</item>
+        <item quantity="other">تم تنظيم %1$d أفاتار</item>
+    </plurals>
     <string name="world_poser_panel_title">استوديو وضعيات الأفاتار</string>
     <string name="world_poser_publish_anim_action">نشر الحركة</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -4433,13 +4449,30 @@
     <string name="world_poser_publish_success">تم رفع \"%1$s\" إلى مجلد الحركات.</string>
     <string name="world_poser_publish_success_playing">تم رفع \"%1$s\" إلى الحركات وبدء التشغيل داخل العالم.</string>
     <string name="world_poser_publish_uploading">جارٍ رفع ملف .anim إلى الحركات…</string>
+    <string name="world_poser_reset_all_avatars">إعادة تعيين الكل</string>
+    <string name="world_poser_reset_all_avatars_undo">تم مسح جميع وضعيات وإزاحات الأفاتارات المنظمة</string>
     <string name="world_poser_reset_all_undo">أعيدوا كلّ عظام الأفاتار</string>
     <string name="world_poser_reset_joint_chip">إعادة ضبط المفصل</string>
+    <string name="world_poser_reset_target">إعادة تعيين الهدف</string>
     <string name="world_poser_save">حفظ</string>
+    <string name="world_poser_save_group_preset_name">اسم الإعداد الجماعي</string>
     <string name="world_poser_save_pose_name">احفظ اسم الفصيلة</string>
     <string name="world_poser_section_body_group_joint">مجموعة الجسم والمفصل</string>
+    <string name="world_poser_section_group_presets">إعدادات المشهد الجماعي</string>
     <string name="world_poser_section_publish_capture">النشر والتصدير والالتقاط</string>
     <string name="world_poser_section_quick_presets">إعدادات الوضعيات السريعة</string>
+    <string name="world_poser_section_spatial_alignment">المحاذاة المكانية (محلي)</string>
+    <string name="world_poser_section_target_avatar">الأفاتار المستهدف</string>
+    <string name="world_poser_spatial_dec_cd">تقليل %1$s</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">زيادة %1$s</string>
+    <string name="world_poser_spatial_offset_x">إزاحة X</string>
+    <string name="world_poser_spatial_offset_y">إزاحة Y</string>
+    <string name="world_poser_spatial_offset_yaw">تدوير الاتجاه</string>
+    <string name="world_poser_spatial_offset_z">الارتفاع Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s (مبسّط)</string>
+    <string name="world_poser_target_jellydoll_notice">هذا الأفاتار مبسّط حالياً (JellyDoll). لا تزال المحاذاة المكانية المحلية تعمل؛ ارفع حد التعقيد أو أظهره دائماً لرؤية وضعيات المفاصل.</string>
+    <string name="world_poser_target_self">أنا (ذاتي)</string>
     <string name="world_poser_timeline_add_keyframe">إضافة إطار مفتاحي</string>
     <string name="world_poser_timeline_delete_keyframe">حذف</string>
     <string name="world_poser_timeline_duplicate_keyframe">تكرار</string>

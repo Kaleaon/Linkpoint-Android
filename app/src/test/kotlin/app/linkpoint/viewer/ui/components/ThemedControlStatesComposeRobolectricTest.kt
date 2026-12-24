@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
@@ -36,6 +37,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -73,6 +75,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
@@ -1615,5 +1618,229 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(3, enabledClicks)
         assertEquals(0, disabledClicks)
+    }
+
+    @Test
+    fun pressThemedTabRowRendersTransparentContainerBottomRuleAndRectangularUnderline() {
+        var fixedSelected by mutableStateOf(0)
+        var scrollableSelected by mutableStateOf(0)
+        var pressLook: ResolvedLook? = null
+        var filledLook: ResolvedLook? = null
+        val overrideShape = RoundedCornerShape(4.dp)
+
+        composeRule.setContent {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PRESS,
+                ) {
+                    pressLook = LocalLinkpointLook.current
+                    ThemedTabRow(
+                        selectedTabIndex = fixedSelected,
+                        modifier = Modifier.testTag("press_fixed_tab_row"),
+                    ) {
+                        ThemedTab(
+                            selected = fixedSelected == 0,
+                            onClick = { fixedSelected = 0 },
+                            text = { Text("Events") },
+                            modifier = Modifier.testTag("press_fixed_tab_0"),
+                        )
+                        ThemedTab(
+                            selected = fixedSelected == 1,
+                            onClick = { fixedSelected = 1 },
+                            text = { Text("Watchdog") },
+                            modifier = Modifier.testTag("press_fixed_tab_1"),
+                        )
+                    }
+                    ThemedTabRow(
+                        selectedTabIndex = scrollableSelected,
+                        scrollable = true,
+                        modifier = Modifier.testTag("press_scrollable_tab_row"),
+                    ) {
+                        listOf("Estate", "Covenant", "Terrain", "Access").forEachIndexed { index, label ->
+                            ThemedTab(
+                                selected = scrollableSelected == index,
+                                onClick = { scrollableSelected = index },
+                                text = { Text(label) },
+                                modifier = Modifier.testTag("press_scrollable_tab_$index"),
+                            )
+                        }
+                    }
+                    ThemedTabRow(
+                        selectedTabIndex = 0,
+                        indicatorShape = overrideShape,
+                        modifier = Modifier.testTag("press_override_tab_row"),
+                    ) {
+                        ThemedTab(
+                            selected = true,
+                            onClick = {},
+                            text = { Text("Custom") },
+                            modifier = Modifier.testTag("press_override_tab_0"),
+                        )
+                    }
+                }
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    filledLook = LocalLinkpointLook.current
+                    ThemedTabRow(
+                        selectedTabIndex = 0,
+                        modifier = Modifier.testTag("filled_fixed_tab_row"),
+                    ) {
+                        ThemedTab(
+                            selected = true,
+                            onClick = {},
+                            text = { Text("Filled") },
+                            modifier = Modifier.testTag("filled_fixed_tab_0"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val resolvedPress = checkNotNull(pressLook)
+        val resolvedFilled = checkNotNull(filledLook)
+        assertEquals(SegStyle.TEXT, resolvedPress.look.seg)
+        assertEquals(SegStyle.FILL, resolvedFilled.look.seg)
+
+        val pressStyle = resolveThemedTabRowStyle(resolvedPress)
+        assertEquals(Color.Transparent, pressStyle.containerColor)
+        assertEquals(RectangleShape, pressStyle.indicatorShape)
+        assertTrue(pressStyle.showDivider)
+        assertEquals(resolvedPress.controlBorderWidth, pressStyle.dividerThickness)
+        assertEquals(
+            resolvedPress.headerDividerColor.copy(alpha = resolvedPress.segmentedDividerAlpha),
+            pressStyle.dividerColor,
+        )
+
+        fun collectBackgroundColors(tag: String): List<Color> {
+            val colors = mutableListOf<Color>()
+            val root = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+            val queue = ArrayDeque<androidx.compose.ui.layout.LayoutInfo>()
+            queue.add(root)
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                current.getModifierInfo().forEach { info ->
+                    val mod = info.modifier
+                    if (mod.javaClass.simpleName == "BackgroundElement") {
+                        val colorField = mod.javaClass.declaredFields.firstOrNull { it.name == "color" }
+                        if (colorField != null) {
+                            colorField.isAccessible = true
+                            val raw = colorField.get(mod)
+                            val color = when (raw) {
+                                is Color -> raw
+                                is Long -> Color(raw.toULong())
+                                else -> null
+                            }
+                            if (color != null) colors.add(color)
+                        }
+                    }
+                }
+                // Check only the row surface itself (root) and immediate layout children, not descendant text/indicator
+                if (current === root) {
+                    break
+                }
+            }
+            return colors
+        }
+
+        fun layoutChildren(info: androidx.compose.ui.layout.LayoutInfo): List<androidx.compose.ui.layout.LayoutInfo> {
+            val method = info.javaClass.methods.firstOrNull {
+                (it.name == "getChildren" || it.name.startsWith("getChildren$")) && it.parameterCount == 0
+            }
+            val raw = method?.invoke(info) as? List<*> ?: return emptyList()
+            return raw.filterIsInstance<androidx.compose.ui.layout.LayoutInfo>()
+        }
+
+        fun collectIndicatorShapes(tag: String): List<Shape> {
+            val shapes = mutableListOf<Shape>()
+            val root = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+            val queue = ArrayDeque<androidx.compose.ui.layout.LayoutInfo>()
+            queue.add(root)
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                current.getModifierInfo().forEach { info ->
+                    val mod = info.modifier
+                    if (mod.javaClass.simpleName == "BackgroundElement") {
+                        val colorField = mod.javaClass.declaredFields.firstOrNull { it.name == "color" }
+                        val shapeField = mod.javaClass.declaredFields.firstOrNull { it.name == "shape" }
+                        if (colorField != null && shapeField != null) {
+                            colorField.isAccessible = true
+                            shapeField.isAccessible = true
+                            val rawColor = colorField.get(mod)
+                            val color = when (rawColor) {
+                                is Color -> rawColor
+                                is Long -> Color(rawColor.toULong())
+                                else -> null
+                            }
+                            val shape = shapeField.get(mod) as? Shape
+                            if (color == pressStyle.contentColor && shape != null) {
+                                shapes.add(shape)
+                            }
+                        }
+                    }
+                }
+                layoutChildren(current).forEach { queue.add(it) }
+            }
+            return shapes
+        }
+
+        fun hasBottomDivider(tag: String): Boolean {
+            val root = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+            val queue = ArrayDeque<androidx.compose.ui.layout.LayoutInfo>()
+            queue.add(root)
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                val hasDrawBehind = current.getModifierInfo().any { info ->
+                    info.modifier.javaClass.simpleName == "DrawBehindElement"
+                }
+                if (hasDrawBehind && current.height in 1..4 && current.width > 0) {
+                    return true
+                }
+                layoutChildren(current).forEach { queue.add(it) }
+            }
+            return false
+        }
+
+        val pressFixedBg = collectBackgroundColors("press_fixed_tab_row")
+        assertTrue(
+            "PRESS fixed ThemedTabRow must render with Color.Transparent container (not sectionSurface), got: $pressFixedBg",
+            pressFixedBg.contains(Color.Transparent) && !pressFixedBg.contains(resolvedPress.sectionSurface),
+        )
+        val pressScrollableBg = collectBackgroundColors("press_scrollable_tab_row")
+        assertTrue(
+            "PRESS scrollable ThemedTabRow must render with Color.Transparent container (not sectionSurface), got: $pressScrollableBg",
+            pressScrollableBg.contains(Color.Transparent) && !pressScrollableBg.contains(resolvedPress.sectionSurface),
+        )
+        val filledFixedBg = collectBackgroundColors("filled_fixed_tab_row")
+        assertTrue(
+            "M3_EXPRESSIVE SegStyle.FILL ThemedTabRow must retain filled sectionSurface container, got: $filledFixedBg",
+            filledFixedBg.contains(resolvedFilled.sectionSurface),
+        )
+
+        assertTrue("PRESS fixed ThemedTabRow must display bottom divider", hasBottomDivider("press_fixed_tab_row"))
+        assertTrue("PRESS scrollable ThemedTabRow must display bottom divider", hasBottomDivider("press_scrollable_tab_row"))
+
+        assertTrue(
+            "PRESS fixed ThemedTabRow active indicator must use RectangleShape",
+            collectIndicatorShapes("press_fixed_tab_row").contains(RectangleShape),
+        )
+        assertTrue(
+            "PRESS scrollable ThemedTabRow active indicator must use RectangleShape",
+            collectIndicatorShapes("press_scrollable_tab_row").contains(RectangleShape),
+        )
+        assertTrue(
+            "PRESS ThemedTabRow must respect explicit caller indicatorShape override",
+            collectIndicatorShapes("press_override_tab_row").contains(overrideShape),
+        )
+
+        val _ = composeRule.onNodeWithTag("press_fixed_tab_0").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("press_fixed_tab_1").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        val _ = composeRule.onNodeWithTag("press_scrollable_tab_1").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, fixedSelected)
+        assertEquals(1, scrollableSelected)
     }
 }
