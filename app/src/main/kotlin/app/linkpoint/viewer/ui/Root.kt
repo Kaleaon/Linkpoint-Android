@@ -1006,6 +1006,8 @@ internal fun Main(
         teleportSession != null ||
         (desktopMoreModalOpen && desktopFloatersModeActive)
     val hasOpenModalState = rememberUpdatedState(hasOpenModal)
+    val shortcutTextInputFocused by host.worldInput.textInputFocusedState.collectAsStateWithLifecycle()
+    val hasOpenWorldOverlay by host.worldInput.overlayOpenState.collectAsStateWithLifecycle()
 
     val isPersistentRadarMapPaneVisible: (NavDestination, LinkpointWindowClass) -> Boolean =
         { targetDestination, targetWindowClass ->
@@ -1642,6 +1644,11 @@ internal fun Main(
                         onDockButtonClick = { buttonId ->
                             dispatchDesktopMenuAction(resolveDesktopDockAction(buttonId))
                         },
+                        shortcutGating = DesktopShortcutGatingState(
+                            textInputFocused = shortcutTextInputFocused,
+                            hasOpenShellModal = hasOpenModal,
+                            hasOpenWorldOverlay = hasOpenWorldOverlay,
+                        ),
                         onPreviewShortcutKeyEvent = handleShellPreviewKeyEvent,
                         isTextInputFocused = { host.worldInput.textInputFocused },
                         hasOpenModal = { hasOpenModalState.value },
@@ -7136,40 +7143,38 @@ internal fun dispatchRootPreviewKeyEvent(
     onDispatchDesktopMenuAction: (DesktopMenuAction) -> Unit,
     hasOpenWorldOverlay: Boolean = false,
 ): Boolean {
-    val hasBlockingOverlay = hasBlockingShortcutOverlay(
+    val gating = DesktopShortcutGatingState(
+        textInputFocused = textInputFocused,
         hasOpenShellModal = hasOpenModal,
         hasOpenWorldOverlay = hasOpenWorldOverlay,
     )
-    if (shouldCyclePersistentPaneOnKeyEvent(
+    return when (
+        val outcome = resolveShellPreviewShortcut(
             key = key,
             type = type,
             isCtrlPressed = isCtrlPressed,
-            textInputFocused = textInputFocused,
-            hasOpenModal = hasBlockingOverlay,
+            isShiftPressed = isShiftPressed,
+            isAltPressed = isAltPressed,
+            gating = gating,
             isPersistentRadarMapVisible = isPersistentRadarMapVisible,
         )
     ) {
-        performUiAudio(UiInteractionSound.TAB_SWITCH)
-        onCyclePersistentPane()
-        return true
+        ShellPreviewShortcutOutcome.CyclePersistentSidePane -> {
+            performUiAudio(UiInteractionSound.TAB_SWITCH)
+            onCyclePersistentPane()
+            true
+        }
+
+        is ShellPreviewShortcutOutcome.DispatchDesktopAction -> {
+            resolveDesktopMenuActionSound(
+                action = outcome.action,
+                floaters = floaters,
+                isDesktopFloatersMode = isDesktopFloatersMode,
+            )?.let(performUiAudio)
+            onDispatchDesktopMenuAction(outcome.action)
+            true
+        }
+
+        null -> false
     }
-    val desktopShortcut = resolveDesktopShortcutAction(
-        key = key,
-        type = type,
-        isCtrlPressed = isCtrlPressed,
-        isShiftPressed = isShiftPressed,
-        isAltPressed = isAltPressed,
-        textInputFocused = textInputFocused,
-        hasOpenModal = hasBlockingOverlay,
-    )
-    if (desktopShortcut != null) {
-        resolveDesktopMenuActionSound(
-            action = desktopShortcut,
-            floaters = floaters,
-            isDesktopFloatersMode = isDesktopFloatersMode,
-        )?.let(performUiAudio)
-        onDispatchDesktopMenuAction(desktopShortcut)
-        return true
-    }
-    return false
 }
