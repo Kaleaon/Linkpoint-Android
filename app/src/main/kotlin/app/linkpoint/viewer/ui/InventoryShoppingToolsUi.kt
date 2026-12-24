@@ -58,6 +58,8 @@ import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
@@ -542,7 +544,11 @@ fun InventoryTexturePreviewDialog(
     val loadFailedError = stringResource(R.string.commerce_inv_texture_load_failed)
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val resolved = inv.resolveItem(item)
-    val assetId = resolved.assetId.takeUnless { resolved.assetType == InventoryActionLogic.ASSET_LINK }
+    val assetId =
+        resolved.assetId.takeUnless {
+            resolved.assetType == InventoryActionLogic.ASSET_LINK || it == Messages.NULL_UUID ||
+                AvatarTextureSlots.isBomSentinel(it)
+        }
     val canSaveAs = InventoryTextureExportLogic.canSaveAs(inv, item)
 
     fun performTextureExport(
