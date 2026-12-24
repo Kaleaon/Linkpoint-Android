@@ -227,6 +227,7 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
             onStatusMessage = { captureStatus = it },
             beforeBitmap = snapshotPreviewBeforeBitmap,
             beforeLabel = snapshotPreviewBeforeLabel,
+            onCanDismissChange = { snapshotPreviewCanDismiss = it },
         )
     }
 }
