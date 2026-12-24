@@ -254,4 +254,143 @@ class HingeSafeOverlayPaneTest {
         assertEquals(0f, zeroContainer.widthPx, 0.01f)
         assertEquals(0f, zeroContainer.heightPx, 0.01f)
     }
+
+    @Test
+    fun consumedBottomInsetPxCoversLowerPaneAndHingeGapOnlyForTabletopTopAnchor() {
+        val horizontalHinge = HingeBoundsPx(left = 0, top = 1060, right = 1800, bottom = 1140)
+        val tabletop = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = horizontalHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+
+        // Full-window TABLETOP TOP pane: lower pane (1060) + hinge gap (80) = 1140px
+        val topPane = resolveHingeSafeOverlayPane(
+            posture = tabletop,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2200f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            density = 3f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(
+            1140,
+            resolveHingeSafeOverlayConsumedBottomInsetPx(
+                safePanePx = topPane,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                containerHeightPx = 2200f,
+                containerOriginY = 0f,
+                windowHeightPx = 2200f,
+            ),
+        )
+
+        // Inset container with containerOriginY = 100f, containerHeightPx = 2100f, windowHeightPx = 2400f
+        // containerBottomToWindowBottomPx = 200f; lowerCoveredPx = 2100 - 960 = 1140f; total = 1340px
+        val offsetTopPane = resolveHingeSafeOverlayPane(
+            posture = tabletop,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2100f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            density = 3f,
+            minPaneSizePx = 360f,
+            containerOriginY = 100f,
+        )
+        assertEquals(
+            1340,
+            resolveHingeSafeOverlayConsumedBottomInsetPx(
+                safePanePx = offsetTopPane,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                containerHeightPx = 2100f,
+                containerOriginY = 100f,
+                windowHeightPx = 2400f,
+            ),
+        )
+
+        // TABLETOP BOTTOM pane must not consume bottom insets
+        val bottomPane = resolveHingeSafeOverlayPane(
+            posture = tabletop,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2200f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            density = 3f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(
+            0,
+            resolveHingeSafeOverlayConsumedBottomInsetPx(
+                safePanePx = bottomPane,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                containerHeightPx = 2200f,
+                containerOriginY = 0f,
+                windowHeightPx = 2200f,
+            ),
+        )
+
+        // FLAT posture must not consume bottom insets
+        val flatPane = resolveHingeSafeOverlayPane(
+            posture = WindowPostureState.FLAT,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2200f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            density = 3f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(
+            0,
+            resolveHingeSafeOverlayConsumedBottomInsetPx(
+                safePanePx = flatPane,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                containerHeightPx = 2200f,
+                containerOriginY = 0f,
+                windowHeightPx = 2200f,
+            ),
+        )
+
+        // BOOK posture (LTR and RTL) must not consume bottom insets
+        val book = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 860, top = 0, right = 940, bottom = 2200),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        val bookLtrPane = resolveHingeSafeOverlayPane(
+            posture = book,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2200f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            layoutDirection = LayoutDirection.Ltr,
+            density = 3f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(
+            0,
+            resolveHingeSafeOverlayConsumedBottomInsetPx(
+                safePanePx = bookLtrPane,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                containerHeightPx = 2200f,
+                containerOriginY = 0f,
+                windowHeightPx = 2200f,
+            ),
+        )
+        val bookRtlPane = resolveHingeSafeOverlayPane(
+            posture = book,
+            containerWidthPx = 1800f,
+            containerHeightPx = 2200f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            layoutDirection = LayoutDirection.Rtl,
+            density = 3f,
+            minPaneSizePx = 360f,
+        )
+        assertEquals(
+            0,
+            resolveHingeSafeOverlayConsumedBottomInsetPx(
+                safePanePx = bookRtlPane,
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                containerHeightPx = 2200f,
+                containerOriginY = 0f,
+                windowHeightPx = 2200f,
+            ),
+        )
+    }
 }

@@ -250,6 +250,15 @@ fun ThemedSegmentedSubViewBar(
         look.segInactiveContent
     }
     val dividerColor = look.headerDividerColor
+    val pipBoyContrastTokens = if (isPipBoy) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    } else {
+        null
+    }
 
     val frostedBorders = if (useFrostedGlass) {
         resolveFrostedSegmentedBarBorders(
@@ -499,10 +508,11 @@ fun ThemedSegmentedSubViewBar(
 
                         val underlineModifier = when {
                             isPipBoy -> if (index < entries.lastIndex) {
+                                val pipBoyDividerColor = pipBoyContrastTokens?.sectionDivider ?: cs.primary
                                 Modifier.drawBehind {
                                     val strokePx = pipBoyRuleWidth.toPx()
                                     drawRect(
-                                        color = cs.primary.copy(alpha = 0.45f),
+                                        color = pipBoyDividerColor,
                                         topLeft = Offset(size.width - strokePx, 0f),
                                         size = Size(strokePx, size.height),
                                     )

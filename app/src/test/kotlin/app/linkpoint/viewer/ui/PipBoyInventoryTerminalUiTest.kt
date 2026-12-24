@@ -143,22 +143,25 @@ class PipBoyInventoryTerminalUiTest {
     @Test
     fun shouldSuppressTopAndDockBottomSubViewBarForPipBoy() {
         // Compact Pip-Boy suppresses top sub-view bar for all live shell screens and docks bottom bar for non-inventory.
-        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, null, isWide = false))
-        assertTrue(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, null, isWide = false))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, null, useStartRail = false))
+        assertTrue(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, null, useStartRail = false))
+        assertTrue(shouldDockInventoryThumbTabsAtBottom(useStartRail = false, inSplitPane = false))
 
-        // Wide / split-cockpit Pip-Boy keeps pane-local top bars for non-inventory screens while suppressing Inventory.
-        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = true))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = true))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, isWide = true))
+        // Start-rail and split-cockpit Pip-Boy keep pane-local top bars for non-inventory screens while suppressing Inventory.
+        assertTrue(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = true))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = true))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.PIP_BOY, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = true))
+        assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = true, inSplitPane = false))
+        assertFalse(shouldDockInventoryThumbTabsAtBottom(useStartRail = false, inSplitPane = true))
 
         // Non-Pip-Boy themes never suppress top bars or dock bottom bars.
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertFalse(shouldSuppressTopSubViewBar(NavChrome.LCARS_SPLIT_FRAME, ScreenSubViewRegistry.SCREEN_INVENTORY, isWide = false))
-        assertFalse(shouldDockBottomSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_CHAT, isWide = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertFalse(shouldSuppressTopSubViewBar(NavChrome.LCARS_SPLIT_FRAME, ScreenSubViewRegistry.SCREEN_INVENTORY, useStartRail = false))
+        assertFalse(shouldDockBottomSubViewBar(NavChrome.BOTTOM_DOCK, ScreenSubViewRegistry.SCREEN_CHAT, useStartRail = false))
     }
 
     @Test

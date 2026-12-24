@@ -406,7 +406,8 @@ fun PeopleHubScreen(host: ViewerHost) {
 
     val dockParentTabsAtBottom = shouldDockPeopleHubParentTabsAtBottom(
         navChrome = LocalLinkpointLayout.current.navChrome,
-        isWide = currentLinkpointWindowClass().useWideRail,
+        useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+        inSplitPane = LocalInSplitCockpitPane.current,
     )
     val imeVisible = rememberImeVisible()
     val renderParentHubTabs: @Composable () -> Unit = {
@@ -491,8 +492,9 @@ fun PeopleHubScreen(host: ViewerHost) {
 
 internal fun shouldDockPeopleHubParentTabsAtBottom(
     navChrome: NavChrome,
-    isWide: Boolean,
-): Boolean = navChrome == NavChrome.PIP_BOY && !isWide
+    useStartRail: Boolean,
+    inSplitPane: Boolean = false,
+): Boolean = navChrome == NavChrome.PIP_BOY && !useStartRail && !inSplitPane
 
 internal fun peopleSubScreenFilterTabTag(screenKey: String, entryId: String): String = when (screenKey) {
     ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_$entryId"
@@ -528,6 +530,16 @@ internal fun PeopleSubScreenFilterStrip(
     val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     val isPivot = look.look.seg == SegStyle.PIVOT
     val isPipBoy = look.navChrome == NavChrome.PIP_BOY
+    val pipBoyContrastTokens = if (isPipBoy) {
+        val lp = LocalLinkpoint.current
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    } else {
+        null
+    }
     val pipBoyRuleWidth = look.panelBorder?.width ?: 1.5.dp
     val trackColor = when {
         isPipBoy -> cs.surface
@@ -536,7 +548,7 @@ internal fun PeopleSubScreenFilterStrip(
     }
     val trackBorder = when {
         isPipBoy -> look.borderStroke(
-            color = cs.primary.copy(alpha = 0.55f),
+            color = pipBoyContrastTokens?.inactiveBorder ?: cs.primary,
             width = pipBoyRuleWidth,
         )
 

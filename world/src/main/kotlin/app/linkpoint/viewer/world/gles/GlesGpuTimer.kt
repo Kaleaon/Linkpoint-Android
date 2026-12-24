@@ -16,6 +16,14 @@ internal object GlesGpuTimerPolicy {
 }
 
 /**
+ * Primitive callback for receiving completed `GL_TIME_ELAPSED_EXT` samples from
+ * [GlesGpuTimerRing.pollCompleted] without boxing [Long] values on the render thread.
+ */
+internal fun interface GpuTimerSampleConsumer {
+    fun onSample(elapsedNanos: Long)
+}
+
+/**
  * Low-level backend abstraction for `GL_EXT_disjoint_timer_query` operations so [GlesGpuTimerRing]
  * can be verified exhaustively in pure-JVM unit tests without an EGL context.
  */
@@ -137,14 +145,15 @@ internal class GlesGpuTimerRing(
     /**
      * Polls completed in-flight timer queries without blocking.
      *
-     * If `GL_GPU_DISJOINT_EXT` was raised by the GPU driver, discards all pending samples and
-     * returns [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS]. Otherwise returns
-     * the most recent newly completed GPU execution duration in nanoseconds at most once, or
-     * [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when unsupported, before
-     * any query completes, or when no new query completed since the last poll. Performs zero
-     * heap allocations.
+     * If `GL_GPU_DISJOINT_EXT` was raised by the GPU driver, discards all pending samples without
+     * invoking [onSample] and returns [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS].
+     * Otherwise drains every ready positive sample in FIFO order into [onSample] (when provided)
+     * and returns the most recent newly completed GPU execution duration in nanoseconds at most
+     * once, or [SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS] when unsupported,
+     * before any query completes, or when no new query completed since the last poll. Performs
+     * zero heap allocations.
      */
-    fun pollCompleted(): Long {
+    fun pollCompleted(onSample: GpuTimerSampleConsumer? = null): Long {
         if (!enabled) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
         if (pendingCount <= 0) return SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
 
@@ -167,6 +176,7 @@ internal class GlesGpuTimerRing(
             recycleOrDeleteQuery(queryId)
             if (elapsedNs > 0L) {
                 newestDurationNs = elapsedNs
+                onSample?.onSample(elapsedNs)
             }
         }
         if (newestDurationNs > 0L) {
