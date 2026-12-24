@@ -1509,6 +1509,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · متصل</string>
     <string name="shell_crystal_loader_content_description">جارٍ التحميل</string>
     <string name="shell_crystal_logo_content_description">شعار Linkpoint البلوري</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d إ/ث</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">غير متصل</string>
+    <string name="shell_cyberpunk_telemetry_status_online">متصل</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">جارٍ إعادة الاتصال</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">تباطؤ المحاكي</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">المحاكي يعمل بشكل سليم</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">تحذير المحاكي</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">جارٍ الاتصال</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">معدل الإطارات: %1$s، الحالة: %2$s، المنطقة: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">غير متاح</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // مقفل</string>
     <string name="shell_design_pack_link">رابط</string>

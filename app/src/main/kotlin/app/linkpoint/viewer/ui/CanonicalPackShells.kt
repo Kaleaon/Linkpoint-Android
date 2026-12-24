@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -1184,6 +1186,7 @@ private fun CyberpunkRailTelemetryStrip(
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val display = formatCyberpunkRailTelemetry(state.telemetry)
+    val telemetryDescription = formatCyberpunkRailTelemetryContentDescription(state.telemetry)
     val containerColor = cs.surfaceContainer
     val borderColor = ColorContrast.ensureMinContrast(
         cs.primary,
@@ -1217,7 +1220,8 @@ private fun CyberpunkRailTelemetryStrip(
     ThemedSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("shell_cyberpunk_rail_telemetry"),
+            .testTag("shell_cyberpunk_rail_telemetry")
+            .clearAndSetSemantics { contentDescription = telemetryDescription },
         shape = state.look.cardShape,
         containerColor = containerColor,
         borderColor = borderColor,
