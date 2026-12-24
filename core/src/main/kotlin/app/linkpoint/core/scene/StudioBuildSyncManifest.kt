@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.sim.LocalScenePrim
@@ -84,11 +85,19 @@ interface StudioBuildSyncManifestStore {
     fun save(manifest: StudioBuildSyncManifest)
     fun delete(accountScope: String, projectId: String, regionId: String): Boolean
     fun listForAccount(accountScope: String): List<StudioBuildSyncManifest>
+    fun clearAccount(accountScope: String)
+    fun clearGrid(gridCacheKey: String)
+    fun clearAllGrids()
+    fun perGridBytesOnDisk(): Map<String, Long>
+    fun sharedLegacyBytesOnDisk(): Long
+    fun totalBytesOnDisk(): Long
 }
 
 /**
- * Pure-JVM on-disk implementation of [StudioBuildSyncManifestStore] using per-account
- * subdirectories and atomic temp-file + `fd.sync()` + rename writes.
+ * Pure-JVM on-disk implementation of [StudioBuildSyncManifestStore] using grid-partitioned
+ * `<rootDir>/<gridCacheKey>/<accountHash>/` subdirectories for canonical account scopes, flat
+ * `<rootDir>/<sha256(accountScope)>/` directories for non-canonical scopes, lazy migration of
+ * legacy flat manifests, and atomic temp-file + `fd.sync()` + rename writes.
  */
 class FileStudioBuildSyncManifestStore(
     private val rootDir: File,
@@ -101,14 +110,18 @@ class FileStudioBuildSyncManifestStore(
         val trimmedRegion = regionId.trim()
         if (trimmedAccount.isEmpty() || trimmedProject.isEmpty() || trimmedRegion.isEmpty()) return null
         return synchronized(lock) {
-            val hashedTarget = manifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion)
-            decodeMatchingManifest(hashedTarget, trimmedAccount, trimmedProject, trimmedRegion)?.let {
+            val canonical = GridCacheKey.parseCanonicalAccountScope(trimmedAccount)
+            val primaryTarget = manifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion, canonical)
+            decodeMatchingManifest(primaryTarget, trimmedAccount, trimmedProject, trimmedRegion)?.let {
                 return@synchronized it
             }
-            val legacyTarget = legacyManifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion)
-            if (legacyTarget != null && legacyTarget != hashedTarget) {
-                decodeMatchingManifest(legacyTarget, trimmedAccount, trimmedProject, trimmedRegion)?.let {
-                    return@synchronized it
+            for (legacyTarget in legacyManifestCandidatesLocked(trimmedAccount, trimmedProject, trimmedRegion, canonical, primaryTarget)) {
+                val decoded = decodeMatchingManifest(legacyTarget, trimmedAccount, trimmedProject, trimmedRegion)
+                if (decoded != null) {
+                    if (canonical != null) {
+                        migrateLegacyFileLocked(legacyTarget, primaryTarget)
+                    }
+                    return@synchronized decoded
                 }
             }
             null
@@ -123,7 +136,8 @@ class FileStudioBuildSyncManifestStore(
         require(trimmedProject.isNotEmpty()) { "projectId must not be blank" }
         require(trimmedRegion.isNotEmpty()) { "regionId must not be blank" }
         synchronized(lock) {
-            val target = manifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion)
+            val canonical = GridCacheKey.parseCanonicalAccountScope(trimmedAccount)
+            val target = manifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion, canonical)
             val parent = target.parentFile
             if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.isDirectory) {
                 throw IllegalStateException("Unable to create sync manifest directory '${parent.absolutePath}'")
@@ -136,6 +150,12 @@ class FileStudioBuildSyncManifestStore(
                 fos.fd.sync()
             }
             moveReplacing(temp, target)
+            for (legacyTarget in legacyManifestCandidatesLocked(trimmedAccount, trimmedProject, trimmedRegion, canonical, target)) {
+                if (legacyTarget.isFile && decodeMatchingManifest(legacyTarget, trimmedAccount, trimmedProject, trimmedRegion) != null) {
+                    val _ = legacyTarget.delete()
+                    pruneEmptyParents(legacyTarget.parentFile)
+                }
+            }
         }
     }
 
@@ -145,17 +165,17 @@ class FileStudioBuildSyncManifestStore(
         val trimmedRegion = regionId.trim()
         if (trimmedAccount.isEmpty() || trimmedProject.isEmpty() || trimmedRegion.isEmpty()) return false
         return synchronized(lock) {
-            val target = manifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion)
+            val canonical = GridCacheKey.parseCanonicalAccountScope(trimmedAccount)
+            val target = manifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion, canonical)
             var deleted = false
             if (target.isFile && decodeMatchingManifest(target, trimmedAccount, trimmedProject, trimmedRegion) != null) {
                 deleted = target.delete() || deleted
-                pruneEmptyDirectory(target.parentFile)
+                pruneEmptyParents(target.parentFile)
             }
-            val legacyTarget = legacyManifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion)
-            if (legacyTarget != null && legacyTarget != target && legacyTarget.isFile) {
-                if (decodeMatchingManifest(legacyTarget, trimmedAccount, trimmedProject, trimmedRegion) != null) {
+            for (legacyTarget in legacyManifestCandidatesLocked(trimmedAccount, trimmedProject, trimmedRegion, canonical, target)) {
+                if (legacyTarget.isFile && decodeMatchingManifest(legacyTarget, trimmedAccount, trimmedProject, trimmedRegion) != null) {
                     deleted = legacyTarget.delete() || deleted
-                    pruneEmptyDirectory(legacyTarget.parentFile)
+                    pruneEmptyParents(legacyTarget.parentFile)
                 }
             }
             deleted
@@ -166,31 +186,41 @@ class FileStudioBuildSyncManifestStore(
         val trimmedAccount = accountScope.trim()
         if (trimmedAccount.isEmpty()) return emptyList()
         return synchronized(lock) {
+            val canonical = GridCacheKey.parseCanonicalAccountScope(trimmedAccount)
             val seen = LinkedHashMap<Pair<String, String>, StudioBuildSyncManifest>()
-            val dirs = ArrayList<File>(2)
-            dirs += File(rootDir, hashKey(trimmedAccount))
-            val legacyAccount = sanitizeKey(trimmedAccount)
-            if (legacyAccount.isNotEmpty()) {
-                val legacyDir = File(rootDir, legacyAccount)
-                if (legacyDir != dirs[0]) {
-                    dirs += legacyDir
-                }
-            }
-            for (dir in dirs) {
-                if (!dir.isDirectory) continue
-                dir.listFiles()
-                    ?.filter { it.isFile && it.name.endsWith(".json") }
-                    ?.sortedBy { it.name }
-                    ?.forEach { file ->
-                        val decoded = runCatching {
-                            manifestJson.decodeFromString(
-                                StudioBuildSyncManifest.serializer(),
-                                file.readText(Charsets.UTF_8),
-                            )
-                        }.getOrNull() ?: return@forEach
+            val primaryDir = accountDirLocked(trimmedAccount, canonical)
+            if (primaryDir.isDirectory) {
+                manifestFiles(primaryDir)
+                    .sortedBy { it.name }
+                    .forEach { file ->
+                        val decoded = decodeManifestOrNull(file) ?: return@forEach
                         if (decoded.accountScope.trim() != trimmedAccount) return@forEach
                         val identityKey = decoded.projectId.trim() to decoded.regionId.trim()
                         if (identityKey !in seen) {
+                            seen[identityKey] = decoded
+                        }
+                    }
+            }
+            for (legacyDir in legacyAccountDirsLocked(trimmedAccount, canonical, primaryDir)) {
+                if (!legacyDir.isDirectory) continue
+                manifestFiles(legacyDir)
+                    .sortedBy { it.name }
+                    .forEach { file ->
+                        val decoded = decodeManifestOrNull(file) ?: return@forEach
+                        if (decoded.accountScope.trim() != trimmedAccount) return@forEach
+                        val projectId = decoded.projectId.trim()
+                        val regionId = decoded.regionId.trim()
+                        val identityKey = projectId to regionId
+                        if (canonical != null && projectId.isNotEmpty() && regionId.isNotEmpty()) {
+                            if (identityKey in seen) {
+                                val _ = file.delete()
+                                pruneEmptyParents(file.parentFile)
+                            } else {
+                                val targetFile = manifestFileLocked(trimmedAccount, projectId, regionId, canonical)
+                                migrateLegacyFileLocked(file, targetFile)
+                                seen[identityKey] = decoded
+                            }
+                        } else if (identityKey !in seen) {
                             seen[identityKey] = decoded
                         }
                     }
@@ -199,19 +229,111 @@ class FileStudioBuildSyncManifestStore(
         }
     }
 
+    override fun clearAccount(accountScope: String) {
+        val trimmedAccount = accountScope.trim()
+        if (trimmedAccount.isEmpty()) return
+        synchronized(lock) {
+            val canonical = GridCacheKey.parseCanonicalAccountScope(trimmedAccount)
+            if (canonical != null) {
+                val canonicalDir = File(File(rootDir, canonical.first), canonical.second)
+                if (canonicalDir.exists()) {
+                    val _ = canonicalDir.deleteRecursively()
+                    pruneEmptyParents(canonicalDir.parentFile)
+                }
+            }
+            val flatHashedDir = File(rootDir, hashKey(trimmedAccount))
+            if (flatHashedDir.exists()) {
+                val _ = flatHashedDir.deleteRecursively()
+            }
+            val safeAccount = sanitizeKey(trimmedAccount)
+            if (safeAccount.isNotEmpty()) {
+                val sanitizedDir = File(rootDir, safeAccount)
+                if (sanitizedDir != flatHashedDir && sanitizedDir.isDirectory) {
+                    manifestFiles(sanitizedDir).forEach { file ->
+                        val decoded = decodeManifestOrNull(file)
+                        if (decoded != null && decoded.accountScope.trim() == trimmedAccount) {
+                            val _ = file.delete()
+                        }
+                    }
+                    pruneEmptyParents(sanitizedDir)
+                }
+            }
+        }
+    }
+
+    override fun clearGrid(gridCacheKey: String) {
+        if (gridCacheKey.isBlank()) return
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        synchronized(lock) {
+            val gridDir = File(rootDir, safeGrid)
+            if (gridDir.exists()) {
+                val _ = gridDir.deleteRecursively()
+            }
+        }
+    }
+
+    override fun clearAllGrids() {
+        synchronized(lock) {
+            if (!rootDir.isDirectory) return
+            val children = rootDir.listFiles() ?: return
+            for (child in children) {
+                val _ = child.deleteRecursively()
+            }
+        }
+    }
+
+    override fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!rootDir.isDirectory) return emptyMap()
+        val children = rootDir.listFiles() ?: return emptyMap()
+        val byGrid = LinkedHashMap<String, Long>()
+        for (child in children) {
+            if (!child.isDirectory) continue
+            val grandChildren = child.listFiles() ?: continue
+            val gridKey = GridCacheKey.sanitize(child.name)
+            var gridBytes = 0L
+            for (grandChild in grandChildren) {
+                if (!grandChild.isDirectory) continue
+                gridBytes += manifestFiles(grandChild).sumOf { it.length().coerceAtLeast(0L) }
+            }
+            if (gridBytes > 0L) {
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + gridBytes
+            }
+        }
+        byGrid
+    }
+
+    override fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        if (!rootDir.isDirectory) return 0L
+        val children = rootDir.listFiles() ?: return 0L
+        var total = 0L
+        for (child in children) {
+            if (!child.isDirectory) continue
+            total += manifestFiles(child).sumOf { it.length().coerceAtLeast(0L) }
+        }
+        total
+    }
+
+    override fun totalBytesOnDisk(): Long = synchronized(lock) {
+        perGridBytesOnDisk().values.sum() + sharedLegacyBytesOnDisk()
+    }
+
+    private fun decodeManifestOrNull(file: File): StudioBuildSyncManifest? {
+        if (!file.isFile) return null
+        return runCatching {
+            manifestJson.decodeFromString(
+                StudioBuildSyncManifest.serializer(),
+                file.readText(Charsets.UTF_8),
+            )
+        }.getOrNull()
+    }
+
     private fun decodeMatchingManifest(
         file: File,
         expectedAccount: String,
         expectedProject: String,
         expectedRegion: String,
     ): StudioBuildSyncManifest? {
-        if (!file.isFile) return null
-        val decoded = runCatching {
-            manifestJson.decodeFromString(
-                StudioBuildSyncManifest.serializer(),
-                file.readText(Charsets.UTF_8),
-            )
-        }.getOrNull() ?: return null
+        val decoded = decodeManifestOrNull(file) ?: return null
         if (
             decoded.accountScope.trim() != expectedAccount ||
             decoded.projectId.trim() != expectedProject ||
@@ -222,23 +344,120 @@ class FileStudioBuildSyncManifestStore(
         return decoded
     }
 
-    private fun pruneEmptyDirectory(dir: File?) {
-        if (dir != null && dir.isDirectory && dir.listFiles()?.isEmpty() == true) {
-            val _ = dir.delete()
+    private fun manifestFiles(dir: File): List<File> {
+        if (!dir.isDirectory) return emptyList()
+        return dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }.orEmpty()
+    }
+
+    private fun pruneEmptyParents(dir: File?) {
+        var current = dir
+        while (current != null && current != rootDir) {
+            val children = current.listFiles()
+            if (children == null || children.isNotEmpty()) break
+            if (!current.delete()) break
+            current = current.parentFile
         }
     }
 
-    private fun manifestFileLocked(accountScope: String, projectId: String, regionId: String): File = File(
-        File(rootDir, hashKey(accountScope)),
+    private fun accountDirLocked(
+        accountScope: String,
+        canonical: Pair<String, String>?,
+    ): File = if (canonical != null) {
+        File(File(rootDir, canonical.first), canonical.second)
+    } else {
+        File(rootDir, hashKey(accountScope))
+    }
+
+    private fun legacyAccountDirsLocked(
+        accountScope: String,
+        canonical: Pair<String, String>?,
+        primaryDir: File,
+    ): List<File> {
+        val dirs = ArrayList<File>(2)
+        if (canonical != null) {
+            val flatHashedDir = File(rootDir, hashKey(accountScope))
+            if (flatHashedDir != primaryDir) {
+                val _ = dirs.add(flatHashedDir)
+            }
+        }
+        val safeAccount = sanitizeKey(accountScope)
+        if (safeAccount.isNotEmpty()) {
+            val sanitizedDir = File(rootDir, safeAccount)
+            if (sanitizedDir != primaryDir && sanitizedDir !in dirs) {
+                val _ = dirs.add(sanitizedDir)
+            }
+        }
+        return dirs
+    }
+
+    private fun manifestFileLocked(
+        accountScope: String,
+        projectId: String,
+        regionId: String,
+        canonical: Pair<String, String>?,
+    ): File = File(
+        accountDirLocked(accountScope, canonical),
         "${hashKey(projectId)}__${hashKey(regionId)}.json",
     )
 
-    private fun legacyManifestFileLocked(accountScope: String, projectId: String, regionId: String): File? {
+    private fun legacyManifestCandidatesLocked(
+        accountScope: String,
+        projectId: String,
+        regionId: String,
+        canonical: Pair<String, String>?,
+        primaryTarget: File,
+    ): List<File> {
+        val out = ArrayList<File>(2)
+        if (canonical != null) {
+            val flatHashedFile = File(
+                File(rootDir, hashKey(accountScope)),
+                "${hashKey(projectId)}__${hashKey(regionId)}.json",
+            )
+            if (flatHashedFile != primaryTarget) {
+                val _ = out.add(flatHashedFile)
+            }
+        }
+        val sanitizedFile = legacySanitizedManifestFileLocked(accountScope, projectId, regionId)
+        if (sanitizedFile != null && sanitizedFile != primaryTarget && sanitizedFile !in out) {
+            val _ = out.add(sanitizedFile)
+        }
+        return out
+    }
+
+    private fun legacySanitizedManifestFileLocked(accountScope: String, projectId: String, regionId: String): File? {
         val safeAccount = sanitizeKey(accountScope)
         val safeProject = sanitizeKey(projectId)
         val safeRegion = sanitizeKey(regionId)
         if (safeAccount.isEmpty() || safeProject.isEmpty() || safeRegion.isEmpty()) return null
         return File(File(rootDir, safeAccount), "${safeProject}__$safeRegion.json")
+    }
+
+    private fun migrateLegacyFileLocked(legacyFile: File, canonicalFile: File) {
+        val canonicalDir = canonicalFile.parentFile ?: return
+        if (!canonicalDir.isDirectory && !canonicalDir.mkdirs() && !canonicalDir.isDirectory) return
+        val moved = runCatching {
+            moveReplacing(legacyFile, canonicalFile)
+            true
+        }.getOrElse {
+            val temp = File(canonicalDir, "${canonicalFile.name}.tmp")
+            runCatching {
+                val bytes = legacyFile.readBytes()
+                FileOutputStream(temp).use { fos ->
+                    fos.write(bytes)
+                    fos.flush()
+                    fos.fd.sync()
+                }
+                moveReplacing(temp, canonicalFile)
+                val _ = legacyFile.delete()
+                true
+            }.getOrElse {
+                val _ = temp.delete()
+                false
+            }
+        }
+        if (moved) {
+            pruneEmptyParents(legacyFile.parentFile)
+        }
     }
 
     private fun moveReplacing(source: File, target: File) {
@@ -300,6 +519,34 @@ class InMemoryStudioBuildSyncManifestStore : StudioBuildSyncManifestStore {
         val trimmed = accountScope.trim()
         entries.values.filter { it.accountScope.trim() == trimmed }
     }
+
+    override fun clearAccount(accountScope: String) {
+        val trimmed = accountScope.trim()
+        if (trimmed.isEmpty()) return
+        synchronized(lock) {
+            val _ = entries.entries.removeIf { it.key.first == trimmed }
+        }
+    }
+
+    override fun clearGrid(gridCacheKey: String) {
+        if (gridCacheKey.isBlank()) return
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        synchronized(lock) {
+            val _ = entries.entries.removeIf { GridCacheKey.parseCanonicalAccountScope(it.key.first)?.first == safeGrid }
+        }
+    }
+
+    override fun clearAllGrids() {
+        synchronized(lock) {
+            entries.clear()
+        }
+    }
+
+    override fun perGridBytesOnDisk(): Map<String, Long> = emptyMap()
+
+    override fun sharedLegacyBytesOnDisk(): Long = 0L
+
+    override fun totalBytesOnDisk(): Long = 0L
 }
 
 /** Deterministic region identity key derived from [RegionInfo]. */
