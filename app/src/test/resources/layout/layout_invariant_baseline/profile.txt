@@ -1,2 +1,1 @@
 profile|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_visual_overflow|text='Ahern · 128,128'
-profile|font_scale_2.0x_360dp|collapsed_node|text='Groups'
