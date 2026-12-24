@@ -726,7 +726,7 @@ private fun ArInspectorBottomDock(
                         .fillMaxWidth()
                         .clip(look.badgeShape)
                         .background(cs.surfaceContainerLowest)
-                        .themedBorder(color = cs.outlineVariant.copy(alpha = 0.7f), shape = look.badgeShape)
+                        .themedBorder(color = cs.outlineVariant, shape = look.badgeShape)
                         .padding(4.dp)
                         .selectableGroup()
                         .testTag("ar_spatial_inspector_scale_toggle"),

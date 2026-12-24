@@ -559,7 +559,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         // Header row: title + optional severity badge + 48dp Close button
         Row(
@@ -569,11 +569,11 @@ internal fun InspectAvatarAttachmentsSheetContent(
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.world_inspect_attachments_title),
@@ -595,7 +595,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Status.Warning,
@@ -694,7 +694,7 @@ internal fun InspectAvatarAttachmentsSheetContent(
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             for ((mode, labelRes, tag) in listOf(
                 Triple(
@@ -795,6 +795,7 @@ private fun InspectedAttachmentCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val loadingLabel = stringResource(R.string.world_inspect_attachments_loading)
     val creatorDisplay = when {
         item.creatorName != null -> item.creatorName
@@ -824,7 +825,7 @@ private fun InspectedAttachmentCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Column(
                     modifier = Modifier
@@ -833,11 +834,11 @@ private fun InspectedAttachmentCard(
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
                             text = item.displayName,
@@ -889,7 +890,7 @@ private fun InspectedAttachmentCard(
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
                     Text(
                         text = stringResource(R.string.world_inspect_attachments_creator_label, creatorDisplay),
                         style = MaterialTheme.typography.bodySmall,
@@ -914,10 +915,10 @@ private fun InspectedAttachmentCard(
                 }
 
                 // 2x2 action grid with 48dp minimum touch targets
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = {
@@ -956,7 +957,7 @@ private fun InspectedAttachmentCard(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = onDerenderTemp,
@@ -1005,7 +1006,7 @@ private fun InspectedAttachmentCard(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Column(
                     modifier = Modifier
@@ -1014,11 +1015,11 @@ private fun InspectedAttachmentCard(
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {
                         Text(
                             text = item.displayName,

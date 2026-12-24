@@ -101,7 +101,6 @@ class UiSemanticTokenGuardrailTest {
         "ScriptDebugConsoleSheet.kt" to 3,
         "ShapeXmlImportPreviewSheet.kt" to 1,
         "StylusHoverReticleOverlay.kt" to 1,
-        "VirtualTouchJoystick.kt" to 1,
         "VoiceActionCoordinator.kt" to 1,
         "WorldGesturesSheet.kt" to 1,
         "WorldPhototoolsOverlay.kt" to 1,
