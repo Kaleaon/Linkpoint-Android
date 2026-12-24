@@ -2402,10 +2402,12 @@
     <string name="try_on_diff_wearable_reordered">%1$s déplacé de la couche %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s a remplacé %2$s</string>
     <string name="try_on_diff_wearables_section_title">Vêtements et couches alpha</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Échec de la mise à jour du dossier Tenue actuelle lors du rétablissement de l\'essayage.</string>
     <string name="try_on_notice_revert_not_connected">Non connecté à Second Life. Connectez-vous d\'abord pour rétablir les changements d\'essayage.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa a bloqué le rétablissement pour : %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
+    <string name="try_on_notice_unresolved_revert">Impossible de restaurer les éléments d\'origine manquants : %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d emplacement modifié</item>
         <item quantity="many">%1$d emplacements modifiés</item>
