@@ -4,6 +4,7 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.world.gles.GlesSplitSpecularCache
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.packSplitSpecularRgba
@@ -329,5 +330,255 @@ class SplitSpecularPackerTest {
         } finally {
             cache.close()
         }
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun splitSpecularPackCacheClearDiscardsStaleInFlightPackAndAllowsFreshReEnqueue() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cacheScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val cache = SplitSpecularPackCache(
+            maxEntries = 4,
+            maxBytes = 4096L,
+            workerScope = cacheScope,
+            ownsScope = true,
+        )
+        try {
+            val factorId = UUID.randomUUID()
+            val colorId = UUID.randomUUID()
+            val key = SplitSpecularKey(factorId, TextureTransform(), colorId, TextureTransform(), 8)
+
+            val staleGate = CompletableDeferred<Unit>()
+            val staleReadyCount = AtomicInteger(0)
+            val staleFetcher: suspend (UUID, Int) -> TextureData = { id, _ ->
+                staleGate.await()
+                if (id == colorId) solidRgba(4, 4, 10, 20, 30, 255) else solidRgba(4, 4, 0, 0, 0, 40)
+            }
+
+            assertNull(cache.getOrEnqueue(key, staleFetcher, onReady = { val _ = staleReadyCount.incrementAndGet() }))
+            // Let the stale job start and suspend on staleGate.
+            advanceUntilIdle()
+            val generationBeforeClear = cache.readyGeneration
+
+            // Clear while the old grid's pack job is still in flight.
+            cache.clear()
+            assertEquals(0, cache.size)
+            assertEquals(0L, cache.totalBytes)
+
+            // Complete the stale job: its result must be discarded without updating cache or generation.
+            val _ = staleGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(0, staleReadyCount.get())
+            assertEquals(generationBeforeClear, cache.readyGeneration)
+            assertNull(cache.get(key))
+            assertEquals(0, cache.size)
+            assertEquals(0L, cache.totalBytes)
+
+            // Now verify overlapping stale + fresh job for the same key across a clear().
+            val oldGate = CompletableDeferred<Unit>()
+            val freshGate = CompletableDeferred<Unit>()
+            val oldReadyCount = AtomicInteger(0)
+            val freshReadyCount = AtomicInteger(0)
+
+            assertNull(
+                cache.getOrEnqueue(
+                    key,
+                    fetchUncompressed = { id, _ ->
+                        oldGate.await()
+                        if (id == colorId) solidRgba(4, 4, 11, 22, 33, 255) else solidRgba(4, 4, 0, 0, 0, 44)
+                    },
+                    onReady = { val _ = oldReadyCount.incrementAndGet() },
+                ),
+            )
+            advanceUntilIdle()
+
+            cache.clear()
+
+            // Re-enqueue the same key immediately on the new grid while oldGate is still pending.
+            assertNull(
+                cache.getOrEnqueue(
+                    key,
+                    fetchUncompressed = { id, _ ->
+                        freshGate.await()
+                        if (id == colorId) solidRgba(4, 4, 210, 150, 90, 255) else solidRgba(4, 4, 0, 0, 0, 220)
+                    },
+                    onReady = { val _ = freshReadyCount.incrementAndGet() },
+                ),
+            )
+            advanceUntilIdle()
+
+            // Stale job finishes first; must be discarded and must not corrupt the fresh job's inFlight entry.
+            val _ = oldGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(0, oldReadyCount.get())
+            assertNull(cache.get(key))
+
+            // Fresh job finishes; must populate the cache with the new grid's pixels.
+            val _ = freshGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(1, freshReadyCount.get())
+            val fresh = checkNotNull(cache.get(key))
+            assertEquals(210, fresh.data.levels[0][0].toInt() and 0xFF)
+            assertEquals(150, fresh.data.levels[0][1].toInt() and 0xFF)
+            assertEquals(90, fresh.data.levels[0][2].toInt() and 0xFF)
+            assertEquals(220, fresh.data.levels[0][3].toInt() and 0xFF)
+            assertEquals(generationBeforeClear + 1L, cache.readyGeneration)
+        } finally {
+            cache.close()
+        }
+    }
+
+    @Test
+    fun filamentSplitSpecularCacheClearDefersDisposalAndUnbindsBeforeDestroy() {
+        data class FakeFilamentTexture(val id: Int, var alive: Boolean = true)
+
+        val events = mutableListOf<String>()
+        val destroyQueue = DeferredTextureDestroyQueue<FakeFilamentTexture>(
+            frameDelay = 2,
+            isAlive = { it.alive },
+            destroy = { tex ->
+                tex.alive = false
+                events += "nativeDestroy:${tex.id}"
+            },
+        )
+        var nextId = 1
+        val cache = FilamentSplitSpecularCacheBase<FakeFilamentTexture>(
+            uploadTexture = { packed ->
+                val tex = FakeFilamentTexture(id = nextId++)
+                FilamentSplitSpecularCacheBase.Entry(
+                    texture = tex,
+                    requiresShaderSrgbDecode = false,
+                    outputTransform = packed.outputTransform,
+                    gpuBytes = packed.estimatedBytes,
+                )
+            },
+            destroyTextureFn = { tex, immediate ->
+                events += if (immediate) "immediate:${tex.id}" else "deferred:${tex.id}"
+                if (immediate) {
+                    val _ = destroyQueue.destroyImmediately(tex)
+                } else {
+                    val _ = destroyQueue.enqueue(tex)
+                }
+            },
+        )
+        cache.onBeforeDestroyTexture = { old ->
+            events += "unbind:${old.id}"
+        }
+
+        val packed = checkNotNull(
+            packSplitSpecularRgba(
+                colorData = solidRgba(4, 4, 200, 100, 50, 255),
+                alphaData = solidRgba(4, 4, 0, 0, 0, 128),
+                colorTransform = TextureTransform(),
+                alphaTransform = TextureTransform(),
+                maxDimension = 8,
+            ),
+        )
+        val key1 = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        val key2 = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+
+        val e1 = checkNotNull(cache.getOrUpload(key1, packed))
+        val e2 = checkNotNull(cache.getOrUpload(key2, packed))
+        assertEquals(2, cache.size)
+        assertEquals(packed.estimatedBytes * 2L, cache.estimatedGpuBytes)
+
+        // clear() must drain the cache, zero accounting, unbind before deferred enqueue, and NOT destroy immediately.
+        cache.clear()
+        assertEquals(0, cache.size)
+        assertEquals(0L, cache.estimatedGpuBytes)
+        assertNull(cache.peek(key1))
+        assertNull(cache.peek(key2))
+        assertTrue("clear() must defer texture disposal", e1.texture.alive)
+        assertTrue("clear() must defer texture disposal", e2.texture.alive)
+        assertEquals(2, destroyQueue.pendingCount)
+        assertEquals(
+            listOf(
+                "unbind:${e1.texture.id}",
+                "deferred:${e1.texture.id}",
+                "unbind:${e2.texture.id}",
+                "deferred:${e2.texture.id}",
+            ),
+            events,
+        )
+
+        // Advance frameDelay frames so deferred destruction completes.
+        assertEquals(0, destroyQueue.onFrameCompleted())
+        assertEquals(2, destroyQueue.onFrameCompleted())
+        assertFalse(e1.texture.alive)
+        assertFalse(e2.texture.alive)
+
+        // destroy() (teardown) must still destroy immediately.
+        events.clear()
+        val e3 = checkNotNull(cache.getOrUpload(key1, packed))
+        cache.destroy()
+        assertEquals(0, cache.size)
+        assertEquals(0L, cache.estimatedGpuBytes)
+        assertFalse("destroy() must destroy texture immediately", e3.texture.alive)
+        assertEquals(
+            listOf(
+                "unbind:${e3.texture.id}",
+                "immediate:${e3.texture.id}",
+                "nativeDestroy:${e3.texture.id}",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun glesSplitSpecularCacheClearUnbindsAndDeletesNonZeroTexturesAndResetsAccounting() {
+        val events = mutableListOf<String>()
+        val glIds = ArrayDeque(listOf(41, 42, 0))
+        val cache = GlesSplitSpecularCache(
+            uploadTexture = { packed, isSrgb ->
+                GlesSplitSpecularCache.Entry(
+                    glId = glIds.removeFirst(),
+                    isTopDown = packed.data.isTopDown,
+                    isSrgb = isSrgb,
+                    outputTransform = packed.outputTransform,
+                    gpuBytes = packed.estimatedBytes,
+                )
+            },
+            deleteGlTexture = { glId ->
+                events += "delete:$glId"
+            },
+        )
+        cache.onBeforeDestroyTexture = { glId ->
+            events += "unbind:$glId"
+        }
+
+        val packed = checkNotNull(
+            packSplitSpecularRgba(
+                colorData = solidRgba(4, 4, 180, 90, 45, 255),
+                alphaData = solidRgba(4, 4, 0, 0, 0, 200),
+                colorTransform = TextureTransform(),
+                alphaTransform = TextureTransform(),
+                maxDimension = 8,
+            ),
+        )
+        val key1 = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        val key2 = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+        val keyZero = SplitSpecularKey(UUID.randomUUID(), TextureTransform(), UUID.randomUUID(), TextureTransform(), 8)
+
+        assertNotNull(cache.getOrUpload(key1, packed, useSrgbInternalFormat = true))
+        assertNotNull(cache.getOrUpload(key2, packed, useSrgbInternalFormat = true))
+        assertNotNull(cache.getOrUpload(keyZero, packed, useSrgbInternalFormat = false))
+        assertEquals(3, cache.size)
+        assertEquals(packed.estimatedBytes * 3L, cache.estimatedGpuBytes)
+
+        cache.clear()
+        assertEquals(0, cache.size)
+        assertEquals(0L, cache.estimatedGpuBytes)
+        assertNull(cache.peek(key1))
+        assertNull(cache.peek(key2))
+        assertNull(cache.peek(keyZero))
+        assertEquals(
+            listOf(
+                "unbind:41",
+                "delete:41",
+                "unbind:42",
+                "delete:42",
+            ),
+            events,
+        )
     }
 }
