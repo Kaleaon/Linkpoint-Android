@@ -9,8 +9,10 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Shared coordinator for rotating versioned Android `NotificationChannel`s across interactive
- * tone setters ([ViewerHost]), settings reloads ([ViewerHostSettingsBackupController]), and
- * startup/restore reconciliation ([NotificationChannelSoundReconciler]).
+ * tone setters ([ViewerHost]), settings reloads ([ViewerHostSettingsBackupController]),
+ * startup/restore reconciliation ([NotificationChannelSoundReconciler]), radar importance
+ * migrations ([AndroidBackgroundNotificationPoster]), and event reminder rotations
+ * ([app.linkpoint.viewer.calendar.EventReminderNotification]).
  *
  * Every rotation follows the same sequence:
  * 1. Snapshot `NotificationChannel.canBypassDnd()` on the active versioned channel(s) immediately
@@ -67,12 +69,12 @@ object NotificationChannelRotationCoordinator {
 
     /**
      * Snapshots DND bypass state for [channel], rotates it from [previousRevision] to
-     * `previousRevision + 1`, persists the new revision in [prefs], and reports any lost DND key
-     * via [onDndOverrideLost].
+     * `previousRevision + 1`, persists the new revision via [persistRevision] (defaulting to
+     * [prefs]), and reports any lost DND key via [onDndOverrideLost].
      */
     fun rotateBackgroundChannel(
         context: Context,
-        prefs: Prefs,
+        prefs: Prefs?,
         channel: BackgroundNotificationChannel,
         previousRevision: Int,
         toneUri: String?,
@@ -82,8 +84,13 @@ object NotificationChannelRotationCoordinator {
             newRevision: Int,
             toneUri: String?,
         ) -> Unit,
+        persistRevision: (Int) -> Unit = { nextRevision ->
+            prefs?.setNotificationChannelRevision(channel.channelId, nextRevision)
+        },
         onDndOverrideLost: (Set<String>) -> Unit = { lost ->
-            val _ = mergeDndOverrideLostChannelIds(prefs, lost)
+            if (prefs != null) {
+                val _ = mergeDndOverrideLostChannelIds(prefs, lost)
+            }
         },
     ): ChannelRotationResult {
         val normalizedPrevious = previousRevision.coerceAtLeast(1)
@@ -93,7 +100,7 @@ object NotificationChannelRotationCoordinator {
         )
         val nextRevision = normalizedPrevious + 1
         rotateChannel(channel, normalizedPrevious, nextRevision, toneUri)
-        prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+        persistRevision(nextRevision)
         val lostKeys = if (hadDndOverride) setOf(channel.channelId) else emptySet()
         if (lostKeys.isNotEmpty()) {
             onDndOverrideLost(lostKeys)
