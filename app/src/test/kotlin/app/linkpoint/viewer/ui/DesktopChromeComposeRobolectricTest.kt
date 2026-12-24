@@ -100,6 +100,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -2730,6 +2731,128 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, pillClicks)
         assertEquals(1, camHudClicks)
+    }
+
+    @Test
+    fun brutalistDesktopChrome_enforcesSharpZeroRadiusZeroTrackingZeroShadowAcrossAllPaletteCornerStyles() {
+        val palettesByStyle = listOf(
+            DesktopCornerStyle.SHARP,
+            DesktopCornerStyle.ROUNDED,
+            DesktopCornerStyle.PILL,
+            DesktopCornerStyle.QUIET,
+        ).map { style ->
+            style to Palettes.ALL.first { it.desktopAdaptation?.windowChrome?.cornerStyle == style }
+        }
+
+        val floaters = listOf(
+            DesktopFloaterEntry(id = "inventory", titleRes = R.string.tab_inventory, isOpen = true, isFocused = true),
+            DesktopFloaterEntry(id = "chat", titleRes = R.string.tab_chat, isOpen = true, isMinimized = true),
+        )
+        val dockButtons = defaultDesktopDockButtons().map { btn ->
+            if (btn.id == DesktopDockButtonId.FLY) btn.copy(active = true) else btn
+        }
+        var activePalette by mutableStateOf(palettesByStyle.first().second)
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BRUTALIST,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                camHudActive = true,
+                                floaters = floaters,
+                                dockButtons = dockButtons,
+                                onToggleCamHud = {},
+                                onFloaterPillClick = {},
+                            ),
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            DesktopCameraHud(
+                                camMode = CameraMode.ORBIT,
+                                onAction = {},
+                                onClose = {},
+                                modifier = Modifier.align(Alignment.BottomEnd),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((style, palette) in palettesByStyle) {
+            composeRule.runOnIdle { activePalette = palette }
+            composeRule.waitForIdle()
+
+            val tag = "Brutalist/${palette.key} ($style)"
+            val look = requireNotNull(capturedLook)
+            val da = look.desktopAdaptation
+
+            assertEquals("$tag cornerStyle", DesktopCornerStyle.SHARP, da.windowChrome.cornerStyle)
+            assertEquals("$tag headerStyle", DesktopHeaderStyle.FLAT, da.windowChrome.headerStyle)
+            assertEquals("$tag panelRadius", 0.dp, da.windowChrome.panelRadius)
+            assertEquals("$tag controlRadius", 0.dp, da.windowChrome.controlRadius)
+            assertEquals("$tag borderWidth", 1.dp, da.windowChrome.borderWidth)
+            assertFalse("$tag window shadow disabled", da.windowChrome.shadow.enabled)
+            assertEquals("$tag menuBar letterSpacingEm", 0.0f, da.menuBar.letterSpacingEm, 0.0001f)
+            assertEquals("$tag menuBar textTransform", DesktopTextTransform.UPPERCASE, da.menuBar.textTransform)
+            assertEquals("$tag menuBar dropdownRadius", 0.dp, da.menuBar.dropdownRadius)
+            assertFalse("$tag menuBar dropdownShadow disabled", da.menuBar.dropdownShadow.enabled)
+            assertEquals("$tag taskbar buttonRadius", 0.dp, da.taskbar.buttonRadius)
+            assertEquals("$tag taskbar quickChatBorderRadius", 0.dp, da.taskbar.quickChatBorderRadius)
+            assertEquals("$tag cameraHud panelRadius", 0.dp, da.cameraHud.panelRadius)
+            assertEquals("$tag cameraHud buttonRadius", 0.dp, da.cameraHud.buttonRadius)
+            assertFalse("$tag cameraHud shadow disabled", da.cameraHud.shadow.enabled)
+            assertEquals("$tag sweep titleCapRadius", 0.dp, da.sweep.titleCapRadius)
+            assertFalse("$tag sweep showElbowBar", da.sweep.showElbowBar)
+
+            val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(da)
+            assertEquals("$tag menuBar controlShape", RectangleShape, menuBarChrome.controlShape)
+            assertEquals("$tag menuBar dropdownShape", RectangleShape, menuBarChrome.dropdownShape)
+            assertEquals("$tag menuBar dropdownShadowElevation", 0.dp, menuBarChrome.dropdownShadowElevation)
+            assertEquals("$tag dropdown item shape", RectangleShape, resolveDesktopDropdownMenuItemShape(look))
+
+            val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(da)
+            assertEquals("$tag taskbar buttonShape", RectangleShape, taskbarChrome.buttonShape)
+            assertEquals("$tag taskbar quickChatShape", RectangleShape, taskbarChrome.quickChatShape)
+
+            val cameraHudChrome = LookResolver.resolveDesktopCameraHudChrome(
+                desktopAdaptation = da,
+                flatOverlayChrome = look.flatOverlayChrome,
+            )
+            assertEquals("$tag cameraHud panelShape", RectangleShape, cameraHudChrome.panelShape)
+            assertEquals("$tag cameraHud buttonShape", RectangleShape, cameraHudChrome.buttonShape)
+            assertEquals("$tag cameraHud shadowElevation", 0.dp, cameraHudChrome.shadowElevation)
+            assertEquals(
+                "$tag cameraHud button CornerBasedShape",
+                RoundedCornerShape(0.dp),
+                resolveDesktopCameraHudButtonShape(LayoutPacks.BRUTALIST, da.cameraHud),
+            )
+
+            // All four rendered desktop chrome surfaces remain visible with >= 24dp touch targets
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            listOf(
+                "desktop_floater_pill_inventory_active",
+                "desktop_floater_pill_chat_minimized",
+                "desktop_taskbar_cam_hud_toggle",
+                "desktop_dock_btn_fly",
+            ).forEach { controlTag ->
+                val bounds = composeRule.onNodeWithTag(controlTag).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue("$tag $controlTag width ${bounds.width} >= 24.dp", bounds.width >= 24.dp)
+                assertTrue("$tag $controlTag height ${bounds.height} >= 24.dp", bounds.height >= 24.dp)
+            }
+        }
     }
 
     @Test

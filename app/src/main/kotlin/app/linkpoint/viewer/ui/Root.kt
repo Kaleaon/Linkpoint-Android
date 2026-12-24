@@ -6922,6 +6922,7 @@ private fun CompactDockShell(
                 baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
@@ -7166,7 +7167,7 @@ internal fun rememberResolvedSubViewState(
     if (visibleSubEntries.isEmpty()) return null
     LaunchedEffect(screenKey, hideMarketplaceTab, activeSubId) {
         if (hideMarketplaceTab && activeSubId == "marketplace") {
-            host.subViews.select(screenKey, "all")
+            host.inventoryNavigation.selectTab("all", recordHistory = false)
         }
     }
     val effectiveActiveSubId = if (hideMarketplaceTab && activeSubId == "marketplace") {
@@ -7216,9 +7217,13 @@ internal fun rememberResolvedSubViewState(
             else -> emptyMap()
         }
     }
-    val onSelect: (String) -> Unit = remember(host, screenKey, isChat) {
+    val onSelect: (String) -> Unit = remember(host, screenKey, isChat, isInventory) {
         { selected ->
-            host.subViews.select(screenKey, selected)
+            if (isInventory) {
+                host.inventoryNavigation.selectTab(selected)
+            } else {
+                host.subViews.select(screenKey, selected)
+            }
             if (isChat && selected == "local") {
                 host.session.markLocalChatRead()
             }
