@@ -2712,6 +2712,22 @@
         <item quantity="other">%1$d Skripte zurückgesetzt</item>
     </plurals>
     <string name="world_inspector_uuid_label">Objekt-UUID</string>
+    <string name="world_inventory_restore_no_copy_blocked">Das Wiederherstellen des nicht kopierbaren Objekts \"%1$s\" an seiner letzten Position ist in Second Life blockiert, um dauerhaften Verlust zu verhindern. Verwende stattdessen In Welt rezzen.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Das Wiederherstellen nicht kopierbarer Objekte an ihrer letzten Position in Second Life kann zu dauerhaftem Verlust führen, wenn die Region das Platzieren ablehnt. %1$d ausgewähltes Objekt ist nicht kopierbar (%2$s).</item>
+        <item quantity="other">Das Wiederherstellen nicht kopierbarer Objekte an ihrer letzten Position in Second Life kann zu dauerhaftem Verlust führen, wenn die Region das Platzieren ablehnt. %1$d ausgewählte Objekte sind nicht kopierbar (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Das Wiederherstellen nicht kopierbarer Objekte an ihrer letzten Position in Second Life kann zu dauerhaftem Verlust führen, wenn die Region das Platzieren ablehnt. %1$s ist nicht kopierbar.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Nicht kopierbares Objekt in Second Life geschützt</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">%1$d kopierbares Objekt wiederherstellen</item>
+        <item quantity="other">%1$d kopierbare Objekte wiederherstellen</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Stattdessen in Welt rezzen</string>
+    <string name="world_inventory_restore_to_last_position">An letzter Position wiederherstellen</string>
+    <string name="world_inventory_restore_to_last_position_desc">Objekt an vorherigen Regionskoordinaten und Drehung platzieren</string>
+    <string name="world_inventory_restore_to_world">In Welt wiederherstellen</string>
+    <string name="world_inventory_restored_to_last_position">%1$s an letzter Position wiederhergestellt</string>
     <string name="world_inventory_rez_in_world">Rez in der Welt</string>
     <string name="world_inventory_rez_in_world_desc">Platziere das Objekt vor deinem Avatar</string>
     <string name="world_joystick_mode_strafe">Seitwärts</string>
