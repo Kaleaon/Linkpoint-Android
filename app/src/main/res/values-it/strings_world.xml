@@ -1509,6 +1509,11 @@
         <item quantity="many">%1$d prim hanno animazioni texture non sincronizzabili via protocollo e verranno omesse.</item>
         <item quantity="other">%1$d prim hanno animazioni texture non sincronizzabili via protocollo e verranno omesse.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="one">Eliminato %1$d prim rimosso nel mondo.</item>
+        <item quantity="many">Eliminati %1$d prim rimossi nel mondo.</item>
+        <item quantity="other">Eliminati %1$d prim rimossi nel mondo.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d prim rezzato e collegato.</item>
         <item quantity="many">%1$d prim rezzati e collegati.</item>
@@ -1524,6 +1529,11 @@
         <item quantity="many">%1$d prim rezzati.</item>
         <item quantity="other">%1$d prim rezzati.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="one">Rimosso %1$d prim eliminato dal manifest di sincronizzazione.</item>
+        <item quantity="many">Rimossi %1$d prim eliminati dal manifest di sincronizzazione.</item>
+        <item quantity="other">Rimossi %1$d prim eliminati dal manifest di sincronizzazione.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Sovrascrivi remoto</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Salta conflitti</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1532,6 +1542,8 @@
         <item quantity="other">%1$d prim sono stati modificati nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">La stima indicativa (~%1$d LI) supera la capacità residua della parcella (%2$d). Verifica GetObjectCost dopo il rez.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">Elimina i prim rimossi nel mondo</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Scollega ed elimina i prim rimossi dalla regione; se disattivato, vengono solo rimossi dal manifest di sincronizzazione.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Seleziona un file PrimForge Studio (.pfs) salvato per verificare la parcella e i costi di caricamento.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Impossibile aprire il file selezionato.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Il file del piano Studio supera il limite di %1$d MB.</string>
@@ -1615,9 +1627,15 @@
         <item quantity="many">Sincronizzati %1$d prim (%2$d aggiornati, %3$d saltati).</item>
         <item quantity="other">Sincronizzati %1$d prim (%2$d aggiornati, %3$d saltati).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="one">%1$d prim è stato rimosso da questo piano dall\'ultima sincronizzazione.</item>
+        <item quantity="many">%1$d prim sono stati rimossi da questo piano dall\'ultima sincronizzazione.</item>
+        <item quantity="other">%1$d prim sono stati rimossi da questo piano dall\'ultima sincronizzazione.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezza piano</string>
     <string name="world_build_rez_studio_plan_section_plan">Piano selezionato</string>
     <string name="world_build_rez_studio_plan_section_preflight">Verifica parcella</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">Prim rimossi</string>
     <string name="world_build_rez_studio_plan_section_textures">Texture locali</string>
     <string name="world_build_rez_studio_plan_subtitle">Trasmetti un piano .pfs locale direttamente su questa parcella</string>
     <string name="world_build_rez_studio_plan_title">Rezza piano studio qui</string>
