@@ -2442,12 +2442,15 @@ private fun LayoutPackTile(
     }
 }
 
-internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when (chrome) {
+internal fun wireframeOuterCornerRadius(
+    chrome: NavChrome,
+    density: Float = 1f,
+): CornerRadius = when (chrome) {
     NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
     NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
     NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
     NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO, NavChrome.PSP_XMB -> CornerRadius(8f, 8f)
-    NavChrome.COMPACT_DOCK -> CornerRadius(3f, 3f)
+    NavChrome.COMPACT_DOCK -> (3f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
     NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK, NavChrome.STARGATE_COMMAND -> CornerRadius(0f, 0f)
     NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
     else -> CornerRadius(2f, 2f)
@@ -2508,25 +2511,44 @@ internal data class CompactDockWireframeRects(
     val contentSize: Size,
 )
 
-/** Computes slim left-rail + compact top/content wireframe geometry for [NavChrome.COMPACT_DOCK]. */
+/**
+ * Computes density-scaled start-rail + compact top/content wireframe geometry for
+ * [NavChrome.COMPACT_DOCK], mirrored horizontally when [isRtl] is true.
+ */
 internal fun computeCompactDockWireframeRects(
     widthPx: Float,
     heightPx: Float,
+    density: Float = 1f,
+    isRtl: Boolean = false,
 ): CompactDockWireframeRects {
-    val pad = 2f
-    val railWidth = minOf(7f, (widthPx - pad * 2f).coerceAtLeast(0f))
-    val railHeight = (heightPx - pad * 2f).coerceAtLeast(0f)
-    val dividerX = pad + railWidth + 1.5f
-    val contentLeft = dividerX + 1.5f
-    val contentWidth = (widthPx - contentLeft - pad).coerceAtLeast(0f)
-    val topBarHeight = minOf(3f, railHeight)
-    val contentTop = pad + topBarHeight + 1.5f
-    val contentHeight = (heightPx - contentTop - pad).coerceAtLeast(0f)
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+    val padX = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val padY = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
+    val gap = 1.5f * safeDensity
+    val railWidth = minOf(7f * safeDensity, (safeWidth - padX * 2f).coerceAtLeast(0f))
+    val railHeight = (safeHeight - padY * 2f).coerceAtLeast(0f)
+    val contentWidth = (safeWidth - padX * 2f - railWidth - gap * 2f).coerceAtLeast(0f)
+    val topBarHeight = minOf(3f * safeDensity, railHeight)
+    val contentTop = (padY + topBarHeight + gap).coerceAtMost(safeHeight - padY)
+    val contentHeight = (safeHeight - contentTop - padY).coerceAtLeast(0f)
+    val railLeft = if (isRtl) (safeWidth - padX - railWidth).coerceAtLeast(0f) else padX
+    val dividerX = if (isRtl) {
+        (railLeft - gap).coerceIn(0f, safeWidth)
+    } else {
+        (railLeft + railWidth + gap).coerceIn(0f, safeWidth)
+    }
+    val contentLeft = if (isRtl) {
+        padX
+    } else {
+        (dividerX + gap).coerceIn(0f, safeWidth)
+    }
     return CompactDockWireframeRects(
-        railTopLeft = Offset(pad, pad),
+        railTopLeft = Offset(railLeft, padY),
         railSize = Size(railWidth, railHeight),
         dividerX = dividerX,
-        topBarTopLeft = Offset(contentLeft, pad),
+        topBarTopLeft = Offset(contentLeft, padY),
         topBarSize = Size(contentWidth, topBarHeight),
         contentTopLeft = Offset(contentLeft, contentTop),
         contentSize = Size(contentWidth, contentHeight),
@@ -2626,7 +2648,7 @@ internal fun LayoutWireframePreview(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val r = wireframeOuterCornerRadius(chrome)
+        val r = wireframeOuterCornerRadius(chrome, density)
         drawRoundRect(color = frameBg, cornerRadius = r)
         when (chrome) {
             NavChrome.BOTTOM_DOCK -> {
@@ -2641,20 +2663,28 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.COMPACT_DOCK -> {
-                // Ultra-slim left rail + hairline divider + compact top header + maximized viewport
-                val layout = computeCompactDockWireframeRects(w, h)
+                // Ultra-slim start rail + hairline divider + compact top header + maximized viewport
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val layout = computeCompactDockWireframeRects(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                    isRtl = isRtl,
+                )
+                val innerCornerPx = 2.dp.toPx()
+                val innerCorner = CornerRadius(innerCornerPx, innerCornerPx)
                 drawRoundRect(
                     color = accent,
                     topLeft = layout.railTopLeft,
                     size = layout.railSize,
-                    cornerRadius = CornerRadius(2f, 2f),
+                    cornerRadius = innerCorner,
                 )
                 if (layout.contentSize.width > 0f) {
                     drawLine(
                         color = muted,
-                        start = Offset(layout.dividerX, 2f),
-                        end = Offset(layout.dividerX, (h - 2f).coerceAtLeast(2f)),
-                        strokeWidth = 1f,
+                        start = Offset(layout.dividerX, layout.railTopLeft.y),
+                        end = Offset(layout.dividerX, layout.railTopLeft.y + layout.railSize.height),
+                        strokeWidth = 1.dp.toPx(),
                     )
                     drawRect(
                         color = muted,
@@ -2665,7 +2695,7 @@ internal fun LayoutWireframePreview(
                         color = surface,
                         topLeft = layout.contentTopLeft,
                         size = layout.contentSize,
-                        cornerRadius = CornerRadius(2f, 2f),
+                        cornerRadius = innerCorner,
                     )
                 }
             }
