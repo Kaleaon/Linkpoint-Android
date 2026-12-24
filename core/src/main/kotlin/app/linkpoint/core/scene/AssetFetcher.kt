@@ -971,10 +971,11 @@ class MaterialFetcher(
      * thickness texture ids ride the same material, so refusing the sentinel
      * material id here covers every slot at once.
      */
-    private fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
-        id == FaceAppearance.BLANK_ID ||
-        AvatarTextureSlots.isInvisibleTexture(id) ||
-        AvatarTextureSlots.isBomSentinel(id)
+    private fun isSentinelMaterialId(id: UUID): Boolean =
+        id == FaceAppearance.NULL_ID ||
+            id == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            AvatarTextureSlots.isBomSentinel(id)
 
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID): GltfMaterial? {
