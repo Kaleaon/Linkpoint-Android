@@ -16491,7 +16491,7 @@ class ViewerSession(
 
             !preserveExistingEmbeddedItems -> null
 
-            resolved.assetId != null && resolved.assetId != Messages.NULL_UUID -> {
+            resolved.assetId != null && !isSentinelTextAssetId(resolved.assetId) -> {
                 try {
                     NotecardParser.parse(fetchNotecardBytesByAssetId(resolved.assetId)).embeddedItemsBlock
                 } catch (e: CancellationException) {
@@ -16539,7 +16539,7 @@ class ViewerSession(
             val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Notecard save failed ($state)."
             throw java.io.IOException(err)
         }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
@@ -20796,6 +20796,15 @@ class ViewerSession(
             img.completion.cancel()
         }
     }
+
+    // A script/notecard save whose new_asset comes back as a blank/invisible/
+    // BoM texture sentinel is masked exactly like the null UUID: it names no
+    // readable text asset, so it must never be cached under a sentinel
+    // script/notecard key, stamped onto the inventory/task item, or handed
+    // back as the new asset id. (Texture uploads keep parseNonNilLlsdUuid:
+    // blank/invisible are real texture assets there.)
+    private fun parseReadableTextAssetId(raw: Any?): UUID? =
+        parseNonNilLlsdUuid(raw)?.takeUnless { isSentinelTextAssetId(it) }
 
     private fun parseNonNilLlsdUuid(raw: Any?): UUID? = when (raw) {
         is UUID -> raw
@@ -33760,6 +33769,19 @@ class ViewerSession(
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): ByteArray {
+        // The null UUID and the blank/invisible/BoM texture sentinels can
+        // never name a task prim or a task-inventory item: refuse before
+        // sending a TransferRequest the simulator can only reject (or, for
+        // a poisoned record, misroute). A sentinel owner falls back to the
+        // agent like a null/masked owner, and a sentinel asset id is
+        // treated as masked -- the transfer is identified by task + item,
+        // exactly as when the simulator masks the asset UUID to UUID(0, 0).
+        if (isSentinelTextAssetId(taskId)) {
+            throw java.io.IOException("This task item has no readable task ID.")
+        }
+        if (isSentinelTextAssetId(itemId)) {
+            throw java.io.IOException("This task item has no readable item ID.")
+        }
         requireConnected()
         val c = circuit ?: throw java.io.IOException("Not connected to simulator")
         val transferId = UUID.randomUUID()
@@ -33768,8 +33790,9 @@ class ViewerSession(
         var completed = false
         try {
             val effectiveOwner =
-                ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L } ?: agentId
-            val effectiveAsset = assetId ?: UUID(0L, 0L)
+                ownerId?.takeUnless { isSentinelTextAssetId(it) } ?: agentId
+            val effectiveAsset =
+                assetId?.takeUnless { isSentinelTextAssetId(it) } ?: UUID(0L, 0L)
             c.send(
                 Messages.transferSimInvItemRequest(
                     transferId = transferId,
@@ -33862,7 +33885,9 @@ class ViewerSession(
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): ParsedNotecard {
-        val readableAssetId = assetId?.takeIf { it != Messages.NULL_UUID }
+        // A sentinel asset id is masked, not readable: fall back to the
+        // task transfer instead of failing the ViewerAsset fetch.
+        val readableAssetId = assetId?.takeUnless { isSentinelTextAssetId(it) }
         if (readableAssetId != null) {
             return fetchNotecardByAssetId(readableAssetId)
         }
@@ -34086,7 +34111,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         val success = m2["state"]?.toString() == "complete" || compiled
         val finalControlledRunning = compiled && running
         synchronized(scriptRunningStatesLock) {
@@ -34246,7 +34271,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val newAssetId = parseReadableTextAssetId(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(

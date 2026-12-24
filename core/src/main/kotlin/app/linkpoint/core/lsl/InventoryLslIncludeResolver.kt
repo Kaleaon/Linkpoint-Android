@@ -2,6 +2,8 @@ package app.linkpoint.core.lsl
 
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
@@ -53,6 +55,15 @@ class InventoryLslIncludeResolver(
 
         val assetId = matchedItem.assetId
             ?: return LslIncludeResult.Error("Inventory script \"${matchedItem.name}\" has no readable asset ID")
+        // Sentinel (null/blank/invisible/BoM) asset IDs name no readable script:
+        // fail closed without fetching or caching under the sentinel key.
+        if ((assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) ||
+            assetId == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(assetId) ||
+            AvatarTextureSlots.isBomSentinel(assetId)
+        ) {
+            return LslIncludeResult.Error("Inventory script \"${matchedItem.name}\" has no readable asset ID")
+        }
 
         val rawText = fetchedAssetCache[assetId] ?: try {
             fetchAssetText(assetId).also { fetchedAssetCache[assetId] = it }
