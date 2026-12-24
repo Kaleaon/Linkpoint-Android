@@ -104,6 +104,8 @@ internal data class ModalChromeTokens(
 private const val MODAL_FROSTED_GLASS_ALPHA = 0.88f
 private const val MODAL_FROSTED_GLASS_REFRACTION = 0.95f
 
+val DEFAULT_DIALOG_MAX_WIDTH: Dp = 460.dp
+
 /**
  * Resolves WCAG 2.2 AA verified modal chrome tokens (`>= 4.5:1` text, `>= 3.0:1` border and
  * drag-handle contrast) from [panelChromeStyle] and [ResolvedLook] for any palette × layout pair.
@@ -618,10 +620,10 @@ fun ThemedDialog(
     headerActions: (@Composable () -> Unit)? = null,
     scrollableBody: Boolean = true,
     equalWidthButtons: Boolean = false,
-    maxWidth: Dp = 460.dp,
+    maxWidth: Dp = DEFAULT_DIALOG_MAX_WIDTH,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
-    applyReadingMeasure: Boolean = true,
+    applyReadingMeasure: Boolean = maxWidth != Dp.Unspecified && maxWidth <= DEFAULT_DIALOG_MAX_WIDTH,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = title,
@@ -714,10 +716,10 @@ internal fun ThemedDialog(
     tonalElevation: Dp = Dp.Unspecified,
     scrollableBody: Boolean = true,
     equalWidthButtons: Boolean = false,
-    maxWidth: Dp = 460.dp,
+    maxWidth: Dp = DEFAULT_DIALOG_MAX_WIDTH,
     maxHeight: Dp = 680.dp,
     widthFraction: Float = 0.92f,
-    applyReadingMeasure: Boolean = true,
+    applyReadingMeasure: Boolean = maxWidth != Dp.Unspecified && maxWidth <= DEFAULT_DIALOG_MAX_WIDTH,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
     paneTitleText: String = "",

@@ -1000,10 +1000,25 @@ internal fun Main(
         }
     }
 
-    var activeShellWindowClass by remember { mutableStateOf(windowClass) }
+    var activePostRailSplitState by remember {
+        mutableStateOf(
+            resolveRootPostRailSplitState(
+                windowClass = windowClass,
+                containerWidthDp = windowClass.widthDp,
+                desktopFloatersEnabled = desktopFloatersEnabled,
+            ),
+        )
+    }
     SideEffect {
         if (zenMode && destination == NavDestination.WORLD) {
-            activeShellWindowClass = windowClass
+            val zenSplitState = resolveRootPostRailSplitState(
+                windowClass = windowClass,
+                containerWidthDp = windowClass.widthDp,
+                desktopFloatersEnabled = desktopFloatersEnabled,
+            )
+            if (activePostRailSplitState != zenSplitState) {
+                activePostRailSplitState = zenSplitState
+            }
         }
     }
     val teleportSession by session.teleportSession.collectAsStateWithLifecycle()
@@ -1019,8 +1034,8 @@ internal fun Main(
     val shortcutTextInputFocused by host.worldInput.textInputFocusedState.collectAsStateWithLifecycle()
     val hasOpenWorldOverlay by host.worldInput.overlayOpenState.collectAsStateWithLifecycle()
 
-    val isPersistentRadarMapPaneVisible: (NavDestination, LinkpointWindowClass) -> Boolean =
-        { targetDestination, targetWindowClass ->
+    val isPersistentRadarMapPaneVisible: (NavDestination, RootPostRailSplitState) -> Boolean =
+        { targetDestination, postRailSplitState ->
             val effectiveDestination = resolveEffectiveSplitDestination(
                 destination = targetDestination,
                 activeMoreSubscreen = shellActiveMore,
@@ -1029,10 +1044,9 @@ internal fun Main(
                 allowedSidePaneModesFor(effectiveDestination).size > 1 &&
                 isSwitchableSecondaryPaneVisible(
                     destination = effectiveDestination,
-                    availWidthDp = targetWindowClass.widthDp,
-                    posture = targetWindowClass.posture,
+                    windowClass = postRailSplitState.windowClass,
+                    containerWidthDp = postRailSplitState.containerWidthDp,
                     sidePaneVisible = sidePaneVisible,
-                    availHeightDp = targetWindowClass.heightDp,
                 )
         }
 
@@ -1059,11 +1073,8 @@ internal fun Main(
     }
 
     val cycleWindowOrPane: (Boolean) -> Unit = { reverse ->
-        val currentWindowClass = activeShellWindowClass
-        val activeSplitMode = resolveSplitCockpitMode(
-            windowClass = currentWindowClass,
-            desktopFloatersEnabled = desktopFloatersEnabled,
-        )
+        val currentPostRailSplit = activePostRailSplitState
+        val activeSplitMode = currentPostRailSplit.worldSplitMode
         if (destination == NavDestination.WORLD &&
             !zenMode &&
             activeSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
@@ -1076,7 +1087,7 @@ internal fun Main(
             if (nextFloaterId != null) {
                 host.focusLayoutPanel(nextFloaterId)
             }
-        } else if (isPersistentRadarMapPaneVisible(destination, currentWindowClass)) {
+        } else if (isPersistentRadarMapPaneVisible(destination, currentPostRailSplit)) {
             cyclePersistentSidePane(destination, reverse)
         }
     }
@@ -1117,8 +1128,7 @@ internal fun Main(
     }
 
     val handleShellPreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
-        val currentWindowClass = activeShellWindowClass
-        val persistentRadarMapVisible = isPersistentRadarMapPaneVisible(destination, currentWindowClass)
+        val persistentRadarMapVisible = isPersistentRadarMapPaneVisible(destination, activePostRailSplitState)
         dispatchRootPreviewKeyEvent(
             key = keyEvent.key,
             type = keyEvent.type,
@@ -1212,15 +1222,25 @@ internal fun Main(
                         ) {
                             val currentWindowClass = currentLinkpointWindowClass()
                             val currentPosture = currentWindowClass.posture
-                            val postRailWidthDp = maxWidth.value
-                            val splitMode = resolveSplitCockpitMode(
+                            val layoutDirection = LocalLayoutDirection.current
+                            val floatingWorldStartInsetDp = if (currentDestination == NavDestination.WORLD) {
+                                LocalShellOverlayInsets.current.calculateStartPadding(layoutDirection).value
+                            } else {
+                                0f
+                            }
+                            val postRailWidthDp = (maxWidth.value - floatingWorldStartInsetDp).coerceAtLeast(0f)
+                            val postRailSplitState = resolveRootPostRailSplitState(
                                 windowClass = currentWindowClass,
-                                desktopFloatersEnabled = desktopFloatersEnabled,
                                 containerWidthDp = postRailWidthDp,
+                                desktopFloatersEnabled = desktopFloatersEnabled,
                             )
+                            val splitMode = postRailSplitState.worldSplitMode
                             val canSplit = splitMode.isDockedSplitCockpit
                             val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowClass)
                             SideEffect {
+                                if (activePostRailSplitState != postRailSplitState) {
+                                    activePostRailSplitState = postRailSplitState
+                                }
                                 splitCockpitAvailable = canSplit && !pocketModeEnabled
                                 desktopFloatersModeActive = !pocketModeEnabled && splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                             }
@@ -1301,10 +1321,7 @@ internal fun Main(
                                 )
                             } else {
                                 val nonWorldSplitMode = if (currentDestination != NavDestination.WORLD) {
-                                    resolveNonWorldSplitMode(
-                                        windowClass = currentWindowClass,
-                                        containerWidthDp = postRailWidthDp,
-                                    )
+                                    postRailSplitState.nonWorldSplitMode
                                 } else {
                                     SplitCockpitMode.NONE
                                 }
@@ -1541,12 +1558,19 @@ internal fun Main(
                         posture = windowClass.posture,
                         desktopFloatersEnabled = desktopFloatersEnabled,
                     )
-                    SideEffect { activeShellWindowClass = shellWindowClass }
                     val isWide = shellWindowClass.useWideRail
-                    val shellSplitMode = resolveSplitCockpitMode(
+                    val effectiveShellPostRailWidthDp =
+                        if (activePostRailSplitState.windowClass == shellWindowClass) {
+                            activePostRailSplitState.containerWidthDp
+                        } else {
+                            shellWindowClass.widthDp
+                        }
+                    val shellPostRailSplitState = resolveRootPostRailSplitState(
                         windowClass = shellWindowClass,
+                        containerWidthDp = effectiveShellPostRailWidthDp,
                         desktopFloatersEnabled = desktopFloatersEnabled,
                     )
+                    val shellSplitMode = shellPostRailSplitState.worldSplitMode
                     val shellHeight = maxHeight
                     val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
                     val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
@@ -6342,6 +6366,42 @@ internal fun resolveOrbitalRailChromeBudget(
             extraFixedHeight = 0.dp,
         )
     }
+}
+
+/**
+ * Single root-published split state derived from the active [LinkpointWindowClass] and measured
+ * post-rail [containerWidthDp], feeding shell chrome, shortcuts, and mounted split hosts uniformly.
+ */
+internal data class RootPostRailSplitState(
+    val windowClass: LinkpointWindowClass,
+    val containerWidthDp: Float,
+    val worldSplitMode: SplitCockpitMode,
+    val nonWorldSplitMode: SplitCockpitMode,
+)
+
+internal fun resolveRootPostRailSplitState(
+    windowClass: LinkpointWindowClass,
+    containerWidthDp: Float,
+    desktopFloatersEnabled: Boolean = false,
+): RootPostRailSplitState {
+    val safeContainerWidthDp = if (containerWidthDp.isFinite() && containerWidthDp > 0f) {
+        containerWidthDp
+    } else {
+        windowClass.widthDp
+    }
+    return RootPostRailSplitState(
+        windowClass = windowClass,
+        containerWidthDp = safeContainerWidthDp,
+        worldSplitMode = resolveSplitCockpitMode(
+            windowClass = windowClass,
+            desktopFloatersEnabled = desktopFloatersEnabled,
+            containerWidthDp = safeContainerWidthDp,
+        ),
+        nonWorldSplitMode = resolveNonWorldSplitMode(
+            windowClass = windowClass,
+            containerWidthDp = safeContainerWidthDp,
+        ),
+    )
 }
 
 internal fun resolveOrbitalWideCanopyMaxWidth(
