@@ -139,7 +139,8 @@ class PhototoolsAndEepStudioTest {
     @Test
     fun phototoolsAndWorldScreenWireHandheldGyroViewfinderControlsAndLifecycle() {
         val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
+        val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCameraTab.kt")
 
         assertTrue(
             "WorldScreen must instantiate HandheldGyroViewfinderController",
