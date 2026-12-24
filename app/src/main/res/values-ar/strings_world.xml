@@ -92,6 +92,7 @@
     <string name="automation_match_parcel_label">تصفية اسم القطعة (فارغ لأي قطعة)</string>
     <string name="automation_match_region_label">تصفية اسم المنطقة (فارغ لأي منطقة)</string>
     <string name="automation_maturity_adult">للبالغين</string>
+    <string name="automation_maturity_any">أي تصنيف عمري</string>
     <string name="automation_maturity_general">عام</string>
     <string name="automation_maturity_moderate">متوسط</string>
     <string name="automation_maturity_tiers_label">مستويات تصنيف المنطقة</string>
@@ -205,6 +206,11 @@
     <string name="block_keypad_bounds_min_error">يجب أن تكون القيمة %1$s على الأقل</string>
     <string name="block_keypad_bounds_range_error">أدخل قيمة بين %1$s و%2$s</string>
     <string name="block_keypad_clear_value_cd">مسح القيمة</string>
+    <string name="block_keypad_decimal_cd">فاصلة عشرية</string>
+    <string name="block_keypad_hardware_hint">اكتب الأرقام بلوحة المفاتيح • إدخال للتأكيد</string>
+    <string name="block_keypad_hide_onscreen_pad">إخفاء لوحة الأرقام</string>
+    <string name="block_keypad_next_axis">المحور التالي</string>
+    <string name="block_keypad_show_onscreen_pad">إظهار لوحة الأرقام</string>
     <string name="bom_layer_channel_clear_local_preview">مسح المعاينة</string>
     <string name="bom_layer_channel_local_preview_active">المعاينة المحلية نشطة (&#x2066;L$0&#x2069;، على العميل فقط)</string>
     <string name="bom_layer_sketch_bom">رسم BoM</string>
@@ -1614,6 +1620,7 @@
     <string name="world_build_axis_step_group_cd">حجم الخطوة</string>
     <string name="world_build_copy_to_inventory_cd">نسخ العنصر إلى المخزون</string>
     <string name="world_build_edit_kind_features">الميزات</string>
+    <string name="world_build_edit_kind_legacy_material">المادة</string>
     <string name="world_build_edit_kind_object_flags">علامات الكائن</string>
     <string name="world_build_edit_kind_object_sale">إعدادات البيع</string>
     <string name="world_build_edit_kind_shape">الشكل</string>
@@ -1633,6 +1640,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">أعد الاتصال بالمنطقة قبل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">لا تحتوي خطة الاستوديو هذه على أي كائنات للإنشاء.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">عدد الكائنات في المجموعة المرتبطة (%1$d) يتجاوز الحد الأقصى المسموح به (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">بانتظار تحديد موقعك في المنطقة قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">بانتظار تفاصيل القطعة النشطة من المحاكي.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">إنشاء الكائنات مقيد حاليًا بواسطة RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">الميزانية المستهدفة: %1$d LI (المتبقي %2$d)</string>
@@ -1682,6 +1690,14 @@
         <item quantity="many">%1$d كائنًا تحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
         <item quantity="other">%1$d كائن تحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="zero">تم حذف %1$d كائن مُزال في العالم.</item>
+        <item quantity="one">تم حذف كائن واحد مُزال (%1$d) في العالم.</item>
+        <item quantity="two">تم حذف كائنين مُزالين (%1$d) في العالم.</item>
+        <item quantity="few">تم حذف %1$d كائنات مُزالة في العالم.</item>
+        <item quantity="many">تم حذف %1$d كائنًا مُزالًا في العالم.</item>
+        <item quantity="other">تم حذف %1$d كائن مُزال في العالم.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="zero">تم إنشاء وربط %1$d كائن.</item>
         <item quantity="one">تم إنشاء وربط كائن واحد (%1$d).</item>
@@ -1706,6 +1722,14 @@
         <item quantity="many">تم إنشاء %1$d كائنًا.</item>
         <item quantity="other">تم إنشاء %1$d كائن.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="zero">تم إلغاء تتبع %1$d كائن مُزال من بيان المزامنة.</item>
+        <item quantity="one">تم إلغاء تتبع كائن واحد مُزال (%1$d) من بيان المزامنة.</item>
+        <item quantity="two">تم إلغاء تتبع كائنين مُزالين (%1$d) من بيان المزامنة.</item>
+        <item quantity="few">تم إلغاء تتبع %1$d كائنات مُزالة من بيان المزامنة.</item>
+        <item quantity="many">تم إلغاء تتبع %1$d كائنًا مُزالًا من بيان المزامنة.</item>
+        <item quantity="other">تم إلغاء تتبع %1$d كائن مُزال من بيان المزامنة.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">الكتابة فوق التعديلات البعيدة</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">تخطي التعارضات</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1717,6 +1741,8 @@
         <item quantity="other">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">التقدير الإرشادي (~%1$d LI) يتجاوز السعة المتبقية للقطعة (%2$d). تحقق من GetObjectCost المعتمد بعد الإنشاء.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">حذف الكائنات المُزالة في العالم</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">فك ارتباط وحذف الكائنات المُزالة من المنطقة؛ عند الإيقاف يتم إلغاء تتبعها فقط من بيان المزامنة.</string>
     <string name="world_build_rez_studio_plan_empty_hint">اختر ملف PrimForge Studio (.pfs) محفوظًا لفحص أهلية القطعة ورسوم الرفع قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
     <string name="world_build_rez_studio_plan_error_too_large">يتجاوز ملف خطة الاستوديو الحد الأقصى البالغ %1$d ميغابايت.</string>
@@ -1827,9 +1853,18 @@
         <item quantity="many">تمت مزامنة %1$d كائنًا (%2$d تم تحديثها، %3$d تم تخطيها).</item>
         <item quantity="other">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="zero">تمت إزالة %1$d كائن من هذه الخطة منذ آخر مزامنة.</item>
+        <item quantity="one">تمت إزالة كائن واحد (%1$d) من هذه الخطة منذ آخر مزامنة.</item>
+        <item quantity="two">تمت إزالة كائنين (%1$d) من هذه الخطة منذ آخر مزامنة.</item>
+        <item quantity="few">تمت إزالة %1$d كائنات من هذه الخطة منذ آخر مزامنة.</item>
+        <item quantity="many">تمت إزالة %1$d كائنًا من هذه الخطة منذ آخر مزامنة.</item>
+        <item quantity="other">تمت إزالة %1$d كائن من هذه الخطة منذ آخر مزامنة.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">إنشاء الخطة</string>
     <string name="world_build_rez_studio_plan_section_plan">الخطة المحددة</string>
     <string name="world_build_rez_studio_plan_section_preflight">فحص القطعة</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">الكائنات المُزالة</string>
     <string name="world_build_rez_studio_plan_section_textures">الأنسجة المحلية</string>
     <string name="world_build_rez_studio_plan_subtitle">بث خطة .pfs محلية مباشرة إلى هذه القطعة</string>
     <string name="world_build_rez_studio_plan_title">إنشاء خطة الاستوديو هنا</string>
@@ -1867,8 +1902,15 @@
         <item quantity="other">جميع الأوجه (%1$d وجه)</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">جميع الواجهات (%1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">حد القناع</string>
+    <string name="world_build_studio_alpha_mode">وضع ألفا</string>
+    <string name="world_build_studio_alpha_mode_blend">مزج ألفا</string>
+    <string name="world_build_studio_alpha_mode_emissive">قناع مضيء</string>
+    <string name="world_build_studio_alpha_mode_mask">قناع ألفا</string>
+    <string name="world_build_studio_alpha_mode_none">بلا</string>
     <string name="world_build_studio_apply_shape_parameters">بارامترات شظايا التطبيق</string>
     <string name="world_build_studio_apply_texture_color">نسيج تطبيقي</string>
+    <string name="world_build_studio_apply_texture_material">تطبيق النسيج والمادة</string>
     <string name="world_build_studio_apply_transform">تطبيق التحولات</string>
     <string name="world_build_studio_base_material_load_failed">فشل تحميل أصل المادة الأساسية.</string>
     <string name="world_build_studio_blank">فارغ</string>
@@ -1950,6 +1992,7 @@
     <string name="world_build_studio_edit">تحرير</string>
     <string name="world_build_studio_edit_linked">تعديل الأجزاء المرتبطة</string>
     <string name="world_build_studio_edit_permissions">أذون الإصدار</string>
+    <string name="world_build_studio_environment">البيئة</string>
     <string name="world_build_studio_eyedropper_apply_color">تطبيق اللون</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">اللون الملتقط %1$s، أحمر %2$d، أخضر %3$d، أزرق %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">تطبيق عينة اللون %1$s</string>
@@ -2043,6 +2086,7 @@
     <string name="world_build_studio_flag_shadows">الظلال</string>
     <string name="world_build_studio_flag_temporary">مؤقت</string>
     <string name="world_build_studio_fullbright">سطوع كامل</string>
+    <string name="world_build_studio_glossiness">اللمعان</string>
     <string name="world_build_studio_glow">توهّج</string>
     <string name="world_build_studio_grid_decimal_precision_label">الدقة العشرية</string>
     <string name="world_build_studio_grid_frame_cd">إطار الإحداثيات</string>
@@ -2070,6 +2114,12 @@
     <string name="world_build_studio_inspect">فحص</string>
     <string name="world_build_studio_invalid_number_error">رقم غير صالح</string>
     <string name="world_build_studio_invalid_uuid_error">أدخلوا جهازاً صالحاً من طراز UUID أو إختطاف من Inventory.</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">النتوء</string>
+    <string name="world_build_studio_legacy_channel_diffuse">منتشر</string>
+    <string name="world_build_studio_legacy_channel_shininess">اللمعان</string>
+    <string name="world_build_studio_legacy_map_clear">مسح</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">لا تعلن هذه المنطقة عن RenderMaterials. تبقى تعديلات النسيج المنتشر متاحة بينما تم تعطيل كتابة مواد Blinn-Phong.</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">لا يمكن حفظ أنسجة المعاينة المحلية في مواد المحاكي. يرجى رفع النسيج أولاً.</string>
     <string name="world_build_studio_legacy_tint_color">لون الصبغة</string>
     <string name="world_build_studio_limit_select_distance_label">تحديد أقصى مسافة للاختيار</string>
     <string name="world_build_studio_link">ربط</string>
@@ -2172,6 +2222,8 @@
     <string name="world_build_studio_next_part">الجزء التالي</string>
     <string name="world_build_studio_no_asset_selected">لم يُختار أحد</string>
     <string name="world_build_studio_no_copy_badge">غير قابل للنسخ (يُنقل خارج المخزون)</string>
+    <string name="world_build_studio_normal_map">خريطة العموديات</string>
+    <string name="world_build_studio_normal_uv">إحداثيات UV للعموديات</string>
     <string name="world_build_studio_notecard_load_failed">تعذر تحميل البطاقة الملاحظية.</string>
     <string name="world_build_studio_notecard_object_id_unavailable">معرّف الكائن غير متاح.</string>
     <string name="world_build_studio_object_contains_no_items">الاعتراض لا يحتوي على أي بنود.</string>
@@ -2431,6 +2483,9 @@
     <string name="world_build_studio_size_x">الحجم X</string>
     <string name="world_build_studio_size_y">الحجم Y</string>
     <string name="world_build_studio_size_z">الحجم Z</string>
+    <string name="world_build_studio_specular_color">لون الانعكاس</string>
+    <string name="world_build_studio_specular_map">خريطة الانعكاس</string>
+    <string name="world_build_studio_specular_uv">إحداثيات UV للانعكاس</string>
     <string name="world_build_studio_status_added_item">تمت إضافة %1$s</string>
     <string name="world_build_studio_status_applied_base_material">تم تطبيق المادة الأساسية على %1$s</string>
     <string name="world_build_studio_status_applied_transform">تم تطبيق التحويل والتدوير</string>
@@ -2465,6 +2520,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">تم تحديث أذونات المالك التالي</string>
     <string name="world_build_studio_status_updated_sale_settings">تم تحديث إعدادات البيع</string>
     <string name="world_build_studio_status_updated_texture">تم تحديث النسيج والمظهر</string>
+    <string name="world_build_studio_surface_reflectance">انعكاس السطح</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">مزامنة مع UV المنتشر</string>
     <string name="world_build_studio_tab_align">محاذاة</string>
     <string name="world_build_studio_tab_contents">المحتويات</string>
     <string name="world_build_studio_tab_create">الإبداع</string>
@@ -3122,6 +3179,30 @@
         <item quantity="other">تمت إعادة ضبط %1$d سكربت</item>
     </plurals>
     <string name="world_inspector_uuid_label">معرف الكائن</string>
+    <string name="world_inventory_restore_no_copy_blocked">تم حظر استعادة العنصر غير القابل للنسخ \"%1$s\" إلى آخر موقع له في Second Life لمنع فقدانه الدائم. استخدم الإظهار في العالم بدلاً من ذلك.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="zero">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. لا توجد عناصر محددة غير قابلة للنسخ (%1$d: %2$s).</item>
+        <item quantity="one">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. عنصر واحد محدد غير قابل للنسخ (%1$d: %2$s).</item>
+        <item quantity="two">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. عنصران محددان غير قابلين للنسخ (%1$d: %2$s).</item>
+        <item quantity="few">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. %1$d عناصر محددة غير قابلة للنسخ (%2$s).</item>
+        <item quantity="many">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. %1$d عنصراً محدداً غير قابل للنسخ (%2$s).</item>
+        <item quantity="other">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. %1$d عنصر محدد غير قابل للنسخ (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. %1$s غير قابل للنسخ.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">عنصر غير قابل للنسخ محمي في Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="zero">استعادة %1$d عنصر قابل للنسخ</item>
+        <item quantity="one">استعادة عنصر واحد قابل للنسخ (%1$d)</item>
+        <item quantity="two">استعادة عنصرين قابلين للنسخ (%1$d)</item>
+        <item quantity="few">استعادة %1$d عناصر قابلة للنسخ</item>
+        <item quantity="many">استعادة %1$d عنصراً قابلاً للنسخ</item>
+        <item quantity="other">استعادة %1$d عنصر قابل للنسخ</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">الإظهار في العالم بدلاً من ذلك</string>
+    <string name="world_inventory_restore_to_last_position">استعادة إلى آخر موقع</string>
+    <string name="world_inventory_restore_to_last_position_desc">إرجاع العنصر إلى إحداثيات المنطقة واتجاهه السابق</string>
+    <string name="world_inventory_restore_to_world">استعادة إلى العالم</string>
+    <string name="world_inventory_restored_to_last_position">تمت استعادة %1$s إلى آخر موقع</string>
     <string name="world_inventory_rez_in_world">إظهار في العالم</string>
     <string name="world_inventory_rez_in_world_desc">مكان الجسم أمام خفرتك</string>
     <string name="world_joystick_mode_strafe">حركة جانبية</string>
@@ -4035,6 +4116,8 @@
     <string name="world_phototools_panel_title">استوديو أدوات التصوير</string>
     <string name="world_phototools_passthrough_camera_error">تعذّر بدء معاينة الكاميرا.</string>
     <string name="world_phototools_passthrough_hint">أمِل للتأطير، اسحب للتدوير أو الرفع، قرّب للتكبير، انقر لإعادة التوسيط.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">تم إيقاف تمرير الكاميرا مؤقتًا أثناء تفعيل موفر البطارية.</string>
+    <string name="world_phototools_passthrough_paused_memory">تم إيقاف تمرير الكاميرا مؤقتًا لتحرير الذاكرة.</string>
     <string name="world_phototools_passthrough_paused_thermal">تم إيقاف تمرير الكاميرا مؤقتًا بسبب ارتفاع حرارة الجهاز.</string>
     <string name="world_phototools_passthrough_recenter">إعادة التوسيط</string>
     <string name="world_phototools_passthrough_switch_camera_front">الكاميرا الأمامية</string>

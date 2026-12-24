@@ -56,8 +56,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -149,6 +147,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -2789,6 +2788,20 @@ internal fun HeaderActionIcons(
         } else {
             PresenceStatus.ONLINE
         }
+    val isConnected =
+        if (host != null) {
+            host.session.state
+                .collectAsStateWithLifecycle()
+                .value == ConnectionState.CONNECTED
+        } else {
+            false
+        }
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val reportDisconnected: (String) -> Unit = { msg ->
+        val _ = coroutineScope.launch {
+            val _ = resolvedSnack?.showSnackbar(msg)
+        }
+    }
     val presenceDotColor =
         when (presenceStatus) {
             PresenceStatus.ONLINE -> cs.primary
@@ -3081,7 +3094,16 @@ internal fun HeaderActionIcons(
                             OverflowMenuAction(
                                 label = stringResource(R.string.shell_topbar_teleport_back),
                                 icon = LinkpointIcons.Nav.Back,
-                                onClick = { host.session.teleportBack() },
+                                enabled = isConnected,
+                                onClick = {
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = reportDisconnected,
+                                    ) {
+                                        val _ = host.session.teleportBack()
+                                    }
+                                },
                                 testTag = "topbar_overflow_tp_back",
                             ),
                         )
@@ -3091,7 +3113,16 @@ internal fun HeaderActionIcons(
                             OverflowMenuAction(
                                 label = stringResource(R.string.shell_topbar_teleport_forward),
                                 icon = Icons.AutoMirrored.Filled.ArrowForward,
-                                onClick = { host.session.teleportForward() },
+                                enabled = isConnected,
+                                onClick = {
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = reportDisconnected,
+                                    ) {
+                                        val _ = host.session.teleportForward()
+                                    }
+                                },
                                 testTag = "topbar_overflow_tp_forward",
                             ),
                         )
@@ -3314,9 +3345,15 @@ internal fun HeaderActionIcons(
                             ThemedButton(
                                 onClick = {
                                     showAccountHub = false
-                                    host.session.teleportBack()
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = reportDisconnected,
+                                    ) {
+                                        val _ = host.session.teleportBack()
+                                    }
                                 },
-                                enabled = teleportHistory.canGoBack,
+                                enabled = isConnected && teleportHistory.canGoBack,
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -3334,9 +3371,15 @@ internal fun HeaderActionIcons(
                             ThemedButton(
                                 onClick = {
                                     showAccountHub = false
-                                    host.session.teleportForward()
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = reportDisconnected,
+                                    ) {
+                                        val _ = host.session.teleportForward()
+                                    }
                                 },
-                                enabled = teleportHistory.canGoForward,
+                                enabled = isConnected && teleportHistory.canGoForward,
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -3359,7 +3402,7 @@ internal fun HeaderActionIcons(
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
                         containerColor = cs.surfaceContainerHigh.copy(alpha = 0.65f),
-                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.5f), width = LocalLinkpointLayout.current.borderWidth),
+                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, width = LocalLinkpointLayout.current.borderWidth),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -3692,6 +3735,7 @@ internal fun ShellHeaderRow(
     titleLetterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
     subtitleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    subtitleFontWeight: FontWeight? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
@@ -3749,6 +3793,7 @@ internal fun ShellHeaderRow(
                     text = subtitleText,
                     style = subtitleStyle,
                     color = subtitleColor,
+                    fontWeight = subtitleFontWeight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -3877,6 +3922,9 @@ private fun PolishedGlassShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val chromeFg = if (isFrosted) state.look.liquidGlassForeground else cs.onSurface
+    val chromeSecondaryFg = if (isFrosted) state.look.liquidGlassSecondaryForeground else cs.onSurfaceVariant
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -3910,7 +3958,7 @@ private fun PolishedGlassShell(
         PaddingValues(bottom = bottomOverlayInsetDp)
     }
     val dockFallbackBorder = chromeBorder ?: LocalLinkpointLook.current.borderStroke(
-        cs.outlineVariant.copy(alpha = 0.7f),
+        cs.outlineVariant,
         width = chromeRuleWidth,
     )
     val dockBorder = resolveChromeSurfaceBorder(
@@ -3950,7 +3998,7 @@ private fun PolishedGlassShell(
                     val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                    val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                    val pillFg = if (active) cs.onPrimaryContainer else chromeSecondaryFg
                     val itemModifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
@@ -4041,111 +4089,52 @@ private fun PolishedGlassShell(
                     containerColor = cs.surfaceContainer,
                 ) {
                     val subscreenHeader = state.subscreenHeader
-                    val useFlexibleHeaderRow =
-                        compactPolicy.collapseHeaderToSingleLine || currentEffectiveFontScale() >= 1.75f
-                    if (useFlexibleHeaderRow) {
-                        ShellHeaderRow(
-                            state = state,
-                            titleText = subscreenHeader?.title ?: state.title,
-                            subtitleText = if (subscreenHeader != null) "" else state.subtitle,
-                            titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.onSurface,
-                            collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
-                            leadingContent = if (subscreenHeader != null) {
-                                {
-                                    ThemedIconButton(
-                                        onClick = subscreenHeader.onBack,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_back_button"),
-                                    ) {
-                                        Icon(
-                                            LinkpointIcons.Nav.Back,
-                                            stringResource(R.string.shell_more_back_cd),
-                                        )
-                                    }
+                    ShellHeaderRow(
+                        state = state,
+                        titleText = subscreenHeader?.title ?: state.title,
+                        subtitleText = if (subscreenHeader != null) "" else state.subtitle,
+                        titleStyle = MaterialTheme.typography.titleMedium,
+                        titleColor = chromeFg,
+                        subtitleStyle = MaterialTheme.typography.labelSmall,
+                        subtitleColor = chromeSecondaryFg,
+                        leadingContent = if (subscreenHeader != null) {
+                            {
+                                ThemedIconButton(
+                                    onClick = subscreenHeader.onBack,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("more_back_button"),
+                                ) {
+                                    Icon(
+                                        LinkpointIcons.Nav.Back,
+                                        stringResource(R.string.shell_more_back_cd),
+                                    )
                                 }
+                            }
+                        } else {
+                            null
+                        },
+                        trailingActions = {
+                            if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+                                ThemedChip(
+                                    onClick = subscreenHeader.onReturnToTab,
+                                    label = { Text(subscreenHeader.returnToTabLabel) },
+                                    respectLookChips = true,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("more_return_tab_chip"),
+                                )
                             } else {
-                                null
-                            },
-                            trailingActions = {
-                                if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
-                                    ThemedChip(
-                                        onClick = subscreenHeader.onReturnToTab,
-                                        label = { Text(subscreenHeader.returnToTabLabel) },
-                                        respectLookChips = true,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_return_tab_chip"),
-                                    )
-                                } else {
-                                    HeaderActionIcons(state)
-                                }
-                            },
-                            modifier = Modifier.padding(
-                                start = if (subscreenHeader != null) 4.dp else 12.dp,
-                                end = 4.dp,
-                            ),
-                        )
-                    } else {
-                        TopAppBar(
-                            modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            colors =
-                            TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Transparent,
-                                titleContentColor = cs.onSurface,
-                                navigationIconContentColor = cs.onSurface,
-                                actionIconContentColor = cs.onSurface,
-                            ),
-                            navigationIcon = {
-                                if (subscreenHeader != null) {
-                                    ThemedIconButton(
-                                        onClick = subscreenHeader.onBack,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_back_button"),
-                                    ) {
-                                        Icon(
-                                            LinkpointIcons.Nav.Back,
-                                            stringResource(R.string.shell_more_back_cd),
-                                        )
-                                    }
-                                }
-                            },
-                            title = {
-                                Column {
-                                    ShellTitleHeading(
-                                        text = subscreenHeader?.title ?: state.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                    if (subscreenHeader == null && state.subtitle.isNotBlank()) {
-                                        Text(
-                                            state.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            },
-                            actions = {
-                                if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
-                                    ThemedChip(
-                                        onClick = subscreenHeader.onReturnToTab,
-                                        label = { Text(subscreenHeader.returnToTabLabel) },
-                                        respectLookChips = true,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("more_return_tab_chip"),
-                                    )
-                                } else {
-                                    HeaderActionIcons(state)
-                                }
-                            },
-                        )
-                    }
+                                HeaderActionIcons(state)
+                            }
+                        },
+                        minHeight = packGeometry.toolbarHeightDp.dp,
+                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
+                        modifier = Modifier.padding(
+                            start = if (subscreenHeader != null) 4.dp else 12.dp,
+                            end = 4.dp,
+                        ),
+                    )
                 }
             },
             bottomBar = null,
@@ -4227,7 +4216,7 @@ private fun PolishedGlassShell(
                                     val active = state.selectedDestination.compactSelection() == dest
                                     val badgeCount = state.badgeCount(dest)
                                     val pillBg = if (active) cs.primaryContainer else Color.Transparent
-                                    val pillFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+                                    val pillFg = if (active) cs.onPrimaryContainer else chromeSecondaryFg
                                     Column(
                                         modifier =
                                         itemModifier
@@ -6933,6 +6922,7 @@ private fun CompactDockShell(
                 baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
@@ -7177,7 +7167,7 @@ internal fun rememberResolvedSubViewState(
     if (visibleSubEntries.isEmpty()) return null
     LaunchedEffect(screenKey, hideMarketplaceTab, activeSubId) {
         if (hideMarketplaceTab && activeSubId == "marketplace") {
-            host.subViews.select(screenKey, "all")
+            host.inventoryNavigation.selectTab("all", recordHistory = false)
         }
     }
     val effectiveActiveSubId = if (hideMarketplaceTab && activeSubId == "marketplace") {
@@ -7227,9 +7217,13 @@ internal fun rememberResolvedSubViewState(
             else -> emptyMap()
         }
     }
-    val onSelect: (String) -> Unit = remember(host, screenKey, isChat) {
+    val onSelect: (String) -> Unit = remember(host, screenKey, isChat, isInventory) {
         { selected ->
-            host.subViews.select(screenKey, selected)
+            if (isInventory) {
+                host.inventoryNavigation.selectTab(selected)
+            } else {
+                host.subViews.select(screenKey, selected)
+            }
             if (isChat && selected == "local") {
                 host.session.markLocalChatRead()
             }

@@ -122,7 +122,10 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RadarCrosshairStyle
+import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -555,7 +558,7 @@ internal fun PeopleSubScreenFilterStrip(
         isPivot -> null
 
         else -> look.borderStroke(
-            color = cs.outlineVariant.copy(alpha = 0.45f),
+            color = cs.outlineVariant,
             width = look.controlBorderWidth,
         )
     }
@@ -2544,7 +2547,7 @@ internal fun RadarScreenContent(
                                     .testTag("radar_portrait_collapsed_bar"),
                                 shape = MaterialTheme.shapes.small,
                                 containerColor = cs.surfaceContainer,
-                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                                borderColor = cs.outlineVariant,
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -2821,8 +2824,8 @@ private fun RadarPlotPanel(
                                         .weight(1f)
                                         .testTag("radar_ring_legend"),
                                     shape = MaterialTheme.shapes.small,
-                                    containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                                    containerColor = cs.hudOverlaySurface(look),
+                                    borderColor = cs.outlineVariant,
                                 ) {
                                     FlowRow(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -2854,8 +2857,8 @@ private fun RadarPlotPanel(
                                     .fillMaxWidth()
                                     .testTag("radar_ring_legend"),
                                 shape = MaterialTheme.shapes.small,
-                                containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                                containerColor = cs.hudOverlaySurface(look),
+                                borderColor = cs.outlineVariant,
                             ) {
                                 FlowRow(
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -2883,8 +2886,8 @@ private fun RadarPlotPanel(
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
                             shape = MaterialTheme.shapes.small,
-                            containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                            borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                            containerColor = cs.hudOverlaySurface(look),
+                            borderColor = cs.outlineVariant,
                         ) {
                             Text(
                                 text = nearestReadoutText,
@@ -3005,8 +3008,8 @@ private fun RadarPlotPanel(
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
                             shape = MaterialTheme.shapes.small,
-                            containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                            borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                            containerColor = cs.hudOverlaySurface(look),
+                            borderColor = cs.outlineVariant,
                         ) {
                             Text(
                                 text = nearestReadoutText,
@@ -3023,8 +3026,8 @@ private fun RadarPlotPanel(
                                 .fillMaxWidth()
                                 .testTag("radar_ring_legend"),
                             shape = MaterialTheme.shapes.small,
-                            containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                            borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                            containerColor = cs.hudOverlaySurface(look),
+                            borderColor = cs.outlineVariant,
                         ) {
                             FlowRow(
                                 modifier = Modifier
@@ -3312,7 +3315,7 @@ internal fun RadarScope(
                         .testTag("radar_ring_legend"),
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.hudOverlaySurface(look),
-                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                    borderColor = cs.outlineVariant,
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -3345,7 +3348,7 @@ internal fun RadarScope(
                         .testTag("radar_nearest_readout"),
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.hudOverlaySurface(look),
-                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                    borderColor = cs.outlineVariant,
                 ) {
                     Text(
                         text = nearestReadoutText,
@@ -3674,15 +3677,18 @@ private fun RadarPlotCanvas(
             gy += gridStep
         }
 
+        val radarProfile = LookResolver.radarChromeProfileFor(navChrome)
+
         // Cardinal crosshair axes centered on self (Pip-Boy delegates crosshairs + 16 ticks to shared helper)
-        if (navChrome != NavChrome.PIP_BOY) {
-            val crosshairColor = when (navChrome) {
-                NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
-                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).crosshair
-                NavChrome.TOP_PIVOT -> primary.copy(alpha = 0.45f)
-                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).crosshair
-                else -> outline.copy(alpha = 0.40f)
-            }
+        val crosshairColor = when (radarProfile.crosshairStyle) {
+            RadarCrosshairStyle.STARGATE_RETICLE -> reticleStroke.copy(alpha = 0.55f)
+            RadarCrosshairStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).crosshair
+            RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> primary.copy(alpha = 0.45f)
+            RadarCrosshairStyle.ART_DECO -> requireNotNull(artDecoRadarColors).crosshair
+            RadarCrosshairStyle.PIP_BOY_DELEGATED -> null
+            RadarCrosshairStyle.STANDARD_OUTLINE -> outline.copy(alpha = 0.40f)
+        }
+        if (crosshairColor != null) {
             drawLine(
                 color = crosshairColor,
                 start = Offset(scopeCenter.x, 0f),
@@ -3716,11 +3722,11 @@ private fun RadarPlotCanvas(
 
         // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
         drawCircle(
-            color = when (navChrome) {
-                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
-                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).shoutRing
-                NavChrome.PIP_BOY -> shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
-                else -> shoutRingColor.copy(alpha = 0.45f)
+            color = when (radarProfile.ringStyle) {
+                RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
+                RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).shoutRing
+                RadarRingStyle.PIP_BOY -> shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
+                RadarRingStyle.STANDARD -> shoutRingColor.copy(alpha = 0.45f)
             },
             radius = shoutRadius,
             center = scopeCenter,
@@ -3730,21 +3736,25 @@ private fun RadarPlotCanvas(
             ),
         )
         drawCircle(
-            color = when (navChrome) {
-                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).chatRing
-                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).chatRing
-                else -> chatRingColor.copy(alpha = 0.55f)
+            color = when (radarProfile.ringStyle) {
+                RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).chatRing
+
+                RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).chatRing
+
+                RadarRingStyle.PIP_BOY,
+                RadarRingStyle.STANDARD,
+                -> chatRingColor.copy(alpha = 0.55f)
             },
             radius = chatRadius,
             center = scopeCenter,
             style = Stroke(width = if (navChrome == NavChrome.M3_EXPRESSIVE) 2f else 1.5f),
         )
         drawCircle(
-            color = when (navChrome) {
-                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
-                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).whisperRing
-                NavChrome.PIP_BOY -> whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
-                else -> whisperRingColor.copy(alpha = 0.65f)
+            color = when (radarProfile.ringStyle) {
+                RadarRingStyle.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
+                RadarRingStyle.ART_DECO -> requireNotNull(artDecoRadarColors).whisperRing
+                RadarRingStyle.PIP_BOY -> whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
+                RadarRingStyle.STANDARD -> whisperRingColor.copy(alpha = 0.65f)
             },
             radius = whisperRadius,
             center = scopeCenter,
@@ -4467,6 +4477,7 @@ private fun ColumnScope.RadarObjectListSection(
             }
         } else {
             val toggleObjModLabel = stringResource(R.string.radar_toggle_moderation_action)
+            val look = LocalLinkpointLook.current
             ResponsiveLazyColumn(
                 state = objectListState,
                 modifier = Modifier.weight(1f),
@@ -4479,11 +4490,18 @@ private fun ColumnScope.RadarObjectListSection(
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (headerContent != null) {
                     item(key = "radar_filter_header") {
-                        headerContent()
+                        Box(
+                            modifier = if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            headerContent()
+                        }
                     }
                 }
                 if (displayedObjects.isEmpty()) {
@@ -4949,6 +4967,7 @@ private fun ColumnScope.RadarAvatarListSection(
             }
         } else {
             val toggleAvatarModLabel = stringResource(R.string.radar_toggle_moderation_action)
+            val look = LocalLinkpointLook.current
             ResponsiveLazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
@@ -4961,11 +4980,18 @@ private fun ColumnScope.RadarAvatarListSection(
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (headerContent != null) {
                     item(key = "radar_filter_header") {
-                        headerContent()
+                        Box(
+                            modifier = if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            headerContent()
+                        }
                     }
                 }
                 if (hasActiveAvatarFilter && displayedNearby.isEmpty()) {

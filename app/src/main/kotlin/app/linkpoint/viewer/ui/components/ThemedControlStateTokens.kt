@@ -32,6 +32,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 /**
@@ -383,8 +384,9 @@ data class ThemedControlStateTokens(
                 opaqueOverSurface(colorScheme.surfaceVariant, surfaceOpaque),
                 0.25f,
             )
-            val hudDisabledContainerColor = hudDisabledBase.copy(
-                alpha = look.hudOverlaySurfaceAlpha.coerceIn(0f, 1f),
+            val hudDisabledContainerColor = colorScheme.hudDisabledOverlaySurface(
+                look = look,
+                baseColor = hudDisabledBase,
             )
             val hudSceneBackdrops = listOf(
                 Color(red = 0f, green = 0f, blue = 0f, alpha = 1f),
@@ -611,10 +613,10 @@ internal fun rememberRetroBevelPolarity(
 internal fun Modifier.retroBevelChrome(
     look: ResolvedLook,
     polarity: RetroBevelPolarity = RetroBevelPolarity.RAISED,
-    doubleBevel: Boolean = true,
-    strokeWidth: Dp = 1.25.dp,
+    doubleBevel: Boolean = look.retroControlBevel.doubleBevel,
+    strokeWidth: Dp = look.retroControlBevel.thickness,
 ): Modifier {
-    if (!look.usesRetroBevelChrome()) return this
+    if (!look.retroControlBevel.enabled) return this
     val sunken = polarity == RetroBevelPolarity.SUNKEN || polarity == RetroBevelPolarity.PRESSED
     return bevel3DFrame(
         sunken = sunken,
@@ -677,6 +679,41 @@ internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
             dividerStyle.color,
             envelope,
             ColorContrast.WCAG_AA_CHROME,
+        )
+        return ThemedTabRowStyle(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            unselectedContentColor = unselectedContentColor,
+            dividerColor = dividerColor,
+            dividerThickness = dividerStyle.thickness,
+            indicatorShape = look.navIndicatorShape,
+        )
+    }
+    if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+        val glossHighlight = look.specularHighlight
+        val glossedContainer = ColorContrast.aeroGlossCompositedSurface(
+            base = containerColor,
+            highlight = glossHighlight,
+        )
+        val contentColor = ColorContrast.bestOnGlossedColor(
+            base = containerColor,
+            highlight = glossHighlight,
+            preferred = look.textButtonContent,
+            alternate = look.cardContentColor,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        val unselectedContentColor = ColorContrast.bestOnGlossedColor(
+            base = containerColor,
+            highlight = glossHighlight,
+            preferred = look.segInactiveContent,
+            alternate = look.cardContentColor,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+        val dividerColor = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = dividerStyle.color,
+            bg1 = containerColor.copy(alpha = 1f),
+            bg2 = glossedContainer,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
         )
         return ThemedTabRowStyle(
             containerColor = containerColor,
@@ -776,6 +813,7 @@ internal fun resolveThemedFilledButtonBorder(
         } else {
             stateTokens.buttonOutlinedDisabledBorderColor
         },
+        enforceContrast = enabled,
     )
 }
 
@@ -793,6 +831,7 @@ internal fun resolveThemedOutlinedButtonBorder(
         } else {
             stateTokens.buttonOutlinedDisabledBorderColor
         },
+        enforceContrast = enabled,
     )
 }
 
@@ -951,7 +990,7 @@ internal fun shouldRouteExplicitCardBorderToRule(
     allowRuleBorderRouting: Boolean = true,
 ): Boolean = useDefaultBorder &&
     allowRuleBorderRouting &&
-    look.cardTopRuleWidth > 0.dp &&
+    (look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp) &&
     border?.brush is SolidColor
 
 internal fun shouldRouteCardBorderColorToRule(
@@ -1426,6 +1465,18 @@ internal fun calibrateThemedIconButtonColors(
     } else {
         colors.contentColor
     }
+    val resolvedEnabledContent = if (look.surfaceTreatment == SurfaceTreatment.GLOSS && hasFilledContainer) {
+        val glossBase = opaqueOverBackground(enabledContainer, cardSurfaceOpaque)
+        ColorContrast.bestOnGlossedColor(
+            base = glossBase,
+            highlight = ColorContrast.specularHighlightFor(colorScheme),
+            preferred = rawEnabledContent,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        colors.contentColor
+    }
 
     val nonFilledDefaultDisabledFallback = if (isFilledTonal) {
         stateTokens.filledTonalIconButtonDisabledContainerColor to stateTokens.filledTonalIconButtonDisabledContentColor
@@ -1448,7 +1499,7 @@ internal fun calibrateThemedIconButtonColors(
 
     return colors.copy(
         containerColor = enabledContainer,
-        contentColor = colors.contentColor,
+        contentColor = resolvedEnabledContent,
         disabledContainerColor = resolvedDisabledContainer,
         disabledContentColor = resolvedDisabledContent,
     )
@@ -1464,15 +1515,30 @@ internal fun resolveThemedIconButtonColors(
     disabledContentColor = stateTokens.iconButtonDisabledContentColor,
 )
 
-@Composable
 internal fun resolveThemedFilledTonalIconButtonColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): IconButtonColors = IconButtonDefaults.filledTonalIconButtonColors(
-    disabledContainerColor = stateTokens.filledTonalIconButtonDisabledContainerColor,
-    disabledContentColor = stateTokens.filledTonalIconButtonDisabledContentColor,
-)
+): IconButtonColors {
+    val containerColor = colorScheme.secondaryContainer
+    val contentColor = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+        ColorContrast.bestOnGlossedColor(
+            base = containerColor,
+            highlight = ColorContrast.specularHighlightFor(colorScheme),
+            preferred = colorScheme.onSecondaryContainer,
+            alternate = colorScheme.onSurface,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        colorScheme.onSecondaryContainer
+    }
+    return IconButtonColors(
+        containerColor = containerColor,
+        contentColor = contentColor,
+        disabledContainerColor = stateTokens.filledTonalIconButtonDisabledContainerColor,
+        disabledContentColor = stateTokens.filledTonalIconButtonDisabledContentColor,
+    )
+}
 
 @Composable
 internal fun resolveThemedDropdownMenuItemColors(

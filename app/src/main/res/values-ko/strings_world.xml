@@ -87,6 +87,7 @@
     <string name="automation_match_parcel_label">구획 이름 필터(비워두면 모두)</string>
     <string name="automation_match_region_label">리전 이름 필터(비워두면 모두)</string>
     <string name="automation_maturity_adult">성인</string>
+    <string name="automation_maturity_any">모든 등급</string>
     <string name="automation_maturity_general">일반</string>
     <string name="automation_maturity_moderate">중간</string>
     <string name="automation_maturity_tiers_label">지역 등급 선택</string>
@@ -200,6 +201,11 @@
     <string name="block_keypad_bounds_min_error">값은 최소 %1$s 이상이어야 합니다</string>
     <string name="block_keypad_bounds_range_error">%1$s에서 %2$s 사이의 값을 입력하세요</string>
     <string name="block_keypad_clear_value_cd">값 지우기</string>
+    <string name="block_keypad_decimal_cd">소수점</string>
+    <string name="block_keypad_hardware_hint">키패드로 숫자 입력 • Enter로 확인</string>
+    <string name="block_keypad_hide_onscreen_pad">화면 키패드 숨기기</string>
+    <string name="block_keypad_next_axis">다음 축</string>
+    <string name="block_keypad_show_onscreen_pad">화면 키패드 표시</string>
     <string name="bom_layer_channel_clear_local_preview">미리보기 지우기</string>
     <string name="bom_layer_channel_local_preview_active">로컬 미리보기 활성 (L$0, 클라이언트 전용)</string>
     <string name="bom_layer_sketch_bom">BoM 스케치</string>
@@ -1339,6 +1345,7 @@
     <string name="world_build_axis_step_group_cd">단계 크기</string>
     <string name="world_build_copy_to_inventory_cd">아이템을 인벤토리로 복사</string>
     <string name="world_build_edit_kind_features">기능</string>
+    <string name="world_build_edit_kind_legacy_material">재질</string>
     <string name="world_build_edit_kind_object_flags">오브젝트 플래그</string>
     <string name="world_build_edit_kind_object_sale">판매 설정</string>
     <string name="world_build_edit_kind_shape">모양</string>
@@ -1358,6 +1365,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">스튜디오 플랜을 레즈하기 전에 리전에 다시 연결하세요.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">이 스튜디오 플랜에는 레즈할 프림이 없습니다.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">링크셋 프림 수(%1$d)가 허용된 최대치(%2$d)를 초과했습니다.</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">레즈하기 전에 지역 내 현재 위치를 기다리는 중입니다.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">시뮬레이터에서 현재 구획 정보를 기다리는 중입니다.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">현재 RLVa 제한으로 오브젝트 레즈가 차단되었습니다.</string>
     <string name="world_build_rez_studio_plan_budget_label">목표 예산: %1$d LI (%2$d 남음)</string>
@@ -1382,6 +1390,9 @@
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 텍스처 애니메이션이 있어 생략됩니다.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="other">제거된 프림 %1$d개를 인월드에서 삭제했습니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">프림 %1$d개를 레즈하고 연결했습니다.</item>
     </plurals>
@@ -1391,12 +1402,17 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">프림 %1$d개를 레즈했습니다.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="other">제거된 프림 %1$d개를 동기화 매니페스트에서 추적 해제했습니다.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">원격 덮어쓰기</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">충돌 건너뛰기</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="other">마지막 동기화 이후 인월드에서 프림 %1$d개가 편집되었습니다. 진행 방법을 선택하세요.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">참고 추정치(~%1$d LI)가 남은 구획 용량(%2$d)을 초과합니다. 레즈 후 공식 GetObjectCost를 확인하세요.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">제거된 프림을 인월드에서 삭제</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">제거된 프림의 링크를 해제하고 리전에서 삭제합니다. 끄면 동기화 매니페스트에서만 추적 해제됩니다.</string>
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
     <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>
@@ -1462,9 +1478,13 @@
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="other">프림 %1$d개 동기화됨 (업데이트 %2$d, 건너뜀 %3$d).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="other">마지막 동기화 이후 이 계획에서 프림 %1$d개가 제거되었습니다.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">플랜 레즈</string>
     <string name="world_build_rez_studio_plan_section_plan">선택한 플랜</string>
     <string name="world_build_rez_studio_plan_section_preflight">구획 사전 점검</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">제거된 프림</string>
     <string name="world_build_rez_studio_plan_section_textures">로컬 텍스처</string>
     <string name="world_build_rez_studio_plan_subtitle">로컬 .pfs 플랜을 이 구획으로 직접 스트리밍</string>
     <string name="world_build_rez_studio_plan_title">여기에 스튜디오 플랜 레즈</string>
@@ -1492,8 +1512,15 @@
         <item quantity="other">모든 면(%1$d개 면)</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">모든 얼굴 (%1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">마스크 컷오프</string>
+    <string name="world_build_studio_alpha_mode">알파 모드</string>
+    <string name="world_build_studio_alpha_mode_blend">알파 블렌딩</string>
+    <string name="world_build_studio_alpha_mode_emissive">발광 마스크</string>
+    <string name="world_build_studio_alpha_mode_mask">알파 마스킹</string>
+    <string name="world_build_studio_alpha_mode_none">없음</string>
     <string name="world_build_studio_apply_shape_parameters">모양 모수를 적용하십시오</string>
     <string name="world_build_studio_apply_texture_color">텍스처 및 색상 적용</string>
+    <string name="world_build_studio_apply_texture_material">텍스처 및 재질 적용</string>
     <string name="world_build_studio_apply_transform">Transform 적용</string>
     <string name="world_build_studio_base_material_load_failed">기본 머티리얼 애셋을 불러오지 못했습니다.</string>
     <string name="world_build_studio_blank">퀵메뉴</string>
@@ -1565,6 +1592,7 @@
     <string name="world_build_studio_edit">편집</string>
     <string name="world_build_studio_edit_linked">링크된 파트 편집</string>
     <string name="world_build_studio_edit_permissions">편집 권한</string>
+    <string name="world_build_studio_environment">환경 반사</string>
     <string name="world_build_studio_eyedropper_apply_color">색상 적용</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">추출된 색상 %1$s, 빨강 %2$d, 초록 %3$d, 파랑 %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">색상 견본 %1$s 적용</string>
@@ -1658,6 +1686,7 @@
     <string name="world_build_studio_flag_shadows">그림자</string>
     <string name="world_build_studio_flag_temporary">임시</string>
     <string name="world_build_studio_fullbright">최대 밝기</string>
+    <string name="world_build_studio_glossiness">광택도</string>
     <string name="world_build_studio_glow">발광</string>
     <string name="world_build_studio_grid_decimal_precision_label">소수 자릿수</string>
     <string name="world_build_studio_grid_frame_cd">좌표계</string>
@@ -1685,6 +1714,12 @@
     <string name="world_build_studio_inspect">검사</string>
     <string name="world_build_studio_invalid_number_error">잘못된 숫자</string>
     <string name="world_build_studio_invalid_uuid_error">유효한 36-character UUID를 입력하거나 Inventory에서 선택하십시오.</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">요철</string>
+    <string name="world_build_studio_legacy_channel_diffuse">디퓨즈</string>
+    <string name="world_build_studio_legacy_channel_shininess">광택</string>
+    <string name="world_build_studio_legacy_map_clear">지우기</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">이 지역은 RenderMaterials를 지원하지 않습니다. 디퓨즈 텍스처 편집은 가능하지만 Blinn-Phong 재질 저장은 비활성화됩니다.</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">로컬 미리보기 텍스처는 시뮬레이터 재질에 저장할 수 없습니다. 먼저 텍스처를 업로드하세요.</string>
     <string name="world_build_studio_legacy_tint_color">틴트 색상</string>
     <string name="world_build_studio_limit_select_distance_label">선택 거리 제한</string>
     <string name="world_build_studio_link">팟캐스트</string>
@@ -1782,6 +1817,8 @@
     <string name="world_build_studio_next_part">다음 파트</string>
     <string name="world_build_studio_no_asset_selected">선택 없음</string>
     <string name="world_build_studio_no_copy_badge">복사 불가 (인벤토리에서 이동됨)</string>
+    <string name="world_build_studio_normal_map">노멀 맵</string>
+    <string name="world_build_studio_normal_uv">노멀 UV</string>
     <string name="world_build_studio_notecard_load_failed">노트카드를 불러올 수 없습니다.</string>
     <string name="world_build_studio_notecard_object_id_unavailable">오브젝트 ID를 사용할 수 없습니다.</string>
     <string name="world_build_studio_object_contains_no_items">개체는 항목이 없습니다.</string>
@@ -1996,6 +2033,9 @@
     <string name="world_build_studio_size_x">크기 X</string>
     <string name="world_build_studio_size_y">크기 Y</string>
     <string name="world_build_studio_size_z">크기 Z</string>
+    <string name="world_build_studio_specular_color">스페큘러 색상</string>
+    <string name="world_build_studio_specular_map">스페큘러 맵</string>
+    <string name="world_build_studio_specular_uv">스페큘러 UV</string>
     <string name="world_build_studio_status_added_item">%1$s 추가됨</string>
     <string name="world_build_studio_status_applied_base_material">%1$s에 기본 재질 적용됨</string>
     <string name="world_build_studio_status_applied_transform">변형 및 회전 적용됨</string>
@@ -2030,6 +2070,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">다음 소유자 권한 업데이트됨</string>
     <string name="world_build_studio_status_updated_sale_settings">판매 설정 업데이트됨</string>
     <string name="world_build_studio_status_updated_texture">텍스처 및 외형 업데이트됨</string>
+    <string name="world_build_studio_surface_reflectance">표면 반사율</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">디퓨즈 UV와 동기화</string>
     <string name="world_build_studio_tab_align">정렬</string>
     <string name="world_build_studio_tab_contents">의논하기</string>
     <string name="world_build_studio_tab_create">만들기</string>
@@ -2607,6 +2649,20 @@
         <item quantity="other">스크립트 %1$d개 재설정됨</item>
     </plurals>
     <string name="world_inspector_uuid_label">오브젝트 UUID</string>
+    <string name="world_inventory_restore_no_copy_blocked">복사 불가 항목 \"%1$s\"의 마지막 위치 복원은 영구 손실을 방지하기 위해 Second Life에서 차단되어 있습니다. 대신 월드에 레즈를 사용하세요.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="other">Second Life에서 복사 불가 오브젝트를 마지막 위치로 복원하면 지역에서 배치를 거부할 때 영구적으로 손실될 수 있습니다. 선택한 %1$d개 항목이 복사 불가입니다(%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Second Life에서 복사 불가 오브젝트를 마지막 위치로 복원하면 지역에서 배치를 거부할 때 영구적으로 손실될 수 있습니다. %1$s 항목은 복사 불가입니다.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Second Life에서 복사 불가 항목 보호됨</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="other">복사 가능한 항목 %1$d개 복원</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">대신 월드에 레즈</string>
+    <string name="world_inventory_restore_to_last_position">마지막 위치로 복원</string>
+    <string name="world_inventory_restore_to_last_position_desc">오브젝트를 이전 지역 좌표와 회전으로 되돌림</string>
+    <string name="world_inventory_restore_to_world">월드로 복원</string>
+    <string name="world_inventory_restored_to_last_position">%1$s 항목을 마지막 위치로 복원했습니다</string>
     <string name="world_inventory_rez_in_world">세계 Rez</string>
     <string name="world_inventory_rez_in_world_desc">당신의 avatar의 정면에 있는 목표</string>
     <string name="world_joystick_mode_strafe">스트라프</string>
@@ -3400,6 +3456,8 @@
     <string name="world_phototools_panel_title">포토툴 스튜디오</string>
     <string name="world_phototools_passthrough_camera_error">카메라 미리보기를 시작할 수 없습니다.</string>
     <string name="world_phototools_passthrough_hint">기울여 구도 조정, 드래그로 회전·높이 조정, 핀치로 크기 조정, 탭으로 중앙 정렬.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">배터리 절약 모드가 활성화되어 카메라 패스스루가 일시 중지되었습니다.</string>
+    <string name="world_phototools_passthrough_paused_memory">메모리를 확보하기 위해 카메라 패스스루가 일시 중지되었습니다.</string>
     <string name="world_phototools_passthrough_paused_thermal">기기 온도가 높아 카메라 패스스루가 일시 중지되었습니다.</string>
     <string name="world_phototools_passthrough_recenter">중앙 정렬</string>
     <string name="world_phototools_passthrough_switch_camera_front">전면 카메라</string>

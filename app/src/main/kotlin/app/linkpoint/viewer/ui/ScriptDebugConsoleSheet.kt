@@ -290,7 +290,10 @@ fun ScriptDebugConsoleSheet(
                         enabled = inScene,
                         variant = ThemedButtonVariant.TONAL,
                         shape = look.buttonShape,
-                        border = LocalLinkpointLook.current.borderStroke(color = if (inScene) lp.warn.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.35f)),
+                        border = LocalLinkpointLook.current.borderStroke(
+                            color = if (inScene) lp.warn.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.35f),
+                            enforceContrast = inScene,
+                        ),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("script_debug_action_inspect"),
@@ -726,7 +729,7 @@ fun ProjectedScriptErrorOverlay(
                         .size(if (reducedMotion) 36.dp else 38.dp)
                         .clip(look.badgeShape)
                         .background(cs.surface.copy(alpha = 0.86f))
-                        .themedBorder(color = lp.warn.copy(alpha = 0.85f), width = 1.5.dp, shape = look.badgeShape),
+                        .themedBorder(color = lp.warn.copy(alpha = 0.85f), width = look.emphasisBorderWidth(1.5.dp), shape = look.badgeShape),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Status.Warning,

@@ -100,6 +100,9 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
@@ -1186,6 +1189,7 @@ internal fun MapPortraitActionFooter(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         modifier = modifier
@@ -1195,48 +1199,34 @@ internal fun MapPortraitActionFooter(
         containerColor = cs.surfaceContainer,
         borderColor = cs.outlineVariant,
     ) {
-        Row(
+        AdaptiveCardActionBar(
+            actions = listOf(
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_map_landmarks_teleport),
+                    icon = LinkpointIcons.World.TeleportZap,
+                    enabled = canTeleport,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    onClick = onTeleport,
+                    testTag = "map_teleport_button",
+                ),
+                AdaptiveCardButtonAction(
+                    label = stringResource(R.string.world_map_bookmark),
+                    icon = Icons.Filled.BookmarkAdd,
+                    enabled = isConnected,
+                    variant = ThemedButtonVariant.TONAL,
+                    onClick = onBookmark,
+                    testTag = "map_create_landmark_button",
+                ),
+            ),
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = densityTokens.listSpacing,
+            verticalSpacing = densityTokens.listSpacing,
             modifier = Modifier
                 .fillMaxWidth()
                 .shellOverlayBottomPadding()
                 .safeBottomBarPadding()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                enabled = canTeleport,
-                onClick = onTeleport,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("map_teleport_button"),
-            ) {
-                Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.world_map_landmarks_teleport),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                enabled = isConnected,
-                onClick = onBookmark,
-                variant = ThemedButtonVariant.TONAL,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("map_create_landmark_button"),
-            ) {
-                Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.world_map_bookmark),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        )
     }
 }
 
@@ -3185,7 +3175,7 @@ internal fun WorldMapTile(
         modifier = Modifier
             .offset { IntOffset(spec.topLeftX, spec.topLeftY) }
             .size(tileDp)
-            .themedBorder(color = if (isCurrent) cs.primary else cs.outlineVariant.copy(alpha = 0.3f), width = if (isCurrent) 2.dp else 0.5.dp, shape = RectangleShape)
+            .themedBorder(color = if (isCurrent) cs.primary else cs.outlineVariant, width = if (isCurrent) 2.dp else 0.5.dp, shape = RectangleShape)
             .pointerInput(gx, gy, isOnline, block, regionHandle, tileSpan) {
                 detectTapGestures { offset ->
                     val (localX, localY) = MapScreenAccessibility.tileTapToLocalCoords(

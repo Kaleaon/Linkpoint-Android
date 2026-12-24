@@ -3,19 +3,23 @@ package app.linkpoint.viewer.ui
 import android.content.res.Configuration
 import android.os.LocaleList
 import android.speech.SpeechRecognizer
+import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -44,6 +48,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.CommandPaletteRegistry
 import app.linkpoint.core.mcp.McpApprovalChoice
@@ -56,8 +61,13 @@ import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.SpeechRecognitionCallback
 import app.linkpoint.viewer.voice.SpeechRecognizerClient
@@ -71,6 +81,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowDialog
 import java.util.Locale
 
 /**
@@ -770,6 +781,136 @@ class CommandPaletteComposeRobolectricTest {
     }
 
     @Test
+    fun hostedWorldCommandPaletteSheetEmitsSingleDrawerOpenAndCloseCues() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var activeTool by mutableStateOf(ActiveWorldTool.NONE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    val performUiAudio = rememberUiAudioPerformer()
+                    var prevActiveTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
+                    LaunchedEffect(activeTool) {
+                        if (activeTool != prevActiveTool) {
+                            if (activeTool != ActiveWorldTool.NONE) {
+                                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+                            } else if (prevActiveTool != ActiveWorldTool.NONE) {
+                                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                            }
+                        }
+                        prevActiveTool = activeTool
+                    }
+                    if (activeTool == ActiveWorldTool.COMMAND_PALETTE) {
+                        WorldCommandPaletteSheet(
+                            host = app.host,
+                            playTransitionSound = false,
+                            onDismiss = { activeTool = ActiveWorldTool.NONE },
+                            onDispatchShortcutAction = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
+
+        composeRule.runOnIdle { activeTool = ActiveWorldTool.COMMAND_PALETTE }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("command_palette_sheet").assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), capturedSounds)
+
+        composeRule.runOnUiThread {
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog()) { "Expected active Command Palette dialog" }
+            (dialog as ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(ActiveWorldTool.NONE, activeTool)
+        assertEquals(
+            listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE),
+            capturedSounds,
+        )
+    }
+
+    @Test
+    fun standaloneWorldCommandPaletteSheetDefaultsToPlayingTransitionSound() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var showSheet by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    if (showSheet) {
+                        WorldCommandPaletteSheet(
+                            host = app.host,
+                            onDismiss = { showSheet = false },
+                            onDispatchShortcutAction = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
+
+        composeRule.runOnIdle { showSheet = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("command_palette_sheet").assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), capturedSounds)
+
+        composeRule.runOnUiThread {
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog()) { "Expected active Command Palette dialog" }
+            (dialog as ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertFalse(showSheet)
+        assertEquals(
+            listOf(UiInteractionSound.DRAWER_OPEN, UiInteractionSound.DRAWER_CLOSE),
+            capturedSounds,
+        )
+    }
+
+    @Test
+    fun desktopMenuItemForOpenCommandPaletteSuppressesButtonTapAudio() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var clicked = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    val focusRequester = remember { FocusRequester() }
+                    DesktopDropdownMenuItemRow(
+                        id = "command_palette",
+                        label = "Command Palette",
+                        shortcutLabel = "Ctrl+K",
+                        checked = null,
+                        isActive = false,
+                        enabled = true,
+                        minHeight = 32.dp,
+                        focusRequester = focusRequester,
+                        onFocused = {},
+                        onClick = { clicked = true },
+                        sound = resolveDesktopDropdownItemSound(DesktopMenuAction.OpenCommandPalette),
+                        modifier = Modifier.testTag("test_desktop_menu_open_command_palette"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("test_desktop_menu_open_command_palette").performClick()
+        composeRule.waitForIdle()
+        assertTrue(clicked)
+        assertTrue(
+            "OpenCommandPalette desktop menu item must suppress BUTTON_TAP audio",
+            capturedSounds.isEmpty(),
+        )
+    }
+
+    @Test
     fun localizedPaletteRendersTranslatedTitlesSlotsAndRefreshesOnRuntimeLocaleSwitch() {
         val bridge = RecordingBridge()
         var activeLanguageTag by mutableStateOf("es")
@@ -835,5 +976,77 @@ class CommandPaletteComposeRobolectricTest {
         composeRule.waitUntil(timeoutMillis = 5_000) { bridge.calls.isNotEmpty() }
         assertEquals("set_weather", bridge.calls.single().first)
         assertEquals("light_rain", bridge.calls.single().second["preset"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun commandPaletteSearchAndSlotInputsPassLayoutInvariantsWithZeroOverlapOrTouchTargetViolations() {
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = emptyMap(),
+                    killSwitchEngaged = false,
+                    pendingApprovals = emptyList(),
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                    onStartRoutine = {},
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Empty search input renders placeholder via decorationBox without sibling overlap or <48dp touch target.
+        val _ = composeRule.onNodeWithTag("command_palette_search_input")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val initialViolations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "command_palette_search",
+            surfaceDisplayName = "CommandPaletteSheet search",
+            configName = "command_palette_search",
+            viewportWidthDp = 412f,
+            viewportHeightDp = 915f,
+        )
+        val searchViolations = initialViolations.filter { v ->
+            v.rule == LayoutInvariantRule.SIBLING_OVERLAP ||
+                (v.rule == LayoutInvariantRule.MIN_TOUCH_TARGET && v.nodeDescriptor.contains("command_palette_search_input"))
+        }
+        assertTrue(
+            "Expected zero sibling overlap or search input touch-target violations, got:\n" +
+                searchViolations.joinToString("\n") { it.detail },
+            searchViolations.isEmpty(),
+        )
+
+        // 2. Filter to a command with a TEXT slot input (teleport_to_slurl -> destination) and verify slot input invariants.
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("teleport to slurl")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_slot_input_tool:teleport_to_slurl_destination")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val slotViolations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "command_palette_slot",
+            surfaceDisplayName = "CommandPaletteSheet slot",
+            configName = "command_palette_slot",
+            viewportWidthDp = 412f,
+            viewportHeightDp = 915f,
+        ).filter { v ->
+            v.rule == LayoutInvariantRule.SIBLING_OVERLAP ||
+                (v.rule == LayoutInvariantRule.MIN_TOUCH_TARGET && v.nodeDescriptor.contains("command_palette_slot_input_"))
+        }
+        assertTrue(
+            "Expected zero sibling overlap or slot input touch-target violations, got:\n" +
+                slotViolations.joinToString("\n") { it.detail },
+            slotViolations.isEmpty(),
+        )
     }
 }

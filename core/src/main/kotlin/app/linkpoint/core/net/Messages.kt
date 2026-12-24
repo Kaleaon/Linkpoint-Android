@@ -1927,6 +1927,92 @@ object Messages {
         )
     }
 
+    /**
+     * Restore an inventory object to its last recorded in-world position and rotation
+     * (RezRestoreToWorld, Low 425, NotTrusted, Unencoded, UDPDeprecated in message_template.msg).
+     *
+     * Encodes `AgentData` (`AgentID`, `SessionID`) and the 21-field `InventoryData` block
+     * without `AgentData.GroupID` or a `RezData` block, with `zeroCoded = false`.
+     */
+    fun rezRestoreToWorld(
+        agentId: UUID,
+        sessionId: UUID,
+        itemId: UUID,
+        folderId: UUID,
+        assetId: UUID = NULL_UUID,
+        invType: Int = 6,
+        assetType: Int = 6,
+        name: String,
+        description: String = "",
+        itemGroupId: UUID = NULL_UUID,
+        creatorId: UUID = agentId,
+        ownerId: UUID = agentId,
+        lastOwnerId: UUID = NULL_UUID,
+        baseMask: Long = 0x7FFFFFFFL,
+        ownerMask: Long = 0x7FFFFFFFL,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        nextOwnerMask: Long = 0x7FFFFFFFL,
+        groupOwned: Boolean = false,
+        flags: Int = 0,
+        saleType: Int = 0,
+        salePrice: Int = 0,
+        creationDate: Int = 0,
+        transactionId: UUID = UUID.randomUUID(),
+    ): Outgoing {
+        val effectiveCreatorId = if (creatorId == NULL_UUID) agentId else creatorId
+        val effectiveOwnerId = if (ownerId == NULL_UUID) agentId else ownerId
+        val effectiveCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = folderId,
+            creatorId = effectiveCreatorId,
+            ownerId = effectiveOwnerId,
+            lastOwnerId = lastOwnerId,
+            groupId = itemGroupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            everyoneMask = everyoneMask,
+            groupMask = groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = assetId,
+            assetType = assetType,
+            invType = invType,
+            flags = flags,
+            salePrice = salePrice,
+            saleType = saleType,
+            creationDate = creationDate,
+        )
+        return Outgoing(
+            id = Msg.RezRestoreToWorld,
+            body = agentData(agentId, sessionId)
+                // InventoryData (21 fields)
+                .uuid(itemId)
+                .uuid(folderId)
+                .uuid(effectiveCreatorId) // CreatorID
+                .uuid(effectiveOwnerId) // OwnerID
+                .uuid(itemGroupId) // GroupID
+                .u32(baseMask and 0xFFFFFFFFL) // BaseMask
+                .u32(ownerMask and 0xFFFFFFFFL) // OwnerMask
+                .u32(groupMask and 0xFFFFFFFFL) // GroupMask
+                .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
+                .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
+                .bool(groupOwned) // GroupOwned
+                .uuid(transactionId) // TransactionID
+                .u8(assetType and 0xFF) // Type
+                .u8(invType and 0xFF) // InvType
+                .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
+                .u8(saleType and 0xFF) // SaleType
+                .s32(salePrice) // SalePrice
+                .str1(truncateUtf8Bytes(name, 254))
+                .str1(truncateUtf8Bytes(description, 254))
+                .s32(creationDate) // CreationDate
+                .u32(effectiveCrc) // CRC
+                .toByteArray(),
+            reliable = true,
+            zeroCoded = false,
+        )
+    }
+
     /** Reply to a ScriptQuestion permission prompt (ScriptAnswerYes, Low 132). */
     fun scriptAnswerYes(
         agentId: UUID,
@@ -4374,6 +4460,121 @@ object Messages {
         val w = WireWriter().u8(sequences.size)
         sequences.forEach { w.u32(it.toLong() and 0xFFFFFFFFL) }
         return Outgoing(Msg.PacketAck, w.toByteArray(), false)
+    }
+
+    /**
+     * Server-side `BulkUpdateInventory` (Low 281) builder matching the client decoder in [parseOrThrow]
+     * and [readInventoryItemBlocks] (`callbackBeforeFolder = true`).
+     */
+    fun bulkUpdateInventory(
+        agentId: UUID,
+        transactionId: UUID,
+        folders: List<InventoryFolder> = emptyList(),
+        items: List<InventoryItem> = emptyList(),
+        callbackIds: List<Long> = emptyList(),
+    ): Outgoing {
+        require(folders.size <= 255) { "BulkUpdateInventory supports at most 255 folders per packet" }
+        require(items.size <= 255) { "BulkUpdateInventory supports at most 255 items per packet" }
+        val w = WireWriter()
+            .uuid(agentId)
+            .uuid(transactionId)
+            .u8(folders.size)
+        for (folder in folders) {
+            w.uuid(folder.id)
+                .uuid(folder.parentId ?: NULL_UUID)
+                .u8(folder.typeDefault and 0xFF)
+                .str1(truncateUtf8Bytes(folder.name, 254))
+        }
+        w.u8(items.size)
+        for ((index, item) in items.withIndex()) {
+            val callbackId = callbackIds.getOrElse(index) { 0L }
+            val crc = if (item.crc32 != 0L) item.crc32 else item.computeCrc32()
+            w.uuid(item.id)
+                .u32(callbackId)
+                .uuid(item.parentId)
+                .uuid(item.creatorId)
+                .uuid(item.ownerId)
+                .uuid(item.groupId)
+                .u32(item.baseMask)
+                .u32(item.ownerMask)
+                .u32(item.groupMask)
+                .u32(item.everyoneMask)
+                .u32(item.nextOwnerMask)
+                .bool(item.groupOwned)
+                .uuid(item.assetId ?: NULL_UUID)
+                .u8(item.assetType and 0xFF)
+                .u8(item.invType and 0xFF)
+                .u32(item.flags.toLong() and 0xFFFFFFFFL)
+                .u8(item.saleType and 0xFF)
+                .s32(item.salePrice)
+                .str1(truncateUtf8Bytes(item.name, 254))
+                .str1(truncateUtf8Bytes(item.description, 254))
+                .s32(item.creationDate)
+                .u32(crc)
+        }
+        return Outgoing(Msg.BulkUpdateInventory, w.toByteArray(), true)
+    }
+
+    /**
+     * Splits [folders] and [items] into one or more `BulkUpdateInventory` (Low 281) packets so that
+     * every encoded UDP datagram stays within [maxDatagramBytes] and never truncates a folder or item block.
+     */
+    fun bulkUpdateInventoryChunks(
+        agentId: UUID,
+        transactionId: UUID,
+        folders: List<InventoryFolder> = emptyList(),
+        items: List<InventoryItem> = emptyList(),
+        maxDatagramBytes: Int = 1_200,
+    ): List<Outgoing> {
+        if (folders.isEmpty() && items.isEmpty()) return emptyList()
+        val budget = maxDatagramBytes.coerceAtLeast(700)
+        // 6-byte PacketCodec header + 4-byte Low message number + 32-byte AgentData + 2 count bytes.
+        val fixedOverhead = 10 + 34
+        val packets = ArrayList<Outgoing>()
+        var batchFolders = ArrayList<InventoryFolder>()
+        var batchItems = ArrayList<InventoryItem>()
+        var currentBytes = fixedOverhead
+
+        fun flush() {
+            if (batchFolders.isEmpty() && batchItems.isEmpty()) return
+            packets += bulkUpdateInventory(
+                agentId = agentId,
+                transactionId = transactionId,
+                folders = batchFolders,
+                items = batchItems,
+            )
+            batchFolders = ArrayList()
+            batchItems = ArrayList()
+            currentBytes = fixedOverhead
+        }
+
+        for (folder in folders) {
+            val nameBytes = truncateUtf8Bytes(folder.name, 254).toByteArray(Charsets.UTF_8).size
+            val entryBytes = 35 + nameBytes
+            if ((batchFolders.isNotEmpty() || batchItems.isNotEmpty()) &&
+                (batchFolders.size >= 255 || currentBytes + entryBytes > budget)
+            ) {
+                flush()
+            }
+            batchFolders += folder
+            currentBytes += entryBytes
+        }
+
+        for (item in items) {
+            val nameBytes = truncateUtf8Bytes(item.name, 254).toByteArray(Charsets.UTF_8).size
+            val descBytes = truncateUtf8Bytes(item.description, 254).toByteArray(Charsets.UTF_8).size
+            val entryBytes = 144 + nameBytes + descBytes
+            if ((batchFolders.isNotEmpty() || batchItems.isNotEmpty()) &&
+                (batchItems.size >= 255 || currentBytes + entryBytes > budget)
+            ) {
+                flush()
+            }
+            batchItems += item
+            currentBytes += entryBytes
+        }
+
+        flush()
+        return packets
     }
 
     /** Decode a received message. Returns null for a start-ping/ack that the circuit handles itself. */

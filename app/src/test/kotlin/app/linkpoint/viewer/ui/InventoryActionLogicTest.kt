@@ -2686,8 +2686,9 @@ class InventoryActionLogicTest {
             .substringBefore("InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR")
         assertTrue("OPEN_LINKED_FOLDER must clear active filters", openLinkedBlock.contains("clearSearchAndFilters()"))
         assertTrue(
-            "OPEN_LINKED_FOLDER must reset active tab to InventoryTab.ALL via host.subViews",
-            openLinkedBlock.contains("host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, \"all\")"),
+            "OPEN_LINKED_FOLDER must route tab+path jump through host.inventoryNavigation.navigateToLocation",
+            openLinkedBlock.contains("host.inventoryNavigation.navigateToLocation(") &&
+                openLinkedBlock.contains("InventoryTab.ALL"),
         )
         val sheetFolderLinkBlock = infoSrc.substringAfter("InventoryActionLogic.ASSET_LINK_FOLDER -> {")
             .substringBefore("InventoryActionLogic.ASSET_ANIMATION -> {")
@@ -6191,6 +6192,161 @@ class InventoryActionLogicTest {
             wornAttachmentIds = wornAttachments,
         )
         assertTrue(bulkUnworn.canDeletePermanently)
+    }
+
+    @Test
+    fun restoreToLastPositionCapabilitiesAndNoCopyGuardFollowGridRlvaAndTrashRules() {
+        val lostAndFoundId = UUID.fromString("00000000-0000-4000-8000-000000000016")
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val copyObj = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = lostAndFoundId,
+            name = "Skybridge Courtyard Gazebo",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val noCopyMesh = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = lostAndFoundId,
+            name = "Artisan Sculpted Fountain",
+            assetType = InventoryActionLogic.ASSET_MESH,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+            ownerMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER, // no-copy
+        )
+        val trashedObj = copyObj.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000003"),
+            parentId = trashId,
+            name = "Trashed Gazebo",
+        )
+        val libraryObj = copyObj.copy(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000004"),
+            parentId = libraryRootId,
+            name = "Library Crate",
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                lostAndFoundId to InventoryFolder(lostAndFoundId, rootId, "Lost And Found", 16, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                notecardsId to InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+            ),
+            items = mapOf(
+                lostAndFoundId to listOf(copyObj, noCopyMesh),
+                trashId to listOf(trashedObj),
+                notecardsId to listOf(notecardItem.copy(parentId = notecardsId)),
+                libraryRootId to listOf(libraryObj),
+            ),
+            loaded = setOf(rootId, lostAndFoundId, trashId, notecardsId, libraryRootId),
+        )
+
+        // Single-item: copyable object on Second Life
+        val copyCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(copyObj),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = true,
+        )
+        assertTrue(copyCaps.canRestoreToLastPosition)
+        assertFalse(copyCaps.requiresNoCopyRestoreGuard)
+
+        // Single-item: no-copy mesh on Second Life requires guard; on OpenSim or with override it does not
+        val noCopySlCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(noCopyMesh),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = true,
+        )
+        assertTrue(noCopySlCaps.canRestoreToLastPosition)
+        assertTrue(noCopySlCaps.requiresNoCopyRestoreGuard)
+
+        val noCopyOsCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(noCopyMesh),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = false,
+        )
+        assertTrue(noCopyOsCaps.canRestoreToLastPosition)
+        assertFalse(noCopyOsCaps.requiresNoCopyRestoreGuard)
+
+        val noCopyOverrideCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(noCopyMesh),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = true,
+            allowNoCopyRestoreToWorld = true,
+        )
+        assertTrue(noCopyOverrideCaps.canRestoreToLastPosition)
+        assertFalse(noCopyOverrideCaps.requiresNoCopyRestoreGuard)
+
+        // Single-item: trashed, library, non-object, and RLVa-restricted items cannot restore
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashedObj)).canRestoreToLastPosition)
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(libraryObj)).canRestoreToLastPosition)
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(notecardItem.copy(parentId = notecardsId))).canRestoreToLastPosition)
+        assertFalse(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(copyObj), rlvaAllowsRez = false).canRestoreToLastPosition)
+
+        // Bulk selection: mixed copyable + no-copy objects on Second Life
+        val mixedBulkSl = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(copyObj), InventoryTarget.Item(noCopyMesh)),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = true,
+        )
+        assertTrue(mixedBulkSl.canRestoreToLastPosition)
+        assertTrue(mixedBulkSl.requiresNoCopyRestoreGuard)
+        assertTrue(mixedBulkSl.hasAnyAction)
+
+        // Bulk selection on OpenSim does not require no-copy guard
+        val mixedBulkOs = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(copyObj), InventoryTarget.Item(noCopyMesh)),
+            rlvaAllowsRez = true,
+            isSecondLifeGrid = false,
+        )
+        assertTrue(mixedBulkOs.canRestoreToLastPosition)
+        assertFalse(mixedBulkOs.requiresNoCopyRestoreGuard)
+
+        // Bulk selection with RLVa restriction or trashed item disables bulk restore
+        assertFalse(
+            InventoryActionLogic.bulkCapabilitiesFor(
+                state = state,
+                targets = listOf(InventoryTarget.Item(copyObj)),
+                rlvaAllowsRez = false,
+            ).canRestoreToLastPosition,
+        )
+        assertFalse(
+            InventoryActionLogic.bulkCapabilitiesFor(
+                state = state,
+                targets = listOf(InventoryTarget.Item(copyObj), InventoryTarget.Item(trashedObj)),
+                rlvaAllowsRez = true,
+            ).canRestoreToLastPosition,
+        )
+
+        // Partition splits copyable vs guarded no-copy items on Second Life
+        val slPartition = InventoryActionLogic.partitionRestoreToWorldItems(
+            state = state,
+            items = listOf(copyObj, noCopyMesh),
+            isSecondLifeGrid = true,
+        )
+        assertEquals(listOf(copyObj), slPartition.copyableItems)
+        assertEquals(listOf(noCopyMesh), slPartition.guardedNoCopyItems)
+        assertTrue(slPartition.hasCopyable)
+        assertTrue(slPartition.hasGuardedNoCopy)
+
+        val osPartition = InventoryActionLogic.partitionRestoreToWorldItems(
+            state = state,
+            items = listOf(copyObj, noCopyMesh),
+            isSecondLifeGrid = false,
+        )
+        assertEquals(listOf(copyObj, noCopyMesh), osPartition.copyableItems)
+        assertTrue(osPartition.guardedNoCopyItems.isEmpty())
     }
 
     @Test

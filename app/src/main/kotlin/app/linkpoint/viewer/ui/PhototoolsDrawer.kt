@@ -678,152 +678,6 @@ fun PhototoolsDrawer(
 }
 
 @Composable
-private fun PhototoolsCaptureTabContent(
-    host: ViewerHost,
-    deviceTier: DeviceTier,
-    backendCapability: PhototoolsBackendCapability,
-    offscreenPostEnabled: Boolean,
-    capturing: Boolean,
-    captureStatus: String?,
-    captureMode: PhototoolsCaptureMode,
-    onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
-    allowedSnapshotFormats: List<SnapshotFormat>,
-    effectiveSnapshotFormat: SnapshotFormat,
-    onSelectFormat: (SnapshotFormat) -> Unit,
-    allowedSnapshotResolutions: List<SnapshotResolution>,
-    effectiveSnapshotResolution: SnapshotResolution,
-    onSelectResolution: (SnapshotResolution) -> Unit,
-    compositionGuideMode: CompositionGuideMode,
-    onSelectCompositionGuideMode: (CompositionGuideMode) -> Unit,
-    showAspectFrameMask: Boolean,
-    onToggleAspectFrameMask: (Boolean) -> Unit,
-    customSnapshotSize: CustomSnapshotSize,
-    onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit,
-    videoRecordingSupported: Boolean,
-    videoRecordingState: VideoRecordingSnapshot,
-    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
-    allowedVideoResolutions: List<VideoResolution>,
-    effectiveVideoResolution: VideoResolution,
-    onSelectVideoResolution: (VideoResolution) -> Unit,
-    selectedVideoAudioMode: VideoAudioMode,
-    onSelectVideoAudioMode: (VideoAudioMode) -> Unit,
-    selectedReplayWindowSeconds: Int,
-    onSelectReplayWindowSeconds: (Int) -> Unit,
-    onShareVideoClip: (SavedVideoClip) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val capabilityLabel =
-        when (backendCapability.mode) {
-            PhototoolsCapabilityMode.FILAMENT_FULL -> {
-                stringResource(R.string.phototools_backend_filament_full)
-            }
-
-            PhototoolsCapabilityMode.GLES3_FULL -> {
-                stringResource(
-                    R.string.phototools_backend_gles_full,
-                    backendCapability.backendLabel,
-                )
-            }
-
-            PhototoolsCapabilityMode.GLES2_DIRECT -> {
-                stringResource(
-                    R.string.phototools_backend_gles2_direct,
-                    backendCapability.backendLabel,
-                )
-            }
-
-            PhototoolsCapabilityMode.BATTERY_SAVER -> {
-                stringResource(
-                    R.string.phototools_backend_battery_saver,
-                    backendCapability.backendLabel,
-                )
-            }
-
-            PhototoolsCapabilityMode.THERMAL_THROTTLING -> {
-                stringResource(
-                    R.string.phototools_backend_thermal_limit,
-                    backendCapability.backendLabel,
-                )
-            }
-        }
-    PoseStandControlCard(host = host, tagPrefix = "phototools", showAutoStandToggle = false)
-    // Snapshot & video capture settings
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedSectionTitle(
-            title = stringResource(R.string.world_phototools_section_capture_export),
-            modifier = Modifier.weight(1f),
-        )
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = LocalLinkpointLook.current.badgeShape,
-            containerColor =
-            if (offscreenPostEnabled) {
-                cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
-            } else {
-                cs.surfaceVariant.copy(alpha = 0.7f)
-            },
-            border = LocalLinkpointLook.current.borderStroke(
-                if (offscreenPostEnabled) {
-                    cs.subtleContainerTint(ContainerTone.PRIMARY)
-                } else {
-                    cs.outlineVariant
-                },
-            ),
-            modifier = Modifier.testTag("phototools_backend_capability_chip"),
-        ) {
-            Text(
-                text = capabilityLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (offscreenPostEnabled) cs.primary else cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-        }
-    }
-    if (!captureStatus.isNullOrBlank()) {
-        Text(
-            text = captureStatus,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.primary,
-            modifier = Modifier.linkpointPoliteStatus(),
-        )
-    }
-    PhototoolsCaptureModeSection(
-        host = host,
-        deviceTier = deviceTier,
-        captureMode = captureMode,
-        capturing = capturing,
-        onSelectCaptureMode = onSelectCaptureMode,
-        allowedSnapshotFormats = allowedSnapshotFormats,
-        effectiveSnapshotFormat = effectiveSnapshotFormat,
-        onSelectFormat = onSelectFormat,
-        allowedSnapshotResolutions = allowedSnapshotResolutions,
-        effectiveSnapshotResolution = effectiveSnapshotResolution,
-        onSelectResolution = onSelectResolution,
-        compositionGuideMode = compositionGuideMode,
-        onSelectCompositionGuideMode = onSelectCompositionGuideMode,
-        showAspectFrameMask = showAspectFrameMask,
-        onToggleAspectFrameMask = onToggleAspectFrameMask,
-        customSnapshotSize = customSnapshotSize,
-        onCustomSnapshotSizeChange = onCustomSnapshotSizeChange,
-        videoRecordingSupported = videoRecordingSupported,
-        videoRecordingState = videoRecordingState,
-        videoRecordingStateFlow = videoRecordingStateFlow,
-        allowedVideoResolutions = allowedVideoResolutions,
-        effectiveVideoResolution = effectiveVideoResolution,
-        onSelectVideoResolution = onSelectVideoResolution,
-        selectedVideoAudioMode = selectedVideoAudioMode,
-        onSelectVideoAudioMode = onSelectVideoAudioMode,
-        selectedReplayWindowSeconds = selectedReplayWindowSeconds,
-        onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
-        onShareVideoClip = onShareVideoClip,
-    )
-}
-
-@Composable
 private fun PhototoolsEnvironmentTabContent(
     host: ViewerHost,
     controlCap: GraphicsControlCapabilities,
@@ -2729,7 +2583,7 @@ private fun formatSignedDegrees(value: Float): String {
 }
 
 @Composable
-private fun PhototoolsCaptureModeSection(
+internal fun PhototoolsCaptureModeSection(
     host: ViewerHost,
     deviceTier: DeviceTier,
     captureMode: PhototoolsCaptureMode,
@@ -3053,7 +2907,7 @@ private fun PhototoolsDofControls(
         role = ThemedSurfaceRole.TILE,
         shape = look.segShape,
         containerColor = look.segInactiveContainer,
-        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_mode_selector"),
@@ -3134,7 +2988,7 @@ private fun PhototoolsDofControls(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_status_row"),
@@ -3501,7 +3355,7 @@ internal fun CustomSnapshotDimensionsRow(
                 } else {
                     cs.surfaceContainerLow
                 },
-                borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else cs.outlineVariant.copy(alpha = 0.65f),
+                borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else cs.outlineVariant,
                 modifier = Modifier.size(48.dp),
             ) {
                 ThemedIconButton(
@@ -3528,7 +3382,7 @@ internal fun CustomSnapshotDimensionsRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant.copy(alpha = 0.65f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier.size(48.dp),
             ) {
                 ThemedIconButton(

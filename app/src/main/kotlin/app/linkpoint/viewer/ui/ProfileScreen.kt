@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,7 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -71,6 +69,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -754,12 +755,12 @@ private fun ProfileHeroHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 158.dp)
             .testTag("profile_hero_header"),
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(158.dp)
+                .matchParentSize()
                 .clip(bannerShape)
                 .background(
                     brush = Brush.linearGradient(
@@ -773,7 +774,7 @@ private fun ProfileHeroHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 12.dp, top = 86.dp),
+                .padding(start = 14.dp, end = 12.dp, top = 82.dp),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -940,54 +941,52 @@ private fun ProfileActionBar(
     onCopyName: () -> Unit,
     onReportResident: () -> Unit,
 ) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val primaryActions = if (isOwnProfile) {
+        listOf(
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.profile_open_editor),
+                icon = LinkpointIcons.Action.Edit,
+                variant = ThemedButtonVariant.OUTLINED,
+                onClick = onEditProfile,
+                testTag = "profile_open_editor_btn",
+            ),
+        )
+    } else {
+        listOf(
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.social_profile_action_im),
+                icon = Icons.AutoMirrored.Filled.Chat,
+                enabled = canShareProfile,
+                variant = ThemedButtonVariant.PRIMARY,
+                onClick = onSendIm,
+                testTag = "profile_im_btn",
+            ),
+            AdaptiveCardButtonAction(
+                label = stringResource(R.string.social_profile_extras_offer_tp),
+                icon = Icons.Filled.FlightTakeoff,
+                enabled = isConnected && isOnline && canShareProfile,
+                variant = ThemedButtonVariant.OUTLINED,
+                onClick = onOfferTeleport,
+                testTag = "profile_offer_tp_btn",
+            ),
+        )
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_action_bar"),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalAlignment = Alignment.Top,
     ) {
-        if (isOwnProfile) {
-            ThemedButton(
-                onClick = onEditProfile,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("profile_open_editor_btn"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.profile_open_editor), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        } else {
-            ThemedButton(
-                onClick = onSendIm,
-                enabled = canShareProfile,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("profile_im_btn"),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.social_profile_action_im), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-
-            ThemedButton(
-                onClick = onOfferTeleport,
-                enabled = isConnected && isOnline && canShareProfile,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("profile_offer_tp_btn"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(Icons.Filled.FlightTakeoff, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.social_profile_extras_offer_tp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+        AdaptiveCardActionBar(
+            actions = primaryActions,
+            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+            horizontalSpacing = densityTokens.listSpacing,
+            verticalSpacing = densityTokens.listSpacing,
+            modifier = Modifier.weight(1f),
+        )
 
         Box {
             ThemedIconButton(
@@ -1357,44 +1356,18 @@ private fun ProfileGroupsCard(
             .testTag("profile_card_groups"),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
-        if (groupNames.isEmpty()) {
-            if (LocalDensity.current.fontScale > 1.3f) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    ThemedSectionTitle(title = stringResource(R.string.social_profile_card_groups))
-                    Text(
-                        text = stringResource(R.string.social_profile_groups_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.social_profile_card_groups))
+            if (groupNames.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.social_profile_groups_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedSectionTitle(
-                        title = stringResource(R.string.social_profile_card_groups),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = stringResource(R.string.social_profile_groups_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                ThemedSectionTitle(stringResource(R.string.social_profile_card_groups))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1441,24 +1414,17 @@ private fun ProfileRezzedCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedSectionTitle(
-                    title = stringResource(R.string.social_profile_card_rezzed),
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(
-                        R.string.social_profile_born_on,
-                        profile.bornOn.takeIf { it.isNotBlank() } ?: "—",
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                )
-            }
+            ThemedSectionTitle(
+                title = stringResource(R.string.social_profile_card_rezzed),
+            )
+            Text(
+                text = stringResource(
+                    R.string.social_profile_born_on,
+                    profile.bornOn.takeIf { it.isNotBlank() } ?: "—",
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.primary,
+            )
             if (partnerId != null) {
                 val resolvedPartner = partnerName?.takeIf { it.isNotBlank() } ?: partnerId.toString()
                 ThemedButton(

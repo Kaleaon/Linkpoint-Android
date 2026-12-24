@@ -58,6 +58,7 @@ import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.UnreadSliceCapture
 import app.linkpoint.core.classifyDeviceTier
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.AvatarComplexitySummary
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
@@ -76,6 +77,7 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.core.image.PromotionDispatchStatus
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
@@ -389,6 +391,7 @@ import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.InventoryMultiPaneCoordinator
+import app.linkpoint.viewer.ui.InventoryNavigationController
 import app.linkpoint.viewer.ui.InventoryNavigationHistoryState
 import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
@@ -2353,6 +2356,11 @@ class ViewerHost(
 
     /** Monotonic signal incremented on [trimMemory] so active HUD loupe sessions release their snapshot bitmap. */
     internal val hudLoupeTrimSignal: StateFlow<Long> = _hudLoupeTrimSignal.asStateFlow()
+
+    private val _cameraPassthroughTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on [trimMemory] so active CameraX 2D passthrough pauses under memory pressure. */
+    internal val cameraPassthroughTrimSignal: StateFlow<Long> = _cameraPassthroughTrimSignal.asStateFlow()
 
     data class MemoryTrimEvent(
         val sequence: Long = 0L,
@@ -4384,7 +4392,8 @@ class ViewerHost(
             engine.onSelfComplexityUpdated = ::updateSelfAvatarComplexity
             _selfAvatarComplexity.value = engine.selfComplexityReport()
             engine.onNearbyComplexityUpdated = ::updateNearbyAvatarComplexity
-            _nearbyAvatarComplexity.value = engine.nearbyComplexityReports()
+            @Suppress("USELESS_ELVIS")
+            _nearbyAvatarComplexity.value = engine.nearbyComplexityReports() ?: emptyMap()
         } else {
             _selfAvatarComplexity.value = null
             _nearbyAvatarComplexity.value = emptyMap()
@@ -5802,8 +5811,12 @@ class ViewerHost(
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
 
-    /** Session-scoped inventory Back/Forward folder navigation history; never persisted. */
-    internal val inventoryNavigationHistory = MutableStateFlow(InventoryNavigationHistoryState())
+    /** Session-scoped inventory folder paths and tab-aware Back/Forward navigation controller; never persisted. */
+    internal val inventoryNavigation = InventoryNavigationController(subViews = subViews)
+
+    /** Session-scoped inventory Back/Forward folder navigation history; backed by [inventoryNavigation]. */
+    internal val inventoryNavigationHistory: MutableStateFlow<InventoryNavigationHistoryState>
+        get() = inventoryNavigation.history
 
     /** Session-scoped bounded inventory Undo/Redo coordinator; never persisted. */
     internal val inventoryUndoCoordinator = InventoryUndoCoordinator()
@@ -10342,7 +10355,7 @@ class ViewerHost(
         subViews.reset()
         buildTransformClipboard.value = BuildTransformClipboard()
         inventoryClipboard.value = emptyList()
-        inventoryNavigationHistory.value = InventoryNavigationHistoryState()
+        inventoryNavigation.reset()
         inventoryUndoCoordinator.clear()
         inventoryPaneCoordinator.clear()
         layoutPackController.closeAllInventoryFloaters()
@@ -11072,7 +11085,7 @@ class ViewerHost(
 
     fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean = localTextureController.promoteLocalTextureToUpload(localTextureId)
 
-    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): app.linkpoint.core.image.PromotionDispatchStatus = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
+    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): PromotionDispatchStatus = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
 
     fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean = localTextureController.promoteLocalPbrMaterialToUpload(localMaterialId)
 
@@ -15606,7 +15619,6 @@ class ViewerHost(
                                     val _ = trackJournalStore.clearAccount(accountScope)
                                     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
                                     val _ = offlineOutboxStore.clearAccount(accountScope)
-                                    val _ = studioBuildSyncManifestStore.clearAccount(accountScope)
                                     chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                     lindenLedger.clearAccount(accountScope)
                                     landWatchdog.clearAccount(accountScope)
@@ -15659,10 +15671,6 @@ class ViewerHost(
                                     }
                                 }
                                 val _ = offlineOutboxStore.clearGrid(removedCacheKey)
-                                val _ = studioBuildSyncManifestStore.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    val _ = studioBuildSyncManifestStore.clearAccount(accountScope)
-                                }
                                 refreshOutfitLookbookState()
                                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                                 lindenLedger.clearGrid(removedCacheKey)
@@ -16216,6 +16224,7 @@ class ViewerHost(
             networkTelemetry = networkTelemetrySnapshot(),
             streamerStats = textureStreamerTelemetrySnapshot(),
             simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
+            avatarComplexity = avatarComplexitySummarySnapshot(),
         )
         return CapturedWorldSceneBundle(
             sceneReportMarkdown = SceneDiagnosticsFormatter.toFullSceneMarkdown(snapshotObj),
@@ -16233,6 +16242,13 @@ class ViewerHost(
         materials = materials.telemetrySnapshot(),
         sculpts = sculpts.telemetrySnapshot(),
         texturePreloadPending = textures.preloadPending,
+    )
+
+    /** Compute an immutable snapshot of nearby and self Avatar Rendering Cost (ARC) telemetry. */
+    fun avatarComplexitySummarySnapshot(): AvatarComplexitySummary? = AvatarComplexitySummary.fromReports(
+        nearbyReports = _nearbyAvatarComplexity.value,
+        selfReport = _selfAvatarComplexity.value,
+        maxComplexityLimit = maxAvatarComplexity.value,
     )
 
     /** Compute an on-demand snapshot of shared texture streamer queue depth and GPU staging counts. */
@@ -16325,6 +16341,7 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         _meshScanTrimSignal.value += 1L
         _hudLoupeTrimSignal.value += 1L
+        _cameraPassthroughTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
@@ -18277,7 +18294,6 @@ class ViewerHost(
         val _ = trackJournalStore.clearAccount(removedScope)
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
-        val _ = studioBuildSyncManifestStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)

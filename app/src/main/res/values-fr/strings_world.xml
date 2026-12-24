@@ -89,6 +89,7 @@
     <string name="automation_match_parcel_label">Filtre de parcelle (vide pour toutes)</string>
     <string name="automation_match_region_label">Filtre de région (vide pour toutes)</string>
     <string name="automation_maturity_adult">Adulte</string>
+    <string name="automation_maturity_any">Toute maturité</string>
     <string name="automation_maturity_general">Général</string>
     <string name="automation_maturity_moderate">Modéré</string>
     <string name="automation_maturity_tiers_label">Niveaux de classification</string>
@@ -202,6 +203,11 @@
     <string name="block_keypad_bounds_min_error">La valeur doit être d’au moins %1$s</string>
     <string name="block_keypad_bounds_range_error">Saisissez une valeur entre %1$s et %2$s</string>
     <string name="block_keypad_clear_value_cd">Effacer la valeur</string>
+    <string name="block_keypad_decimal_cd">Point décimal</string>
+    <string name="block_keypad_hardware_hint">Saisir les chiffres au clavier • Entrée pour confirmer</string>
+    <string name="block_keypad_hide_onscreen_pad">Masquer le pavé à l\'écran</string>
+    <string name="block_keypad_next_axis">Axe suivant</string>
+    <string name="block_keypad_show_onscreen_pad">Afficher le pavé à l\'écran</string>
     <string name="bom_layer_channel_clear_local_preview">Effacer l\'aperçu</string>
     <string name="bom_layer_channel_local_preview_active">Aperçu local actif (L$0, client uniquement)</string>
     <string name="bom_layer_sketch_bom">Esquisser BoM</string>
@@ -1449,6 +1455,7 @@
     <string name="world_build_axis_step_group_cd">Taille du pas</string>
     <string name="world_build_copy_to_inventory_cd">Copier l\'élément dans l\'inventaire</string>
     <string name="world_build_edit_kind_features">Fonctions</string>
+    <string name="world_build_edit_kind_legacy_material">Matériau</string>
     <string name="world_build_edit_kind_object_flags">Options d’objet</string>
     <string name="world_build_edit_kind_object_sale">Paramètres de vente</string>
     <string name="world_build_edit_kind_shape">Forme</string>
@@ -1468,6 +1475,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnectez-vous à une région avant de rezzer un plan studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Ce plan studio ne contient aucun prim à rezzer.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Le nombre de prims du linkset (%1$d) dépasse le maximum autorisé (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">En attente de votre position dans la région avant de créer l\'objet.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">En attente des informations de la parcelle active du simulateur.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La création d\'objets est actuellement restreinte par RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Budget cible : %1$d LI (%2$d restants)</string>
@@ -1502,6 +1510,11 @@
         <item quantity="many">%1$d prims possèdent des animations de texture qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
         <item quantity="other">%1$d prims possèdent des animations de texture qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="one">%1$d prim supprimé effacé dans le monde.</item>
+        <item quantity="many">%1$d prims supprimés effacés dans le monde.</item>
+        <item quantity="other">%1$d prims supprimés effacés dans le monde.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d prim rezzé et lié.</item>
         <item quantity="many">%1$d prims rezzés et liés.</item>
@@ -1517,6 +1530,11 @@
         <item quantity="many">%1$d prims rezzés.</item>
         <item quantity="other">%1$d prims rezzés.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="one">%1$d prim supprimé retiré du manifeste de synchronisation.</item>
+        <item quantity="many">%1$d prims supprimés retirés du manifeste de synchronisation.</item>
+        <item quantity="other">%1$d prims supprimés retirés du manifeste de synchronisation.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Écraser à distance</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Ignorer les conflits</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -1525,6 +1543,8 @@
         <item quantity="other">%1$d prims ont été modifiées en monde depuis la dernière synchronisation. Choisissez comment continuer.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">L\'estimation indicative (~%1$d LI) dépasse la capacité restante de la parcelle (%2$d). Vérifiez GetObjectCost après le rez.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">Supprimer les prims retirés dans le monde</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Délier et supprimer les prims retirés de la région ; désactivé, ils sont uniquement retirés du manifeste de synchronisation.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Sélectionnez un fichier PrimForge Studio (.pfs) enregistré pour vérifier la parcelle et les frais d\'importation.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Impossible d\'ouvrir le fichier sélectionné.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Le fichier de plan Studio dépasse la limite de %1$d Mo.</string>
@@ -1608,9 +1628,15 @@
         <item quantity="many">%1$d prims synchronisées (%2$d mises à jour, %3$d ignorées).</item>
         <item quantity="other">%1$d prims synchronisées (%2$d mises à jour, %3$d ignorées).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="one">%1$d prim a été retiré de ce plan depuis la dernière synchronisation.</item>
+        <item quantity="many">%1$d prims ont été retirés de ce plan depuis la dernière synchronisation.</item>
+        <item quantity="other">%1$d prims ont été retirés de ce plan depuis la dernière synchronisation.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezzer le plan</string>
     <string name="world_build_rez_studio_plan_section_plan">Plan sélectionné</string>
     <string name="world_build_rez_studio_plan_section_preflight">Vérification de la parcelle</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">Prims retirés</string>
     <string name="world_build_rez_studio_plan_section_textures">Textures locales</string>
     <string name="world_build_rez_studio_plan_subtitle">Diffuser un plan .pfs local directement sur cette parcelle</string>
     <string name="world_build_rez_studio_plan_title">Rezzer le plan studio ici</string>
@@ -1642,8 +1668,15 @@
         <item quantity="other">Toutes les faces (%1$d faces)</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">Tous les visages (%1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">Seuil du masque</string>
+    <string name="world_build_studio_alpha_mode">Mode alpha</string>
+    <string name="world_build_studio_alpha_mode_blend">Fusion alpha</string>
+    <string name="world_build_studio_alpha_mode_emissive">Masque émissif</string>
+    <string name="world_build_studio_alpha_mode_mask">Masquage alpha</string>
+    <string name="world_build_studio_alpha_mode_none">Aucun</string>
     <string name="world_build_studio_apply_shape_parameters">Appliquer les paramètres de forme</string>
     <string name="world_build_studio_apply_texture_color">Appliquer la texture et la couleur</string>
+    <string name="world_build_studio_apply_texture_material">Appliquer texture et matériau</string>
     <string name="world_build_studio_apply_transform">Appliquer Transformer</string>
     <string name="world_build_studio_base_material_load_failed">Échec du chargement de la ressource de matériau de base.</string>
     <string name="world_build_studio_blank">En blanc</string>
@@ -1719,6 +1752,7 @@
     <string name="world_build_studio_edit">Modifier</string>
     <string name="world_build_studio_edit_linked">Modifier les parties liées</string>
     <string name="world_build_studio_edit_permissions">Modifier les autorisations</string>
+    <string name="world_build_studio_environment">Environnement</string>
     <string name="world_build_studio_eyedropper_apply_color">Appliquer la couleur</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">Couleur prélevée %1$s, rouge %2$d, vert %3$d, bleu %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">Appliquer l\'échantillon %1$s</string>
@@ -1812,6 +1846,7 @@
     <string name="world_build_studio_flag_shadows">Ombres</string>
     <string name="world_build_studio_flag_temporary">Temporaire</string>
     <string name="world_build_studio_fullbright">Pleine lumière</string>
+    <string name="world_build_studio_glossiness">Lustre</string>
     <string name="world_build_studio_glow">Lueur</string>
     <string name="world_build_studio_grid_decimal_precision_label">Précision décimale</string>
     <string name="world_build_studio_grid_frame_cd">Repère de coordonnées</string>
@@ -1839,6 +1874,12 @@
     <string name="world_build_studio_inspect">Inspecter</string>
     <string name="world_build_studio_invalid_number_error">Nombre non valide</string>
     <string name="world_build_studio_invalid_uuid_error">Entrez un UUID valide de 36 caractères ou choisissez parmi l\'inventaire.</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">Relief</string>
+    <string name="world_build_studio_legacy_channel_diffuse">Diffus</string>
+    <string name="world_build_studio_legacy_channel_shininess">Brillance</string>
+    <string name="world_build_studio_legacy_map_clear">Effacer</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">Cette région ne propose pas RenderMaterials. Les modifications de texture diffuse restent disponibles, tandis que les matériaux Blinn-Phong sont désactivés.</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">Les textures locales ne peuvent pas être enregistrées dans les matériaux du simulateur. Téléversez d\'abord la texture.</string>
     <string name="world_build_studio_legacy_tint_color">Couleur de teinte</string>
     <string name="world_build_studio_limit_select_distance_label">Limiter la distance de sélection</string>
     <string name="world_build_studio_link">Lien</string>
@@ -1938,6 +1979,8 @@
     <string name="world_build_studio_next_part">Partie suivante</string>
     <string name="world_build_studio_no_asset_selected">Aucune sélection</string>
     <string name="world_build_studio_no_copy_badge">Sans copie (déplacé hors de l\'inventaire)</string>
+    <string name="world_build_studio_normal_map">Carte normale</string>
+    <string name="world_build_studio_normal_uv">UV normal</string>
     <string name="world_build_studio_notecard_load_failed">Impossible de charger la note.</string>
     <string name="world_build_studio_notecard_object_id_unavailable">L\'identifiant de l\'objet est indisponible.</string>
     <string name="world_build_studio_object_contains_no_items">L\'objet ne contient aucun élément.</string>
@@ -2170,6 +2213,9 @@
     <string name="world_build_studio_size_x">Taille X</string>
     <string name="world_build_studio_size_y">Taille Y</string>
     <string name="world_build_studio_size_z">Taille Z</string>
+    <string name="world_build_studio_specular_color">Couleur spéculaire</string>
+    <string name="world_build_studio_specular_map">Carte spéculaire</string>
+    <string name="world_build_studio_specular_uv">UV spéculaire</string>
     <string name="world_build_studio_status_added_item">%1$s ajouté</string>
     <string name="world_build_studio_status_applied_base_material">Matériau de base appliqué à %1$s</string>
     <string name="world_build_studio_status_applied_transform">Transformation et rotation appliquées</string>
@@ -2204,6 +2250,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">Permissions du propriétaire suivant mises à jour</string>
     <string name="world_build_studio_status_updated_sale_settings">Paramètres de vente mis à jour</string>
     <string name="world_build_studio_status_updated_texture">Texture et apparence mises à jour</string>
+    <string name="world_build_studio_surface_reflectance">Réflectance de surface</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">Synchroniser avec UV diffus</string>
     <string name="world_build_studio_tab_align">Aligner</string>
     <string name="world_build_studio_tab_contents">Table des matières</string>
     <string name="world_build_studio_tab_create">Créer</string>
@@ -2813,6 +2861,24 @@
         <item quantity="other">%1$d scripts réinitialisés</item>
     </plurals>
     <string name="world_inspector_uuid_label">UUID de l\'objet</string>
+    <string name="world_inventory_restore_no_copy_blocked">La restauration de l\'objet sans copie \"%1$s\" à sa dernière position est bloquée sur Second Life pour éviter une perte permanente. Utilisez Rez dans le monde à la place.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$d élément sélectionné est sans copie (%2$s).</item>
+        <item quantity="many">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$d éléments sélectionnés sont sans copie (%2$s).</item>
+        <item quantity="other">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$d éléments sélectionnés sont sans copie (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$s est sans copie.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Objet sans copie protégé sur Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">Restaurer %1$d élément copiable</item>
+        <item quantity="many">Restaurer %1$d éléments copiables</item>
+        <item quantity="other">Restaurer %1$d éléments copiables</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Rez dans le monde à la place</string>
+    <string name="world_inventory_restore_to_last_position">Restaurer à la dernière position</string>
+    <string name="world_inventory_restore_to_last_position_desc">Replacer l\'objet à ses coordonnées et rotation précédentes</string>
+    <string name="world_inventory_restore_to_world">Restaurer dans le monde</string>
+    <string name="world_inventory_restored_to_last_position">%1$s restauré à sa dernière position</string>
     <string name="world_inventory_rez_in_world">Rez dans le monde</string>
     <string name="world_inventory_rez_in_world_desc">Placez l\'objet devant votre avatar</string>
     <string name="world_joystick_mode_strafe">Fraise</string>
@@ -3654,6 +3720,8 @@
     <string name="world_phototools_panel_title">Studio Phototools</string>
     <string name="world_phototools_passthrough_camera_error">Impossible de démarrer l’aperçu de la caméra.</string>
     <string name="world_phototools_passthrough_hint">Inclinez pour cadrer, glissez pour tourner ou lever, pincez pour redimensionner, touchez pour recentrer.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Caméra transparente mise en pause pendant l’économiseur de batterie.</string>
+    <string name="world_phototools_passthrough_paused_memory">Caméra transparente mise en pause pour libérer de la mémoire.</string>
     <string name="world_phototools_passthrough_paused_thermal">Caméra transparente mise en pause en raison d’une température élevée.</string>
     <string name="world_phototools_passthrough_recenter">Recentrer</string>
     <string name="world_phototools_passthrough_switch_camera_front">Caméra frontale</string>

@@ -620,6 +620,108 @@ class FramePacingTelemetryTest {
     }
 
     @Test
+    fun `telemetry emits configured backend GPU source and preserves multi-frame completion bursts`() {
+        val filamentTelemetry = FramePacingTelemetry(
+            windowSize = 16,
+            gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+        )
+        val glesTelemetry = FramePacingTelemetry(
+            windowSize = 16,
+            gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+        )
+
+        // Multi-frame completion burst of 3 samples arriving on a single rendered frame: 4ms, 8ms, 12ms.
+        val burst = longArrayOf(4_000_000L, 8_000_000L, 12_000_000L, 99_000_000L)
+        filamentTelemetry.recordRenderLoopFrame(
+            frameDurationNanos = 16_000_000L,
+            deadlineMissed = false,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 500_000L,
+            swapNanos = 1_000_000L,
+            drawCalls = 40,
+            triangleCount = 12_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            cpuWorkNanos = 5_000_000L,
+            gpuWaitNanos = FramePacingTelemetry.UNMEASURED_DURATION_NS,
+            gpuSamplesNanos = burst,
+            gpuSampleCount = 3,
+        )
+        val filamentSnap = filamentTelemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertEquals(1, filamentSnap.sampleCount)
+        assertEquals(3, filamentSnap.gpuDurationSampleCount)
+        assertEquals(8.0f, filamentSnap.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(8.0f, filamentSnap.gpuDurationP50Ms!!, 0.01f)
+        assertEquals(12.0f, filamentSnap.gpuDurationP95Ms!!, 0.01f)
+        assertEquals(
+            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            filamentSnap.gpuDurationSource,
+        )
+
+        val filamentDiag = filamentTelemetry.toDiagnosticsTelemetry(
+            fps = 60,
+            targetFps = 60,
+            meanFrameMs = 16.0f,
+            snapshot = filamentSnap,
+        )
+        assertEquals(
+            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            filamentDiag.gpuDurationSource,
+        )
+
+        // GLES telemetry records multi-frame burst via recordGpuDurationSamples and rolls out after 16 unmeasured frames.
+        glesTelemetry.recordRenderLoopFrame(
+            frameDurationNanos = 16_000_000L,
+            deadlineMissed = false,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 500_000L,
+            swapNanos = 1_000_000L,
+            drawCalls = 40,
+            triangleCount = 12_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            cpuWorkNanos = 5_000_000L,
+            gpuWaitNanos = FramePacingTelemetry.UNMEASURED_DURATION_NS,
+        )
+        glesTelemetry.recordGpuDurationSamples(longArrayOf(3_000_000L, 9_000_000L), 2)
+        val glesSnap = glesTelemetry.snapshot(nowNanos = 2_000_000_000L)
+        assertEquals(2, glesSnap.gpuDurationSampleCount)
+        assertEquals(6.0f, glesSnap.gpuDurationMeanMs!!, 0.01f)
+        assertEquals(3.0f, glesSnap.gpuDurationP50Ms!!, 0.01f)
+        assertEquals(9.0f, glesSnap.gpuDurationP95Ms!!, 0.01f)
+        assertEquals(
+            FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+            glesSnap.gpuDurationSource,
+        )
+
+        repeat(16) {
+            glesTelemetry.recordRenderLoopFrame(
+                frameDurationNanos = 16_000_000L,
+                deadlineMissed = false,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 500_000L,
+                uiNanos = 500_000L,
+                swapNanos = 1_000_000L,
+                drawCalls = 40,
+                triangleCount = 12_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                cpuWorkNanos = 5_000_000L,
+                gpuWaitNanos = FramePacingTelemetry.UNMEASURED_DURATION_NS,
+            )
+        }
+        val expiredSnap = glesTelemetry.snapshot(nowNanos = 3_000_000_000L)
+        assertEquals(0, expiredSnap.gpuDurationSampleCount)
+        assertNull(expiredSnap.gpuDurationMeanMs)
+        assertNull(expiredSnap.gpuDurationSource)
+    }
+
+    @Test
     fun `distinct Filament and GLES gpuDurationSource constants propagate to snapshot and diagnostics`() {
         val filamentTelemetry = FramePacingTelemetry(
             windowSize = 16,
