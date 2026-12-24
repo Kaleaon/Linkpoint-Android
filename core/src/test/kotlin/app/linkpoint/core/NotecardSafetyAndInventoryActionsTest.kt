@@ -540,10 +540,12 @@ class NotecardSafetyAndInventoryActionsTest {
             rr.uuid()
             assertEquals(0x00, rr.u8())
 
-            // 3. wearFolderOutfitItems sends RezMultipleAttachmentsFromInv with 0x80 (add) and permission masks
+            // 3. wearFolderOutfitItemsResult sends RezMultipleAttachmentsFromInv with 0x80 (add) and permission masks
             assertTrue(session.detachInventoryItem(jacketId))
             val countBeforeOutfit = sim.packets.count { it.first == Msg.RezMultipleAttachmentsFromInv }
-            assertEquals(1, session.wearFolderOutfitItems(outfitFolderId))
+            val folderRes = session.wearFolderOutfitItemsResult(outfitFolderId)
+            assertTrue("Expected Success wearing outfit folder, got $folderRes", folderRes is app.linkpoint.core.model.OutfitActionResult.Success)
+            assertEquals(1, (folderRes as app.linkpoint.core.model.OutfitActionResult.Success).itemCount)
             val outfitPkt = sim.awaitState(what = "RezMultipleAttachmentsFromInv") { f ->
                 f.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }.drop(countBeforeOutfit).firstOrNull()
             }
