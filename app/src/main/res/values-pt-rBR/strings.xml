@@ -2402,10 +2402,12 @@
     <string name="try_on_diff_wearable_reordered">%1$s movido da camada %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s substituiu %2$s</string>
     <string name="try_on_diff_wearables_section_title">Roupas e camadas alfa</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Falha ao atualizar a pasta Visual atual ao reverter as alterações de prova.</string>
     <string name="try_on_notice_revert_not_connected">Não conectado ao Second Life. Conecte-se primeiro para reverter as alterações de prova.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa bloqueou a reversão para: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
+    <string name="try_on_notice_unresolved_revert">Não foi possível restaurar os itens originais ausentes: %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d slot alterado</item>
         <item quantity="many">%1$d slots alterados</item>

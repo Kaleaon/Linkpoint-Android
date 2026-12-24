@@ -6,7 +6,7 @@ Parses canonical mappings directly from
 `LinkpointIcons.kt` or `icon-registry.v1.json`), migrates raw Material `Icons.*`
 references in `app/src/main/kotlin/app/linkpoint/viewer/ui/` to `LinkpointIcons.*`,
 cleans up unused `androidx.compose.material.icons.*` imports, and ratchets
-`tools/ci/raw_material_icons_allowlist.txt` to exact remaining counts with zero slack.
+`tools/ci/raw_material_icons_allowlist/` per-file shards to exact remaining counts with zero slack.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from check_kotlin_source_invariants import (  # noqa: E402
     _RAW_MATERIAL_ICON_REF_RE,
     load_raw_material_icons_allowlist,
     mask_kotlin_strings_and_comments,
+    raw_material_icons_allowlist_shard_name,
 )
 
 LINKPOINT_ICONS_REL_PATH = Path(
@@ -248,30 +249,30 @@ def scan_ui_icon_counts(repo_root: Path) -> tuple[dict[str, int], int]:
     return observed, total_lp
 
 
-def render_ratcheted_allowlist(allowlist_path: Path, observed_counts: Mapping[str, int]) -> str:
-    """Preserve leading comment header and write exact sorted `<path> <count>` entries."""
-    header_lines: list[str] = []
-    if allowlist_path.is_file():
-        for line in allowlist_path.read_text(encoding="utf-8").splitlines():
-            if line.startswith("#") or not line.strip():
-                header_lines.append(line)
-            else:
-                break
-    if not header_lines:
-        header_lines = [
-            "# Shrinking allowlist of legacy UI Kotlin files in app/src/main/kotlin/app/linkpoint/viewer/ui/",
-            "# that still reference raw Material Icons.* instead of LinkpointIcons.",
-            "# Do NOT add new files or increase site budgets here; use",
-            "# app.linkpoint.viewer.theme.LinkpointIcons and remove entries once they reach 0 references.",
-            "#",
-            "# Format: <repo-relative-path> <max_raw_icon_references>",
-        ]
-    body_lines = [
-        f"{rel_path} {count}"
+def render_ratcheted_allowlist_shards(
+    observed_counts: Mapping[str, int],
+) -> dict[str, str]:
+    """Return `{shard_filename: content}` for all positive remaining raw-icon counts."""
+    return {
+        raw_material_icons_allowlist_shard_name(rel_path): f"{rel_path} {count}\n"
         for rel_path, count in sorted(observed_counts.items())
         if count > 0
-    ]
-    return "\n".join(header_lines + body_lines) + "\n"
+    }
+
+
+def write_ratcheted_allowlist_shards(
+    allowlist_dir: Path, observed_counts: Mapping[str, int]
+) -> None:
+    """Sync sharded allowlist directory to exact observed counts, deleting stale shards."""
+    expected_shards = render_ratcheted_allowlist_shards(observed_counts)
+    allowlist_dir.mkdir(parents=True, exist_ok=True)
+    for existing in sorted(allowlist_dir.iterdir()):
+        if existing.is_file() and existing.name not in expected_shards:
+            existing.unlink()
+    for shard_name, content in sorted(expected_shards.items()):
+        shard_path = allowlist_dir / shard_name
+        if not shard_path.is_file() or shard_path.read_text(encoding="utf-8") != content:
+            shard_path.write_text(content, encoding="utf-8")
 
 
 def find_allowlist_slack(
@@ -328,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--ratchet-allowlist",
         action="store_true",
-        help="Rewrite tools/ci/raw_material_icons_allowlist.txt to exact remaining counts.",
+        help="Rewrite tools/ci/raw_material_icons_allowlist/ shards to exact remaining counts.",
     )
     parser.add_argument(
         "--check-slack",
@@ -388,9 +389,8 @@ def main(argv: list[str] | None = None) -> int:
     allowlist_path = repo_root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
 
     if args.ratchet_allowlist:
-        rendered = render_ratcheted_allowlist(allowlist_path, observed_counts)
         if not args.dry_run:
-            allowlist_path.write_text(rendered, encoding="utf-8")
+            write_ratcheted_allowlist_shards(allowlist_path, observed_counts)
         mode = "DRY-RUN " if args.dry_run else ""
         print(
             f"[migrate_linkpoint_icons] {mode}ratcheted allowlist to "
@@ -398,7 +398,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     allowlist, parse_errors = (
-        load_raw_material_icons_allowlist(allowlist_path) if allowlist_path.is_file() else ({}, [])
+        load_raw_material_icons_allowlist(allowlist_path) if allowlist_path.is_dir() else ({}, [])
     )
 
     if args.report:

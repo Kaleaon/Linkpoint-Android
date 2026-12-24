@@ -1246,7 +1246,7 @@ class WorldChatBarTest {
     }
 
     @Test
-    fun macAquaChatBarUsesTransparentSurfaceForGelAndPreservesFocusBorders() {
+    fun macAquaChatBarUsesPorcelainSurfaceAndPreservesFocusBorders() {
         val aquaPack = LayoutPacks.MAC_AQUA
         val lightPalette = Palettes.ALL.first { it.light }
         val darkPalette = Palettes.ALL.first { !it.light }
@@ -1271,23 +1271,27 @@ class WorldChatBarTest {
                         color = if (inputFocused) aquaLook.inputFocusedBorder else aquaLook.inputUnfocusedBorder,
                     )
                     assertEquals(aquaLook.inputShape, config.shape)
-                    assertEquals(Color.Transparent, config.containerColor)
+                    assertEquals(aquaLook.panelSurface, config.containerColor)
                     assertEquals(expectedBorder, config.border)
+                    assertTrue(config.applySurfaceTreatment)
 
-                    val policy = resolveThemedSurfaceBackdropPolicy(
-                        surfaceTreatment = aquaLook.surfaceTreatment,
+                    val (style, policy) = resolveThemedSurfacePolicy(
+                        look = aquaLook,
                         colorScheme = colorScheme,
                         glassEnabled = glassEnabled,
-                        resolvedContainerColor = config.containerColor,
-                        defaultBorder = aquaLook.panelBorder,
-                        callerBorder = config.border,
+                        role = ThemedSurfaceRole.PANEL,
+                        shape = config.shape,
+                        containerColor = config.containerColor,
+                        border = config.border,
                         useDefaultBorder = false,
-                        shadowElevation = 0.dp,
+                        shadowElevation = null,
+                        allowSurfaceTreatment = config.applySurfaceTreatment,
                     )
                     assertFalse(policy.useShaderBackdrop)
-                    assertEquals(Color.Transparent, policy.surfaceColor)
+                    assertEquals(aquaLook.panelSurface, policy.surfaceColor)
                     assertEquals(expectedBorder, policy.surfaceBorder)
-                    assertEquals(0.dp, policy.shadowElevation)
+                    assertTrue(policy.shadowElevation > 0.dp)
+                    assertEquals(style.shadowElevation, policy.shadowElevation)
                 }
             }
         }
@@ -1642,10 +1646,11 @@ class WorldChatBarTest {
             Palettes.ALL.first { !it.light },
             Palettes.ALL.first { it.light },
         )
-        val nonFrostedPacks = LayoutPacks.ALL.filter {
-            LookResolver.surfaceTreatmentFor(it) != SurfaceTreatment.FROSTED
+        val nonFrostedNonGlossPacks = LayoutPacks.ALL.filter {
+            val treatment = LookResolver.surfaceTreatmentFor(it)
+            treatment != SurfaceTreatment.FROSTED && treatment != SurfaceTreatment.GLOSS
         }
-        assertTrue("Expected non-frosted layout packs", nonFrostedPacks.isNotEmpty())
+        assertTrue("Expected non-frosted, non-gloss layout packs", nonFrostedNonGlossPacks.isNotEmpty())
 
         for (palette in samplePalettes) {
             for (pack in listOf(LayoutPacks.ORBITAL, LayoutPacks.LIQUID_GLASS)) {
@@ -1677,7 +1682,7 @@ class WorldChatBarTest {
                 assertEquals(colorScheme.secondary, toastColors.sender)
             }
 
-            for (pack in nonFrostedPacks) {
+            for (pack in nonFrostedNonGlossPacks) {
                 val colorScheme = buildLinkpointColorScheme(palette, pack)
                 val extra = buildLinkpointExtraColors(palette, pack)
                 val look = LookResolver.resolve(pack, colorScheme, extra)
@@ -1704,6 +1709,93 @@ class WorldChatBarTest {
                 )
                 assertEquals(colorScheme.onSurface, toastColors.body)
                 assertEquals(colorScheme.secondary, toastColors.sender)
+            }
+        }
+    }
+
+    @Test
+    fun glossChatBarAndToastColorsMeetWcagAaAcrossAll64PalettesRegardlessOfGlassEnabled() {
+        val glossPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.GLOSS
+        }
+        assertTrue("Expected at least one GLOSS layout pack", glossPacks.isNotEmpty())
+
+        for (pack in glossPacks) {
+            for (palette in Palettes.ALL) {
+                val colorScheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, colorScheme, extra)
+                val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+                val pillBase = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+                val panelBase = look.panelSurface.copy(alpha = 1f)
+                val glossEnvelope = listOf(
+                    pillBase,
+                    panelBase,
+                    ColorContrast.aeroGlossCompositedSurface(pillBase, glossHighlight),
+                    ColorContrast.aeroGlossCompositedSurface(panelBase, glossHighlight),
+                )
+
+                for (glassEnabled in listOf(true, false)) {
+                    val contentColors = resolveWorldChatBarContentColors(
+                        colorScheme = colorScheme,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = glassEnabled,
+                    )
+                    val toastColors = resolveNearbyChatToastColors(
+                        colorScheme = colorScheme,
+                        look = look,
+                        extra = extra,
+                        glassEnabled = glassEnabled,
+                    )
+
+                    assertEquals(
+                        "${palette.key}/${pack.key} glassEnabled=$glassEnabled disabledSendIcon alpha",
+                        0.45f,
+                        contentColors.disabledSendIcon.alpha,
+                        0.005f,
+                    )
+                    assertEquals(
+                        "${palette.key}/${pack.key} glassEnabled=$glassEnabled disabledSendIcon base tint",
+                        contentColors.inactiveIcon.copy(alpha = 0.45f),
+                        contentColors.disabledSendIcon,
+                    )
+
+                    for (bg in glossEnvelope) {
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled inputText contrast < 4.5:1",
+                            ColorContrast.contrastRatio(contentColors.inputText, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled placeholder contrast < 4.5:1",
+                            ColorContrast.contrastRatio(contentColors.placeholder, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled cursor contrast < 3.0:1",
+                            ColorContrast.contrastRatio(contentColors.cursor, bg) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled activeIcon contrast < 3.0:1",
+                            ColorContrast.contrastRatio(contentColors.activeIcon, bg) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled inactiveIcon contrast < 3.0:1",
+                            ColorContrast.contrastRatio(contentColors.inactiveIcon, bg) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled listeningIcon contrast < 3.0:1",
+                            ColorContrast.contrastRatio(contentColors.listeningIcon, bg) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast body contrast < 4.5:1",
+                            ColorContrast.contrastRatio(toastColors.body, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertTrue(
+                            "${palette.key}/${pack.key} glassEnabled=$glassEnabled toast sender contrast < 4.5:1",
+                            ColorContrast.contrastRatio(toastColors.sender, bg) >= ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
             }
         }
     }
