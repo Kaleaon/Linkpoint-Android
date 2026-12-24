@@ -565,11 +565,29 @@ class GlesEngineTest {
 
     @Test
     fun riggedMeshShadersStayWithinEs3UniformBudgetAndWireBomParity() {
-        // uBones[N] (4*N) + uViewProj (4) + uModel (4) + uUvTransform (1) + uUvRot (1) <= 256 ES 3.0 minimum.
-        val es3VertexUniformVectors = GlesShaderCatalog.MAX_GPU_BONES_ES3 * 4 + 10
+        // ES3 bones live in a std140 BoneUniforms UBO, not plain vertex uniforms:
+        // 255 mat4 * 64 B = 16,320 B <= 16,384 B ES 3.0 minimum UBO size. The
+        // remaining plain vertex uniforms (uViewProj 4 + uModel 4 + uUvTransform 1
+        // + uUvRot 1) stay far under the 256-vector ES 3.0 minimum.
+        assertEquals(255, GlesShaderCatalog.MAX_GPU_BONES_ES3)
+        assertEquals(
+            GlesShaderCatalog.MAX_GPU_BONES_ES3 * 64,
+            GlesShaderCatalog.BONE_UBO_BYTES,
+        )
         assertTrue(
-            "ES3 RIGGED_MESH vertex uniform count ($es3VertexUniformVectors) must stay <= 256",
-            es3VertexUniformVectors <= 256,
+            "ES3 BoneUniforms UBO (${GlesShaderCatalog.BONE_UBO_BYTES} B) must stay <= 16384 B ES 3.0 minimum",
+            GlesShaderCatalog.BONE_UBO_BYTES <= 16_384,
+        )
+        val es3RiggedVs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true).vertexSource
+        assertTrue(
+            "ES3 RIGGED_MESH must declare bones in std140 BoneUniforms UBO",
+            es3RiggedVs.contains("layout(std140) uniform BoneUniforms") &&
+                es3RiggedVs.contains("uBones[${GlesShaderCatalog.MAX_GPU_BONES_ES3}]"),
+        )
+        val es3PlainVertexUniformVectors = 10
+        assertTrue(
+            "ES3 RIGGED_MESH plain vertex uniform count ($es3PlainVertexUniformVectors) must stay <= 256",
+            es3PlainVertexUniformVectors <= 256,
         )
 
         for (useEs3 in listOf(true, false)) {
@@ -673,7 +691,7 @@ class GlesEngineTest {
 
     @Test
     fun riggedMeshSupportsFullbrightAndSharedPoolKeysCompactedBoneLimits() {
-        assertEquals(56, GlesShaderCatalog.MAX_GPU_BONES_ES3)
+        assertEquals(255, GlesShaderCatalog.MAX_GPU_BONES_ES3)
         for (useEs3 in listOf(true, false)) {
             val rigged = GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = useEs3)
             val label = if (useEs3) "ES3" else "ES2"
@@ -856,7 +874,9 @@ class GlesEngineTest {
         )
         assertTrue(
             "GlesWorldRenderer must toggle face culling for doubleSided materials",
-            glesRenderer.contains("!item.doubleSided"),
+            glesRenderer.contains("drawGlesItemWithCullPolicy(") &&
+                glesRenderer.contains("doubleSided = item.doubleSided") &&
+                glesRenderer.contains("val wantCull = !rep.doubleSided"),
         )
         assertTrue(
             "GlesEnvironmentPasses must gate shadow pass on sunShadowsEnabled and batterySaverEnabled",
@@ -1942,7 +1962,7 @@ class GlesEngineTest {
             assertFalse("$label FS must not call unguarded normalize(uLightDir)", "normalize(uLightDir)" in pair.fragmentSource)
             assertTrue(
                 "$label FS must guard length(uLightDir) against zero before dividing",
-                "length(uLightDir)" in pair.fragmentSource && "lightLen > 1e-5 ? (uLightDir.z / lightLen) : 1.0" in pair.fragmentSource,
+                "length(uLightDir)" in pair.fragmentSource && "lightLen > 1e-5 ? (uLightDir / lightLen) : vec3(0.0, 0.0, 1.0)" in pair.fragmentSource,
             )
             assertTrue("$label FS must skip directional/point-light evaluation when emissive >= 0.999", "if (emissive < 0.999)" in pair.fragmentSource)
             assertTrue("$label FS must bypass lighting for emissive particles", "mix(outCol.rgb * sceneLight, outCol.rgb, emissive)" in pair.fragmentSource)

@@ -331,7 +331,11 @@ class AndroidAutoMessagingTest {
         val cancelled = mutableListOf<Int>()
         val fakePoster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
                 posted += snapshot
             }
             override fun postSummary(snapshot: UnreadSummarySnapshot) = Unit
@@ -469,7 +473,11 @@ class AndroidAutoMessagingTest {
         val blockedRequests = mutableListOf<DirectReplyRequest>()
         val fakePoster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) = Unit
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) = Unit
             override fun postSummary(snapshot: UnreadSummarySnapshot) = Unit
             override fun cancel(notificationId: Int) = Unit
             override fun postDirectReplyBlocked(request: DirectReplyRequest) {
