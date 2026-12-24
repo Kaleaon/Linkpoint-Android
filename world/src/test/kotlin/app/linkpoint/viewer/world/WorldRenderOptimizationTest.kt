@@ -2598,7 +2598,25 @@ class WorldRenderOptimizationTest {
             java.io.File("src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
             java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/$fileName"),
         )
-        return candidates.first { it.isFile }.readText()
+        val f = candidates.first { it.isFile }
+        val files = when (f.name) {
+            "WorldRenderer.kt" -> listOf(
+                f,
+                java.io.File(f.parentFile, "WorldRendererPolicies.kt"),
+                java.io.File(f.parentFile, "WorldRendererHelpers.kt"),
+                java.io.File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                java.io.File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(f)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -3035,11 +3053,31 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `WorldRenderer, DevicePowerDisplayMonitor, and MainActivity wire LUT precision and Display P3 wide gamut`() {
-        fun readSrc(relPath: String): String = listOf(
-            java.io.File(relPath),
-            java.io.File("app/$relPath"),
-            java.io.File("../app/$relPath"),
-        ).first { it.isFile }.readText()
+        fun readSrc(relPath: String): String {
+            val f = listOf(
+                java.io.File(relPath),
+                java.io.File("app/$relPath"),
+                java.io.File("../app/$relPath"),
+            ).first { it.isFile }
+            val files = when (f.name) {
+                "WorldRenderer.kt" -> listOf(
+                    f,
+                    java.io.File(f.parentFile, "WorldRendererPolicies.kt"),
+                    java.io.File(f.parentFile, "WorldRendererHelpers.kt"),
+                    java.io.File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                    java.io.File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+                )
+
+                else -> listOf(f)
+            }
+            return files.joinToString("\n") { it.readText() }
+        }
 
         val worldRenderer = readSrc("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         assertTrue(
