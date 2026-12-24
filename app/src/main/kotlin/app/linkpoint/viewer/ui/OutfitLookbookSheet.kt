@@ -55,6 +55,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
@@ -88,24 +89,28 @@ import java.util.UUID
 /**
  * Resolves the remote Second Life texture asset UUID for an outfit folder in Official Viewer
  * priority order (`lloutfitgallery.cpp:L1320-L1371`):
- * 1. Server-synced `folder.thumbnailId` (`thumbnail.asset_id`), when non-null and non-nil.
+ * 1. Server-synced `folder.thumbnailId` (`thumbnail.asset_id`), when non-null, non-nil, and
+ *    not a BoM sentinel (`IMG_USE_BAKED_*` names no thumbnail texture; blank/invisible stay real).
  * 2. Legacy texture link inside `inv.items[folder.id]` (an item whose resolved asset type is
- *    `ASSET_TEXTURE = 0` with a non-nil `assetId`).
+ *    `ASSET_TEXTURE = 0` with a non-nil, non-BoM `assetId`).
  * 3. `null` when neither is present.
  */
 internal fun resolveOutfitRemoteTextureId(
     folder: InventoryFolder,
     inv: InventoryState,
 ): UUID? {
-    val synced = folder.thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+    val synced = folder.thumbnailId?.takeUnless {
+        it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
+    }
     if (synced != null) return synced
     val children = inv.items[folder.id].orEmpty()
     for (item in children) {
         val resolved = inv.resolveItem(item)
         if (resolved.assetType == InventoryActionLogic.ASSET_LINK) continue
         if (inv.effectiveAssetTypeForResolved(resolved) == InventoryActionLogic.ASSET_TEXTURE) {
-            val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
+            val candidate = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
                 ?: item.assetId?.takeUnless { it == Messages.NULL_UUID }
+            val assetId = candidate?.takeUnless { AvatarTextureSlots.isBomSentinel(it) }
             if (assetId != null) return assetId
         }
     }
