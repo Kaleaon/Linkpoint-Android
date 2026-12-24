@@ -38,6 +38,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -737,6 +738,82 @@ class PspXmbShellAccessibilityRobolectricTest {
                         primaryRatio >= ColorContrast.WCAG_AA_CHROME,
                     )
                 }
+            }
+        }
+    }
+
+    @Test
+    fun allCanonicalPalettesPassWcagContrastForResolvedPspXmbChromeColorsOverFrostedEnvelope() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val glassAlpha = 0.82f
+        val refractionStrength = 0.95f
+        val activeHaloAlpha = 0.24f
+        val epsilon = 0.01
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette = palette, layout = LayoutPacks.PSP_XMB)
+            val extra = buildLinkpointExtraColors(palette = palette, layout = LayoutPacks.PSP_XMB)
+            val look = LookResolver.resolve(
+                layout = LayoutPacks.PSP_XMB,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+            )
+            val chromeColors = resolvePspXmbChromeColors(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+            )
+            val overlaidTint = if (look.paletteOverlayEnabled) {
+                applyLiquidGlassOverlayTint(
+                    tint = cs.surfaceContainerHigh,
+                    overlayColor = look.paletteOverlayColor,
+                    overlayOpacity = look.paletteOverlayOpacity,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                )
+            } else {
+                cs.surfaceContainerHigh
+            }
+            val resolvedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = overlaidTint,
+                alpha = glassAlpha,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = refractionStrength,
+            )
+            val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+                tint = resolvedTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = refractionStrength,
+            )
+            val activeHaloOverlay = cs.primary.copy(alpha = activeHaloAlpha)
+
+            envelope.forEachIndexed { idx, frostedBg ->
+                val primaryRatio = ColorContrast.contrastRatio(chromeColors.primaryForeground, frostedBg)
+                assertTrue(
+                    "Palette ${palette.key} envelope[$idx]: primaryForeground contrast $primaryRatio < ${ColorContrast.WCAG_AA_TEXT}",
+                    primaryRatio >= ColorContrast.WCAG_AA_TEXT - epsilon,
+                )
+
+                val secondaryRatio = ColorContrast.contrastRatio(chromeColors.secondaryForeground, frostedBg)
+                assertTrue(
+                    "Palette ${palette.key} envelope[$idx]: secondaryForeground contrast $secondaryRatio < ${ColorContrast.WCAG_AA_TEXT}",
+                    secondaryRatio >= ColorContrast.WCAG_AA_TEXT - epsilon,
+                )
+
+                val accentRatio = ColorContrast.contrastRatio(chromeColors.accentForeground, frostedBg)
+                assertTrue(
+                    "Palette ${palette.key} envelope[$idx]: accentForeground contrast $accentRatio < ${ColorContrast.WCAG_AA_TEXT}",
+                    accentRatio >= ColorContrast.WCAG_AA_TEXT - epsilon,
+                )
+
+                val haloBg = ColorContrast.compositeOver(activeHaloOverlay, frostedBg)
+                val haloRatio = ColorContrast.contrastRatio(chromeColors.accentForeground, haloBg)
+                assertTrue(
+                    "Palette ${palette.key} envelope[$idx]: active icon over 0.24f halo contrast $haloRatio < ${ColorContrast.WCAG_AA_CHROME}",
+                    haloRatio >= ColorContrast.WCAG_AA_CHROME - epsilon,
+                )
             }
         }
     }
