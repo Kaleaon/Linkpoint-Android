@@ -1957,11 +1957,12 @@ private fun UploadStudioFolderAndMetadataFields(
     invalidateQuote: () -> Unit,
 ) {
     if (initialFolderId != null) {
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
         ) {
             ThemedHudChip(
                 label = stringResource(R.string.upload_folder_current),

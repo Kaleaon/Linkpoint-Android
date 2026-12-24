@@ -456,6 +456,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         desktopCameraHudHeightPx = 0
                     }
                 }
+                LaunchedEffect(hasDesktopTaskbar) {
+                    if (hasDesktopTaskbar) {
+                        desktopCameraHudTaskbarWidthPx = 0
+                        desktopCameraHudTaskbarHeightPx = 0
+                    }
+                }
                 val isDesktopViewport = isDesktopHudViewport(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -528,6 +534,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     measuredDesktopCameraHudHeight = with(density) { desktopCameraHudHeightPx.toDp() },
                     extraBottomInsetDp = extraHudPadBottom,
                     bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
+                    hasDesktopTaskbar = hasDesktopTaskbar,
                     measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
                     oneHandedUtilityRailVisible = shouldShowOneHandedUtilityRail(
                         isOneHandedActive = effectiveOneHandedMode.isActive,
@@ -1043,6 +1050,7 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         measuredDesktopCameraHudHeight = measuredDesktopCameraHudHeightDp,
         extraBottomInsetDp = extraHudPadBottom,
         bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
+        hasDesktopTaskbar = hasDesktopTaskbar,
     )
     val minimapBounds = if (
         !showArPassthroughHud &&

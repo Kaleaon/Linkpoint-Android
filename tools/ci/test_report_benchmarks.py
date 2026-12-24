@@ -3965,6 +3965,12 @@ jobs:
         self.assertIn("--dependency-verification=strict", text)
         self.assertIn("linkpoint.requireHardwareVulkan=true", text)
         self.assertIn("tools/ci/macrobenchmark_baseline_physical.json", text)
+        self.assertIn("pss_soak_baseline_physical_candidate.json", text)
+        self.assertIn("thermal_stability_baseline_physical_candidate.json", text)
+        self.assertIn("refresh_baselines:", text)
+        self.assertIn("--no-fail-on-regression", text)
+        self.assertNotIn("--fail-on-new", text)
+        self.assertIn("--check-refresh-workflow .github/workflows/physical-device-lab.yml", text)
         self.assertIn("tools/ci/report_benchmarks.py", text)
         self.assertIn("tools/ci/report_junit.py", text)
         # Hardened job separation, environment isolation, input validation, and OIDC credential shredding.

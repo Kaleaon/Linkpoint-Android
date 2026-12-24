@@ -18,7 +18,6 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireWriter
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -239,7 +238,7 @@ class ProtocolAndLlsdFixesTest {
         val agentId: UUID = UUID.randomUUID()
         val sessionId: UUID = UUID.randomUUID()
         val receivedMessageIds = CopyOnWriteArrayList<Int>()
-        val closeCircuitReceived = CompletableDeferred<Unit>()
+        val messageSignal = TestSignal()
 
         @Volatile private var running = true
 
@@ -262,6 +261,7 @@ class ProtocolAndLlsdFixesTest {
                     continue
                 }
                 receivedMessageIds += decoded.messageId
+                messageSignal.signal()
                 when (decoded.messageId) {
                     Msg.CompleteAgentMovement -> send(
                         Outgoing(
@@ -284,10 +284,6 @@ class ProtocolAndLlsdFixesTest {
                             true,
                         ),
                     )
-
-                    Msg.CloseCircuit -> {
-                        val _ = closeCircuitReceived.complete(Unit)
-                    }
                 }
             }
         }.apply {
@@ -351,15 +347,15 @@ class ProtocolAndLlsdFixesTest {
                         seedCapability = "",
                         startCapabilities = false,
                     )
-                    withTimeout(2_000L) {
-                        sim1.closeCircuitReceived.await()
+                    sim1.messageSignal.awaitCondition(timeoutMs = 2_000L, what = "CloseCircuit to sim1") {
+                        Msg.CloseCircuit in sim1.receivedMessageIds
                     }
                     assertTrue("Departed simulator must receive CloseCircuit", Msg.CloseCircuit in sim1.receivedMessageIds)
 
                     // Logout must send CloseCircuit to active simulator sim2.
                     session.logout()
-                    withTimeout(2_000L) {
-                        sim2.closeCircuitReceived.await()
+                    sim2.messageSignal.awaitCondition(timeoutMs = 2_000L, what = "CloseCircuit to sim2") {
+                        Msg.CloseCircuit in sim2.receivedMessageIds
                     }
                     assertTrue("Active simulator must receive CloseCircuit on logout", Msg.CloseCircuit in sim2.receivedMessageIds)
                 } finally {
