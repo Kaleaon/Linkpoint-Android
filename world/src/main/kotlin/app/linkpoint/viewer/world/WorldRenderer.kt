@@ -15388,6 +15388,9 @@ class WorldRenderer(
         )
         reflections.trimMemory(engine, aggressive)
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
+        if (splitSpecularGpuCacheLazy.isInitialized()) {
+            splitSpecularGpuCache.clear()
+        }
         terrain.trimMemory(tier)
         materials.trimCaches(aggressive)
         preparedStaticCandidateCache.clear()
@@ -15711,6 +15714,9 @@ class WorldRenderer(
             preparedStaticCandidateCache.clear()
             predictivePreloadCoordinator.clearWarmQueue()
             gpuTextures.flushCachedTextures()
+            if (splitSpecularGpuCacheLazy.isInitialized()) {
+                splitSpecularGpuCache.clear()
+            }
             terrain.resetPbrCaches()
             terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
         }
@@ -15755,6 +15761,9 @@ class WorldRenderer(
         terrain.trimMemory(aggressive = true)
         reclaimUnusedRetiredMaterials()
         gpuTextures.evictInactiveOnRegionChange()
+        if (splitSpecularGpuCacheLazy.isInitialized()) {
+            splitSpecularGpuCache.clear()
+        }
         val activeFaces = collectActiveGpuFaces()
         primCache.trim(aggressive = true, activeFaces = activeFaces)
         foliageCache.trim(aggressive = true, activeFaces = activeFaces)

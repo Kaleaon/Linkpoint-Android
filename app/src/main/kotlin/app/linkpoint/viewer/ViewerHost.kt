@@ -9358,6 +9358,7 @@ class ViewerHost(
                             CacheBucket.GLTF_ASSETS -> {
                                 materials.clear()
                                 legacyMaterials.clear()
+                                sharedRenderPool.splitSpecularPackCache.clear()
                                 activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                             }
 
