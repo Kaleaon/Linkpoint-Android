@@ -1,7 +1,0 @@
-custom_theme_studio|overlay_catalog_phone_360dp|collapsed_node|tag='theme_token_muted'
-custom_theme_studio|overlay_catalog_phone_360dp|collapsed_node|tag='theme_token_onok'
-custom_theme_studio|overlay_catalog_phone_360dp|collapsed_node|tag='theme_token_onwarn'
-custom_theme_studio|overlay_catalog_phone_360dp|collapsed_node|text='#FFFFFF'
-custom_theme_studio|overlay_catalog_phone_360dp|collapsed_node|text='Success text'
-custom_theme_studio|overlay_catalog_phone_360dp|collapsed_node|text='Timestamp text'
-custom_theme_studio|overlay_catalog_phone_360dp|collapsed_node|text='Warning text'

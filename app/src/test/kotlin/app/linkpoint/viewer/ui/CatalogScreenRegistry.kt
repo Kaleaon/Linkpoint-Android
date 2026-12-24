@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -1660,7 +1661,19 @@ object CatalogScreenRegistry {
                                 viewportWidthDp = config.viewportWidthDp.dp,
                             ),
                         ) {
-                            screenBody()
+                            val overlayInsets = LocalShellOverlayInsets.current
+                            val isWorld = selectedDestination == NavDestination.WORLD
+                            if (isWorld) {
+                                screenBody()
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(overlayInsets),
+                                ) {
+                                    screenBody()
+                                }
+                            }
                         }
                     } else {
                         screenBody()

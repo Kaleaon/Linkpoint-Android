@@ -115,7 +115,7 @@ internal fun InventoryHeaderAndBreadcrumbs(
                     .fillMaxWidth()
                     .padding(start = 4.dp, end = 4.dp, top = 2.dp),
             ) {
-                val isCompactHeader = maxWidth < 460.dp
+                val isCompactHeader = maxWidth < 680.dp
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

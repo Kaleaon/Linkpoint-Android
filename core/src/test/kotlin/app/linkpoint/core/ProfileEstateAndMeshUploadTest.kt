@@ -308,11 +308,15 @@ class ProfileEstateAndMeshUploadTest {
         assertEquals(invisible, kept.flImageId)
 
         val update = Messages.avatarPropertiesUpdate(
-            agentId = agentId, sessionId = sessionId,
-            imageId = bomUpper, flImageId = invisible, aboutText = "",
+            agentId = agentId,
+            sessionId = sessionId,
+            imageId = bomUpper,
+            flImageId = invisible,
+            aboutText = "",
         )
         val ur = WireReader(update.body)
-        assertEquals(agentId, ur.uuid()); assertEquals(sessionId, ur.uuid())
+        assertEquals(agentId, ur.uuid())
+        assertEquals(sessionId, ur.uuid())
         assertEquals(Messages.NULL_UUID, ur.uuid())
         assertEquals(invisible, ur.uuid())
     }
