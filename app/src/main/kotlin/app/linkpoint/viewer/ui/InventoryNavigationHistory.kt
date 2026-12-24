@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.UUID
 
 /**
@@ -223,6 +225,150 @@ internal data class InventoryNavigationHistoryState(
                 }
             }
             return result
+        }
+    }
+}
+
+/**
+ * Host-scoped controller owning active Inventory folder paths (`allPath`, `libraryPath`) and
+ * tab-aware Back/Forward navigation history ([history]).
+ */
+internal class InventoryNavigationController(
+    private val subViews: ScreenSubViewRegistry,
+    maxHistoryCapacity: Int = InventoryNavigationHistoryState.DEFAULT_MAX_HISTORY,
+) {
+    private val initialMaxCapacity: Int = maxHistoryCapacity
+
+    val allPath = MutableStateFlow<List<UUID>>(emptyList())
+    val libraryPath = MutableStateFlow<List<UUID>>(emptyList())
+    val history = MutableStateFlow(InventoryNavigationHistoryState(maxCapacity = maxHistoryCapacity))
+
+    fun activeSubViewKey(): String = subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
+
+    fun activeTab(): InventoryTab = resolveInventorySubViewTab(activeSubViewKey())
+
+    fun currentLocation(): InventoryNavigationLocation {
+        val tab = activeTab()
+        return InventoryNavigationLocation(
+            tab = tab,
+            path = pathForTab(tab),
+        )
+    }
+
+    fun selectTab(
+        subViewKey: String,
+        recordHistory: Boolean = true,
+    ) {
+        val targetTab = resolveInventorySubViewTab(subViewKey)
+        navigateToLocation(
+            target = InventoryNavigationLocation(
+                tab = targetTab,
+                path = pathForTab(targetTab),
+            ),
+            recordHistory = recordHistory,
+        )
+    }
+
+    fun navigateToLocation(
+        target: InventoryNavigationLocation,
+        recordHistory: Boolean = true,
+    ) {
+        val normalizedTarget = normalizeLocation(target)
+        if (recordHistory) {
+            val from = currentLocation()
+            history.value = history.value.recordTransition(from = from, to = normalizedTarget)
+        }
+        applyLocation(normalizedTarget)
+    }
+
+    fun navigateToAllPath(
+        newPath: List<UUID>,
+        recordHistory: Boolean = true,
+    ) {
+        navigateToLocation(
+            target = InventoryNavigationLocation(tab = InventoryTab.ALL, path = newPath),
+            recordHistory = recordHistory,
+        )
+    }
+
+    fun navigateToLibraryPath(
+        newPath: List<UUID>,
+        recordHistory: Boolean = true,
+    ) {
+        navigateToLocation(
+            target = InventoryNavigationLocation(tab = InventoryTab.LIBRARY, path = newPath),
+            recordHistory = recordHistory,
+        )
+    }
+
+    fun setAllPathWithoutHistory(newPath: List<UUID>) {
+        if (allPath.value != newPath) {
+            allPath.value = newPath
+        }
+    }
+
+    fun setLibraryPathWithoutHistory(newPath: List<UUID>) {
+        if (libraryPath.value != newPath) {
+            libraryPath.value = newPath
+        }
+    }
+
+    fun stepBack(inv: InventoryState): InventoryNavigationStepResult {
+        val result = history.value.stepBack(current = currentLocation(), inv = inv)
+        history.value = result.state
+        result.target?.let(::applyLocation)
+        return result
+    }
+
+    fun stepForward(inv: InventoryState): InventoryNavigationStepResult {
+        val result = history.value.stepForward(current = currentLocation(), inv = inv)
+        history.value = result.state
+        result.target?.let(::applyLocation)
+        return result
+    }
+
+    fun reconcileAndPrune(inv: InventoryState) {
+        val reconciledAll = InventoryActionLogic.reconcileNavigationPath(inv, allPath.value)
+        if (reconciledAll != allPath.value) {
+            allPath.value = reconciledAll
+        }
+        val reconciledLibrary = InventoryActionLogic.reconcileNavigationPath(
+            state = inv,
+            path = libraryPath.value,
+            rootId = inv.libraryRootId,
+        )
+        if (reconciledLibrary != libraryPath.value) {
+            libraryPath.value = reconciledLibrary
+        }
+        val prunedHistory = history.value.pruneMissing(inv)
+        if (prunedHistory != history.value) {
+            history.value = prunedHistory
+        }
+    }
+
+    fun reset() {
+        allPath.value = emptyList()
+        libraryPath.value = emptyList()
+        history.value = InventoryNavigationHistoryState(maxCapacity = initialMaxCapacity)
+    }
+
+    private fun pathForTab(tab: InventoryTab): List<UUID> = when (tab) {
+        InventoryTab.LIBRARY -> libraryPath.value
+        InventoryTab.ALL -> allPath.value
+        else -> emptyList()
+    }
+
+    private fun normalizeLocation(location: InventoryNavigationLocation): InventoryNavigationLocation = when (location.tab) {
+        InventoryTab.ALL, InventoryTab.LIBRARY -> location
+        else -> if (location.path.isEmpty()) location else location.copy(path = emptyList())
+    }
+
+    private fun applyLocation(target: InventoryNavigationLocation) {
+        subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, target.subViewKey())
+        when (target.tab) {
+            InventoryTab.LIBRARY -> libraryPath.value = target.path
+            InventoryTab.ALL -> allPath.value = target.path
+            else -> Unit
         }
     }
 }
