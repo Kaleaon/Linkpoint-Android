@@ -10,6 +10,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.viewer.world.gles.GlesAnisotropyPolicy
 import app.linkpoint.viewer.world.gles.GlesDrawItem
@@ -29,6 +30,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -720,6 +722,24 @@ class GlesLegacyBumpCacheLifecycleTest {
         // Live anisotropy changes must not touch non-mipmapped fallback handles.
         assertTrue(cache.setAnisotropy(2.0f))
         assertTrue(glOps.floatParams.isEmpty())
+    }
+
+    @Test
+    fun luminanceBumpRefusesNullBomAndInvisibleDiffuseIds() {
+        val nullId = UUID(0L, 0L)
+        assertTrue(GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(nullId))
+        assertTrue(
+            GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.BOM_HEAD),
+        )
+        assertTrue(
+            GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(AvatarTextureSlots.IMG_INVISIBLE),
+        )
+        assertFalse(GlesLegacyBumpCache.isDisallowedLuminanceBumpDiffuseId(UUID(0L, 1L)))
+
+        val cache = GlesLegacyBumpCache()
+        assertNull(cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, nullId))
+        assertNull(cache.getOrCreate(LegacySurfaceMaterial.BUMP_DARKNESS, AvatarTextureSlots.BOM_HEAD))
+        assertNull(cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, AvatarTextureSlots.IMG_INVISIBLE))
     }
 
     companion object {

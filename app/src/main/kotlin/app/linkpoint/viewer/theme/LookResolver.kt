@@ -619,6 +619,7 @@ data class ResolvedFloaterChrome(
     val titleBarPadding: PaddingValues,
     val titleLetterSpacingEm: Float,
     val headerAccentRuleColor: Color = Color.Transparent,
+    val headerSecondaryRuleColor: Color = headerAccentRuleColor,
     val useMonospaceTitle: Boolean = false,
     val showElbowBar: Boolean = false,
     val elbowWidth: Dp = 30.dp,
@@ -848,6 +849,7 @@ data class ResolvedLook(
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
     val segmentedDividerAlpha: Float = 1.0f,
+    val bodyFontFamily: FontFamily = FontFamily.Default,
     val monoFontFamily: FontFamily,
     val measure: Dp?,
     // Palette-level visual effects resolved from PaletteDef.effects (palette-schema.v2.json)
@@ -878,20 +880,45 @@ data class ResolvedLook(
 
     /**
      * Effective [ShadowPolicy] for modal and floating overlay chrome. Flat wireframe
-     * `CardStyle.BOX` packs whose card elevation resolves to `0.dp` (e.g. `TERMINAL`)
-     * suppress overlay tonal/drop-shadow elevation to [ShadowPolicy.NONE].
+     * `CardStyle.BOX` packs and sharp zero-elevation `CardStyle.RULE` packs (e.g. `TERMINAL`,
+     * `BRUTALIST`, `SWISS`, `RULE_RAIL`) suppress overlay tonal/drop-shadow elevation to
+     * [ShadowPolicy.NONE].
      */
     val overlayShadowPolicy: ShadowPolicy
         get() = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
 
     /**
+     * Resolves an interactive border [color] against [cardContrastSurface] and [panelSurface],
+     * raising translucent alpha or lightness to meet WCAG 2.1 SC 1.4.11 (`>= 3.0:1`) unless
+     * [enforceContrast] is `false` (for WCAG-exempt disabled states) or [color] is transparent.
+     */
+    fun resolveInteractiveBorderColor(
+        color: Color,
+        enforceContrast: Boolean = true,
+    ): Color = if (!enforceContrast || color == Color.Transparent || color == Color.Unspecified) {
+        color
+    } else {
+        ColorContrast.resolveInteractiveBorderColor(
+            borderColor = color,
+            backgrounds = listOf(cardContrastSurface, panelSurface),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+
+    /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
      * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
+     * Translucent active border colors are clamped to at least `3.0:1` against
+     * [cardContrastSurface] and [panelSurface] unless [enforceContrast] is `false`.
      */
     fun borderStroke(
         color: Color = controlBorder,
         width: Dp = controlBorderWidth,
-    ): BorderStroke = BorderStroke(width, color)
+        enforceContrast: Boolean = true,
+    ): BorderStroke = BorderStroke(
+        width,
+        resolveInteractiveBorderColor(color, enforceContrast = enforceContrast),
+    )
 
     /**
      * Resolves desktop floater window chrome for the requested [isActive] and [isShaded] state,
@@ -2477,17 +2504,26 @@ object LookResolver {
         cardShadowElevationFor(layout) == 0.dp
 
     /**
-     * Effective [ShadowPolicy] for modal and floating overlays, suppressing elevation to
-     * [ShadowPolicy.NONE] for flat wireframe/flat-tile packs while preserving canonical
-     * [LayoutPack.shadowPolicy].
+     * Returns true when [layout] suppresses overlay tonal elevation and drop shadows while
+     * preserving hairline/wireframe borders: flat `CardStyle.BOX` / `CardStyle.FLAT` packs
+     * (`TERMINAL`, `BRUTALIST`, `METRO`) and sharp zero-elevation `CardStyle.RULE` packs
+     * (`SWISS`, `RULE_RAIL`).
      */
-    fun overlayShadowPolicyFor(layout: LayoutPack): ShadowPolicy = if (isFlatWireframeOverlay(layout)) ShadowPolicy.NONE else layout.shadowPolicy
+    fun isFlatOverlayChrome(layout: LayoutPack): Boolean = isFlatWireframeOverlay(layout) ||
+        (layout.look.card == CardStyle.RULE && layout.cornerProfile == CornerProfile.SHARP && cardShadowElevationFor(layout) == 0.dp)
+
+    /**
+     * Effective [ShadowPolicy] for modal and floating overlays, suppressing elevation to
+     * [ShadowPolicy.NONE] for flat overlay packs while preserving canonical [LayoutPack.shadowPolicy].
+     */
+    fun overlayShadowPolicyFor(layout: LayoutPack): ShadowPolicy = if (isFlatOverlayChrome(layout)) ShadowPolicy.NONE else layout.shadowPolicy
 
     /**
      * Returns true when [layout] uses flat 1dp wireframe HUD borders and angular status indicator
      * shapes (`TERMINAL` and `BRUTALIST`), scoped strictly to `CardStyle.BOX` so CRT packs like
-     * `PIP_BOY` (`CardStyle.CRT`, `1.5.dp` border) and flat tile packs like `METRO`
-     * (`CardStyle.FLAT`, `NavChrome.TOP_PIVOT`) keep their existing HUD token policy.
+     * `PIP_BOY` (`CardStyle.CRT`, `1.5.dp` border), flat tile packs like `METRO`
+     * (`CardStyle.FLAT`, `NavChrome.TOP_PIVOT`), and hairline rule packs like `SWISS` keep their
+     * existing HUD token policy.
      */
     fun usesWireframeHudChrome(layout: LayoutPack): Boolean = layout.look.card == CardStyle.BOX && cardShadowElevationFor(layout) == 0.dp
 
@@ -2709,9 +2745,9 @@ object LookResolver {
             layout.look.card != CardStyle.CHAMFER
         val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
         val shadowPolicy = layout.shadowPolicy
-        val isFlatWireframe = isFlatWireframeOverlay(layout)
+        val isFlatOverlay = isFlatOverlayChrome(layout)
         val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
-        val isSharpFlatWireframe = isFlatWireframe &&
+        val isSharpFlatOverlay = isFlatOverlay &&
             layout.cornerProfile == CornerProfile.SHARP &&
             layout.cornerMedium <= 0.dp &&
             cornerStyle == DesktopCornerStyle.SHARP
@@ -2752,7 +2788,7 @@ object LookResolver {
             (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment || isFrostedTreatment)
 
         val shape: Shape = when {
-            isBevelFrame || isSharpFlatWireframe || isSwissGrid -> RectangleShape
+            isBevelFrame || isSharpFlatOverlay || isSwissGrid -> RectangleShape
 
             isMacAquaChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
@@ -2856,7 +2892,7 @@ object LookResolver {
                 }
             }
 
-            isFlatWireframe -> DesktopShadowSpec.NONE
+            isFlatOverlay -> DesktopShadowSpec.NONE
 
             !wc.shadow.enabled -> DesktopShadowSpec.NONE
 
@@ -2869,7 +2905,7 @@ object LookResolver {
                 color = wc.shadow.color.copy(alpha = (wc.shadow.color.alpha * 0.65f).coerceIn(0f, 1f)),
             )
         }
-        val elevation: Dp = if (isBevelFrame || isFlatWireframe) {
+        val elevation: Dp = if (isBevelFrame || isFlatOverlay) {
             0.dp
         } else {
             resolveDesktopShadowElevation(
@@ -3022,6 +3058,11 @@ object LookResolver {
             bg = opaqueTitleBarBackground,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
+        val headerSecondaryRuleColor: Color = ColorContrast.ensureMinContrast(
+            fg = colorScheme.outlineVariant,
+            bg = opaqueTitleBarBackground,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
         val useMonospaceTitle = headerStyle == DesktopHeaderStyle.TERMINAL_BAR
 
         val titleBarGap = when {
@@ -3036,6 +3077,7 @@ object LookResolver {
             else -> PaddingValues(start = 9.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)
         }
         val titleLetterSpacingEm = when {
+            headerStyle == DesktopHeaderStyle.EDITORIAL -> 0.0f
             isTitlebarChrome -> 0.04f
             layout.headerLetterSpacing <= 0f -> 0.0f
             else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
@@ -3092,7 +3134,7 @@ object LookResolver {
         }
         val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
         val actionButtonShape = when {
-            isTitlebarChrome || isBevelFrame || isSharpFlatWireframe || isGeometricStepped || isSwissGrid -> RectangleShape
+            isTitlebarChrome || isBevelFrame || isSharpFlatOverlay || isGeometricStepped || isSwissGrid -> RectangleShape
             isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
             effectiveControlRadius <= 0.dp -> RectangleShape
             else -> RoundedCornerShape(effectiveControlRadius)
@@ -3149,6 +3191,7 @@ object LookResolver {
             titleBarPadding = titleBarPadding,
             titleLetterSpacingEm = titleLetterSpacingEm,
             headerAccentRuleColor = headerAccentRuleColor,
+            headerSecondaryRuleColor = headerSecondaryRuleColor,
             useMonospaceTitle = useMonospaceTitle,
             showElbowBar = showElbowBar,
             elbowWidth = sweep.elbowWidth,
@@ -3504,7 +3547,7 @@ object LookResolver {
         val shadowPolicy = layout.shadowPolicy
         val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
         val cardShadowElevation = cardShadowElevationFor(layout)
-        val flatOverlayChrome = (look.card == CardStyle.BOX || look.card == CardStyle.FLAT) && cardShadowElevation == 0.dp
+        val flatOverlayChrome = isFlatOverlayChrome(layout)
         // Tonal containers already encode depth through surfaceContainer roles;
         // applying tonalElevation on top double-tints surfaceContainerHigh.
         val cardTonalElevation = if (look.card == CardStyle.TONAL) {
@@ -4083,8 +4126,30 @@ object LookResolver {
             isCyberpunkOrWireframeHud -> HUD_OVERLAY_SURFACE_ALPHA
             else -> 0.82f
         }
-        val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) 1.0f else 0.85f
-        val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) 1.0f else 0.55f
+        val hudBorderSurfaces = listOf(
+            cardContrastSurface,
+            panelSurface,
+            colorScheme.surfaceContainer,
+            colorScheme.background,
+        )
+        val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) {
+            1.0f
+        } else {
+            ColorContrast.resolveInteractiveBorderColor(
+                borderColor = colorScheme.outlineVariant.copy(alpha = 0.85f),
+                backgrounds = hudBorderSurfaces,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            ).alpha
+        }
+        val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) {
+            1.0f
+        } else {
+            ColorContrast.resolveInteractiveBorderColor(
+                borderColor = colorScheme.outlineVariant.copy(alpha = 0.55f),
+                backgrounds = hudBorderSurfaces,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            ).alpha
+        }
         val statusDotShape = if (layout.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
         val hudStatusIndicatorShape = hudStatusIndicatorShapeFor(layout)
         val swatchShape = swatchShapeFor(layout)
@@ -4208,6 +4273,7 @@ object LookResolver {
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,
             segmentedDividerAlpha = segmentedDividerAlphaFor(layout),
+            bodyFontFamily = layout.bodyFontFamily,
             monoFontFamily = layout.monoFontFamily,
             measure = look.measure,
             paletteBlurEnabled = paletteBlurEnabled,

@@ -616,6 +616,7 @@ fun DiagnosticsAndBugReportsContent(
 
     val activeSnapshot = pickedSnapshot ?: if (includeSnapshotAttachment) cachedViewportSnap else null
     val networkTelemetry = remember(session, telemetryNowMs) { session.networkTelemetrySnapshot() }
+    val assetTelemetry = remember(host, telemetryNowMs) { host.assetPipelineTelemetrySnapshot() }
 
     val profileReports = remember(reports, gridProfileFilter) {
         reports.filter { matchesDiagnosticsGridProfile(it.gridName, gridProfileFilter) }
@@ -663,6 +664,7 @@ fun DiagnosticsAndBugReportsContent(
                     region = region,
                     circuitRemote = session.currentCircuit?.remote?.toString(),
                     nowMs = telemetryNowMs,
+                    assetTelemetry = assetTelemetry,
                 )
             }
 
