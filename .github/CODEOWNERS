@@ -29,6 +29,7 @@
 /tools/ci/*.py @Kaleaon
 /tools/ci/*.sh @Kaleaon
 /tools/ci/filament_matc.sha256 @Kaleaon
+/tools/ci/ccache.sha256 @Kaleaon
 /tools/ci/gradle-cache-retention.init.gradle.kts @Kaleaon
 /tools/opensim/ @Kaleaon
 /tools/compile_materials.sh @Kaleaon
