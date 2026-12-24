@@ -92,6 +92,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.buildLcarsElbowPath
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
@@ -1319,11 +1320,21 @@ internal fun LiveDesignPreviewCard(
                 )
         }
 
+        PreviewCardChrome.CYBERPUNK_CHAMFER -> {
+            Modifier
+                .fillMaxWidth()
+                .cyberpunkTacticalFrameForSurface(
+                    accentColor = cs.primary,
+                    containerColor = cardColor,
+                    colorScheme = cs,
+                    cutSize = activeLayout.cornerMedium.coerceAtLeast(6.dp),
+                )
+        }
+
         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
         PreviewCardChrome.PSP_XMB_FROSTED,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
-        PreviewCardChrome.CYBERPUNK_CHAMFER,
         PreviewCardChrome.LCARS_CAP,
         PreviewCardChrome.CRT_TERMINAL,
         PreviewCardChrome.METRO_FLAT,
@@ -1341,6 +1352,7 @@ internal fun LiveDesignPreviewCard(
     val cardElevation = when (previewLook.previewCardChrome) {
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.STARGATE_COMMAND,
+        PreviewCardChrome.CYBERPUNK_CHAMFER,
         -> previewLook.cardElevation
 
         else -> 0.dp

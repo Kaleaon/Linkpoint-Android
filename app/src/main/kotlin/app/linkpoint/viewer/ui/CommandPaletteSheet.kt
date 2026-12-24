@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -1209,7 +1208,6 @@ private fun CommandRoutineRow(
     onRun: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val entry = match.entry
@@ -1228,7 +1226,7 @@ private fun CommandRoutineRow(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(layout.cornerSmall))
+                .clip(look.badgeShape)
                 .background(cs.surfaceContainerHigh),
         ) {
             Icon(
@@ -1283,7 +1281,6 @@ private fun CommandActionRow(
     onRunDirect: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val entry = match.entry
@@ -1302,7 +1299,7 @@ private fun CommandActionRow(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(layout.cornerSmall))
+                .clip(look.badgeShape)
                 .background(cs.surfaceContainerHigh),
         ) {
             Icon(

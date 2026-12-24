@@ -137,6 +137,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -3567,15 +3568,23 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         cornerRadii = asymmetricCornerRadii,
         doubleBevel = look.retroControlBevel.doubleBevel,
     )
-    val decorated = if (style.showCrtBrackets) {
-        treatmentModifier.pipBoyCornerBrackets(
+    val decorated = when {
+        style.showCrtBrackets -> treatmentModifier.pipBoyCornerBrackets(
             color = resolvePipBoyTacticalAccentColor(
                 accentColor = cs.primary,
                 surfaceBackground = containerColor,
             ),
         )
-    } else {
-        treatmentModifier
+
+        LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
+            treatmentModifier.cyberpunkTacticalFrameForSurface(
+                accentColor = cs.primary,
+                containerColor = containerColor,
+                colorScheme = cs,
+            )
+        }
+
+        else -> treatmentModifier
     }
     return this.then(decorated)
 }

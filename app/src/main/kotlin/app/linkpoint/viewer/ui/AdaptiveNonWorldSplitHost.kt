@@ -60,6 +60,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import java.util.Locale
@@ -354,8 +356,18 @@ internal fun NonWorldSplitHost(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
+        )
+    } else {
+        null
+    }
+    val cyberpunkColors = if (isCyberpunk) {
+        cyberpunkTacticalColors(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.panelSurface,
@@ -403,16 +415,24 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleRail: @Composable () -> Unit = {
-        val railBackground = if (isStargate) look.panelSurface else cs.surfaceContainerLow
-        val railFrameModifier = if (stargateColors != null) {
-            Modifier.stargateTacticalFrame(
+        val railBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
+        val railFrameModifier = when {
+            stargateColors != null -> Modifier.stargateTacticalFrame(
                 borderColor = stargateColors.border,
                 chevronColor = stargateColors.chevronActive,
                 chamferSize = 5.dp,
                 showChevronNotches = false,
             )
-        } else {
-            Modifier
+
+            isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
+                accentColor = cs.primary,
+                containerColor = railBackground,
+                colorScheme = cs,
+                cutSize = 5.dp,
+                showTopEdgeTicks = false,
+            )
+
+            else -> Modifier
         }
         Box(
             modifier = Modifier
@@ -453,23 +473,31 @@ internal fun NonWorldSplitHost(
                             R.string.shell_side_pane_show
                         },
                     ),
-                    tint = stargateColors?.labelColor ?: cs.onSurfaceVariant,
+                    tint = stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: cs.onSurfaceVariant,
                 )
             }
         }
     }
 
     val sidePaneToggleBar: @Composable () -> Unit = {
-        val barBackground = if (isStargate) look.panelSurface else cs.surfaceContainerLow
-        val barFrameModifier = if (stargateColors != null) {
-            Modifier.stargateTacticalFrame(
+        val barBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
+        val barFrameModifier = when {
+            stargateColors != null -> Modifier.stargateTacticalFrame(
                 borderColor = stargateColors.border,
                 chevronColor = stargateColors.chevronActive,
                 chamferSize = 5.dp,
                 showChevronNotches = false,
             )
-        } else {
-            Modifier
+
+            isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
+                accentColor = cs.primary,
+                containerColor = barBackground,
+                colorScheme = cs,
+                cutSize = 5.dp,
+                showTopEdgeTicks = false,
+            )
+
+            else -> Modifier
         }
         Box(
             modifier = Modifier
@@ -510,23 +538,31 @@ internal fun NonWorldSplitHost(
                             R.string.shell_side_pane_show
                         },
                     ),
-                    tint = stargateColors?.labelColor ?: cs.onSurfaceVariant,
+                    tint = stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: cs.onSurfaceVariant,
                 )
             }
         }
     }
 
-    val verticalBorderColor = stargateColors?.divider ?: Color.Unspecified
-    val horizontalHingeDividerColor = stargateColors?.divider ?: cs.outlineVariant
-    val hingeSpacerModifier = if (stargateColors != null) {
-        Modifier.stargateTacticalFrame(
+    val verticalBorderColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: Color.Unspecified
+    val horizontalHingeDividerColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: cs.outlineVariant
+    val hingeSpacerModifier = when {
+        stargateColors != null -> Modifier.stargateTacticalFrame(
             borderColor = stargateColors.border,
             chevronColor = stargateColors.chevronActive,
             chamferSize = 4.dp,
             showChevronNotches = false,
         )
-    } else {
-        Modifier
+
+        isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
+            accentColor = cs.primary,
+            containerColor = look.panelSurface,
+            colorScheme = cs,
+            cutSize = 4.dp,
+            showTopEdgeTicks = false,
+        )
+
+        else -> Modifier
     }
     val tabletopHingeCenter: (@Composable BoxScope.() -> Unit)? =
         if (stargateColors != null) {
