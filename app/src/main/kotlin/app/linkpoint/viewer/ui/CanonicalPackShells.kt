@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +37,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -584,18 +584,8 @@ internal fun SkeuomorphShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val railShape = RoundedCornerShape(
-        topEnd = pack.cornerLarge,
-        bottomEnd = pack.cornerLarge,
-    )
-    val topBarShape = if (compactPolicy.useStartRail) {
-        RoundedCornerShape(bottomEnd = pack.cornerLarge)
-    } else {
-        RoundedCornerShape(
-            bottomStart = pack.cornerLarge,
-            bottomEnd = pack.cornerLarge,
-        )
-    }
+    val railShape = LookResolver.railTrailingEdgeShapeFor(pack)
+    val topBarShape = LookResolver.topBarBottomShapeFor(pack, compactPolicy.useStartRail)
 
     Row(
         modifier = Modifier

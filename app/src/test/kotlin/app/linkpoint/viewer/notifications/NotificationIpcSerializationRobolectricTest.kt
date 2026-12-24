@@ -74,7 +74,11 @@ class NotificationIpcSerializationRobolectricTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
                 val _ = postedConversations.put(snapshot.notificationId, snapshot)
             }
 
@@ -288,7 +292,11 @@ class NotificationIpcSerializationRobolectricTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) = Unit
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) = Unit
 
             override fun postSummary(snapshot: UnreadSummarySnapshot) {
                 val _ = ipcThreads.add(Thread.currentThread())
@@ -497,7 +505,11 @@ class NotificationIpcSerializationRobolectricTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
                 val _ = ipcThreads.add(Thread.currentThread())
                 val _ = events.add("postConversation:${snapshot.notificationId}")
                 val _ = activeNotifications.put(snapshot.notificationId, "conversation:${snapshot.latestLine}")
@@ -631,7 +643,11 @@ class NotificationIpcSerializationRobolectricTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
                 val _ = ipcThreads.add(Thread.currentThread())
                 val _ = events.add("postConversation:${snapshot.notificationId}:${snapshot.latestLine}")
                 val _ = activeNotifications.put(snapshot.notificationId, snapshot)
@@ -742,7 +758,11 @@ class NotificationIpcSerializationRobolectricTest {
         val poster = object : BackgroundNotificationPoster {
             override fun ensureChannelsRegistered() = Unit
 
-            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+            override fun postConversation(
+                snapshot: UnreadConversationSnapshot,
+                onlyAlertOnce: Boolean,
+                silent: Boolean,
+            ) {
                 val _ = ipcThreads.add(Thread.currentThread())
                 val _ = events.add("postConversation:${snapshot.notificationId}:$onlyAlertOnce")
                 latestPosted.set(snapshot)
