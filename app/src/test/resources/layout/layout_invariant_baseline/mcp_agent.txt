@@ -1,0 +1,2 @@
+mcp_agent|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_visual_overflow|text='Ahern · 128,128'
+mcp_agent|flip_phone_sc3218_320dp|text_mid_word_wrap|text='On-Device AI Agents (AppFunctions)'
