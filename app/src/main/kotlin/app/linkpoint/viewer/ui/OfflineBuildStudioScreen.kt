@@ -738,7 +738,7 @@ internal fun OfflineBuildStudioScreen(
                                 } else {
                                     val snapshotPrims = state.scene.snapshot()
                                         .sortedBy { it.localId }
-                                        .map { it.toLocalScenePrim() }
+                                        .map { LocalScenePrimMapper.toLocalScenePrim(it) }
                                     val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
                                         prims = snapshotPrims,
                                         textureStore = effectiveTextureStore,
