@@ -11,13 +11,15 @@ import android.os.Build
 import android.os.LocaleList
 import android.os.Looper
 import android.provider.Settings
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -43,6 +45,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.NotificationsSettingsPanel
+import app.linkpoint.viewer.ui.observeFutureResumes
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -79,7 +82,7 @@ import kotlin.coroutines.CoroutineContext
 class NotificationAndLocaleUiIpcOffloadRobolectricTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var app: TestLinkpointApp
     private lateinit var originalLocaleRefreshDispatcher: CoroutineDispatcher
@@ -137,6 +140,34 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
     }
 
     @Test
+    fun resumeObserverIgnoresOnlySynchronousCatchUpAndHandlesEveryFutureResume() {
+        composeRule.runOnUiThread {
+            for (initialState in listOf(Lifecycle.State.STARTED, Lifecycle.State.RESUMED)) {
+                val owner = object : LifecycleOwner {
+                    val registry = LifecycleRegistry(this)
+                    override val lifecycle: Lifecycle get() = registry
+                }
+                owner.registry.currentState = initialState
+                var checks = 0
+                val observer = owner.lifecycle.observeFutureResumes { checks++ }
+                try {
+                    assertEquals(0, checks)
+                    if (initialState == Lifecycle.State.RESUMED) {
+                        owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                    }
+                    owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+                    assertEquals(1, checks)
+                    owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                    owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+                    assertEquals(2, checks)
+                } finally {
+                    owner.lifecycle.removeObserver(observer)
+                }
+            }
+        }
+    }
+
+    @Test
     fun notificationsSettingsPanelOffloadsOsStatusCheckOnCompositionResumeAndPermissionResult() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val sp = app.getSharedPreferences("notif_panel_io_test_${UUID.randomUUID()}", Context.MODE_PRIVATE)
@@ -155,46 +186,57 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
         val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "notif-settings-io-test") }
         val ioDispatcher = executor.asCoroutineDispatcher()
 
-        val testLifecycleOwner = object : LifecycleOwner {
-            val registry = LifecycleRegistry.createUnsafe(this).apply {
-                currentState = Lifecycle.State.STARTED
+        fun awaitOsCheck(expectedCount: Int, phase: String) {
+            // Lifecycle/permission key changes must reach Compose recomposition
+            // before produceState can dispatch its checker. A blocking latch
+            // wait on the Robolectric/UI scheduler can starve that dispatch.
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                ShadowLooper.idleMainLooper()
+                checkEntered.get().count == 0L
             }
-            override val lifecycle: Lifecycle get() = registry
+            assertEquals("$phase must start exactly one OS check", expectedCount, checkCount.get())
+            assertNotEquals("$phase check must not run on Main thread", mainThread, checkThreads.last())
+            assertTrue("$phase check must use injected IO executor", checkThreads.last().name.startsWith("notif-settings-io-test"))
+            assertEquals("$phase check must use applicationContext", app, checkContexts.last())
         }
 
+        val scenario = composeRule.activityRule.scenario
+        val composedLifecycle = AtomicReference<Lifecycle>()
+
         try {
+            // Compose's UI test registry only exposes roots of visible resumed activities.
+            // Keep the initial phase visible, then pause and resume between checks.
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
             composeRule.setContent {
-                CompositionLocalProvider(LocalLifecycleOwner provides testLifecycleOwner) {
-                    LinkpointTheme(palette = Palettes.byKey("ink")) {
-                        NotificationsSettingsPanel(
-                            host = host,
-                            presetGroup = PaletteFamily.entries.first(),
-                            ioDispatcher = ioDispatcher,
-                            osNotificationsEnabledChecker = { ctx ->
-                                val _ = checkThreads.add(Thread.currentThread())
-                                val _ = checkContexts.add(ctx)
-                                val _ = checkCount.incrementAndGet()
-                                checkEntered.get().countDown()
-                                try {
-                                    assertTrue(allowCheck.get().await(5, TimeUnit.SECONDS))
-                                    checkResult.get()
-                                } finally {
-                                    checkFinished.get().countDown()
-                                }
-                            },
-                        )
-                    }
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    val lifecycle = LocalLifecycleOwner.current.lifecycle
+                    SideEffect { composedLifecycle.set(lifecycle) }
+                    NotificationsSettingsPanel(
+                        host = host,
+                        presetGroup = PaletteFamily.entries.first(),
+                        ioDispatcher = ioDispatcher,
+                        osNotificationsEnabledChecker = { ctx ->
+                            val _ = checkThreads.add(Thread.currentThread())
+                            val _ = checkContexts.add(ctx)
+                            val _ = checkCount.incrementAndGet()
+                            checkEntered.get().countDown()
+                            try {
+                                assertTrue(allowCheck.get().await(5, TimeUnit.SECONDS))
+                                checkResult.get()
+                            } finally {
+                                checkFinished.get().countDown()
+                            }
+                        },
+                    )
                 }
             }
+            assertEquals(composeRule.activity.lifecycle, composedLifecycle.get())
+            assertEquals(Lifecycle.State.RESUMED, composedLifecycle.get().currentState)
 
             // Before IO finishes, initialEnabled defaults to POST_NOTIFICATIONS granted (true),
             // so the blocked banner does not falsely flash.
             composeRule.onNodeWithTag("settings_notifications_blocked_banner").assertDoesNotExist()
-            assertTrue("Initial OS check must start on IO dispatcher", checkEntered.get().await(5, TimeUnit.SECONDS))
-            assertEquals(1, checkCount.get())
-            assertNotEquals("OS check must not run on Main thread", mainThread, checkThreads.last())
-            assertTrue(checkThreads.last().name.startsWith("notif-settings-io-test"))
-            assertEquals("OS check must use applicationContext", app, checkContexts.last())
+            awaitOsCheck(expectedCount = 1, phase = "Initial composition")
 
             // Release initial check returning false -> blocked banner appears.
             composeRule.mainClock.autoAdvance = false
@@ -210,19 +252,16 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             val _ = composeRule.onNodeWithTag("settings_notifications_blocked_banner").assertIsDisplayed()
 
             // ON_RESUME triggers another off-main-thread check returning true -> banner hides.
+            val _ = scenario.moveToState(Lifecycle.State.STARTED)
+            assertEquals(Lifecycle.State.STARTED, scenario.state)
             checkResult.set(true)
             checkEntered.set(CountDownLatch(1))
             allowCheck.set(CountDownLatch(1))
             checkFinished.set(CountDownLatch(1))
-            composeRule.runOnUiThread {
-                testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-            }
-            ShadowLooper.idleMainLooper()
-            composeRule.mainClock.advanceTimeByFrame()
-            ShadowLooper.idleMainLooper()
-            assertTrue("ON_RESUME check must start on IO dispatcher", checkEntered.get().await(5, TimeUnit.SECONDS))
-            assertEquals(2, checkCount.get())
-            assertNotEquals(mainThread, checkThreads.last())
+            val _ = scenario.moveToState(Lifecycle.State.RESUMED)
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
+            assertEquals(Lifecycle.State.RESUMED, composedLifecycle.get().currentState)
+            awaitOsCheck(expectedCount = 2, phase = "ON_RESUME")
 
             composeRule.mainClock.autoAdvance = false
             try {
@@ -244,12 +283,7 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             composeRule.runOnUiThread {
                 host.onNotificationPermissionResult(false)
             }
-            ShadowLooper.idleMainLooper()
-            composeRule.mainClock.advanceTimeByFrame()
-            ShadowLooper.idleMainLooper()
-            assertTrue("Permission result check must start on IO dispatcher", checkEntered.get().await(5, TimeUnit.SECONDS))
-            assertEquals(3, checkCount.get())
-            assertNotEquals(mainThread, checkThreads.last())
+            awaitOsCheck(expectedCount = 3, phase = "Permission result")
 
             composeRule.mainClock.autoAdvance = false
             try {

@@ -283,6 +283,7 @@ class LegacyMaterialAndAlphaResolverTest {
             FaceAppearance.NULL_ID,
             FaceAppearance.BLANK_ID,
             AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.IMG_DEFAULT_AVATAR,
             AvatarTextureSlots.BOM_HEAD,
         )
         for (id in sentinels) {

@@ -294,17 +294,22 @@ internal class WorldRendererMaterialTextureDelegate(
                     (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT) != isLitRefractionAllowed()
                 val bomSkinSssEligible = isNonPbrBomSkinFace(
                     isBom = isBom,
+                    bomSlot = resolvedBase.bomSlot,
                     pbr = pbr,
                     legacyMaterial = legacyMat,
                     hud = hud,
                     fullbright = app?.fullbright == true,
                     shininess = app?.shininess ?: 0,
                 )
-                val bomSkinSssTierChanged = bomSkinSssEligible && (
-                    (d.appliedShaderPath[i] == "prim_lit" && isAvatarSkinSubsurfaceAllowed(masked = false)) ||
-                        (d.appliedShaderPath[i] == "prim_lit_mask" && isAvatarSkinSubsurfaceAllowed(masked = true)) ||
-                        (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS && !isAvatarSkinSubsurfaceAllowed(masked = false)) ||
-                        (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK && !isAvatarSkinSubsurfaceAllowed(masked = true))
+                val appliedBomSss = d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS ||
+                    d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
+                val bomSkinSssTierChanged = (!bomSkinSssEligible && appliedBomSss) || (
+                    bomSkinSssEligible && (
+                        (d.appliedShaderPath[i] == "prim_lit" && isAvatarSkinSubsurfaceAllowed(masked = false)) ||
+                            (d.appliedShaderPath[i] == "prim_lit_mask" && isAvatarSkinSubsurfaceAllowed(masked = true)) ||
+                            (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS && !isAvatarSkinSubsurfaceAllowed(masked = false)) ||
+                            (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK && !isAvatarSkinSubsurfaceAllowed(masked = true))
+                        )
                     )
                 val currentCoreLitGeneration = materials.coreLitMaterialGeneration
                 val coreLitMaterialChanged = WorldRenderOptimization.shouldRebindForCoreLitMaterialGenerationChange(
