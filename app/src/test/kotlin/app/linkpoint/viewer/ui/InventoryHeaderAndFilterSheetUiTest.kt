@@ -189,12 +189,13 @@ class InventoryHeaderAndFilterSheetUiTest {
         composeRule.onNodeWithTag("inventory_filters_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_filter_sheet").assertIsDisplayed()
-        composeRule.onNodeWithText("Category (single select)").assertIsDisplayed()
-        composeRule.onNodeWithText("More types (multi-select)").assertIsDisplayed()
-        composeRule.onNodeWithText("Selecting an extra type clears the category filter.").assertIsDisplayed()
+        composeRule.onNodeWithText("Folder sorting").assertIsDisplayed()
+        composeRule.onNodeWithText("Category (single select)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("More types (multi-select)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Selecting an extra type clears the category filter.").performScrollTo().assertIsDisplayed()
 
         // Select Category: Clothing -> 1 active filter.
-        composeRule.onNodeWithTag("inventory_filter_clothing").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_clothing").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_filter_clothing").assertIsSelected()
 
@@ -834,5 +835,113 @@ class InventoryHeaderAndFilterSheetUiTest {
         composeRule.onNodeWithTag("inventory_filters_clear").assertDoesNotExist()
         composeRule.onNodeWithText("Full Coat Mesh").assertIsDisplayed()
         composeRule.onNodeWithText("Unrelated Demo Shirt").assertDoesNotExist()
+    }
+
+    @Test
+    fun filterSheetFolderSortTogglesPersistReorderAndSurviveReset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.inventorySortSystemFoldersToTop = true
+        host.prefs.inventoryAlwaysSortFoldersByName = true
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+
+        val alphaCustomId = UUID.fromString("00000000-0000-4000-8000-000000000110")
+        val zebraCustomId = UUID.fromString("00000000-0000-4000-8000-000000000111")
+        val texturesSystemId = UUID.fromString("00000000-0000-4000-8000-000000000112")
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                alphaCustomId to InventoryFolder(alphaCustomId, rootId, "Alpha Custom", -1, 1),
+                zebraCustomId to InventoryFolder(zebraCustomId, rootId, "Zebra Custom", -1, 1),
+                texturesSystemId to InventoryFolder(texturesSystemId, rootId, "Textures", 0, 1),
+            ),
+            items = linkedMapOf(
+                alphaCustomId to listOf(
+                    clothingItem.copy(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000110"),
+                        parentId = alphaCustomId,
+                        name = "Older Jacket",
+                        creationDate = 1_000,
+                    ),
+                ),
+                zebraCustomId to listOf(
+                    clothingItem.copy(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000111"),
+                        parentId = zebraCustomId,
+                        name = "Newer Jacket",
+                        creationDate = 9_000,
+                    ),
+                ),
+                texturesSystemId to listOf(
+                    clothingItem.copy(
+                        id = UUID.fromString("10000000-0000-4000-8000-000000000112"),
+                        parentId = texturesSystemId,
+                        name = "Middle Texture",
+                        creationDate = 5_000,
+                    ),
+                ),
+            ),
+            loaded = setOf(rootId, alphaCustomId, zebraCustomId, texturesSystemId),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Default: System folders to top = true -> Textures (system) appears above Alpha Custom.
+        val texturesTopDefault = composeRule.onNodeWithText("Textures").getUnclippedBoundsInRoot().top
+        val alphaTopDefault = composeRule.onNodeWithText("Alpha Custom").getUnclippedBoundsInRoot().top
+        assertTrue(
+            "Expected system folder Textures ($texturesTopDefault) above Alpha Custom ($alphaTopDefault)",
+            texturesTopDefault < alphaTopDefault,
+        )
+
+        // Open filter sheet and verify Folder sorting section & both switches render.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Folder sorting").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_filter_system_folders_to_top").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_filter_always_sort_folders_by_name").assertIsDisplayed()
+
+        // Disable both toggles and apply a transient Clothing filter, then tap Reset.
+        composeRule.onNodeWithTag("inventory_filter_system_folders_to_top").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_always_sort_folders_by_name").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_clothing").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(host.prefs.inventorySortSystemFoldersToTop)
+        assertFalse(host.prefs.inventoryAlwaysSortFoldersByName)
+
+        composeRule.onNodeWithTag("inventory_filter_sheet_reset").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        // Reset clears transient filters only; persisted folder sort toggles remain false.
+        assertFalse(host.prefs.inventorySortSystemFoldersToTop)
+        assertFalse(host.prefs.inventoryAlwaysSortFoldersByName)
+
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        // With systemFoldersToTop = false and NAME_ASC, Alpha Custom now appears above Textures.
+        val alphaTopAfterUnpin = composeRule.onNodeWithText("Alpha Custom").getUnclippedBoundsInRoot().top
+        val texturesTopAfterUnpin = composeRule.onNodeWithText("Textures").getUnclippedBoundsInRoot().top
+        assertTrue(
+            "Expected Alpha Custom ($alphaTopAfterUnpin) above Textures ($texturesTopAfterUnpin) when system folders to top is off",
+            alphaTopAfterUnpin < texturesTopAfterUnpin,
+        )
+
+        // Switch sort to NEWEST_FIRST -> with alwaysSortFoldersByName = false, Zebra Custom (9000) precedes Alpha Custom (1000).
+        composeRule.onNodeWithTag("inventory_sort_toggle").performClick()
+        composeRule.waitForIdle()
+        val zebraTopNewest = composeRule.onNodeWithText("Zebra Custom").getUnclippedBoundsInRoot().top
+        val alphaTopNewest = composeRule.onNodeWithText("Alpha Custom").getUnclippedBoundsInRoot().top
+        assertTrue(
+            "Expected Zebra Custom ($zebraTopNewest) above Alpha Custom ($alphaTopNewest) in newest-first folder sort",
+            zebraTopNewest < alphaTopNewest,
+        )
     }
 }
