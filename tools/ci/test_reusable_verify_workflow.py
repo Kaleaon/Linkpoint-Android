@@ -699,9 +699,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         "app-macrobenchmark: config cache save must not require test step success",
                     )
 
-    def test_ci_workflow_prunes_superseded_build_caches_on_main_push_only(self) -> None:
+    def test_ci_workflow_prunes_superseded_build_caches_on_main_push_or_dispatch(self) -> None:
         ci_wf = _load_workflow(CI_YML)
         self.assertEqual(ci_wf.get("permissions"), {"contents": "read"})
+        self.assertEqual(
+            ci_wf.get("concurrency"),
+            {
+                "group": "ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+                "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+            },
+        )
         for job_id, job in ci_wf["jobs"].items():
             if job_id != "prune-superseded-caches":
                 self.assertNotIn(
@@ -716,9 +723,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             {"contents": "read", "actions": "write"},
         )
         prune_if = str(prune_job.get("if") or "")
-        self.assertIn("github.event_name == 'push'", prune_if)
-        self.assertIn("github.ref == 'refs/heads/main'", prune_if)
-        self.assertIn("!cancelled()", prune_if)
+        self.assertEqual(
+            prune_if,
+            "always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'",
+        )
         steps = prune_job.get("steps", [])
         checkout_steps = [
             s for s in steps
