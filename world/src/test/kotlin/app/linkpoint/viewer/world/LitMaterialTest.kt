@@ -1207,9 +1207,22 @@ class LitMaterialTest {
             assertFalse("$name must never list ssr in variantFilter", "ssr" in parsed.variantFilter)
         }
 
+        val refractiveLitMaterials = setOf("prim_lit_refract.mat")
+        for (name in refractiveLitMaterials) {
+            val parsed = MatFileParser.parse(mat(name))
+            assertEquals("$name must use lit shadingModel", "lit", parsed.shadingModel)
+            assertEquals("$name must use opaque blending", "opaque", parsed.blending)
+            assertEquals("$name must enable screenspace refraction", "screenspace", parsed.refractionMode)
+            assertEquals("$name must use solid refractionType", "solid", parsed.refractionType)
+            assertEquals("$name must omit screenspace reflections", "default", parsed.reflections)
+            assertTrue("$name must enable specularAntiAliasing", parsed.specularAntiAliasing)
+            assertEquals("$name must preserve add postLightingBlending", "add", parsed.postLightingBlending)
+        }
+
         val allLitNames = depthWritingPostLightingBlending.keys +
             transparentLitPolicies.keys +
-            lowTierConstrainedLitPostLightingBlending.keys
+            lowTierConstrainedLitPostLightingBlending.keys +
+            refractiveLitMaterials
         val allMatFiles = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()
         assertTrue("Expected at least ${allLitNames.size} lit materials in materials/", allMatFiles.size >= allLitNames.size)
         for (file in allMatFiles) {

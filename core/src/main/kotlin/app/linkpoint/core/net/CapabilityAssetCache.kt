@@ -36,9 +36,21 @@ internal fun <T> Deferred<Result<T>>.isCompletedSuccess(): Boolean = isCompleted
 
 internal class NoCapabilityException(message: String) : IOException(message)
 
+/**
+ * Build a capability asset URL for [queryParam]=[id], replacing any stale
+ * same-name query parameter already present in the capability URL instead of
+ * appending a duplicate the simulator might resolve to the stale value.
+ * Other query parameters and any fragment are preserved.
+ */
 internal fun capabilityAssetUrl(capabilityUrl: String, queryParam: String, id: UUID): String {
-    val sep = if (capabilityUrl.contains('?')) '&' else '?'
-    return "$capabilityUrl$sep$queryParam=$id"
+    val fragment = capabilityUrl.substringAfter('#', "")
+    val base = capabilityUrl.substringBefore('#')
+    val path = base.substringBefore('?')
+    val kept = base.substringAfter('?', "")
+        .split('&')
+        .filter { it.isNotEmpty() && it.substringBefore('=') != queryParam }
+    val query = (kept + "$queryParam=$id").joinToString("&")
+    return if (fragment.isEmpty()) "$path?$query" else "$path?$query#$fragment"
 }
 
 /**
@@ -285,6 +297,21 @@ internal class CapabilityAssetCache<T>(
     @Volatile
     private var _maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
 
+    @Volatile
+    private var _downloadsPaused: Boolean = false
+
+    /** True while new HTTP downloads are paused (e.g. Pocket 3D-Off mode). */
+    val downloadsPaused: Boolean
+        get() = _downloadsPaused
+
+    /**
+     * Pause or resume new HTTP downloads without modifying capability URLs or writing failure
+     * tombstones. Already-cached RAM entries remain accessible while paused.
+     */
+    fun setDownloadsPaused(paused: Boolean) {
+        _downloadsPaused = paused
+    }
+
     val maxConcurrent: Int
         get() = gate.maxPermits
 
@@ -331,6 +358,8 @@ internal class CapabilityAssetCache<T>(
     }
 
     fun peek(id: UUID): T? {
+        // The null UUID names no asset; never serve a poisoned entry for it.
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) return null
         val value = cache[id]?.completedValueOrNull() ?: return null
         if (maxCachedBytes < Long.MAX_VALUE) {
             synchronized(lruLock) { val _ = lruBytes[id] }
@@ -338,7 +367,12 @@ internal class CapabilityAssetCache<T>(
         return value
     }
 
-    fun failure(id: UUID): Throwable? = cache[id]?.completedFailureOrNull() ?: failures.get(id)
+    fun failure(id: UUID): Throwable? =
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
+            null
+        } else {
+            cache[id]?.completedFailureOrNull() ?: failures.get(id)
+        }
 
     fun completedEntries(): Map<UUID, T> {
         val result = LinkedHashMap<UUID, T>()
@@ -551,6 +585,10 @@ internal class CapabilityAssetCache<T>(
         highPriority: Boolean = false,
         forceRetry: Boolean = false,
     ): RequestOutcome<T>? {
+        // The null UUID names no asset (fetchAssetText already fails closed
+        // on it): never fetch, cache, or record a failure for it, so a
+        // poisoned null-id entry can neither be created nor served.
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) return null
         cache[id]?.let { existing ->
             if (existing.isCancelled) {
                 val _ = cache.remove(id, existing)
@@ -582,8 +620,9 @@ internal class CapabilityAssetCache<T>(
                 return RequestOutcome(CompletableDeferred(Result.failure(err)))
             }
         }
+        if (_downloadsPaused) return null
         val cacheKey = "${cacheKeyPrefix}_$id"
-        val cap = capability()
+        val cap = capability()?.takeIf { it.isNotBlank() }
         if (cap == null && diskCache?.enabled != true) return null
         val reqGen = generation.get()
         val activeGate = if (highPriority) priorityGate else gate
@@ -598,7 +637,11 @@ internal class CapabilityAssetCache<T>(
                     if (generation.get() != reqGen) {
                         throw CancellationException("CapabilityAssetCache reset for grid switch")
                     }
-                    val activeCap = cap ?: capability()
+                    if (_downloadsPaused) {
+                        val _ = cache.remove(id, job)
+                        throw CancellationException("Asset download paused")
+                    }
+                    val activeCap = cap ?: capability()?.takeIf { it.isNotBlank() }
                     if (activeCap == null) {
                         val _ = cache.remove(id, job)
                         throw NoCapabilityException("No capability for $label $id")
@@ -686,7 +729,7 @@ internal class CapabilityAssetCache<T>(
                         if (generation.get() != reqGen) {
                             throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
-                        if (cap == null && capability() == null) throw decodeError
+                        if (cap == null && capability().isNullOrBlank()) throw decodeError
                         val (downloaded, expectedDirGen) = downloadBody()
                         val fresh = decodeBody(downloaded)
                         if (generation.get() != reqGen) {
