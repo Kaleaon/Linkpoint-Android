@@ -974,7 +974,7 @@ def validate_baseline_workflow_alignment(
         baseline_doc,
         workflow_path,
         baseline_source=baseline_source,
-        job_id="refresh-thermal-stability-baseline",
+        job_id=("refresh-thermal-stability-baseline", "report-instrumentation"),
     )
 
 

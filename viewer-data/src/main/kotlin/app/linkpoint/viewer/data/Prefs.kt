@@ -629,6 +629,11 @@ class Prefs(
         get() = sp.getBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
         set(v) = sp.edit { putBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, v) }
 
+    /** Persisted toggle for Pocket 3D-Off mode (unmounts 3D viewport and pauses scene downloads). */
+    var pocketModeEnabled: Boolean
+        get() = sp.getBoolean(KEY_POCKET_MODE_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_POCKET_MODE_ENABLED, v) }
+
     /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
     var hideLookAtFromOthers: Boolean
         get() = sp.getBoolean(KEY_LOOKAT_HIDE_FROM_OTHERS, false)
@@ -872,6 +877,7 @@ class Prefs(
         private const val MIN_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 0
         private const val MAX_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 100_000
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
+        const val KEY_POCKET_MODE_ENABLED = "pocket_mode_enabled"
         const val KEY_LOOKAT_HIDE_FROM_OTHERS = "lookat_hide_from_others"
         const val KEY_LOOKAT_DONT_SEND_ANY = "lookat_dont_send_any"
         const val KEY_LOOKAT_SHOW_CROSSHAIRS = "lookat_show_crosshairs"
@@ -984,6 +990,7 @@ class Prefs(
         const val KEY_HUD_SHOW_DESKTOP_CAMERA_HUD = "hud_show_desktop_camera_hud"
         const val KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY = "hud_show_inline_cam_gfx_overlay"
         const val KEY_HUD_2D_CLUSTER_POSITIONS = "hud_2d_cluster_positions"
+        const val KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE = "hud_2d_cluster_positions_landscape"
         const val KEY_HUD_ONE_HANDED_MODE = "hud_one_handed_mode"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
@@ -2801,6 +2808,9 @@ class Prefs(
             clusterPositions = HudOverlayLayoutSettings.decodeClusterPositions(
                 sp.getString(KEY_HUD_2D_CLUSTER_POSITIONS, null),
             ),
+            landscapeClusterPositions = HudOverlayLayoutSettings.decodeClusterPositions(
+                sp.getString(KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE, null),
+            ),
             topEssentialsScale = sp.getFloat("hud_scale_top_essentials", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             movementPadScale = sp.getFloat("hud_scale_movement_pad", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             actionClusterScale = sp.getFloat("hud_scale_action_cluster", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
@@ -2812,6 +2822,7 @@ class Prefs(
         set(v) {
             val normalized = v.normalized()
             val encodedPositions = HudOverlayLayoutSettings.encodeClusterPositions(normalized.clusterPositions)
+            val encodedLandscapePositions = HudOverlayLayoutSettings.encodeClusterPositions(normalized.landscapeClusterPositions)
             sp.edit {
                 putFloat("hud_global_scale", normalized.globalScale)
                 putFloat("hud_padding_horizontal", normalized.horizontalPadding)
@@ -2821,6 +2832,11 @@ class Prefs(
                     remove(KEY_HUD_2D_CLUSTER_POSITIONS)
                 } else {
                     putString(KEY_HUD_2D_CLUSTER_POSITIONS, encodedPositions)
+                }
+                if (encodedLandscapePositions.isEmpty()) {
+                    remove(KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE)
+                } else {
+                    putString(KEY_HUD_2D_CLUSTER_POSITIONS_LANDSCAPE, encodedLandscapePositions)
                 }
                 putFloat("hud_scale_top_essentials", normalized.topEssentialsScale)
                 putFloat("hud_scale_movement_pad", normalized.movementPadScale)
