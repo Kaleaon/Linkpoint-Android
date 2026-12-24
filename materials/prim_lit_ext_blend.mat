@@ -11,9 +11,10 @@ material {
     doubleSided : false,
     postLightingBlending : add,
     specularAntiAliasing : true,
-    variantFilter : [ stereo ],
+    variantFilter : [ stereo, fog ],
     parameters : [
 //!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
 //!include pbr_lit_ext_params.glsl
     ],
     requires : [ uv0, tangents ]
@@ -37,7 +38,13 @@ fragment {
         vec3 waterFogAdd = vec3(0.0);
         vec3 fragPos = getWorldPosition();
         if (fragPos.z > materialParams.uWaterHeight) {
-            // Above water: no underwater attenuation or in-scatter.
+//!include pbr_aerial_fog.glsl
+            float aerialTrans = 1.0 - fogFactor;
+            material.baseColor.rgb *= aerialTrans;
+            material.emissive.rgb *= aerialTrans;
+            material.reflectance *= sqrt(aerialTrans);
+            postAdd *= aerialTrans;
+            waterFogAdd = fogColor * fogFactor * c.a;
         } else {
 //!include pbr_water_fog.glsl
             material.baseColor.rgb *= D;

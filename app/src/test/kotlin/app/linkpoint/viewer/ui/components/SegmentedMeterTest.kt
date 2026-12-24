@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -246,5 +249,127 @@ class SegmentedMeterTest {
         val _ = node.assertIsDisplayed()
         val _ = node.assertContentDescriptionEquals("Simulator FPS: 42.0 of 45.0")
         val _ = node.assertRangeInfoEquals(ProgressBarRangeInfo(42.0f, 0f..45f, 15))
+    }
+
+    @Test
+    fun segmentPlacementMirrorsCoordinatesInRtlForPartialEmptyAndFullFills() {
+        val segments = 15
+        val blockWidth = 10f
+        val gap = 2f
+        val stride = blockWidth + gap
+
+        val partialState = resolveSegmentedMeterState(value = 15f, min = 0f, max = 45f, segments = segments)
+        assertEquals(5, partialState.filledSegments)
+
+        val ltrLefts = List(segments) { i ->
+            resolveSegmentedMeterSegmentLeftPx(
+                logicalIndex = i,
+                segments = segments,
+                blockWidthPx = blockWidth,
+                gapPx = gap,
+                isRtl = false,
+            )
+        }
+        val rtlLefts = List(segments) { i ->
+            resolveSegmentedMeterSegmentLeftPx(
+                logicalIndex = i,
+                segments = segments,
+                blockWidthPx = blockWidth,
+                gapPx = gap,
+                isRtl = true,
+            )
+        }
+
+        // Partial fill: active segments occupy the leftmost slots in LTR and the rightmost slots in RTL.
+        val ltrActiveLefts = ltrLefts.take(partialState.filledSegments)
+        val ltrInactiveLefts = ltrLefts.drop(partialState.filledSegments)
+        assertEquals(listOf(0f, stride, 2f * stride, 3f * stride, 4f * stride), ltrActiveLefts)
+        assertTrue(ltrActiveLefts.max() < ltrInactiveLefts.min())
+
+        val rtlActiveLefts = rtlLefts.take(partialState.filledSegments)
+        val rtlInactiveLefts = rtlLefts.drop(partialState.filledSegments)
+        assertEquals(
+            listOf(14f * stride, 13f * stride, 12f * stride, 11f * stride, 10f * stride),
+            rtlActiveLefts,
+        )
+        assertTrue(rtlActiveLefts.min() > rtlInactiveLefts.max())
+
+        // Empty fill: zero active segments, full slot set mirrored cleanly.
+        val emptyState = resolveSegmentedMeterState(value = 0f, min = 0f, max = 45f, segments = segments)
+        assertEquals(0, emptyState.filledSegments)
+        assertEquals(ltrLefts.reversed(), rtlLefts)
+
+        // Full fill: all segments active, RTL visits the exact same slot positions in reverse order.
+        val fullState = resolveSegmentedMeterState(value = 45f, min = 0f, max = 45f, segments = segments)
+        assertEquals(segments, fullState.filledSegments)
+        assertEquals(ltrLefts.toSet(), rtlLefts.toSet())
+        assertEquals(0f, rtlLefts.last(), 0.0001f)
+        assertEquals((segments - 1) * stride, rtlLefts.first(), 0.0001f)
+    }
+
+    @Test
+    fun segmentPlacementHandlesSingleSegmentAndNarrowClampedWidthInLtrAndRtl() {
+        assertEquals(
+            0f,
+            resolveSegmentedMeterSegmentLeftPx(
+                logicalIndex = 0,
+                segments = 1,
+                blockWidthPx = 40f,
+                gapPx = 2f,
+                isRtl = false,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0f,
+            resolveSegmentedMeterSegmentLeftPx(
+                logicalIndex = 0,
+                segments = 1,
+                blockWidthPx = 40f,
+                gapPx = 2f,
+                isRtl = true,
+            ),
+            0.0001f,
+        )
+
+        val segments = 6
+        val clampedBlockWidth = 1f
+        val gap = 2f
+        val ltrNarrow = List(segments) { i ->
+            resolveSegmentedMeterSegmentLeftPx(i, segments, clampedBlockWidth, gap, isRtl = false)
+        }
+        val rtlNarrow = List(segments) { i ->
+            resolveSegmentedMeterSegmentLeftPx(i, segments, clampedBlockWidth, gap, isRtl = true)
+        }
+        assertTrue(rtlNarrow.all { it >= 0f })
+        assertEquals(ltrNarrow.reversed(), rtlNarrow)
+        assertEquals(ltrNarrow.max(), rtlNarrow.max(), 0.0001f)
+    }
+
+    @Test
+    fun composableRendersUnderCyberpunkInRtlPreservingSemantics() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = LayoutPacks.CYBERPUNK) {
+                    SegmentedMeter(
+                        value = 30.0f,
+                        min = 0f,
+                        max = 45f,
+                        segments = 15,
+                        isLive = true,
+                        higherIsBetter = true,
+                        warnThreshold = 35f,
+                        criticalThreshold = 20f,
+                        contentDescription = "Simulator FPS: 30.0 of 45.0",
+                        modifier = Modifier.testTag("rtl_cyberpunk_segmented_meter"),
+                    )
+                }
+            }
+        }
+
+        val rtlNode = composeRule.onNodeWithTag("rtl_cyberpunk_segmented_meter")
+        val _ = rtlNode.assertIsDisplayed()
+        val _ = rtlNode.assertContentDescriptionEquals("Simulator FPS: 30.0 of 45.0")
+        val _ = rtlNode.assertRangeInfoEquals(ProgressBarRangeInfo(30.0f, 0f..45f, 15))
     }
 }
