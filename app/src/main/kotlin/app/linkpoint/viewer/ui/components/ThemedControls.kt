@@ -2648,12 +2648,16 @@ internal fun resolveThemedCardContentPadding(
             defaultPadding
         }
 
-        CardStyle.QUIET -> PaddingValues(
-            start = 0.dp,
-            top = 4.dp,
-            end = 0.dp,
-            bottom = defaultPadding.calculateBottomPadding(),
-        )
+        CardStyle.QUIET -> if (containerColor == Color.Transparent || containerColor.alpha == 0f) {
+            PaddingValues(
+                start = 0.dp,
+                top = 4.dp,
+                end = 0.dp,
+                bottom = defaultPadding.calculateBottomPadding(),
+            )
+        } else {
+            defaultPadding
+        }
 
         else -> defaultPadding
     }

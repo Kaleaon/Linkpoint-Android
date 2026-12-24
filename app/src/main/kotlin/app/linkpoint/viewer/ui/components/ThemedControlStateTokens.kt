@@ -926,7 +926,7 @@ internal fun shouldRouteExplicitCardBorderToRule(
     allowRuleBorderRouting: Boolean = true,
 ): Boolean = useDefaultBorder &&
     allowRuleBorderRouting &&
-    look.cardTopRuleWidth > 0.dp &&
+    (look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp) &&
     border?.brush is SolidColor
 
 internal fun shouldRouteCardBorderColorToRule(
