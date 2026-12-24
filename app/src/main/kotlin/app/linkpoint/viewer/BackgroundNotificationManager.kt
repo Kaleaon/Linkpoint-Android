@@ -2273,7 +2273,7 @@ class BackgroundNotificationManager internal constructor(
         openBubbleConversationKeys = ::openBubbleConversationKeys,
         seenWorldAlertKeys = seenWorldAlertKeys,
         lastAlertTimeByConversation = lastAlertTimeByConversation,
-        syncSummary = ::syncSummary,
+        syncSummary = ::syncSummaryNow,
     )
 
     internal suspend fun awaitInitialChannelRegistration() {
@@ -2367,7 +2367,7 @@ class BackgroundNotificationManager internal constructor(
         }
         if (store.markConversationRead(conversationKey)) {
             notificationIpcQueue.enqueue {
-                syncSummary()
+                syncSummaryNow()
             }
         }
     }
@@ -2449,7 +2449,7 @@ class BackgroundNotificationManager internal constructor(
             if (removedId != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
                 poster.cancel(removedId)
             }
-            syncSummary()
+            syncSummaryNow()
         }
     }
 
@@ -2488,8 +2488,10 @@ class BackgroundNotificationManager internal constructor(
             text = request.replyText,
             timestampMs = timestampMs,
         ) ?: return false
-        poster.postConversation(updated, onlyAlertOnce = true)
-        syncSummary()
+        notificationIpcQueue.enqueue {
+            poster.postConversation(updated, onlyAlertOnce = true)
+            syncSummaryNow()
+        }
         return true
     }
 
@@ -2551,14 +2553,18 @@ class BackgroundNotificationManager internal constructor(
                     )
                 }
             if (updated != null) {
-                poster.postConversation(updated, onlyAlertOnce = true)
-                syncSummary()
+                notificationIpcQueue.enqueue {
+                    poster.postConversation(updated, onlyAlertOnce = true)
+                    syncSummaryNow()
+                }
             } else if (!appInForeground.value) {
-                poster.postDirectReplySent(
-                    request = entry.request,
-                    senderName = entry.senderName,
-                    timestampMs = timestampMs,
-                )
+                notificationIpcQueue.enqueue {
+                    poster.postDirectReplySent(
+                        request = entry.request,
+                        senderName = entry.senderName,
+                        timestampMs = timestampMs,
+                    )
+                }
             }
         }
 
@@ -2620,15 +2626,19 @@ class BackgroundNotificationManager internal constructor(
         val key = findConversationKey(target) ?: return
         val (cancelledId, remainingSnapshot) = store.removeQueuedOutgoingReply(key, clientId)
         if (cancelledId != null) {
-            if (repostIfRemaining) {
-                poster.cancel(cancelledId)
+            notificationIpcQueue.enqueue {
+                if (repostIfRemaining && cancelledId != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                    poster.cancel(cancelledId)
+                }
+                syncSummaryNow()
             }
-            syncSummary()
         } else if (remainingSnapshot != null) {
-            if (repostIfRemaining) {
-                poster.postConversation(remainingSnapshot, onlyAlertOnce = true)
+            notificationIpcQueue.enqueue {
+                if (repostIfRemaining) {
+                    poster.postConversation(remainingSnapshot, onlyAlertOnce = true)
+                }
+                syncSummaryNow()
             }
-            syncSummary()
         }
     }
 
@@ -2665,7 +2675,7 @@ class BackgroundNotificationManager internal constructor(
         }
         val key = findConversationKey(request.target)
         val updatedSnapshot = if (key != null) {
-            val snapshot = store.recordOutgoingReply(
+            store.recordOutgoingReply(
                 conversationKey = key,
                 senderName = senderName,
                 text = request.replyText,
@@ -2673,32 +2683,41 @@ class BackgroundNotificationManager internal constructor(
                 queued = true,
                 queuedClientId = clientId,
             )
-            syncSummary()
-            snapshot
         } else {
             null
         }
-        poster.postDirectReplyQueued(
-            request = request,
-            senderName = senderName,
-            timestampMs = timestampMs,
-            snapshot = updatedSnapshot,
-        )
+        notificationIpcQueue.enqueue {
+            if (key != null) {
+                syncSummaryNow()
+            }
+            poster.postDirectReplyQueued(
+                request = request,
+                senderName = senderName,
+                timestampMs = timestampMs,
+                snapshot = updatedSnapshot,
+            )
+        }
     }
 
     /** Posts a concise failure notification with a tap-to-reconnect deep link when a reply cannot be sent. */
     fun onDirectReplyDisconnected(request: DirectReplyRequest) {
-        poster.postDirectReplyDisconnected(request)
+        notificationIpcQueue.enqueue {
+            poster.postDirectReplyDisconnected(request)
+        }
     }
 
     /** Posts a concise error notification when a reply targets a previous grid or account session. */
     fun onDirectReplyStaleSession(request: DirectReplyRequest) {
-        poster.postDirectReplyStaleSession(request)
+        notificationIpcQueue.enqueue {
+            poster.postDirectReplyStaleSession(request)
+        }
     }
 
     /** Posts a concise error notification when Privacy Shield or an RLVa rule blocks a reply. */
     fun onDirectReplyBlocked(request: DirectReplyRequest) {
-        poster.postDirectReplyBlocked(request)
+        notificationIpcQueue.enqueue {
+            poster.postDirectReplyBlocked(request)
+        }
     }
 
     internal fun onIncomingChatEntry(entry: ChatEntry) {
@@ -3254,6 +3273,8 @@ class BackgroundNotificationManager internal constructor(
             NotificationIdAllocator.KEY_INVENTORY_OFFERS,
         )
         var changed = false
+        val cancelledIds = mutableListOf<Int>()
+        val updatedSnapshots = mutableListOf<UnreadConversationSnapshot>()
         for (conversationKey in keysToCheck) {
             val (cancelledId, updatedSnapshot) = store.removeEntry(
                 conversationKey = conversationKey,
@@ -3261,15 +3282,25 @@ class BackgroundNotificationManager internal constructor(
             )
             if (cancelledId != null) {
                 clearAlertCooldown(conversationKey)
-                poster.cancel(cancelledId)
+                if (cancelledId != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID) {
+                    cancelledIds += cancelledId
+                }
                 changed = true
             } else if (updatedSnapshot != null) {
-                poster.postConversation(updatedSnapshot, onlyAlertOnce = true)
+                updatedSnapshots += updatedSnapshot
                 changed = true
             }
         }
         if (changed) {
-            syncSummary()
+            notificationIpcQueue.enqueue {
+                for (id in cancelledIds) {
+                    poster.cancel(id)
+                }
+                for (snapshot in updatedSnapshots) {
+                    poster.postConversation(snapshot, onlyAlertOnce = true)
+                }
+                syncSummaryNow()
+            }
         }
     }
 
@@ -3287,7 +3318,9 @@ class BackgroundNotificationManager internal constructor(
                 bypassCooldown = bypassCooldown,
             )
         }
-        poster.postConversation(snapshot, onlyAlertOnce = onlyAlertOnce)
+        notificationIpcQueue.enqueue {
+            poster.postConversation(snapshot, onlyAlertOnce = onlyAlertOnce)
+        }
     }
 
     private fun shouldSilenceBurst(
@@ -3318,6 +3351,12 @@ class BackgroundNotificationManager internal constructor(
     }
 
     private fun syncSummary() {
+        notificationIpcQueue.enqueue {
+            syncSummaryNow()
+        }
+    }
+
+    private fun syncSummaryNow() {
         val summary = store.summarySnapshot()
         if (summary == null) {
             poster.cancel(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID)

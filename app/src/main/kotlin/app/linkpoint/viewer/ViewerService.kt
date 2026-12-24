@@ -376,7 +376,6 @@ open class ViewerService : Service() {
     override fun onDestroy() {
         val keepHostSessionState = isHostSessionActiveOrReconnecting()
         unregisterExactAlarmPermissionReceiver()
-        cancelBackgroundKeepaliveAlarm()
         cancelDisconnectFallback()
         incomingCallRinging = false
         cancelIncomingCallNotification()
@@ -397,6 +396,7 @@ open class ViewerService : Service() {
         syncMicrophoneForegroundServiceState()
         clearCachedLiveUpdateStates()
         if (!keepHostSessionState) {
+            cancelBackgroundKeepaliveAlarm()
             publishOfflinePresence()
             releaseLocks()
         } else {
