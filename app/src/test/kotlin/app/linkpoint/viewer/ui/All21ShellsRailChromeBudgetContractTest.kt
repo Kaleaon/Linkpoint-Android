@@ -245,7 +245,7 @@ class All21ShellsRailChromeBudgetContractTest(
                 )
                 val expectedHeader = 28.dp * safeScale +
                     if (mergeHeaderIntoRail) SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT else 0.dp
-                val expectedTelemetry = 128.dp * safeScale + divider + railBaseGap * 2
+                val expectedTelemetry = 168.dp * safeScale + divider + railBaseGap * 2
                 val expectedHeaderExtra = if (mergeHeaderIntoRail) {
                     divider * 2 + railBaseGap * 3
                 } else {
