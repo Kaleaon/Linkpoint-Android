@@ -173,13 +173,17 @@ internal fun WorldStatsAndPerformanceOverlay(
                 content = statsContent,
             )
         } else {
+            val statsSurface = cs.hudOverlaySurface(look)
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
-                containerColor = cs.hudOverlaySurface(look),
+                containerColor = statsSurface,
                 contentColor = cs.onSurface,
                 border = if (layout.borderWidth > 0.dp) {
-                    look.borderStroke(cs.hudOverlayBorderColor(look), width = layout.borderWidth)
+                    look.borderStroke(
+                        cs.hudOverlayBorderColor(look, surfaceBackground = statsSurface),
+                        width = layout.borderWidth,
+                    )
                 } else {
                     look.viewportOverlayBorder
                 },

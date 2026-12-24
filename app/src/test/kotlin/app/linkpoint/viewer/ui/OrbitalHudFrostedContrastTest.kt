@@ -10,6 +10,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
@@ -17,6 +19,7 @@ import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveFrostedSegmentedBarBorders
+import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
@@ -1214,5 +1217,69 @@ class OrbitalHudFrostedContrastTest {
         }
 
         assertEquals(regressionPalettes.size, checkedRegressions)
+    }
+
+    @Test
+    fun resolveFrostedSurfaceTreatment_calibratesOnSurfaceOnSurfaceVariantAndPrimaryAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val auditRegressionPalettes = setOf("stargate_atlantis", "noir")
+        var checkedRegressions = 0
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+            val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra, palette.effects)
+            val spec = resolveFrostedSurfaceTreatment(
+                resolvedContainer = scheme.hudOverlaySurface(look),
+                isLight = extra.isLight,
+                colorScheme = scheme,
+                frostedRimBorderColor = scheme.hudOverlayBorderColor(look),
+                rawContentColor = scheme.onSurface,
+                overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+
+            assertEquals(5, spec.compositeEnvelope.size)
+            spec.compositeEnvelope.forEachIndexed { idx, bg ->
+                val surfaceLabel = if (idx == 0) "opaque" else "frosted[$idx]"
+                assertMinContrast(
+                    "${palette.key} frosted contentColor vs $surfaceLabel",
+                    spec.contentColor,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "${palette.key} frosted onSurface vs $surfaceLabel",
+                    spec.onSurface,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "${palette.key} frosted onSurfaceVariant vs $surfaceLabel",
+                    spec.onSurfaceVariant,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "${palette.key} frosted primary vs $surfaceLabel",
+                    spec.primary,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "${palette.key} frosted rimBorderColor vs $surfaceLabel",
+                    spec.rimBorderColor,
+                    bg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+
+            if (palette.key in auditRegressionPalettes) {
+                checkedRegressions++
+            }
+        }
+
+        assertEquals(auditRegressionPalettes.size, checkedRegressions)
     }
 }

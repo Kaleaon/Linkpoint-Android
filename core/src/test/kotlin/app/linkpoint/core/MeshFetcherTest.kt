@@ -108,6 +108,26 @@ class MeshFetcherTest {
         return MeshFetcher(http, scope, { "https://sim.test/GetMesh2" }) to scope
     }
 
+    @Test fun nullUuidMeshFailsClosedWithoutFetchOrCacheEntry() = runBlocking {
+        val gets = intArrayOf(0)
+        val (f, scope) = fetcher(gets = gets)
+        try {
+            val nullId = UUID(0L, 0L)
+            assertNull(f.request(nullId))
+            assertNull(f.request(nullId, forceRetry = true))
+            assertNull(f.peek(nullId))
+            assertNull(f.peekCached(nullId))
+            assertNull(f.peekNonBlocking(nullId))
+            assertNull(f.peekTriangleCount(nullId))
+            assertNull(f.peekFaceCount(nullId))
+            assertFalse(f.peekIsHeadRigged(nullId))
+            assertNull(f.failure(nullId))
+            assertEquals("no HTTP fetch for the null UUID", 0, gets[0])
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun requestDecodesHighestByDefault() = runBlocking {
         val gets = intArrayOf(0)
         val (f, scope) = fetcher(gets = gets)

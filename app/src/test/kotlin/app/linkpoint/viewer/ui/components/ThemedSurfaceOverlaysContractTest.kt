@@ -58,6 +58,9 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -67,6 +70,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.M3ExpressiveShell
 import app.linkpoint.viewer.ui.MoreProfileCard
 import app.linkpoint.viewer.ui.NavDestination
@@ -2114,6 +2118,153 @@ class ThemedSurfaceOverlaysContractTest {
     }
 
     @Test
+    fun nestedThemedSurfaceInsideFrostedHostSkipsSecondShaderAcrossAllFourFrostedPacks() {
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        val palette = Palettes.ALL.first()
+        for (pack in frostedPacks) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+
+            // Outer surface outside any frosted host activates shader backdrop.
+            val (_, outerPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.CARD,
+                inFrostedHost = false,
+            )
+            assertTrue("${pack.key} outer ThemedSurface must activate shader backdrop", outerPolicy.useShaderBackdrop)
+            assertEquals(Color.Transparent, outerPolicy.surfaceColor)
+
+            // Nested surface inside an active frosted host must skip the second shader pass
+            // and render a lightweight tonal inset with a single subtle hairline border.
+            val (_, nestedPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.TILE,
+                inFrostedHost = true,
+            )
+            assertFalse("${pack.key} nested ThemedSurface must skip second shader backdrop", nestedPolicy.useShaderBackdrop)
+            assertTrue("${pack.key} nested tonal inset must remain translucent", nestedPolicy.surfaceColor.alpha in 0.01f..0.25f)
+            assertNotNull("${pack.key} nested tonal inset must retain a subtle hairline border", nestedPolicy.surfaceBorder)
+            assertEquals(0.dp, nestedPolicy.tonalElevation)
+            assertEquals(0.dp, nestedPolicy.shadowElevation)
+
+            // Explicit semantic accent container (e.g. selected segmented chip) keeps its fill without a second shader.
+            val (_, activeAccentPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.TILE,
+                containerColor = look.segActiveContainer,
+                useDefaultBorder = false,
+                inFrostedHost = true,
+            )
+            assertFalse("${pack.key} active chip inside frosted host must skip shader backdrop", activeAccentPolicy.useShaderBackdrop)
+            assertEquals(look.segActiveContainer, activeAccentPolicy.surfaceColor)
+
+            // Nested ThemedCard also suppresses second shader pass inside a frosted host.
+            val nestedCardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                inFrostedHost = true,
+            )
+            assertFalse("${pack.key} nested ThemedCard must skip second shader backdrop", nestedCardPolicy.useShaderBackdrop)
+
+            // When glass is disabled, frosted fallback remains opaque regardless of inFrostedHost.
+            val (_, disabledPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = false,
+                role = ThemedSurfaceRole.CARD,
+                inFrostedHost = true,
+            )
+            assertFalse(disabledPolicy.useShaderBackdrop)
+            assertEquals(1f, disabledPolicy.surfaceColor.alpha, 0.001f)
+        }
+
+        // Non-frosted packs (GLOSS, BEVEL, AQUA_PORCELAIN, STANDARD) are unaffected by inFrostedHost.
+        for (nonFrostedPack in listOf(LayoutPacks.FRUTIGER_AERO, LayoutPacks.WIN95, LayoutPacks.MAC_AQUA, LayoutPacks.SWISS)) {
+            val scheme = buildLinkpointColorScheme(palette, nonFrostedPack)
+            val extra = buildLinkpointExtraColors(palette, nonFrostedPack)
+            val look = LookResolver.resolve(nonFrostedPack, scheme, extra)
+            val (_, baseline) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                inFrostedHost = false,
+            )
+            val (_, withFlag) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = scheme,
+                glassEnabled = true,
+                inFrostedHost = true,
+            )
+            assertEquals("${nonFrostedPack.key} policy must be unchanged", baseline, withFlag)
+        }
+    }
+
+    @Test
+    fun themedDockedSheetAndFrostedSurfacePropagateFrostedHostScopeAcrossAllFourFrostedPacks() {
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        val palette = Palettes.ALL.first()
+        val observedSheetHost = mutableMapOf<String, Boolean>()
+        val observedSheetInk = mutableMapOf<String, Color>()
+        val observedSurfaceHost = mutableMapOf<String, Boolean>()
+        val observedSurfaceInk = mutableMapOf<String, Color>()
+        val expectedInk = mutableMapOf<String, Color>()
+
+        composeRule.setContent {
+            Column {
+                for (pack in frostedPacks) {
+                    LinkpointTheme(palette = palette, layout = pack) {
+                        val look = LocalLinkpointLook.current
+                        expectedInk[pack.key] = look.liquidGlassForeground
+                        CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                            ThemedDockedSheetSurface(paneTitleText = "Sheet ${pack.key}") {
+                                observedSheetHost[pack.key] = LocalFrostedBackdropHost.current
+                                observedSheetInk[pack.key] = LocalContentColor.current
+                                ThemedSurface(role = ThemedSurfaceRole.TILE) {
+                                    Text("Nested in sheet ${pack.key}")
+                                }
+                            }
+                            ThemedSurface(role = ThemedSurfaceRole.CARD) {
+                                observedSurfaceHost[pack.key] = LocalFrostedBackdropHost.current
+                                observedSurfaceInk[pack.key] = LocalContentColor.current
+                                ThemedSurface(role = ThemedSurfaceRole.TILE) {
+                                    Text("Nested in surface ${pack.key}")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (pack in frostedPacks) {
+            assertTrue("${pack.key} ThemedDockedSheetSurface must set LocalFrostedBackdropHost=true", observedSheetHost[pack.key] == true)
+            assertEquals("${pack.key} ThemedDockedSheetSurface must provide liquidGlassForeground", expectedInk[pack.key], observedSheetInk[pack.key])
+            assertTrue("${pack.key} frosted ThemedSurface must set LocalFrostedBackdropHost=true", observedSurfaceHost[pack.key] == true)
+            assertEquals("${pack.key} frosted ThemedSurface must provide liquidGlassForeground", expectedInk[pack.key], observedSurfaceInk[pack.key])
+        }
+    }
+
+    @Test
     fun m3ExpressiveParcelAudioBarSnackbarAndShellBodyHonorTonalAndShadowContracts() {
         val palette = Palettes.byKey("material_design")
         val scheme = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
@@ -2228,6 +2379,128 @@ class ThemedSurfaceOverlaysContractTest {
         assertTrue(
             "M3ExpressiveShell body sheet must resolve 0.dp shadowElevation, got $bodySheetShadows",
             bodySheetShadows.all { it == 0f },
+        )
+    }
+
+    @Test
+    fun themedClickableSurfaceExtractsShapeCornerRadiiAndPreservesCalibratedThemeOnOptOut() {
+        val orbitalPack = LayoutPacks.ORBITAL
+        val palette = Palettes.byKey("noir")
+        val scheme = buildLinkpointColorScheme(palette, orbitalPack)
+        val extra = buildLinkpointExtraColors(palette, orbitalPack)
+        val orbitalLook = LookResolver.resolve(orbitalPack, scheme, extra, palette.effects)
+
+        // Pure corner-geometry parity checks matching ThemedSurface
+        val circleGeometry = resolveThemedSurfaceCornerGeometry(
+            shape = CircleShape,
+            role = ThemedSurfaceRole.CARD,
+            layout = orbitalPack,
+        )
+        assertEquals(999.dp, circleGeometry.effectiveCornerRadius)
+        assertEquals(999.dp, circleGeometry.effectiveBottomCornerRadius)
+        assertNull(circleGeometry.asymmetricCornerRadii)
+
+        val orbitalButtonGeometry = resolveThemedSurfaceCornerGeometry(
+            shape = orbitalLook.buttonShape,
+            role = ThemedSurfaceRole.CARD,
+            layout = orbitalPack,
+        )
+        assertEquals(999.dp, orbitalButtonGeometry.effectiveCornerRadius)
+        assertEquals(999.dp, orbitalButtonGeometry.effectiveBottomCornerRadius)
+        assertNull(orbitalButtonGeometry.asymmetricCornerRadii)
+
+        val rectGeometry = resolveThemedSurfaceCornerGeometry(
+            shape = RectangleShape,
+            role = ThemedSurfaceRole.CARD,
+            layout = orbitalPack,
+        )
+        assertEquals(0.dp, rectGeometry.effectiveCornerRadius)
+        assertEquals(0.dp, rectGeometry.effectiveBottomCornerRadius)
+        assertNull(rectGeometry.asymmetricCornerRadii)
+
+        val expectedFrostedSpec = resolveFrostedSurfaceTreatment(
+            resolvedContainer = scheme.hudOverlaySurface(orbitalLook),
+            isLight = extra.isLight,
+            colorScheme = scheme,
+            rawContentColor = scheme.onSurface,
+            overlayColor = if (orbitalLook.paletteOverlayEnabled) orbitalLook.paletteOverlayColor else Color.Unspecified,
+            overlayOpacity = if (orbitalLook.paletteOverlayEnabled) orbitalLook.paletteOverlayOpacity else 0f,
+            overlayBlendMode = orbitalLook.paletteOverlayBlendMode,
+        )
+
+        var treatedMaterialPrimary = Color.Unspecified
+        var treatedLocalPrimary = Color.Unspecified
+        var treatedMaterialOnSurfaceVariant = Color.Unspecified
+        var optOutMaterialPrimary = Color.Unspecified
+        var optOutLocalPrimary = Color.Unspecified
+        var optOutMaterialOnSurfaceVariant = Color.Unspecified
+        val outerBackdrop = Color(0xFFFF00FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f),
+                LocalGlassEffectsEnabled provides true,
+            ) {
+                LinkpointTheme(palette = palette, layout = orbitalPack) {
+                    val cs = MaterialTheme.colorScheme
+                    val look = LocalLinkpointLook.current
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        ThemedClickableSurface(
+                            onClick = {},
+                            role = ThemedSurfaceRole.CARD,
+                            shape = look.buttonShape,
+                            color = cs.hudOverlaySurface(look),
+                            contentColor = cs.onSurface,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("clickable_orbital_pill_treated"),
+                        ) {
+                            treatedMaterialPrimary = MaterialTheme.colorScheme.primary
+                            treatedLocalPrimary = LocalLinkpointColorScheme.current.primary
+                            treatedMaterialOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        ThemedClickableSurface(
+                            onClick = {},
+                            role = ThemedSurfaceRole.CARD,
+                            shape = look.buttonShape,
+                            color = cs.hudOverlaySurface(look),
+                            contentColor = cs.onSurface,
+                            useDefaultBorder = false,
+                            applySurfaceTreatment = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("clickable_orbital_pill_opt_out"),
+                        ) {
+                            optOutMaterialPrimary = MaterialTheme.colorScheme.primary
+                            optOutLocalPrimary = LocalLinkpointColorScheme.current.primary
+                            optOutMaterialOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("clickable_orbital_pill_treated").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("clickable_orbital_pill_opt_out").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
+        // Both treated and opt-out clickable surfaces provide calibrated frosted tokens
+        assertEquals(expectedFrostedSpec.primary, treatedMaterialPrimary)
+        assertEquals(expectedFrostedSpec.primary, treatedLocalPrimary)
+        assertEquals(expectedFrostedSpec.onSurfaceVariant, treatedMaterialOnSurfaceVariant)
+        assertEquals(expectedFrostedSpec.primary, optOutMaterialPrimary)
+        assertEquals(expectedFrostedSpec.primary, optOutLocalPrimary)
+        assertEquals(expectedFrostedSpec.onSurfaceVariant, optOutMaterialOnSurfaceVariant)
+
+        // At (6, 6) inside a 64x64 circular/pill button, radius=32dp (from 999dp) leaves (6, 6)
+        // outside the circle (distance to (32, 32) = 36.77 > 32), whereas hardcoded 20dp would draw inside.
+        val treatedBitmap = captureNodeBitmap(rootView, "clickable_orbital_pill_treated")
+        assertColorClose(
+            "Orbital pill ThemedClickableSurface must clip frosted shader to 999dp circular contour at (6, 6)",
+            expected = outerBackdrop,
+            actual = treatedBitmap.pixelColor(6, 6),
         )
     }
 
