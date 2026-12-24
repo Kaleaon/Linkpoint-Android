@@ -27,6 +27,29 @@ import import_build_manifest  # noqa: E402
 
 
 class ExportSyncBranchesTest(unittest.TestCase):
+    _repo_export_tmp: tempfile.TemporaryDirectory[str]
+    _repo_export_result: export_sync_branches.ExportResult
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls._repo_export_tmp = tempfile.TemporaryDirectory()
+        try:
+            cls._repo_export_result = export_sync_branches.export_sync_trees(
+                source_dir=REPO_ROOT,
+                output_dir=Path(cls._repo_export_tmp.name) / "repo-shared-export",
+            )
+        except Exception:
+            cls._repo_export_tmp.cleanup()
+            raise
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        try:
+            cls._repo_export_tmp.cleanup()
+        finally:
+            super().tearDownClass()
+
     def _git(self, cwd: Path, *args: str) -> str:
         return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
 
@@ -321,11 +344,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         )
 
     def test_actual_repository_export_exclusions(self) -> None:
-        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-staging"
-        result = export_sync_branches.export_sync_trees(
-            source_dir=REPO_ROOT,
-            output_dir=out_dir,
-        )
+        result = self._repo_export_result
         self.assertGreater(result.import_build_count, 0)
         self.assertGreater(result.tests_only_count, 0)
 
@@ -775,11 +794,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn(".editorconfig", synthetic_manifest)
         self.assertNotIn("mockgrid/build.gradle.kts", synthetic_manifest)
 
-        repo_out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-parity"
-        repo_export = export_sync_branches.export_sync_trees(
-            source_dir=REPO_ROOT,
-            output_dir=repo_out_dir,
-        )
+        repo_export = self._repo_export_result
         repo_manifest_files = import_build_manifest.enumerate_import_build_files(REPO_ROOT)
         self.assertEqual(list(repo_export.import_build_files), repo_manifest_files)
         self.assertEqual(repo_export.import_build_count, len(repo_manifest_files))
@@ -1931,11 +1946,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
     def test_actual_repository_export_merges_11_locale_string_catalogs(self) -> None:
         import xml.etree.ElementTree as ET
 
-        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-merged-strings"
-        result = export_sync_branches.export_sync_trees(
-            source_dir=REPO_ROOT,
-            output_dir=out_dir,
-        )
+        result = self._repo_export_result
         exported_strings = sorted(
             p.relative_to(result.import_build_dir).as_posix()
             for p in (result.import_build_dir / "app/src/main/res").glob("values*/strings*.xml")
@@ -1993,11 +2004,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Verify against the real repository: all tracked tools/ci/test_*.py suites and all 12
         # exact baseline/allowlist files export into tests-only, while non-test CI scripts do not.
-        repo_out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-ci-tests"
-        repo_result = export_sync_branches.export_sync_trees(
-            source_dir=REPO_ROOT,
-            output_dir=repo_out,
-        )
+        repo_result = self._repo_export_result
         tracked_ci_tests = sorted(
             rel
             for rel in export_sync_branches.list_source_files(REPO_ROOT)
@@ -2045,11 +2052,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             msg="repository should track at least one tools/ci/*baseline*.json file",
         )
 
-        out_dir = Path(self.enterContext(tempfile.TemporaryDirectory())) / "repo-benchmark-guardrail"
-        result = export_sync_branches.export_sync_trees(
-            source_dir=REPO_ROOT,
-            output_dir=out_dir,
-        )
+        result = self._repo_export_result
         tests_only_set = set(result.tests_only_files)
         import_build_set = set(result.import_build_files)
 
