@@ -21,8 +21,7 @@ internal const val PARCEL_MEDIA_MAX_DIMENSION = 2048
 internal fun normalizeParcelMediaDimension(raw: String): Int = raw.trim().toIntOrNull()?.coerceIn(0, PARCEL_MEDIA_MAX_DIMENSION) ?: 0
 
 // Null/zero and BoM sentinels (IMG_USE_BAKED_*, naming no media/snapshot texture) normalize to null; blank/invisible stay real.
-private fun UUID?.nonNullOrZeroToNull(): UUID? =
-    this?.takeUnless { (it.mostSignificantBits == 0L && it.leastSignificantBits == 0L) || AvatarTextureSlots.isBomSentinel(it) }
+private fun UUID?.nonNullOrZeroToNull(): UUID? = this?.takeUnless { (it.mostSignificantBits == 0L && it.leastSignificantBits == 0L) || AvatarTextureSlots.isBomSentinel(it) }
 
 private fun parseDraftOptionalUuid(raw: String): UUID? = raw.takeIf { it.isNotEmpty() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }.nonNullOrZeroToNull()
 
