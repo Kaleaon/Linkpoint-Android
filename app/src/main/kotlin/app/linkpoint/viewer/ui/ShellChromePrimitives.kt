@@ -1200,8 +1200,29 @@ internal fun shouldCollectShellTelemetry(
     )
     return when (effectiveNavChrome) {
         NavChrome.CYBERPUNK -> compactPolicy.useStartRail
+
         NavChrome.WINAMP_CLASSIC -> true
-        else -> false
+
+        NavChrome.BOTTOM_DOCK,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.TOP_PIVOT,
+        NavChrome.LEFT_RAIL,
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.ORBITAL_HUD,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.PIP_BOY,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.LIQUID_GLASS,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.PSP_XMB,
+        NavChrome.MAC_AQUA,
+        NavChrome.SWISS_GRID,
+        NavChrome.BRUTALIST,
+        NavChrome.SKEUOMORPH,
+        -> false
     }
 }
 
