@@ -404,7 +404,8 @@ fun PeopleHubScreen(host: ViewerHost) {
 
     val dockParentTabsAtBottom = shouldDockPeopleHubParentTabsAtBottom(
         navChrome = LocalLinkpointLayout.current.navChrome,
-        isWide = currentLinkpointWindowClass().useWideRail,
+        useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+        inSplitPane = LocalInSplitCockpitPane.current,
     )
     val imeVisible = rememberImeVisible()
     val renderParentHubTabs: @Composable () -> Unit = {
@@ -489,8 +490,9 @@ fun PeopleHubScreen(host: ViewerHost) {
 
 internal fun shouldDockPeopleHubParentTabsAtBottom(
     navChrome: NavChrome,
-    isWide: Boolean,
-): Boolean = navChrome == NavChrome.PIP_BOY && !isWide
+    useStartRail: Boolean,
+    inSplitPane: Boolean = false,
+): Boolean = navChrome == NavChrome.PIP_BOY && !useStartRail && !inSplitPane
 
 internal fun peopleSubScreenFilterTabTag(screenKey: String, entryId: String): String = when (screenKey) {
     ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_$entryId"
