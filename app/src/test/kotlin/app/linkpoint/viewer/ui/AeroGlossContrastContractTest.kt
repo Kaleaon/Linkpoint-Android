@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.ColorContrast
@@ -15,13 +16,16 @@ import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
+import app.linkpoint.viewer.ui.components.calibrateThemedIconButtonColors
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlContentColor
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
 import app.linkpoint.viewer.ui.components.resolveThemedButtonGlossStyle
+import app.linkpoint.viewer.ui.components.resolveThemedFilledTonalIconButtonColors
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -710,6 +714,87 @@ class AeroGlossContrastContractTest {
 
         assertTrue(
             "Unified button/surface gloss highlight contract failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun glossTabRowAndFilledTonalIconButtonPassWcagAaAcrossAll64Palettes() {
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val highlight = ColorContrast.specularHighlightFor(cs, extra)
+                val tag = "${palette.key}×${pack.key}"
+
+                // 1. resolveThemedTabRowStyle
+                val tabRowStyle = resolveThemedTabRowStyle(look)
+                val tabBase = tabRowStyle.containerColor.copy(alpha = 1f)
+                val tabGlossed = ColorContrast.aeroGlossCompositedSurface(tabBase, highlight)
+                val tabChecks = listOf(
+                    Triple("tabRow.content vs base", tabRowStyle.contentColor, tabBase to ColorContrast.WCAG_AA_TEXT),
+                    Triple("tabRow.content vs glossed", tabRowStyle.contentColor, tabGlossed to ColorContrast.WCAG_AA_TEXT),
+                    Triple("tabRow.unselected vs base", tabRowStyle.unselectedContentColor, tabBase to ColorContrast.WCAG_AA_TEXT),
+                    Triple("tabRow.unselected vs glossed", tabRowStyle.unselectedContentColor, tabGlossed to ColorContrast.WCAG_AA_TEXT),
+                    Triple("tabRow.divider vs base", tabRowStyle.dividerColor, tabBase to ColorContrast.WCAG_AA_CHROME),
+                    Triple("tabRow.divider vs glossed", tabRowStyle.dividerColor, tabGlossed to ColorContrast.WCAG_AA_CHROME),
+                )
+                for ((label, fg, bgAndMin) in tabChecks) {
+                    val ratio = ColorContrast.contrastRatio(fg, bgAndMin.first)
+                    if (ratio < bgAndMin.second - 0.01) {
+                        failures += "$tag $label ${"%.2f".format(ratio)}:1 < ${bgAndMin.second}:1"
+                    }
+                }
+
+                // 2. resolveThemedFilledTonalIconButtonColors (default tonal icon button)
+                val defaultTonal = resolveThemedFilledTonalIconButtonColors(look, cs)
+                val defaultTonalBase = defaultTonal.containerColor.copy(alpha = 1f)
+                val defaultTonalGlossed = ColorContrast.aeroGlossCompositedSurface(defaultTonalBase, highlight)
+                val defaultTonalBaseRatio = ColorContrast.contrastRatio(defaultTonal.contentColor, defaultTonalBase)
+                val defaultTonalGlossedRatio = ColorContrast.contrastRatio(defaultTonal.contentColor, defaultTonalGlossed)
+                if (defaultTonalBaseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag defaultTonalIconButton vs base ${"%.2f".format(defaultTonalBaseRatio)}:1 < 4.5:1"
+                }
+                if (defaultTonalGlossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag defaultTonalIconButton vs glossed ${"%.2f".format(defaultTonalGlossedRatio)}:1 < 4.5:1"
+                }
+
+                // 3. calibrateThemedIconButtonColors (custom filled tonal icon buttons)
+                for ((name, container, content) in listOf(
+                    Triple("primaryContainer", cs.primaryContainer, cs.onPrimaryContainer),
+                    Triple("errorContainer", cs.errorContainer, cs.onErrorContainer),
+                    Triple("secondaryContainer", cs.secondaryContainer, cs.onSecondaryContainer),
+                )) {
+                    val calibrated = calibrateThemedIconButtonColors(
+                        colors = IconButtonColors(
+                            containerColor = container,
+                            contentColor = content,
+                            disabledContainerColor = Color.Unspecified,
+                            disabledContentColor = Color.Unspecified,
+                        ),
+                        isFilledTonal = true,
+                        look = look,
+                        colorScheme = cs,
+                    )
+                    val customBase = calibrated.containerColor.copy(alpha = 1f)
+                    val customGlossed = ColorContrast.aeroGlossCompositedSurface(customBase, highlight)
+                    val customBaseRatio = ColorContrast.contrastRatio(calibrated.contentColor, customBase)
+                    val customGlossedRatio = ColorContrast.contrastRatio(calibrated.contentColor, customGlossed)
+                    if (customBaseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag calibrateThemedIconButtonColors($name) vs base ${"%.2f".format(customBaseRatio)}:1 < 4.5:1"
+                    }
+                    if (customGlossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag calibrateThemedIconButtonColors($name) vs glossed ${"%.2f".format(customGlossedRatio)}:1 < 4.5:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Gloss tab row & filled tonal icon button WCAG AA contrast failures:\n" + failures.joinToString("\n"),
             failures.isEmpty(),
         )
     }

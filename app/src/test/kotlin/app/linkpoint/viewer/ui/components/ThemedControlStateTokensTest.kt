@@ -469,8 +469,19 @@ class ThemedControlStateTokensTest {
                     colorScheme = cs,
                     stateTokens = tokens,
                 )
-                if (calibratedTonalIcon.containerColor != cs.errorContainer || calibratedTonalIcon.contentColor != cs.onErrorContainer) {
-                    failures += "$ctx filled tonal icon enabled colors were altered"
+                if (calibratedTonalIcon.containerColor != cs.errorContainer) {
+                    failures += "$ctx filled tonal icon enabled containerColor was altered"
+                }
+                if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                    val base = cs.errorContainer.copy(alpha = 1f)
+                    val glossed = ColorContrast.aeroGlossCompositedSurface(base, glossHighlight)
+                    if (ColorContrast.contrastRatio(calibratedTonalIcon.contentColor, base) < ColorContrast.WCAG_AA_TEXT ||
+                        ColorContrast.contrastRatio(calibratedTonalIcon.contentColor, glossed) < ColorContrast.WCAG_AA_TEXT
+                    ) {
+                        failures += "$ctx GLOSS filled tonal icon custom contentColor failed WCAG_AA_TEXT"
+                    }
+                } else if (calibratedTonalIcon.contentColor != cs.onErrorContainer) {
+                    failures += "$ctx non-gloss filled tonal icon enabled contentColor was altered"
                 }
                 if (calibratedTonalIcon.disabledContainerColor.alpha != 1f ||
                     ColorContrast.contrastRatio(calibratedTonalIcon.disabledContentColor, calibratedTonalIcon.disabledContainerColor) < ColorContrast.WCAG_AA_CHROME
