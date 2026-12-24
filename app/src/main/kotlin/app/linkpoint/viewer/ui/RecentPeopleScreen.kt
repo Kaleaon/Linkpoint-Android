@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
@@ -567,7 +566,7 @@ private fun RecentPeopleControlsHeader(
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(option.labelRes)) },
                             leadingIcon = if (sortOrder == option) {
-                                { Icon(Icons.Filled.Check, contentDescription = null) }
+                                { Icon(LinkpointIcons.Status.Confirm, contentDescription = null) }
                             } else {
                                 null
                             },
@@ -1065,7 +1064,7 @@ internal fun PeopleSearchResultRow(
                     PeopleSearchRelationship.FRIEND -> {
                         ThemedStatusBadge(
                             label = friendBadgeLabel,
-                            icon = Icons.Filled.Check,
+                            icon = LinkpointIcons.Status.Confirm,
                             tone = StatusBadgeTone.POSITIVE,
                             stateDescriptionText = friendBadgeLabel,
                             modifier = Modifier.testTag("grid_search_people_relationship_${person.agentId}"),
