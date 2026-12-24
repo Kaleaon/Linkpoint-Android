@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -209,7 +211,10 @@ internal fun DesktopWorkspaceShell(
         var topBarHeightPx by remember { mutableIntStateOf(0) }
         var bottomBarHeightPx by remember { mutableIntStateOf(0) }
         val topOverlayInsetDp = with(density) { topBarHeightPx.toDp() }
-        val bottomOverlayInsetDp = with(density) { bottomBarHeightPx.toDp() }
+        val taskbarChromeHeightDp = with(density) { bottomBarHeightPx.toDp() }
+        val uncoveredBottomSafeAreaPx = (safeAreaChromeInsets().getBottom(density) - WindowInsets.ime.getBottom(density))
+            .coerceAtLeast(0)
+        val bottomOverlayInsetDp = with(density) { (bottomBarHeightPx + uncoveredBottomSafeAreaPx).toDp() }
 
         val topInsetReporter = LocalShellTopOverlayInsetReporter.current
         DisposableEffect(topInsetReporter, topOverlayInsetDp) {
@@ -278,7 +283,7 @@ internal fun DesktopWorkspaceShell(
 
             val snackbarWindowInsets = safeSnackbarInsets()
                 .only(WindowInsetsSides.Bottom)
-                .union(WindowInsets(bottom = bottomOverlayInsetDp))
+                .add(WindowInsets(bottom = taskbarChromeHeightDp))
                 .union(safeAreaChromeInsets().only(WindowInsetsSides.Horizontal))
             LinkpointSnackbarHost(
                 hostState = state.snack,
@@ -299,9 +304,18 @@ internal fun DesktopWorkspaceShell(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .onSizeChanged { bottomBarHeightPx = it.height },
+                    .safeBottomBarOrImePadding(),
             ) {
-                DesktopTaskbar(state = state)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { bottomBarHeightPx = it.height },
+                ) {
+                    DesktopTaskbar(
+                        state = state,
+                        applyBottomInsets = false,
+                    )
+                }
             }
         }
         return
@@ -958,6 +972,7 @@ internal fun DesktopTaskbar(
     state: ShellChromeState,
     modifier: Modifier = Modifier,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
+    applyBottomInsets: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val desktop = state.desktopChrome
@@ -1049,7 +1064,7 @@ internal fun DesktopTaskbar(
     val outerDockModifier = if (isFloatingDock) {
         modifier
             .fillMaxWidth()
-            .safeBottomBarOrImePadding()
+            .then(if (applyBottomInsets) Modifier.safeBottomBarOrImePadding() else Modifier)
             .padding(
                 start = floatingDockHorizontalMargin,
                 end = floatingDockHorizontalMargin,
