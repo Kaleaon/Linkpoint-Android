@@ -196,6 +196,10 @@
     <string name="automation_trigger_thermal">温控</string>
     <string name="automation_undo_button">撤销</string>
     <string name="automation_update_step_button">更新步骤</string>
+    <string name="block_keypad_bounds_max_error">数值不能超过 %1$s</string>
+    <string name="block_keypad_bounds_min_error">数值不能小于 %1$s</string>
+    <string name="block_keypad_bounds_range_error">请输入 %1$s 至 %2$s 之间的数值</string>
+    <string name="block_keypad_clear_value_cd">清除数值</string>
     <string name="bom_layer_channel_clear_local_preview">清除预览</string>
     <string name="bom_layer_channel_local_preview_active">本地预览已启用（L$0，仅客户端）</string>
     <string name="bom_layer_sketch_bom">绘制 BoM</string>

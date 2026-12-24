@@ -198,6 +198,10 @@
     <string name="automation_trigger_thermal">Térmico</string>
     <string name="automation_undo_button">Desfazer</string>
     <string name="automation_update_step_button">Atualizar etapa</string>
+    <string name="block_keypad_bounds_max_error">O valor não pode exceder %1$s</string>
+    <string name="block_keypad_bounds_min_error">O valor deve ser pelo menos %1$s</string>
+    <string name="block_keypad_bounds_range_error">Digite um valor entre %1$s e %2$s</string>
+    <string name="block_keypad_clear_value_cd">Limpar valor</string>
     <string name="bom_layer_channel_clear_local_preview">Limpar prévia</string>
     <string name="bom_layer_channel_local_preview_active">Prévia local ativa (L$0, apenas cliente)</string>
     <string name="bom_layer_sketch_bom">Rascunhar BoM</string>

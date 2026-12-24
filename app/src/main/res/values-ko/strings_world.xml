@@ -196,6 +196,10 @@
     <string name="automation_trigger_thermal">발열 제한</string>
     <string name="automation_undo_button">실행 취소</string>
     <string name="automation_update_step_button">단계 업데이트</string>
+    <string name="block_keypad_bounds_max_error">값은 %1$s을(를) 초과할 수 없습니다</string>
+    <string name="block_keypad_bounds_min_error">값은 최소 %1$s 이상이어야 합니다</string>
+    <string name="block_keypad_bounds_range_error">%1$s에서 %2$s 사이의 값을 입력하세요</string>
+    <string name="block_keypad_clear_value_cd">값 지우기</string>
     <string name="bom_layer_channel_clear_local_preview">미리보기 지우기</string>
     <string name="bom_layer_channel_local_preview_active">로컬 미리보기 활성 (L$0, 클라이언트 전용)</string>
     <string name="bom_layer_sketch_bom">BoM 스케치</string>
