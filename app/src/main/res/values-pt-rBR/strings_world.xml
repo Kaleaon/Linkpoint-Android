@@ -990,6 +990,10 @@
     <string name="world_action_status_friend_request_sent">Solicitação de amizade enviada</string>
     <string name="world_action_status_move_to_trash_sent">Solicitação de mover para a lixeira enviada</string>
     <string name="world_action_status_no_textures_to_refresh">Nenhuma textura para atualizar</string>
+    <string name="world_action_status_resident_ejected">%1$s expulso da parcela</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s expulso e banido da parcela</string>
+    <string name="world_action_status_resident_frozen">%1$s congelado na parcela</string>
+    <string name="world_action_status_resident_unfrozen">%1$s descongelado na parcela</string>
     <string name="world_action_status_return_sent">Solicitação de devolução enviada</string>
     <string name="world_action_status_take_copy_sent">Solicitação de pegar cópia enviada</string>
     <string name="world_action_status_take_sent">Solicitação de pegar enviada</string>
@@ -1589,7 +1593,10 @@
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Etapa %1$d de %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Espaço livre insuficiente no dispositivo para colocar esta construção do Studio na fila offline.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Enfileirar para sincronizar</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Limite de armazenamento de construções do Studio na fila atingido. Sincronize ou descarte construções na fila para liberar espaço.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Não foi possível preparar esta construção do Studio para sincronização offline.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" enfileirado na caixa de saída para sincronizar ao reconectar.</string>
     <string name="world_build_rez_studio_plan_quote_button">Cotar taxas de envio</string>
     <string name="world_build_rez_studio_plan_quote_error">Não foi possível cotar as taxas de envio: %1$s</string>

@@ -990,6 +990,10 @@
     <string name="world_action_status_friend_request_sent">Demande d\'ami envoyée</string>
     <string name="world_action_status_move_to_trash_sent">Déplacement vers la corbeille demandé</string>
     <string name="world_action_status_no_textures_to_refresh">Aucune texture à actualiser</string>
+    <string name="world_action_status_resident_ejected">%1$s expulsé de la parcelle</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s expulsé et banni de la parcelle</string>
+    <string name="world_action_status_resident_frozen">%1$s gelé sur la parcelle</string>
+    <string name="world_action_status_resident_unfrozen">%1$s dégelé sur la parcelle</string>
     <string name="world_action_status_return_sent">Demande de renvoi envoyée</string>
     <string name="world_action_status_take_copy_sent">Demande de prise de copie envoyée</string>
     <string name="world_action_status_take_sent">Demande de prise envoyée</string>
@@ -1589,7 +1593,10 @@
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Étape %1$d sur %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Espace de stockage libre insuffisant sur l\'appareil pour mettre en file cette construction Studio hors ligne.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Mettre en file</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Limite de stockage atteinte pour les constructions Studio en file. Synchronisez ou supprimez des constructions en file pour libérer de l\'espace.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Impossible de préparer cette construction Studio pour la synchronisation hors ligne.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" mis en file dans la boîte d\'envoi pour synchronisation à la reconnexion.</string>
     <string name="world_build_rez_studio_plan_quote_button">Estimer les frais d\'importation</string>
     <string name="world_build_rez_studio_plan_quote_error">Impossible d\'estimer les frais d\'importation : %1$s</string>
