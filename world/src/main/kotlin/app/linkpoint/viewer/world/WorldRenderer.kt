@@ -2582,6 +2582,9 @@ class WorldRenderer(
 
     private var activeTouchController: ViewportTouchController? = null
 
+    @Volatile
+    private var viewportTouchSuppressed: Boolean = false
+
     @Volatile override var onWorldSecondaryPick: ((PickHit) -> Unit)? = null
 
     private val _hoveredWorldTarget = MutableStateFlow<ViewportHoverTarget?>(null)
@@ -4272,7 +4275,9 @@ class WorldRenderer(
         sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
         sv.virtualNodeClickHandler = { node, width, height -> handleVirtualNodeClick(node, width, height) }
         activeTouchController?.dispatchCancel()
-        val touchController = createTouchController()
+        val touchController = createTouchController().apply {
+            setTouchInputSuppressed(viewportTouchSuppressed)
+        }
         activeTouchController = touchController
         sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
         sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
@@ -4285,6 +4290,15 @@ class WorldRenderer(
             activeTouchController?.dispatchCancel()
         } else {
             val _ = mainHandler.post { activeTouchController?.dispatchCancel() }
+        }
+    }
+
+    override fun setViewportTouchSuppressed(suppressed: Boolean) {
+        viewportTouchSuppressed = suppressed
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            activeTouchController?.setTouchInputSuppressed(suppressed)
+        } else {
+            val _ = mainHandler.post { activeTouchController?.setTouchInputSuppressed(viewportTouchSuppressed) }
         }
     }
 
