@@ -2818,6 +2818,9 @@
     <string name="world_map_jump_go">移動</string>
     <string name="world_map_jump_grid_x">グリッド X（0–65535）</string>
     <string name="world_map_jump_grid_y">グリッド Y（0–65535）</string>
+    <string name="world_map_jump_to_coordinates">座標 &lt;%1$d, %2$d, %3$d&gt; に移動</string>
+    <string name="world_map_jump_to_coordinates_current_region">現在のリージョン · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">選択中のリージョン · %1$s</string>
     <string name="world_map_landmark_create_failed">ランドマークを作成できませんでした</string>
     <string name="world_map_landmark_created_inventory">インベントリにランドマークを作成しました</string>
     <string name="world_map_landmark_saved_pinned">ランドマークを保存してお気に入りに固定しました</string>

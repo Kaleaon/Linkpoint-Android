@@ -313,6 +313,7 @@ internal fun ShapeXmlImportPreviewSheet(
         title = stringResource(R.string.settings_outfits_appearance_xml_import_preview_title),
         closeTestTag = "shape_import_preview_close",
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_xml_import_close_cd),
+        scrollableBody = false,
         modifier = Modifier.testTag("shape_import_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {

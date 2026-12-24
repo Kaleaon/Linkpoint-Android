@@ -24,6 +24,7 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.PromotionDispatchStatus
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
@@ -3126,6 +3127,15 @@ class ViewerSession(
 
     /** Live friend map tracking state from `FindAgent` (Low 256), or null when no friend is tracked. */
     val trackedFriendLocation: StateFlow<TrackedFriendLocation?> = _trackedFriendLocation
+    private val friendLocationsLock = Any()
+    private val friendLocationsBacking = LinkedHashMap<UUID, TrackedFriendLocation>(64, 0.75f, true)
+    private val friendLocationLastQueriedMs = LinkedHashMap<UUID, Long>(64, 0.75f, true)
+    private var lastAutoFindAgentBatchMs: Long = 0L
+    private val _friendLocations = MutableStateFlow<Map<UUID, TrackedFriendLocation>>(emptyMap())
+
+    /** Bounded per-friend live location cache populated by `FindAgent` (Low 256) replies. */
+    val friendLocations: StateFlow<Map<UUID, TrackedFriendLocation>> = _friendLocations.asStateFlow()
+    internal var maxFriendLocationCacheEntries: Int = MAX_FRIEND_LOCATION_CACHE_ENTRIES
     private val _terrainVersion = MutableStateFlow(0)
 
     /** Monotonic terrain version updated whenever `LayerData` heightmap patches arrive or reset. */
@@ -9364,6 +9374,7 @@ class ViewerSession(
                     list.map { f -> if (f.id in m.ids) f.copy(online = m.online) else f }
                 }
                 if (!m.online) {
+                    pruneFriendLocations(m.ids)
                     _trackedFriendLocation.update { tracked ->
                         if (tracked != null && tracked.friendId in m.ids) {
                             tracked.copy(
@@ -9385,8 +9396,9 @@ class ViewerSession(
             is Incoming.FindAgent -> {
                 val self = agentIdBacking
                 if (self == null || m.hunterId == Messages.NULL_UUID || m.hunterId == self) {
+                    val friendEntry = _friends.value.firstOrNull { it.id == m.preyId }
                     val friendName = names[m.preyId]
-                        ?: _friends.value.firstOrNull { it.id == m.preyId }?.name
+                        ?: friendEntry?.name
                         ?: _trackedFriendLocation.value?.takeIf { it.friendId == m.preyId }?.friendName
                     val tracked = TrackedFriendLocation.fromFindAgentReply(
                         friendId = m.preyId,
@@ -9395,9 +9407,17 @@ class ViewerSession(
                         globalY = m.globalY,
                         updatedAtMs = System.currentTimeMillis(),
                     )
-                    _trackedFriendLocation.value = tracked
+                    val allowCache = friendEntry == null ||
+                        (friendEntry.online != false && (friendEntry.rightsHas and FriendRights.MAP) != 0)
+                    updateFriendLocationFromReply(tracked, allowCache = allowCache)
+                    if (_trackedFriendLocation.value?.friendId == m.preyId) {
+                        _trackedFriendLocation.value = tracked
+                    }
                     if (tracked.status == TrackedFriendLocation.Status.LOCATED && _state.value == ConnectionState.CONNECTED) {
-                        requestMapBlocks(tracked.gridX, tracked.gridX, tracked.gridY, tracked.gridY)
+                        val hasBlock = mapBlocksBacking[tracked.gridX to tracked.gridY]?.name?.isNotBlank() == true
+                        if (!hasBlock) {
+                            requestMapBlocks(tracked.gridX, tracked.gridX, tracked.gridY, tracked.gridY)
+                        }
                     }
                 }
             }
@@ -10205,12 +10225,14 @@ class ViewerSession(
                 val exId = m.exFriendId
                 val exName = names[exId] ?: _friends.value.firstOrNull { it.id == exId }?.name ?: "Resident"
                 // Clear dependent tracking state before publishing friend removal.
+                pruneFriendLocations(listOf(exId))
                 _trackedFriendLocation.update { tracked -> if (tracked?.friendId == exId) null else tracked }
                 _friends.update { list -> list.filterNot { it.id == exId } }
                 system("Friendship with $exName ended")
             }
 
             is Incoming.ChangeUserRights -> {
+                val revokedMapIds = ArrayList<UUID>()
                 _friends.update { list ->
                     list.map { f ->
                         var given = f.rightsGiven
@@ -10225,7 +10247,28 @@ class ViewerSession(
                                 given = mask
                             }
                         }
+                        if ((f.rightsHas and FriendRights.MAP) != 0 && (has and FriendRights.MAP) == 0) {
+                            val _ = revokedMapIds.add(f.id)
+                        }
                         if (given != f.rightsGiven || has != f.rightsHas) f.copy(rightsGiven = given, rightsHas = has) else f
+                    }
+                }
+                if (revokedMapIds.isNotEmpty()) {
+                    pruneFriendLocations(revokedMapIds)
+                    _trackedFriendLocation.update { tracked ->
+                        if (tracked != null && tracked.friendId in revokedMapIds) {
+                            tracked.copy(
+                                status = TrackedFriendLocation.Status.UNAVAILABLE,
+                                globalX = 0.0,
+                                globalY = 0.0,
+                                gridX = 0,
+                                gridY = 0,
+                                regionHandle = 0L,
+                                updatedAtMs = System.currentTimeMillis(),
+                            )
+                        } else {
+                            tracked
+                        }
                     }
                 }
             }
@@ -10999,6 +11042,8 @@ class ViewerSession(
         requireConnected()
         val friendName = names[friendId] ?: _friends.value.firstOrNull { it.id == friendId }?.name ?: "friend"
         circuit!!.send(Messages.terminateFriendship(agentId, sessionId, friendId))
+        pruneFriendLocations(listOf(friendId))
+        _trackedFriendLocation.update { tracked -> if (tracked?.friendId == friendId) null else tracked }
         _friends.update { list -> list.filterNot { it.id == friendId } }
         system("Removed $friendName from Friends")
     }
@@ -11034,6 +11079,101 @@ class ViewerSession(
     /** Clear any active friend beacon / tracking state on the world map. */
     fun clearTrackedFriendLocation() {
         _trackedFriendLocation.value = null
+    }
+
+    /**
+     * Send throttled `FindAgent` (Low 256) queries for visible online friends in [candidateIds] who
+     * have granted [FriendRights.MAP]. Enforces a bounded batch size, a minimum batch interval, and
+     * a per-friend staleness TTL so large friend lists do not flood the simulator UDP circuit.
+     *
+     * @return the number of `FindAgent` packets actually sent in this call.
+     */
+    fun requestFriendLocations(candidateIds: Collection<UUID>): Int {
+        if (_state.value != ConnectionState.CONNECTED) return 0
+        val activeCircuit = circuit ?: return 0
+        val self = agentIdBacking ?: return 0
+        if (candidateIds.isEmpty()) return 0
+
+        val nowMs = monotonicClock()
+        val friendsById = _friends.value.associateBy { it.id }
+        val toSend = ArrayList<UUID>(AUTO_FIND_AGENT_MAX_BATCH_SIZE)
+
+        synchronized(friendLocationsLock) {
+            if (lastAutoFindAgentBatchMs != 0L && nowMs - lastAutoFindAgentBatchMs < AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS) {
+                return 0
+            }
+            val seen = HashSet<UUID>(candidateIds.size)
+            for (friendId in candidateIds) {
+                if (toSend.size >= AUTO_FIND_AGENT_MAX_BATCH_SIZE) break
+                if (!seen.add(friendId)) continue
+                if (friendId == self) continue
+                val friend = friendsById[friendId] ?: continue
+                if (friend.online != true || (friend.rightsHas and FriendRights.MAP) == 0) continue
+                val lastQueried = friendLocationLastQueriedMs[friendId]
+                if (lastQueried != null && nowMs - lastQueried < FRIEND_LOCATION_STALE_TTL_MS) continue
+                val _ = friendLocationLastQueriedMs.put(friendId, nowMs)
+                val _ = toSend.add(friendId)
+            }
+            if (toSend.isNotEmpty()) {
+                lastAutoFindAgentBatchMs = nowMs
+                val maxTrackedTimestamps = (maxFriendLocationCacheEntries * 2).coerceAtLeast(16)
+                while (friendLocationLastQueriedMs.size > maxTrackedTimestamps) {
+                    val eldestKey = friendLocationLastQueriedMs.entries.iterator().next().key
+                    val _ = friendLocationLastQueriedMs.remove(eldestKey)
+                }
+            }
+        }
+
+        for (friendId in toSend) {
+            activeCircuit.send(Messages.findAgent(self, friendId))
+        }
+        return toSend.size
+    }
+
+    private fun updateFriendLocationFromReply(tracked: TrackedFriendLocation, allowCache: Boolean) {
+        val snapshot = synchronized(friendLocationsLock) {
+            if (tracked.status == TrackedFriendLocation.Status.LOCATED && allowCache) {
+                val _ = friendLocationsBacking.put(tracked.friendId, tracked)
+                val cap = maxFriendLocationCacheEntries.coerceAtLeast(1)
+                while (friendLocationsBacking.size > cap) {
+                    val eldestKey = friendLocationsBacking.entries.iterator().next().key
+                    val _ = friendLocationsBacking.remove(eldestKey)
+                }
+                LinkedHashMap(friendLocationsBacking)
+            } else {
+                val removed = friendLocationsBacking.remove(tracked.friendId)
+                if (removed != null) LinkedHashMap(friendLocationsBacking) else null
+            }
+        }
+        if (snapshot != null) {
+            _friendLocations.value = snapshot
+        }
+    }
+
+    private fun pruneFriendLocations(friendIds: Collection<UUID>) {
+        if (friendIds.isEmpty()) return
+        val snapshot = synchronized(friendLocationsLock) {
+            var changed = false
+            for (friendId in friendIds) {
+                val _ = friendLocationLastQueriedMs.remove(friendId)
+                if (friendLocationsBacking.remove(friendId) != null) {
+                    changed = true
+                }
+            }
+            if (changed) LinkedHashMap(friendLocationsBacking) else null
+        }
+        if (snapshot != null) {
+            _friendLocations.value = snapshot
+        }
+    }
+
+    private fun clearFriendLocations() {
+        synchronized(friendLocationsLock) {
+            friendLocationsBacking.clear()
+            friendLocationLastQueriedMs.clear()
+            lastAutoFindAgentBatchMs = 0L
+        }
+        _friendLocations.value = emptyMap()
     }
 
     /** Set the resident's Home location to the current region & position (`SetStartLocationRequest`, Low 324). */
@@ -31839,11 +31979,11 @@ class ViewerSession(
     fun promoteLocalTextureToServerAsset(
         localTextureId: UUID,
         serverAssetId: UUID,
-    ): Int {
+    ): PromotionDispatchStatus {
         val promotions = localTextures.promoteTexture(localTextureId, serverAssetId)
-        if (promotions.isEmpty()) return 0
+        if (promotions.isEmpty()) return PromotionDispatchStatus.of(boundPrims = 0, dispatchedPrims = 0)
         val byObject = promotions.groupBy { it.localId }
-        var updatedObjects = 0
+        var dispatchedObjects = 0
         for ((objLocalId, facePromotions) in byObject) {
             val obj = scene.get(objLocalId) ?: continue
             val te = obj.textures ?: TextureEntry(
@@ -31865,12 +32005,17 @@ class ViewerSession(
             val updatedTe = TextureEntry(default = nextDefault, faces = updatedFaces)
             if (_state.value == ConnectionState.CONNECTED && circuit != null) {
                 updateObjectTextureEntry(objLocalId, updatedTe)
+                dispatchedObjects += 1
             } else {
+                // Local-only preview update: not dispatched to the simulator, so it
+                // must not count toward a promoted-on-the-grid claim.
                 scene.updateObjectLocal(objLocalId) { it.copy(textures = updatedTe) }
             }
-            updatedObjects += 1
         }
-        return updatedObjects
+        return PromotionDispatchStatus.of(
+            boundPrims = byObject.size,
+            dispatchedPrims = dispatchedObjects,
+        )
     }
 
     /**
@@ -39339,6 +39484,7 @@ class ViewerSession(
         mapItemLastRequestedMs.clear()
         landmarkResolutionInFlight.clear()
         _trackedFriendLocation.value = null
+        clearFriendLocations()
         pendingMapNameTarget = null
         mapBlockRequestActiveUntilMs = 0L
         synchronized(mapSearchLock) {
@@ -39510,11 +39656,17 @@ class ViewerSession(
 
     @Volatile private var bodyYaw = 0f
 
+    private val headingTracker = ThrottledHeadingTracker(
+        initialYawRadians = bodyYaw,
+        monotonicClock = monotonicClock,
+    )
+
     @Volatile private var lastAutoPilotEmittedYaw = Float.NaN
 
     private fun applySessionBodyYaw(yawRadians: Float) {
         val wrapped = CameraRig.wrapAngle(yawRadians)
         bodyYaw = wrapped
+        val _ = headingTracker.update(wrapped, force = true)
         val _ = _forcedYawEvents.tryEmit(wrapped)
     }
 
@@ -39646,6 +39798,12 @@ class ViewerSession(
 
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw
+
+    /**
+     * Throttled north-up integer compass heading (`0..359`, `0` = North, `90` = East), updated
+     * only when the rounded degree changes and at most once per 100 ms.
+     */
+    val headingDegrees: StateFlow<Int?> get() = headingTracker.headingDegrees
 
     /**
      * Push the latest renderer camera pose (lock-free, safe to invoke from the 60 FPS render
@@ -40227,6 +40385,7 @@ class ViewerSession(
                     (yawDelta < 0f && scriptCtrl.isBlocked(AgentControl.YAW_NEG))
                 if (!seated && !groundSitting && !yawBlocked) {
                     bodyYaw = yaw
+                    val _ = headingTracker.update(yaw)
                 }
                 nextFlags != prevFlags || bodyYaw != prevBodyYaw
             }
@@ -40337,6 +40496,7 @@ class ViewerSession(
             controlFlags = flags
             if (!turnBlocked) {
                 bodyYaw = yaw
+                val _ = headingTracker.update(yaw)
             }
             val clearPosture = effectiveFly || seated || groundSitting
             _locomotion.update { cur ->
@@ -40947,6 +41107,10 @@ class ViewerSession(
         internal const val MAX_AUTO_SCRIPT_RUNNING_QUERIES = 32
         internal const val SCRIPT_RUNNING_QUERY_BATCH_SIZE = 8
         internal const val SCRIPT_RUNNING_QUERY_BATCH_DELAY_MS = 50L
+        const val MAX_FRIEND_LOCATION_CACHE_ENTRIES = 256
+        const val FRIEND_LOCATION_STALE_TTL_MS = 30_000L
+        const val AUTO_FIND_AGENT_MAX_BATCH_SIZE = 4
+        const val AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS = 2_000L
         internal const val MUTE_XFER_TIMEOUT_MS = 10_000L
         internal const val MAX_ACTIVE_MUTE_XFERS = 8
         internal const val MAX_TASK_INVENTORY_XFER_BYTES = 4 * 1024 * 1024

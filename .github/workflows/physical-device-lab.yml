@@ -478,8 +478,8 @@ jobs:
           REFRESH_BASELINES: ${{ inputs.refresh_baselines || false }}
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '15' }}
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '35' }}
-          DEVICE_MODEL: ${{ needs.ftl-instrumentation.outputs.device_model || inputs.device_model || 'panther' }}
-          DEVICE_OS_VERSION: ${{ needs.ftl-instrumentation.outputs.device_os_version || inputs.device_os_version || '34' }}
+          DEVICE_MODEL: ${{ needs.ftl-instrumentation.outputs.device_model }}
+          DEVICE_OS_VERSION: ${{ needs.ftl-instrumentation.outputs.device_os_version }}
         run: |
           set -euo pipefail
           TIMESTAMP_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -488,6 +488,10 @@ jobs:
           PSS_SOAK_ARGS=()
           THERMAL_ARGS=()
           if [ "${REFRESH_BASELINES}" = "true" ]; then
+            if [ -z "${DEVICE_MODEL}" ] || [ -z "${DEVICE_OS_VERSION}" ]; then
+              echo "::error::Missing validated physical device identity for candidate provenance."
+              exit 1
+            fi
             PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json)
             THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json)
           fi
@@ -755,7 +759,7 @@ jobs:
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '35' }}
           P95_SOFT_THRESHOLD_PCT: ${{ inputs.p95_soft_threshold_pct || '25' }}
           P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '60' }}
-          MIN_SAMPLES: ${{ inputs.refresh_baselines && inputs.min_samples || '5' }}
+          MIN_SAMPLES: ${{ inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
           BENCHMARK_ARGS=()
@@ -785,6 +789,7 @@ jobs:
               --require-commit \
               --require-run-provenance \
               --require-max-spread \
+              --require-renderer-trace-baselines \
               "${CANDIDATE_ALIGNMENT_ARGS[@]}"
           elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
             echo "::error::Expected candidate macrobenchmark baseline artifact in refresh_baselines=true mode."
