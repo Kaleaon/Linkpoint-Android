@@ -528,6 +528,17 @@ fun ThemedButton(
         else -> resolvedColors
     }
 
+    val effectiveFilledBorder = if (applyRetroBevel && border?.brush is SolidColor) {
+        null
+    } else {
+        border ?: resolveThemedFilledButtonBorder(
+            enabled = enabled,
+            isRetroBevel = isRetroBevel,
+            look = look,
+            stateTokens = stateTokens,
+        )
+    }
+
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         when (variant) {
             ThemedButtonVariant.PRIMARY -> Button(
@@ -536,12 +547,7 @@ fun ThemedButton(
                 enabled = enabled,
                 shape = resolvedShape,
                 colors = effectiveColors,
-                border = border ?: resolveThemedFilledButtonBorder(
-                    enabled = enabled,
-                    isRetroBevel = isRetroBevel,
-                    look = look,
-                    stateTokens = stateTokens,
-                ),
+                border = effectiveFilledBorder,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
@@ -553,12 +559,7 @@ fun ThemedButton(
                 enabled = enabled,
                 shape = resolvedShape,
                 colors = effectiveColors,
-                border = border ?: resolveThemedFilledButtonBorder(
-                    enabled = enabled,
-                    isRetroBevel = isRetroBevel,
-                    look = look,
-                    stateTokens = stateTokens,
-                ),
+                border = effectiveFilledBorder,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
                 content = content,
@@ -2812,6 +2813,7 @@ internal fun resolveThemedSurfaceStyle(
     elevation: Dp? = null,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
+    allowSurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
 ): ThemedSurfaceStyle {
     val resolvedShape = shape ?: when (role) {
@@ -2864,6 +2866,8 @@ internal fun resolveThemedSurfaceStyle(
         useDefaultBorder = useDefaultBorder,
         border = border,
         allowRuleBorderRouting = allowRuleBorderRouting,
+        containerColor = resolvedContainer,
+        allowSurfaceTreatment = allowSurfaceTreatment,
     )
     val effectiveBorder = if (suppressCallerBorder) {
         null
@@ -3503,12 +3507,16 @@ internal fun resolveThemedBorderSpec(
     shape: Shape? = null,
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
     enforceContrast: Boolean = true,
-): ThemedBorderSpec = ThemedBorderSpec(
-    width = width ?: look.controlBorderWidth,
-    color = color?.let { look.resolveInteractiveBorderColor(it, enforceContrast = enforceContrast) }
-        ?: look.controlBorder,
-    shape = shape ?: resolveThemedBorderShape(look, role),
-)
+    allowOnRetroBevel: Boolean = false,
+): ThemedBorderSpec {
+    val suppressForRetroBevel = !allowOnRetroBevel && look.usesRetroBevelChrome()
+    return ThemedBorderSpec(
+        width = if (suppressForRetroBevel) 0.dp else (width ?: look.controlBorderWidth),
+        color = color?.let { look.resolveInteractiveBorderColor(it, enforceContrast = enforceContrast) }
+            ?: look.controlBorder,
+        shape = shape ?: resolveThemedBorderShape(look, role),
+    )
+}
 
 /**
  * Draws a look-driven border reading [LocalLinkpointLook.current] border width
@@ -3516,6 +3524,10 @@ internal fun resolveThemedBorderSpec(
  * and semantic shape ([ThemedSurfaceRole]) unless explicitly overridden.
  * Translucent active border colors are clamped to at least `3.0:1` unless [enforceContrast] is
  * `false` (for WCAG-exempt disabled states).
+ *
+ * When [ResolvedLook.usesRetroBevelChrome] is true (Win95 Classic / Winamp Classic),
+ * flat solid strokes are suppressed so 3D bevel frames remain unobstructed unless
+ * [allowOnRetroBevel] is explicitly set to `true` for standalone non-beveled frames.
  */
 @Composable
 fun Modifier.themedBorder(
@@ -3524,6 +3536,7 @@ fun Modifier.themedBorder(
     shape: Shape? = null,
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
     enforceContrast: Boolean = true,
+    allowOnRetroBevel: Boolean = false,
 ): Modifier {
     val spec = resolveThemedBorderSpec(
         look = LocalLinkpointLook.current,
@@ -3532,6 +3545,7 @@ fun Modifier.themedBorder(
         shape = shape,
         role = role,
         enforceContrast = enforceContrast,
+        allowOnRetroBevel = allowOnRetroBevel,
     )
     return if (spec.width > 0.dp) {
         this.border(width = spec.width, color = spec.color, shape = spec.shape)
@@ -3546,6 +3560,9 @@ fun Modifier.themedBorder(
  * ([ThemedSurfaceRole]) unless [shape] is explicitly provided.
  * Translucent active border colors are clamped to at least `3.0:1` unless [enforceContrast] is
  * `false` (for WCAG-exempt disabled states).
+ *
+ * When [ResolvedLook.usesRetroBevelChrome] is true, flat solid strokes are suppressed
+ * unless [allowOnRetroBevel] is `true` or [border] uses a non-solid brush.
  */
 @Composable
 fun Modifier.themedBorder(
@@ -3553,8 +3570,12 @@ fun Modifier.themedBorder(
     shape: Shape? = null,
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
     enforceContrast: Boolean = true,
+    allowOnRetroBevel: Boolean = false,
 ): Modifier {
     val look = LocalLinkpointLook.current
+    if (!allowOnRetroBevel && look.usesRetroBevelChrome() && border.brush is SolidColor) {
+        return this
+    }
     val resolvedShape = shape ?: resolveThemedBorderShape(look, role)
     val resolvedBorder = if (enforceContrast) {
         val solidColor = (border.brush as? SolidColor)?.value
@@ -4325,6 +4346,7 @@ internal fun resolveThemedDropdownSurfacePolicy(
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation ?: style.shadowElevation,
+        isSharpBevel = LookResolver.isSharpBevel(look),
     )
     return style to policy
 }
