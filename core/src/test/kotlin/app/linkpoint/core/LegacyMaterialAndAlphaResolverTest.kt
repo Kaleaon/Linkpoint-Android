@@ -4,8 +4,8 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AlphaMode
-import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
@@ -272,17 +272,18 @@ class LegacyMaterialAndAlphaResolverTest {
     }
 
     @Test
-    fun `LegacyMaterialFetcher refuses sentinel material ids on every path`() {
+    fun `LegacyMaterialFetcher refuses sentinel material ids on every path`() = kotlinx.coroutines.test.runTest {
         val calls = AtomicInteger(0)
         val http = FakeHttp { _, _ ->
             calls.incrementAndGet()
             HttpResponse(200, ByteArray(0))
         }
-        val fetcher = LegacyMaterialFetcher(http, CoroutineScope(Dispatchers.Default), { "https://example.invalid/cap" })
+        val fetcher = LegacyMaterialFetcher(http, this, { "https://example.invalid/cap" })
         val sentinels = listOf(
             FaceAppearance.NULL_ID,
             FaceAppearance.BLANK_ID,
             AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.IMG_DEFAULT_AVATAR,
             AvatarTextureSlots.BOM_HEAD,
         )
         for (id in sentinels) {

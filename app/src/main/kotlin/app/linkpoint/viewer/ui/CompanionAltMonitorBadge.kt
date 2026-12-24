@@ -61,7 +61,7 @@ internal fun CompanionAltMonitorBadge(
             }.testTag("topbar_alt_monitor_badge"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.listSpacing, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {

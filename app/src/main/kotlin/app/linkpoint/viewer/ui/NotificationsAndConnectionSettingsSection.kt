@@ -524,25 +524,22 @@ internal fun NotificationsSettingsPanel(
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
 
     var osStatusRefreshNonce by remember { mutableIntStateOf(0) }
-    var postNotificationsGranted by remember(ctx, permissionVersion) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var postNotificationsGranted by remember(ctx, permissionVersion, lifecycleOwner) {
         mutableStateOf(isPostNotificationsPermissionGranted(ctx))
     }
     val osNotificationsEnabled = rememberOsNotificationsEnabled(
         context = ctx,
-        refreshKey = permissionVersion to osStatusRefreshNonce,
+        refreshKey = Triple(permissionVersion, osStatusRefreshNonce, lifecycleOwner),
         initialEnabled = postNotificationsGranted,
         ioDispatcher = ioDispatcher,
         checker = osNotificationsEnabledChecker,
     )
-    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, ctx) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
-                osStatusRefreshNonce += 1
-            }
+        val observer = lifecycleOwner.lifecycle.observeFutureResumes {
+            postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
+            osStatusRefreshNonce += 1
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val requestNotificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -1430,6 +1427,20 @@ internal fun rememberOsNotificationsEnabled(
         }
     }
     return enabled
+}
+
+/**
+ * Ignore only lifecycle catch-up during observer registration. The panel's initial
+ * produceState check already covers the current permission/OS state.
+ */
+internal fun Lifecycle.observeFutureResumes(onResume: () -> Unit): LifecycleEventObserver {
+    var observingLiveEvents = false
+    val observer = LifecycleEventObserver { _, event ->
+        if (observingLiveEvents && event == Lifecycle.Event.ON_RESUME) onResume()
+    }
+    addObserver(observer)
+    observingLiveEvents = true
+    return observer
 }
 
 private fun isOsNotificationsEnabled(context: Context): Boolean {
