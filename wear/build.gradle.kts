@@ -117,6 +117,11 @@ android {
     }
 
     packaging {
+        dex {
+            // Compress unminified classes*.dex inside the APK while keeping
+            // isMinifyEnabled = false per the repository no-R8 policy.
+            useLegacyPackaging = true
+        }
         resources {
             excludes +=
                 setOf(
