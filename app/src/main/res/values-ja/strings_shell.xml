@@ -947,6 +947,9 @@
     <string name="service_live_update_rally_content_short">集合 · %1$d/%2$d 到着</string>
     <string name="service_region_restart_content">リージョン再起動中</string>
     <string name="service_status_audio_muted">ワールド音声ミュート中</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="other">%1$d人のアルトがオンライン</item>
+    </plurals>
     <string name="service_status_connected">接続済み</string>
     <string name="service_status_connecting_grid">グリッドに接続中…</string>
     <string name="service_status_connecting_region">%1$s に接続中…</string>

@@ -115,6 +115,7 @@ import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DisconnectReason
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LoadUrlValidationResult
@@ -125,6 +126,8 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TaskInventoryItem
@@ -4606,6 +4609,152 @@ class ViewerHost(
         quickReplyOpenConversationKey.value = conversationKey
     }
 
+    /** Controls visibility of the Alt Monitor bottom sheet. */
+    val altMonitorSheetOpen = MutableStateFlow(false)
+
+    /** Currently selected companion alt account scope inside the Alt Monitor bottom sheet. */
+    val selectedCompanionAccountScope = MutableStateFlow<String?>(null)
+
+    private fun companionHttpClientsFor(
+        grid: Grid,
+        gridPolicy: EndpointPolicy,
+    ): Pair<Http, Http> {
+        if (httpOverride != null || grid.key.equals(activeGrid.value.key, ignoreCase = true)) {
+            return capabilityHttp to eventQueueHttp
+        }
+        val companionCapabilityHttp = OkHttpViewerHttp(
+            endpointPolicy = gridPolicy,
+            maxRequestsPerHost = CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED,
+            maxRequests = CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED,
+            connectionPool = sharedHttpConnectionPool,
+        )
+        val companionEventQueueHttp = OkHttpViewerHttp(
+            endpointPolicy = gridPolicy,
+            maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST,
+            maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS,
+            connectionPool = sharedHttpConnectionPool,
+        )
+        return companionCapabilityHttp to companionEventQueueHttp
+    }
+
+    /** Manages up to two concurrent headless companion alt sessions alongside the primary 3D [session]. */
+    val companionSessionManager: CompanionSessionManager = CompanionSessionManager(
+        parentScope = scope,
+        activePrimaryAccountScope = ::activeAccountKey,
+        endpointPolicyForGrid = ::endpointPolicyForGrid,
+        sessionFactory = { grid, _, gridPolicy, sessionScope ->
+            val (compCapHttp, compEqHttp) = companionHttpClientsFor(grid, gridPolicy)
+            CompanionSessionManager.createHeadlessCompanionSession(
+                http = compCapHttp,
+                eventQueueHttp = compEqHttp,
+                scope = sessionScope,
+                endpointPolicy = gridPolicy,
+                networkMonitor = networkMonitor,
+                monotonicClock = SystemClock::elapsedRealtime,
+                isGroupMuted = { isGroupMuted(it) },
+            )
+        },
+        loginAction = { grid, profile, password, mfaHash, gridPolicy ->
+            val (compCapHttp, _) = companionHttpClientsFor(grid, gridPolicy)
+            val req = LoginRequest(
+                grid = grid,
+                username = profile.residentName,
+                password = password,
+                start = profile.startLocation.ifBlank { "last" },
+                mfaToken = "",
+                mfaHash = mfaHash,
+                deviceId = prefs.deviceId,
+                platformVersion = "Android ${Build.VERSION.RELEASE}",
+                viewerVersion = AppVersion.read(app).versionName,
+                tosAccepted = true,
+                criticalRead = true,
+            )
+            val result = LoginClient.login(compCapHttp, req, endpointPolicy = gridPolicy)
+            result.mfaHash?.let { prefs.saveMfaHash(grid.key, profile.residentName, it) }
+            result
+        },
+        listener = object : CompanionEventListener {
+            override fun onCompanionSessionDetached(accountScope: String) {
+                backgroundNotifications.clearCompanionNotifications(accountScope)
+                if (selectedCompanionAccountScope.value == accountScope) {
+                    selectedCompanionAccountScope.value = companionSessionManager.companionAlts.value
+                        .firstOrNull { it.accountScope != accountScope }
+                        ?.accountScope
+                }
+            }
+
+            override fun onCompanionStateChanged(activeCount: Int) {
+                if (activeCount > 0 || session.state.value != ConnectionState.DISCONNECTED || isAutoReconnectActive()) {
+                    syncForegroundService()
+                } else if (ViewerService.isRunning && !ViewerService.stopPending) {
+                    stopViewerService()
+                }
+            }
+
+            override fun onCompanionIncomingIm(
+                accountScope: String,
+                residentName: String,
+                entry: ChatEntry,
+            ) {
+                foregroundAlertRouter.onCompanionIncomingIm(accountScope, entry)
+                backgroundNotifications.onCompanionIncomingIm(
+                    accountScope = accountScope,
+                    companionResidentName = residentName,
+                    entry = entry,
+                )
+            }
+
+            override fun onCompanionPaymentNotice(
+                accountScope: String,
+                residentName: String,
+                notice: PaymentNotice,
+            ) {
+                foregroundAlertRouter.onCompanionPaymentNotice(accountScope, notice)
+                backgroundNotifications.onCompanionPaymentNotice(
+                    accountScope = accountScope,
+                    companionResidentName = residentName,
+                    notice = notice,
+                )
+            }
+
+            override fun onCompanionInventoryOffer(
+                accountScope: String,
+                residentName: String,
+                offer: PendingOffer.InventoryOffer,
+                timestampMs: Long,
+            ) {
+                foregroundAlertRouter.onCompanionInventoryOffer(accountScope, offer)
+                backgroundNotifications.onCompanionInventoryOffer(
+                    accountScope = accountScope,
+                    companionResidentName = residentName,
+                    offer = offer,
+                    timestampMs = timestampMs,
+                )
+            }
+
+            override fun onCompanionGroupNotice(
+                accountScope: String,
+                residentName: String,
+                notice: GroupNotice,
+            ) {
+                foregroundAlertRouter.onCompanionGroupNotice(accountScope, notice)
+                backgroundNotifications.onCompanionGroupNotice(
+                    accountScope = accountScope,
+                    companionResidentName = residentName,
+                    notice = notice,
+                )
+            }
+        },
+        isAltActivelyViewed = { scopeKey ->
+            appInForeground.value &&
+                altMonitorSheetOpen.value &&
+                selectedCompanionAccountScope.value == scopeKey
+        },
+    )
+
+    /** Observable list of active or connecting headless companion alts. */
+    val companionAlts: StateFlow<List<CompanionAltState>> = companionSessionManager.companionAlts
+
     /**
      * Sends a quick reply from a toast, checking target presence, connection state,
      * and active RLVa `@sendim` restrictions. Clears the shared [chatDrafts] entry
@@ -5097,6 +5246,7 @@ class ViewerHost(
             ?: if (st == ConnectionState.RECONNECTING) autoReconnectState.value.formatStatusLocalized(app) else null
         val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
+        val companionCount = companionSessionManager.activeSessionCount()
         val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
         if (serviceRunning) {
             scope.launch(Dispatchers.Main) {
@@ -5117,6 +5267,7 @@ class ViewerHost(
                     voiceSpeakerOn = voiceEngine.audioRoutingState.value.isSpeakerActive,
                     voiceCallLabel = resolvedVoiceCallLabel,
                     clearVoiceCallLabel = resolvedVoiceCallLabel == null,
+                    companionCount = companionCount,
                 )
             }
             return
@@ -5142,6 +5293,7 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
             .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, foregroundEligible)
             .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted)
+            .putExtra(ViewerService.EXTRA_COMPANION_COUNT, companionCount)
             .apply {
                 if (resolvedStatus != null) {
                     putExtra(ViewerService.EXTRA_STATUS, resolvedStatus)
@@ -5156,6 +5308,10 @@ class ViewerHost(
     }
 
     private fun stopSessionForegroundService() {
+        if (companionSessionManager.hasActiveCompanionSessions()) {
+            syncForegroundService()
+            return
+        }
         stopViewerService()
     }
 
@@ -8456,6 +8612,10 @@ class ViewerHost(
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
         val isLocalGrid = grid.key == Grid.LOCAL.key
+        val targetScope = prefs.canonicalAccountScope(grid.key, name)
+        if (companionSessionManager.isMonitoring(targetScope)) {
+            val _ = scope.launch { companionSessionManager.disconnectCompanion(targetScope) }
+        }
         // TPV compliance: never assert agree_to_tos on the user's behalf for external grids.
         // The login screen presents the grid's Terms of Service and collects explicit acceptance first.
         // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
@@ -10143,6 +10303,7 @@ class ViewerHost(
                     requestAppNavigation(tab = "MORE", moreScreen = "MCP_AGENT")
                 }
             },
+            openAltMonitor = { openAltMonitorSheet() },
         )
         if (deepLink.reconnect) {
             when (session.state.value) {
@@ -18281,6 +18442,10 @@ class ViewerHost(
     internal var lastAccountCleanupJob: Job? = null
 
     fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {
+        val companionScope = profile.normalizedIdentity()
+        if (companionSessionManager.isMonitoring(companionScope)) {
+            val _ = scope.launch { companionSessionManager.disconnectCompanion(companionScope) }
+        }
         if (alsoClearPassword) {
             prefs.clearSavedPassword(profile.gridKey, profile.residentName)
             savedPasswordCount.value = prefs.savedPasswordCount()
@@ -18676,6 +18841,127 @@ class ViewerHost(
             }
         }
     }
+
+    /** Opens the Alt Monitor bottom sheet and selects [accountScope] (or the first active companion). */
+    fun openAltMonitorSheet(accountScope: String? = null) {
+        val active = companionSessionManager.companionAlts.value
+        val targetScope = accountScope?.takeIf { key -> active.any { it.accountScope == key } }
+            ?: selectedCompanionAccountScope.value?.takeIf { key -> active.any { it.accountScope == key } }
+            ?: active.firstOrNull()?.accountScope
+        selectedCompanionAccountScope.value = targetScope
+        if (targetScope != null) {
+            companionSessionManager.markAltRead(targetScope)
+            backgroundNotifications.clearCompanionNotifications(targetScope)
+        }
+        altMonitorSheetOpen.value = true
+    }
+
+    /** Closes the Alt Monitor bottom sheet. */
+    fun closeAltMonitorSheet() {
+        altMonitorSheetOpen.value = false
+    }
+
+    /** Selects a companion alt tab inside the Alt Monitor bottom sheet and clears its unread badge. */
+    fun selectCompanionAlt(accountScope: String) {
+        selectedCompanionAccountScope.value = accountScope
+        companionSessionManager.markAltRead(accountScope)
+        backgroundNotifications.clearCompanionNotifications(accountScope)
+    }
+
+    /**
+     * Starts a headless companion alt session for [profile] without disconnecting the active 3D
+     * primary [session]. Callers must run [BiometricGatePolicy] before invoking this method when
+     * biometric saved-account unlock is enabled.
+     */
+    fun startCompanionAccount(profile: SavedAccountProfile): CompanionStartResult {
+        val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
+        val pwd = prefs.savedPassword(profile.gridKey, profile.residentName)
+        val mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName)
+        val result = companionSessionManager.startCompanion(
+            profile = profile,
+            grid = targetGrid,
+            password = pwd,
+            mfaHash = mfaHash,
+            tosAccepted = prefs.tosAccepted(targetGrid.key),
+        )
+        when (result) {
+            is CompanionStartResult.Started -> {
+                selectedCompanionAccountScope.value = result.accountScope
+                altMonitorSheetOpen.value = true
+                syncForegroundService()
+            }
+
+            is CompanionStartResult.AlreadyActive -> {
+                selectedCompanionAccountScope.value = result.accountScope
+                altMonitorSheetOpen.value = true
+                syncForegroundService()
+            }
+
+            is CompanionStartResult.LimitReached,
+            CompanionStartResult.MissingSavedPassword,
+            CompanionStartResult.TermsNotAccepted,
+            CompanionStartResult.MatchesPrimaryAccount,
+            -> Unit
+        }
+        return result
+    }
+
+    /** Cleanly disconnects a headless companion alt without affecting the primary 3D session. */
+    fun disconnectCompanionAccount(accountScope: String) {
+        val _ = scope.launch {
+            companionSessionManager.disconnectCompanion(accountScope)
+            if (companionSessionManager.companionAlts.value.isEmpty()) {
+                altMonitorSheetOpen.value = false
+            }
+        }
+    }
+
+    /**
+     * Promotes a monitored companion alt to the active 3D primary session by cleanly disconnecting
+     * its headless companion session first and then running [switchToSavedAccount].
+     */
+    fun promoteCompanionToPrimary(profile: SavedAccountProfile) {
+        altMonitorSheetOpen.value = false
+        val accountScope = profile.normalizedIdentity()
+        val _ = scope.launch {
+            companionSessionManager.disconnectCompanion(accountScope)
+            switchToSavedAccount(profile)
+        }
+    }
+
+    /** Selects an IM reply recipient for the specified companion alt. */
+    fun selectCompanionReplyTarget(
+        accountScope: String,
+        peerId: UUID,
+        peerName: String,
+    ) {
+        companionSessionManager.selectReplyTarget(accountScope, peerId, peerName)
+    }
+
+    /** Sends an inline IM over the companion alt's [ViewerSession] (never the primary session). */
+    fun sendCompanionInstantMessage(
+        accountScope: String,
+        peerId: UUID,
+        text: String,
+        peerName: String? = null,
+    ): Boolean = companionSessionManager.sendInstantMessage(
+        accountScope = accountScope,
+        peerId = peerId,
+        text = text,
+        peerName = peerName,
+    )
+
+    /** Accepts a pending inventory offer on the specified companion alt's [ViewerSession]. */
+    fun acceptCompanionInventoryOffer(
+        accountScope: String,
+        offerId: UUID,
+    ): Boolean = companionSessionManager.acceptInventoryOffer(accountScope, offerId)
+
+    /** Declines a pending inventory offer on the specified companion alt's [ViewerSession]. */
+    fun declineCompanionInventoryOffer(
+        accountScope: String,
+        offerId: UUID,
+    ): Boolean = companionSessionManager.declineInventoryOffer(accountScope, offerId)
 
     /**
      * Switch cleanly to a saved alt profile. If currently logged in, logs out first; if a saved
@@ -19142,6 +19428,7 @@ internal fun applyNotificationDeepLink(
     knownConferenceName: (UUID) -> String? = { null },
     openConferenceChat: (sessionId: UUID, label: String) -> Unit = { _, _ -> openChatTab(1) },
     openMcpControlCenter: () -> Unit = {},
+    openAltMonitor: () -> Unit = {},
 ) {
     when (deepLink.destination) {
         NotificationDestination.PRIVATE_IM -> {
@@ -19190,6 +19477,10 @@ internal fun applyNotificationDeepLink(
 
         NotificationDestination.MCP_CONTROL_CENTER -> {
             openMcpControlCenter()
+        }
+
+        NotificationDestination.ALT_MONITOR -> {
+            openAltMonitor()
         }
     }
 }
