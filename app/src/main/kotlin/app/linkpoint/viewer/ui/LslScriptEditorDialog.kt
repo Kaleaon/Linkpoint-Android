@@ -100,6 +100,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ScriptLanguage
 import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.script.ScriptAssistantEngine
 import app.linkpoint.core.script.ScriptDictationFormatter
 import app.linkpoint.core.script.ScriptLintDiagnostic
@@ -480,7 +482,14 @@ internal object LslScriptEditorLogic {
 
     fun shouldFetchSource(hasLoadedSource: Boolean, loadAttempt: Int): Boolean = !hasLoadedSource || loadAttempt > 0
 
-    fun isMaskedOrMissingAssetId(assetId: UUID?): Boolean = assetId == null || (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L)
+    // Null/blank/invisible/BoM sentinel asset IDs name no readable script asset:
+    // task scripts must load via task transfer, never a ViewerAsset fetch.
+    fun isMaskedOrMissingAssetId(assetId: UUID?): Boolean =
+        assetId == null ||
+            (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) ||
+            assetId == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(assetId) ||
+            AvatarTextureSlots.isBomSentinel(assetId)
 
     fun resolveLoadMode(
         isTaskScript: Boolean,
