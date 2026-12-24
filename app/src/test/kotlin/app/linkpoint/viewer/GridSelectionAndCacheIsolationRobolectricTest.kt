@@ -1476,10 +1476,10 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.selectActiveGrid(added.key)
             awaitActiveGridCacheKey(host, customGridKey)
 
-            val customAliceProfile = SavedAccountProfile(gridKey = added.key, residentName = "Alice Builder")
-            val customBobProfile = SavedAccountProfile(gridKey = added.key, residentName = "Bob Builder")
-            val _ = host.prefs.saveAccountProfile(customAliceProfile)
-            val _ = host.prefs.saveAccountProfile(customBobProfile)
+            val customAliceProfile = SavedAccountProfile(gridKey = added.key, gridLabel = added.label, residentName = "Alice Builder")
+            val customBobProfile = SavedAccountProfile(gridKey = added.key, gridLabel = added.label, residentName = "Bob Builder")
+            val _ = host.prefs.upsertSavedAccount(customAliceProfile)
+            val _ = host.prefs.upsertSavedAccount(customBobProfile)
 
             val customAliceScope = host.prefs.canonicalAccountScope(added.key, "Alice Builder")
             val customBobScope = host.prefs.canonicalAccountScope(added.key, "Bob Builder")
@@ -1524,7 +1524,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             )
 
             // Manual cache clear must preserve sync manifests (PRESERVED_ON_MANUAL_CLEAR).
-            host.clearActiveGridCache()
+            host.clearAllCaches()
             awaitCacheOperationIdleBlocking(host)
             assertEquals(aliceManifest, host.studioBuildSyncManifestStore.load(customAliceScope, "proj-alice", "region-custom"))
             assertEquals(bobManifest, host.studioBuildSyncManifestStore.load(customBobScope, "proj-bob", "region-custom"))
