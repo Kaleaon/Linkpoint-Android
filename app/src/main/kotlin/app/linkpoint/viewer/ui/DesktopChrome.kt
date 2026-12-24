@@ -423,6 +423,9 @@ internal fun DesktopMenuBar(
     } else {
         null
     }
+    val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
     val baseBarColors = resolveDesktopBarForegroundColors(
         surfaceTreatment = state.look.surfaceTreatment,
         barContainerColor = barContainerColor,
@@ -432,6 +435,9 @@ internal fun DesktopMenuBar(
         glassEnabled = glassEnabled,
         frostedAlpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+        paletteOverlayColor = overlayColor,
+        paletteOverlayOpacity = overlayOpacity,
+        paletteOverlayBlendMode = overlayBlendMode,
     )
     val barColors = if (aquaMenuColors != null) {
         baseBarColors.copy(
@@ -1012,6 +1018,9 @@ internal fun DesktopTaskbar(
         isGlossTreatment || isAquaPorcelain || useFrostedGlass -> cs.surfaceContainerHigh
         else -> cs.surfaceContainer
     }
+    val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
     val barColors = resolveDesktopBarForegroundColors(
         surfaceTreatment = state.look.surfaceTreatment,
         barContainerColor = barContainerColor,
@@ -1021,6 +1030,9 @@ internal fun DesktopTaskbar(
         glassEnabled = glassEnabled,
         frostedAlpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+        paletteOverlayColor = overlayColor,
+        paletteOverlayOpacity = overlayOpacity,
+        paletteOverlayBlendMode = overlayBlendMode,
     )
     val barBorder = if (isGloss || useFrostedGlass) {
         null
