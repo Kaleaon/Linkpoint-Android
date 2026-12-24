@@ -26,7 +26,6 @@
     <string name="alt_monitor_title">مراقب الحسابات البديلة</string>
     <string name="alt_monitor_topbar_badge">البدائل · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">فتح مراقب الحسابات البديلة</string>
-    <string name="alt_monitor_topbar_badge_unread">البدائل · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="zero">%1$d غير مقروءة</item>
         <item quantity="one">%1$d غير مقروءة</item>
