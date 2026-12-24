@@ -5905,6 +5905,10 @@ class LocalGridServerTest {
             assertTrue("Expected https:// EventQueueGet in /seed/ response", seedBody.contains("https://127.0.0.1:${ep.httpPort}/eq/"))
             assertTrue("Expected https:// FetchInventoryDescendents2 in /seed/ response", seedBody.contains("https://127.0.0.1:${ep.httpPort}/inv/"))
             assertFalse("Must not emit http:// capability URLs when TLS is active", seedBody.contains("http://"))
+            assertTrue("Expected https:// asset capability", seedBody.contains("https://127.0.0.1:${ep.httpPort}/asset/"))
+            val assetPath = seedPath.replace("/seed/", "/asset/") + "?texture_id=${UUID.randomUUID()}"
+            val (assetReplayStatus, _) = tlsRequest("GET", assetPath, localBindIp = "127.0.0.2")
+            assertEquals("Asset capability must also reject cross-IP replay", 403, assetReplayStatus)
 
             // 3. Capability token is bound to the authenticated client IP (127.0.0.1); replay from 127.0.0.2 gets 403.
             val (replayStatus, _) = tlsRequest(
