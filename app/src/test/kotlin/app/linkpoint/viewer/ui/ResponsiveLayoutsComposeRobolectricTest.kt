@@ -4517,20 +4517,22 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
 
-        // More hub mounts PersistentRadarMapPane and keeps isSplitDetailPaneActive = false
+        // More hub mounts PersistentRadarMapPane and keeps isSplitDetailPaneActive = false while isSplitSecondaryPaneVisible = true
         advanceFrames()
+        assertTrue(selectionState.isSplitSecondaryPaneVisible)
         assertFalse(selectionState.isSplitDetailPaneActive)
         val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
         composeRule.onNodeWithTag("non_world_detail_pane").assertDoesNotExist()
 
-        // Non-detail More subscreen (SETTINGS) mounts PersistentRadarMapPane and keeps isSplitDetailPaneActive = false
+        // Non-detail More subscreen (SETTINGS) mounts PersistentRadarMapPane and keeps isSplitDetailPaneActive = false while isSplitSecondaryPaneVisible = true
         composeRule.runOnUiThread { activeMoreSubscreen = "SETTINGS" }
         advanceFrames()
+        assertTrue(selectionState.isSplitSecondaryPaneVisible)
         assertFalse(selectionState.isSplitDetailPaneActive)
         val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
         composeRule.onNodeWithTag("non_world_detail_pane").assertDoesNotExist()
 
-        // All six detail-aware More subscreens mount their matching detail inspector with isSplitDetailPaneActive = true
+        // All six detail-aware More subscreens mount their matching detail inspector with both flags true
         val detailMoreSubscreens = listOf(
             "INVENTORY" to "detail_inspector_inventory",
             "OUTFITS" to "detail_inspector_outfits",
@@ -4543,6 +4545,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.runOnUiThread { activeMoreSubscreen = subscreen }
             advanceFrames()
             assertTrue(
+                "Expected isSplitSecondaryPaneVisible=true for More/$subscreen",
+                selectionState.isSplitSecondaryPaneVisible,
+            )
+            assertTrue(
                 "Expected isSplitDetailPaneActive=true for More/$subscreen",
                 selectionState.isSplitDetailPaneActive,
             )
@@ -4551,26 +4557,30 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.onNodeWithTag("persistent_radar_map_pane").assertDoesNotExist()
         }
 
-        // Collapsing side pane while on a detail-aware More subscreen sets isSplitDetailPaneActive = false
+        // Collapsing side pane while on a detail-aware More subscreen sets both flags to false
         composeRule.runOnUiThread { activeMoreSubscreen = "INVENTORY" }
         advanceFrames()
+        assertTrue(selectionState.isSplitSecondaryPaneVisible)
         assertTrue(selectionState.isSplitDetailPaneActive)
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
         advanceFrames()
         assertFalse(sidePaneVisible)
+        assertFalse(selectionState.isSplitSecondaryPaneVisible)
         assertFalse(selectionState.isSplitDetailPaneActive)
         composeRule.onNodeWithTag("non_world_split_secondary_pane").assertDoesNotExist()
 
-        // Restoring side pane re-enables detail inspector and sets isSplitDetailPaneActive = true
+        // Restoring side pane re-enables detail inspector and sets both flags to true
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
         advanceFrames()
         assertTrue(sidePaneVisible)
+        assertTrue(selectionState.isSplitSecondaryPaneVisible)
         assertTrue(selectionState.isSplitDetailPaneActive)
         val _ = composeRule.onNodeWithTag("detail_inspector_inventory").assertExists()
 
-        // Returning to More hub switches back to PersistentRadarMapPane and sets isSplitDetailPaneActive = false
+        // Returning to More hub switches back to PersistentRadarMapPane with isSplitSecondaryPaneVisible = true and isSplitDetailPaneActive = false
         composeRule.runOnUiThread { activeMoreSubscreen = null }
         advanceFrames()
+        assertTrue(selectionState.isSplitSecondaryPaneVisible)
         assertFalse(selectionState.isSplitDetailPaneActive)
         val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
         composeRule.onNodeWithTag("non_world_detail_pane").assertDoesNotExist()
