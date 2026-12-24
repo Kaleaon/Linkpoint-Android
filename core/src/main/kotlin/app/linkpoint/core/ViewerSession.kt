@@ -6045,9 +6045,11 @@ class ViewerSession(
                 // the pending update can still complete from an exact later row or refresh.
                 item.id == pending.itemId &&
                     item.assetId != null && item.assetId != Messages.NULL_UUID &&
-                    ((cbId != 0L && pending.callbackId == cbId) ||
-                        (transactionId != Messages.NULL_UUID && pending.transactionId == transactionId) ||
-                        item.assetId == pending.expectedAssetId)
+                    (
+                        (cbId != 0L && pending.callbackId == cbId) ||
+                            (transactionId != Messages.NULL_UUID && pending.transactionId == transactionId) ||
+                            item.assetId == pending.expectedAssetId
+                        )
             }
             if (matchedUpdate != null) {
                 pendingInventoryUpdates.remove(matchedUpdate)
