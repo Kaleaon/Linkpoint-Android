@@ -2675,6 +2675,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Permitir ignorar Não Perturbe</string>
     <string name="sound_notif_vip_dnd_status_off">Ignorar Não Perturbe: Desativado — ative nas configurações do canal do Android</string>
     <string name="sound_notif_vip_dnd_status_on">Ignorar Não Perturbe: Ativado</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Ignorar Não Perturbe: —</string>
     <string name="sound_ui_categories_section">Categorias de som</string>
     <string name="sound_ui_category_camera_summary">Cliques do obturador em capturas 2D e 360°</string>
     <string name="sound_ui_category_camera_title">Câmera e interface</string>

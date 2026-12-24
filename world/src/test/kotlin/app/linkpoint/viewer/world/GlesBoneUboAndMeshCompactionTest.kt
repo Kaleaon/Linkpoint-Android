@@ -408,4 +408,59 @@ class GlesBoneUboAndMeshCompactionTest {
             )
         assertEquals(GlesRiggedSkinningPlan.CpuOnly, cpuPlan)
     }
+
+    @Test
+    fun boneUboRingAlignmentWraparoundAndContextLossReset() {
+        // Alignment sanitization clamps invalid/zero values to 256 and small values to 16.
+        assertEquals(256, GlesUniformBuffers.sanitizeUboOffsetAlignment(0))
+        assertEquals(256, GlesUniformBuffers.sanitizeUboOffsetAlignment(-64))
+        assertEquals(16, GlesUniformBuffers.sanitizeUboOffsetAlignment(1))
+        assertEquals(16, GlesUniformBuffers.sanitizeUboOffsetAlignment(8))
+        assertEquals(16, GlesUniformBuffers.sanitizeUboOffsetAlignment(16))
+        assertEquals(64, GlesUniformBuffers.sanitizeUboOffsetAlignment(64))
+        assertEquals(256, GlesUniformBuffers.sanitizeUboOffsetAlignment(256))
+        assertEquals(512, GlesUniformBuffers.sanitizeUboOffsetAlignment(512))
+
+        // Alignment rounding for BoneUniforms (16,320 bytes).
+        assertEquals(16_320, GlesUniformBuffers.alignUp(GlesShaderCatalog.BONE_UBO_BYTES, 16))
+        assertEquals(16_320, GlesUniformBuffers.alignUp(GlesShaderCatalog.BONE_UBO_BYTES, 64))
+        assertEquals(16_384, GlesUniformBuffers.alignUp(GlesShaderCatalog.BONE_UBO_BYTES, 256))
+        assertEquals(16_384, GlesUniformBuffers.alignUp(GlesShaderCatalog.BONE_UBO_BYTES, 512))
+
+        val ubos = GlesUniformBuffers()
+        ubos.configureRings(64)
+        assertEquals(64, ubos.uboOffsetAlignment)
+        assertEquals(16_320, ubos.boneRing.slotStrideBytes)
+        assertEquals(16_320 * GlesUniformBuffers.BONE_RING_SLOTS, ubos.boneRing.capacityBytes)
+        assertEquals(GlesShaderCatalog.BONE_UBO_BYTES, ubos.boneRing.blockSizeBytes)
+
+        // First slot after init/configure does not redundantly orphan; subsequent slots advance by stride.
+        for (slot in 0 until GlesUniformBuffers.BONE_RING_SLOTS) {
+            val shouldOrphan = ubos.boneRing.advance()
+            assertFalse("Slot $slot on first pass should not orphan", shouldOrphan)
+            assertEquals(slot * 16_320, ubos.boneRing.lastOffsetBytes)
+            assertEquals(0, ubos.boneRing.lastOffsetBytes % 64)
+        }
+
+        // Wrapping past the last slot returns to offset 0 and requests orphaning.
+        assertTrue("Wraparound to offset 0 must orphan ring buffer", ubos.boneRing.advance())
+        assertEquals(0, ubos.boneRing.lastOffsetBytes)
+        assertFalse("Slot 1 after wraparound must not orphan", ubos.boneRing.advance())
+        assertEquals(16_320, ubos.boneRing.lastOffsetBytes)
+
+        // beginFrame() resets cursor to offset 0 and orphans on the next frame's first write.
+        ubos.beginFrame()
+        assertEquals(0, ubos.boneRing.nextOffsetBytes)
+        assertTrue("First write after beginFrame on a previously written ring must orphan", ubos.boneRing.advance())
+        assertEquals(0, ubos.boneRing.lastOffsetBytes)
+
+        // resetAfterContextLoss() restores default alignment, offsets, and clean orphan state.
+        ubos.resetAfterContextLoss()
+        assertEquals(GlesUniformBuffers.DEFAULT_UBO_OFFSET_ALIGNMENT, ubos.uboOffsetAlignment)
+        assertEquals(16_384, ubos.boneRing.slotStrideBytes)
+        assertEquals(0, ubos.boneRing.nextOffsetBytes)
+        assertFalse(ubos.boneRing.writtenSinceOrphan)
+        assertFalse(ubos.boneRing.advance())
+        assertEquals(0, ubos.boneRing.lastOffsetBytes)
+    }
 }

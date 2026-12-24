@@ -2675,6 +2675,7 @@
     <string name="sound_notif_vip_dnd_open_settings">Consenti Ignora Non disturbare</string>
     <string name="sound_notif_vip_dnd_status_off">Ignora Non disturbare: Disattivo — attiva nelle impostazioni del canale Android</string>
     <string name="sound_notif_vip_dnd_status_on">Ignora Non disturbare: Attivo</string>
+    <string name="sound_notif_vip_dnd_status_unknown">Ignora Non disturbare: —</string>
     <string name="sound_ui_categories_section">Categorie audio</string>
     <string name="sound_ui_category_camera_summary">Scatto otturatore foto 2D e 360°</string>
     <string name="sound_ui_category_camera_title">Fotocamera e UI</string>
