@@ -290,7 +290,7 @@ internal fun GroupsChat(
                         .fillMaxSize()
                         .testTag("group_conversations_list"),
                     contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
                     items(displayedGroups, key = { it.id }) { g ->
                         val messages = groupChat[g.id].orEmpty()

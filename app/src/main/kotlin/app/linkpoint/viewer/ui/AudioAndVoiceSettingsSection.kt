@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -55,6 +56,10 @@ internal fun AudioAndVoiceSettingsPanel(
     val lp = LocalLinkpoint.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val cfg by host.audioSettings.collectAsStateWithLifecycle()
+    val voice = host.session.voice
+    val listenOnly by voice.listenOnly.collectAsStateWithLifecycle()
+    val pttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
+    val pttToggleMode by voice.pttToggleMode.collectAsStateWithLifecycle()
     val performUiAudio = rememberUiAudioPerformer()
 
     val masterPercent = (cfg.masterVolume * 100f).roundToInt().coerceIn(0, 100)
@@ -111,6 +116,7 @@ internal fun AudioAndVoiceSettingsPanel(
             onValueChange = { v ->
                 host.setAudio { it.copy(masterVolume = v, masterMuted = false) }
             },
+            enabled = !cfg.masterMuted,
             unit = SliderValueUnit.PERCENT,
             sliderModifier = Modifier.testTag("settings_audio_voice_master_slider"),
         )
@@ -163,6 +169,98 @@ internal fun AudioAndVoiceSettingsPanel(
             onCheckedChange = { on -> host.setAudio { it.copy(mediaOn = on) } },
             modifier = Modifier.testTag("settings_audio_voice_parcel_media_switch"),
         )
+        ThemedHorizontalDivider()
+        ThemedSectionTitle(stringResource(R.string.sound_ui_panel_title))
+        ThemedSwitchRow(
+            title = stringResource(R.string.sound_ui_chimes_title),
+            summary = stringResource(R.string.sound_ui_chimes_summary),
+            checked = cfg.uiSoundsOn,
+            onCheckedChange = { on -> host.setAudio { it.copy(uiSoundsOn = on) } },
+            modifier = Modifier.testTag("settings_audio_voice_ui_sounds_switch"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.sound_ui_chimes_volume_label),
+            value = cfg.uiSoundsVolume,
+            onValueChange = { v -> host.setAudio { it.copy(uiSoundsVolume = v) } },
+            enabled = cfg.effectiveUiOn,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("settings_audio_voice_ui_sounds_slider"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.sound_ui_interaction_cues_title),
+            summary = stringResource(R.string.sound_ui_interaction_cues_summary),
+            checked = cfg.uiInteractionSoundsOn,
+            enabled = cfg.effectiveUiOn,
+            onCheckedChange = { on -> host.setAudio { it.copy(uiInteractionSoundsOn = on) } },
+            modifier = Modifier.testTag("settings_audio_voice_ui_interaction_switch"),
+        )
+        ThemedButton(
+            onClick = {
+                host.openSoundTargetKey.value = SOUND_UI_SOUNDS_PANEL_KEY
+                onOpenSoundMixer()
+            },
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_audio_voice_open_ui_sounds_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Media.VolumeOn,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(densityTokens.listSpacing))
+            Text(stringResource(R.string.settings_audio_voice_open_ui_sounds_button))
+        }
+        ThemedHorizontalDivider()
+        ThemedSectionTitle(stringResource(R.string.settings_audio_voice_voice_section))
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_audio_voice_listen_only_title),
+            summary = stringResource(R.string.settings_audio_voice_listen_only_summary),
+            checked = listenOnly,
+            onCheckedChange = { enabled -> voice.setListenOnly(enabled) },
+            modifier = Modifier.testTag("settings_audio_voice_listen_only_switch"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.social_voice_ptt_label),
+            summary = stringResource(R.string.settings_audio_voice_ptt_summary),
+            checked = pttEnabled,
+            onCheckedChange = { enabled -> host.setVoicePttEnabled(enabled) },
+            modifier = Modifier.testTag("settings_audio_voice_ptt_switch"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_audio_voice_ptt_toggle_title),
+            summary = if (pttToggleMode) {
+                stringResource(R.string.settings_audio_voice_ptt_toggle_summary_on)
+            } else {
+                stringResource(R.string.settings_audio_voice_ptt_toggle_summary_off)
+            },
+            checked = pttToggleMode,
+            enabled = pttEnabled,
+            onCheckedChange = { toggle -> host.setVoicePttToggleMode(toggle) },
+            modifier = Modifier.testTag("settings_audio_voice_ptt_toggle_switch"),
+        )
+        ThemedButton(
+            onClick = {
+                host.openSoundTargetKey.value = SOUND_VOICE_PANEL_KEY
+                onOpenSoundMixer()
+            },
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_audio_voice_open_voice_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Media.VoiceMic,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(densityTokens.listSpacing))
+            Text(stringResource(R.string.settings_audio_voice_open_voice_button))
+        }
+        ThemedHorizontalDivider()
         ThemedButton(
             onClick = {
                 host.openSoundTargetKey.value = null

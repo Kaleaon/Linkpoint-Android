@@ -5,7 +5,9 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import androidx.core.net.toUri
+import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +63,11 @@ class NotificationTonePreviewController internal constructor(
     )
 
     private val lock = Any()
+    private val audioWorkQueue = SerializedAudioWorkQueue(
+        scope = scope,
+        dispatcher = ioDispatcher,
+        runUndispatchedWhenEmpty = ioDispatcher === EmptyCoroutineContext,
+    )
     private var previewGeneration: Long = 0L
     private var activeFocusOwner: Any? = null
     private var activePlaybackToken: Long? = null
@@ -177,42 +184,8 @@ class NotificationTonePreviewController internal constructor(
             activeFocusOwner = attemptFocusOwner
             activePlaybackToken = nextGen
             focusAcquired = false
+            _isPreviewing.value = true
             nextGen
-        }
-
-        val focusResult = audioFocusCoordinator.requestTonePreviewFocus(
-            owner = attemptFocusOwner,
-            onAudioBecomingNoisy = { stopIfGeneration(gen, externalLoss = false) },
-        ) { change ->
-            when (change) {
-                AudioManager.AUDIOFOCUS_LOSS -> stopIfGeneration(gen, externalLoss = true)
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> stopIfGeneration(gen, externalLoss = false, transientExternalLoss = true)
-            }
-        }
-        if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            synchronized(lock) {
-                if (previewGeneration == gen) {
-                    activeFocusOwner = null
-                    activePlaybackToken = null
-                    focusAcquired = false
-                    _isPreviewing.value = false
-                }
-            }
-            return false
-        }
-
-        val stillCurrentBeforePlay = synchronized(lock) {
-            if (previewGeneration == gen) {
-                focusAcquired = true
-                _isPreviewing.value = true
-                true
-            } else {
-                false
-            }
-        }
-        if (!stillCurrentBeforePlay) {
-            audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
-            return false
         }
 
         val startMode = if (ioDispatcher === EmptyCoroutineContext) {
@@ -220,95 +193,107 @@ class NotificationTonePreviewController internal constructor(
         } else {
             CoroutineStart.DEFAULT
         }
-        val job = scope.launch(context = ioDispatcher, start = startMode) {
-            val started = try {
-                val stillCurrent = synchronized(lock) { previewGeneration == gen }
-                if (!stillCurrent) {
-                    false
-                } else {
-                    val didStart = runCatching { bridge.play(gen, uriString, ringtoneType) }.getOrDefault(false)
-                    if (didStart && synchronized(lock) { previewGeneration != gen }) {
-                        val _ = runCatching { bridge.stop(gen) }
-                        false
-                    } else {
-                        didStart
+        audioWorkQueue.enqueue {
+            if (synchronized(lock) { previewGeneration != gen }) return@enqueue
+
+            val focusResult = audioFocusCoordinator.requestTonePreviewFocus(
+                owner = attemptFocusOwner,
+                onAudioBecomingNoisy = { stopIfGeneration(gen, externalLoss = false) },
+            ) { change ->
+                when (change) {
+                    AudioManager.AUDIOFOCUS_LOSS -> stopIfGeneration(gen, externalLoss = true)
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> stopIfGeneration(gen, externalLoss = false, transientExternalLoss = true)
+                }
+            }
+            if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                synchronized(lock) {
+                    if (previewGeneration == gen) {
+                        activeFocusOwner = null
+                        activePlaybackToken = null
+                        focusAcquired = false
+                        _isPreviewing.value = false
                     }
                 }
-            } catch (e: CancellationException) {
-                val _ = runCatching { bridge.stop(gen) }
-                audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
-                throw e
+                return@enqueue
             }
 
-            if (!started) {
-                val shouldAbandon = synchronized(lock) {
+            val stillCurrentAfterFocus = synchronized(lock) {
+                if (previewGeneration == gen) {
+                    focusAcquired = true
+                    true
+                } else {
+                    false
+                }
+            }
+            if (!stillCurrentAfterFocus) {
+                audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
+                return@enqueue
+            }
+
+            val didStart = runCatching { bridge.play(gen, uriString, ringtoneType) }.getOrDefault(false)
+            val stillCurrentAfterPlay = synchronized(lock) {
+                if (didStart && previewGeneration == gen) {
+                    _isPreviewing.value = true
+                    true
+                } else {
                     if (previewGeneration == gen) {
-                        val held = focusAcquired
                         focusAcquired = false
                         activeFocusOwner = null
                         activePlaybackToken = null
                         completionJob = null
                         _isPreviewing.value = false
-                        held
-                    } else {
-                        true
                     }
-                }
-                if (shouldAbandon) {
-                    audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
-                }
-                return@launch
-            }
-
-            var stopOrphan = false
-            synchronized(lock) {
-                if (previewGeneration != gen) {
-                    stopOrphan = true
-                } else {
-                    _isPreviewing.value = true
-                }
-            }
-            if (stopOrphan) {
-                val _ = runCatching { bridge.stop(gen) }
-                audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
-                return@launch
-            }
-
-            var elapsedMs = 0L
-            while (isActive && elapsedMs < maxPreviewDurationMs) {
-                delay(pollIntervalMs)
-                elapsedMs += pollIntervalMs
-                val active = synchronized(lock) {
-                    previewGeneration == gen && _isPreviewing.value
-                }
-                if (!active) return@launch
-                val playing = try {
-                    bridge.isPlaying(gen)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
                     false
                 }
-                if (!playing) {
-                    stopIfGeneration(gen)
-                    return@launch
+            }
+            if (!stillCurrentAfterPlay) {
+                audioFocusCoordinator.abandonTonePreviewFocus(attemptFocusOwner)
+                if (didStart) {
+                    val _ = runCatching { bridge.stop(gen) }
+                }
+                return@enqueue
+            }
+
+            val job = scope.launch(context = ioDispatcher, start = startMode) {
+                var elapsedMs = 0L
+                while (isActive && elapsedMs < maxPreviewDurationMs) {
+                    delay(pollIntervalMs)
+                    elapsedMs += pollIntervalMs
+                    val active = synchronized(lock) {
+                        previewGeneration == gen && _isPreviewing.value
+                    }
+                    if (!active) return@launch
+                    val playing = try {
+                        bridge.isPlaying(gen)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (!playing) {
+                        stopIfGeneration(gen)
+                        return@launch
+                    }
+                }
+                stopIfGeneration(gen)
+            }
+
+            val stillCurrentForPoll = synchronized(lock) {
+                if (previewGeneration == gen && activePlaybackToken == gen) {
+                    completionJob = job
+                    true
+                } else {
+                    false
                 }
             }
-            stopIfGeneration(gen)
-        }
-
-        var stillCurrent = false
-        synchronized(lock) {
-            if (previewGeneration == gen && activePlaybackToken == gen) {
-                completionJob = job
-                stillCurrent = true
+            if (!stillCurrentForPoll) {
+                job.cancel()
             }
         }
-        if (!stillCurrent) {
-            job.cancel()
-            return false
+
+        return synchronized(lock) {
+            previewGeneration == gen && activePlaybackToken == gen && _isPreviewing.value
         }
-        return true
     }
 
     /**
@@ -317,7 +302,12 @@ class NotificationTonePreviewController internal constructor(
      */
     fun onSystemAudioPolicyChanged() {
         if (!policyGate.policyState.value.isCacheWarm) {
-            stopInternal(cancelDeferred = false)
+            stopInternal(
+                expectedGen = null,
+                externalLoss = false,
+                transientExternalLoss = false,
+                cancelDeferred = false,
+            )
             return
         }
         if (!policyGate.allowsTonePreview()) {
@@ -327,15 +317,42 @@ class NotificationTonePreviewController internal constructor(
 
     /** Stops any active preview playback and releases tone preview focus immediately. Idempotent. */
     fun stop() {
-        stopInternal(cancelDeferred = true)
+        stopInternal(
+            expectedGen = null,
+            externalLoss = false,
+            transientExternalLoss = false,
+            cancelDeferred = true,
+        )
     }
 
-    private fun stopInternal(cancelDeferred: Boolean) {
+    /** Releases active playback and focus on host shutdown. */
+    fun release() = stop()
+
+    private fun stopIfGeneration(
+        gen: Long,
+        externalLoss: Boolean = false,
+        transientExternalLoss: Boolean = false,
+    ) {
+        stopInternal(
+            expectedGen = gen,
+            externalLoss = externalLoss,
+            transientExternalLoss = transientExternalLoss,
+            cancelDeferred = true,
+        )
+    }
+
+    private fun stopInternal(
+        expectedGen: Long?,
+        externalLoss: Boolean,
+        transientExternalLoss: Boolean,
+        cancelDeferred: Boolean = true,
+    ) {
         val jobToCancel: Job?
         val deferredToCancel: Job?
         val tokenToStop: Long?
         val ownerToAbandon: Any?
         synchronized(lock) {
+            if (expectedGen != null && previewGeneration != expectedGen) return
             val active = _isPreviewing.value || focusAcquired || completionJob != null || activePlaybackToken != null
             tokenToStop = if (active) activePlaybackToken else null
             ownerToAbandon = if (focusAcquired) activeFocusOwner else null
@@ -358,48 +375,19 @@ class NotificationTonePreviewController internal constructor(
         }
         deferredToCancel?.cancel()
         jobToCancel?.cancel()
-        if (tokenToStop != null) {
-            val _ = runCatching { bridge.stop(tokenToStop) }
-        }
-        if (ownerToAbandon != null) {
-            audioFocusCoordinator.abandonTonePreviewFocus(ownerToAbandon, externalLoss = false)
-        }
-    }
-
-    /** Releases active playback and focus on host shutdown. */
-    fun release() = stop()
-
-    private fun stopIfGeneration(
-        gen: Long,
-        externalLoss: Boolean = false,
-        transientExternalLoss: Boolean = false,
-    ) {
-        val jobToCancel: Job?
-        val tokenToStop: Long?
-        val ownerToAbandon: Any?
-        synchronized(lock) {
-            if (previewGeneration != gen) return
-            val active = _isPreviewing.value || focusAcquired || completionJob != null || activePlaybackToken != null
-            tokenToStop = if (active) activePlaybackToken else null
-            ownerToAbandon = if (focusAcquired) activeFocusOwner else null
-            jobToCancel = completionJob
-            completionJob = null
-            activeFocusOwner = null
-            activePlaybackToken = null
-            focusAcquired = false
-            previewGeneration++
-            _isPreviewing.value = false
-        }
-        jobToCancel?.cancel()
-        if (tokenToStop != null) {
-            val _ = runCatching { bridge.stop(tokenToStop) }
-        }
-        if (ownerToAbandon != null) {
-            audioFocusCoordinator.abandonTonePreviewFocus(
-                owner = ownerToAbandon,
-                externalLoss = externalLoss,
-                transientExternalLoss = transientExternalLoss,
-            )
+        if (tokenToStop != null || ownerToAbandon != null) {
+            audioWorkQueue.enqueue(allowAfterScopeCancel = true) {
+                if (tokenToStop != null) {
+                    val _ = runCatching { bridge.stop(tokenToStop) }
+                }
+                if (ownerToAbandon != null) {
+                    audioFocusCoordinator.abandonTonePreviewFocus(
+                        owner = ownerToAbandon,
+                        externalLoss = externalLoss,
+                        transientExternalLoss = transientExternalLoss,
+                    )
+                }
+            }
         }
     }
 
@@ -580,25 +568,26 @@ internal class ManagedAndroidRingtonePlayer internal constructor(
     internal companion object {
         internal const val MAX_CANCELED_TOKENS: Int = 32
 
-        private fun createAndroidRingtoneHandle(
+        internal fun createAndroidRingtoneHandle(
             appContext: Context,
             uriString: String?,
             ringtoneType: Int,
             looping: Boolean,
+            ringtoneLookup: (Context, Uri) -> Ringtone? = { context, uri -> RingtoneManager.getRingtone(context, uri) },
         ): RingtoneHandle? {
             if (Prefs.isSilentNotificationTone(uriString)) return null
-            val requestedUri = Prefs.normalizeNotificationToneUri(uriString)?.let { raw ->
-                runCatching { raw.toUri() }.getOrNull()
-            }
             val defaultUri = runCatching {
                 RingtoneManager.getDefaultUri(ringtoneType)
             }.getOrNull() ?: runCatching {
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             }.getOrNull()
+            val requestedUri = Prefs.normalizeNotificationToneUri(uriString)
+                ?.let { raw -> runCatching { raw.toUri() }.getOrNull() }
+                ?.takeIf { uri -> NotificationToneUriValidator.isReadable(appContext, uri) }
             val ringtone = runCatching {
-                requestedUri?.let { RingtoneManager.getRingtone(appContext, it) }
+                requestedUri?.let { ringtoneLookup(appContext, it) }
             }.getOrNull() ?: runCatching {
-                defaultUri?.let { RingtoneManager.getRingtone(appContext, it) }
+                defaultUri?.let { ringtoneLookup(appContext, it) }
             }.getOrNull() ?: return null
 
             val usage = if (ringtoneType == RingtoneManager.TYPE_RINGTONE) {

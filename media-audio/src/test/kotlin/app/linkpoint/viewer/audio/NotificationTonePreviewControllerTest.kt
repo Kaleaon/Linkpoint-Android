@@ -816,4 +816,174 @@ class NotificationTonePreviewControllerTest {
             assertEquals(0, player.playCalls)
         }
     }
+
+    @Test
+    fun previewAndStopExecuteFocusAndRingtoneIpcOffCallerThreadWithInjectedDispatcher() {
+        val policyBridge = FakePolicyBridge()
+        val callerThreadName = Thread.currentThread().name
+        val requestThreads = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val abandonThreads = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val noisyThreads = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val stopThreads = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+        val focusBridge = object : AppAudioFocusCoordinator.FocusBridge {
+            var tonePreviewRequestCount = 0
+            var tonePreviewAbandonCount = 0
+            private val activeTokens = LinkedHashSet<Long>()
+
+            override fun requestVoiceFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            override fun abandonVoiceFocus(token: Long) = Unit
+            override fun requestMediaFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            override fun abandonMediaFocus(token: Long) = Unit
+
+            override fun requestTonePreviewFocus(token: Long, onFocusChange: (Int) -> Unit): Int {
+                requestThreads += Thread.currentThread().name
+                tonePreviewRequestCount++
+                val _ = activeTokens.add(token)
+                return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }
+
+            override fun abandonTonePreviewFocus(token: Long) {
+                abandonThreads += Thread.currentThread().name
+                if (activeTokens.remove(token)) {
+                    tonePreviewAbandonCount++
+                }
+            }
+
+            override fun registerAudioBecomingNoisyReceiver(onNoisy: () -> Unit) {
+                noisyThreads += Thread.currentThread().name
+            }
+
+            override fun unregisterAudioBecomingNoisyReceiver() {
+                noisyThreads += Thread.currentThread().name
+            }
+        }
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val playerBridge = FakeTonePreviewBridge().apply {
+            onStop = { _ -> stopThreads += Thread.currentThread().name }
+        }
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "tone-preview-ipc-worker")
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        val controllerScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + ioDispatcher)
+        try {
+            val controller = NotificationTonePreviewController(
+                scope = controllerScope,
+                policyGate = SystemAudioPolicyGate(policyBridge),
+                audioFocusCoordinator = coordinator,
+                isAppInForeground = { true },
+                isVoiceOrRingingActive = { false },
+                bridge = playerBridge,
+                ioDispatcher = ioDispatcher,
+            )
+
+            assertTrue(controller.preview("content://tone/offload-ipc"))
+            assertTrue("isPreviewing must update synchronously on caller thread", controller.isPreviewing.value)
+            // Drain worker so preview completes.
+            val _ = executor.submit {}.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals(1, focusBridge.tonePreviewRequestCount)
+            assertEquals(1, playerBridge.playCalls)
+            assertTrue(coordinator.isTonePreviewFocusActive)
+
+            controller.stop()
+            assertFalse("stop() must clear isPreviewing synchronously on caller thread", controller.isPreviewing.value)
+            val _ = executor.submit {}.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals(1, focusBridge.tonePreviewAbandonCount)
+            assertEquals(1, playerBridge.stopCalls)
+            assertFalse(coordinator.isTonePreviewFocusActive)
+
+            assertTrue("Expected focus request off caller thread", requestThreads.isNotEmpty() && requestThreads.all { it != callerThreadName })
+            assertTrue("Expected focus abandon off caller thread", abandonThreads.isNotEmpty() && abandonThreads.all { it != callerThreadName })
+            assertTrue("Expected noisy receiver registration off caller thread", noisyThreads.isNotEmpty() && noisyThreads.all { it != callerThreadName })
+            assertTrue("Expected bridge.stop off caller thread", stopThreads.isNotEmpty() && stopThreads.all { it != callerThreadName })
+        } finally {
+            controllerScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            ioDispatcher.close()
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun rapidAlternatingPreviewAndStopAndInFlightFocusCancelNeverLeakFocusOrOrphanStreams() {
+        val policyBridge = FakePolicyBridge()
+        val focusEntered = java.util.concurrent.CountDownLatch(1)
+        val allowFocusReturn = java.util.concurrent.CountDownLatch(1)
+        val blockFirstFocus = java.util.concurrent.atomic.AtomicBoolean(true)
+
+        val focusBridge = object : AppAudioFocusCoordinator.FocusBridge {
+            val activeTokens = java.util.Collections.synchronizedSet(LinkedHashSet<Long>())
+            val requestCount = java.util.concurrent.atomic.AtomicInteger(0)
+            val abandonCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+            override fun requestVoiceFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            override fun abandonVoiceFocus(token: Long) = Unit
+            override fun requestMediaFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            override fun abandonMediaFocus(token: Long) = Unit
+
+            override fun requestTonePreviewFocus(token: Long, onFocusChange: (Int) -> Unit): Int {
+                val _ = requestCount.incrementAndGet()
+                if (blockFirstFocus.compareAndSet(true, false)) {
+                    focusEntered.countDown()
+                    assertTrue(allowFocusReturn.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                }
+                val _ = activeTokens.add(token)
+                return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }
+
+            override fun abandonTonePreviewFocus(token: Long) {
+                if (activeTokens.remove(token)) {
+                    val _ = abandonCount.incrementAndGet()
+                }
+            }
+        }
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val playerBridge = FakeTonePreviewBridge()
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "tone-preview-race-worker")
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        val controllerScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + ioDispatcher)
+        try {
+            val controller = NotificationTonePreviewController(
+                scope = controllerScope,
+                policyGate = SystemAudioPolicyGate(policyBridge),
+                audioFocusCoordinator = coordinator,
+                isAppInForeground = { true },
+                isVoiceOrRingingActive = { false },
+                bridge = playerBridge,
+                ioDispatcher = ioDispatcher,
+            )
+
+            // 1) Cancel while requestTonePreviewFocus is in flight: must abandon lease and never call bridge.play.
+            assertTrue(controller.preview("content://tone/canceled-during-focus"))
+            assertTrue(focusEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            controller.stop()
+            allowFocusReturn.countDown()
+            val _ = executor.submit {}.get(5, java.util.concurrent.TimeUnit.SECONDS)
+
+            assertEquals("Canceled play during focus request must never call bridge.play", 0, playerBridge.playCalls)
+            assertFalse(controller.isPreviewing.value)
+            assertFalse(coordinator.isTonePreviewFocusActive)
+            assertTrue("No focus tokens may remain active", focusBridge.activeTokens.isEmpty())
+            assertEquals(focusBridge.requestCount.get(), focusBridge.abandonCount.get())
+
+            // 2) Rapid alternating preview() and stop() bursts: final state idle with zero leaked leases/streams.
+            repeat(10) { idx ->
+                assertTrue(controller.preview("content://tone/burst-$idx"))
+                controller.stop()
+            }
+            val _ = executor.submit {}.get(5, java.util.concurrent.TimeUnit.SECONDS)
+
+            assertFalse(controller.isPreviewing.value)
+            assertFalse(coordinator.isTonePreviewFocusActive)
+            assertTrue("No active ringtone tokens may remain", playerBridge.activeTokens.isEmpty())
+            assertTrue("No focus tokens may remain active", focusBridge.activeTokens.isEmpty())
+            assertEquals(focusBridge.requestCount.get(), focusBridge.abandonCount.get())
+        } finally {
+            controllerScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            ioDispatcher.close()
+            val _ = executor.shutdownNow()
+        }
+    }
 }

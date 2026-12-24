@@ -1010,6 +1010,12 @@ class AppAudioFocusCoordinator constructor(
                     shouldRestoreMedia = false
                 } else {
                     shouldRestoreMedia = anyMediaLaneRecoverableLocked()
+                    if (shouldRestoreMedia) {
+                        // Publish the restored state atomically with the lane
+                        // going inactive; requestMediaFocusIfIdle() below
+                        // corrects to PAUSED if the bridge request fails.
+                        setActiveMediaLanesStateLocked(MediaFocusState.GAINED)
+                    }
                 }
             }
         }
