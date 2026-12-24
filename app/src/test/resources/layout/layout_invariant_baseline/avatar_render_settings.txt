@@ -17,6 +17,7 @@ avatar_render_settings|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapse
 avatar_render_settings|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|text='JellyDoll (0)'
 avatar_render_settings|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|text='No avatar render exceptions'
 avatar_render_settings|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|text='Search resident name or UUID'
+avatar_render_settings|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_visual_overflow|text='Prioritize friends in full detail above '
 avatar_render_settings|flip_phone_sc3218_320dp_light|collapsed_node|tag='avatar_render_filter_all'
 avatar_render_settings|flip_phone_sc3218_320dp_light|collapsed_node|tag='avatar_render_filter_always_render'
 avatar_render_settings|flip_phone_sc3218_320dp_light|collapsed_node|tag='avatar_render_filter_jellydoll'
