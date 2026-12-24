@@ -909,12 +909,13 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     } else {
         1.dp
     }
+    val suppressElevation = useShaderBackdrop || resolvedContainerColor == Color.Transparent
     return ThemedSurfaceBackdropPolicy(
         useShaderBackdrop = useShaderBackdrop,
         surfaceColor = surfaceColor,
         surfaceBorder = surfaceBorder,
-        tonalElevation = if (useShaderBackdrop) 0.dp else tonalElevation,
-        shadowElevation = if (useShaderBackdrop) 0.dp else shadowElevation,
+        tonalElevation = if (suppressElevation) 0.dp else tonalElevation,
+        shadowElevation = if (suppressElevation) 0.dp else shadowElevation,
         frostedRimBorderColor = frostedRimBorderColor,
         frostedRimBorderWidth = frostedRimBorderWidth,
     )

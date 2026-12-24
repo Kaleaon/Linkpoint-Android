@@ -40,6 +40,7 @@ import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.CrossGridHopStopPrompt
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -97,10 +98,14 @@ fun HopItineraryHudPill(
         shape = look.panelShape,
         containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
-        border = look.borderStroke(
-            color = cs.primary.copy(alpha = look.hudOverlayBorderAlpha),
-            width = look.controlBorderWidth,
-        ),
+        border = if (look.look.card == CardStyle.TONAL) {
+            null
+        } else {
+            look.borderStroke(
+                color = cs.primary.copy(alpha = look.hudOverlayBorderAlpha),
+                width = look.controlBorderWidth,
+            )
+        },
     ) {
         val densityTokens = look.densityTokens
         Column(
