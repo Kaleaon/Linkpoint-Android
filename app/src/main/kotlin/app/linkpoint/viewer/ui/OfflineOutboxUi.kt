@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Outbox
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -614,7 +613,7 @@ internal fun OfflineOutboxItemCard(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Schedule,
+                            imageVector = LinkpointIcons.Status.PresenceAway,
                             contentDescription = null,
                             tint = cs.onTertiaryContainer,
                             modifier = Modifier.size(12.dp),
@@ -1312,6 +1311,7 @@ internal fun OfflineOutboxReviewSheet(
         subtitle = stringResource(R.string.offline_outbox_review_sheet_subtitle),
         canDismiss = !syncing,
         closeTestTag = "offline_outbox_review_close",
+        scrollableBody = false,
         modifier = Modifier.testTag("offline_outbox_review_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
