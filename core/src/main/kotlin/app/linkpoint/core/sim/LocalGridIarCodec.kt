@@ -4,6 +4,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
@@ -229,7 +230,9 @@ object LocalGridIarCodec {
             val header = ByteArray(512)
             while (true) {
                 val read = readFully(bounded, header)
-                if (read < 512 || header.all { it.toInt() == 0 }) break
+                if (read == 0) break
+                if (read != header.size) throw EOFException("Truncated IAR tar header")
+                if (header.all { it.toInt() == 0 }) break
 
                 entryCount++
                 if (entryCount > limits.maxEntries) {
@@ -257,6 +260,16 @@ object LocalGridIarCodec {
                 }
 
                 val entryName = validateAndNormalizeEntryPath(rawEntryName)
+                if (typeFlag == '1' || typeFlag == '2') {
+                    throw IarMalformedPathException(rawEntryName, "IAR archive entry '$rawEntryName' must not be a tar link")
+                }
+                if (size > limits.maxEntryBytes) {
+                    throw IarLimitExceededException(
+                        limitType = IarLimitType.MAX_ENTRY_BYTES,
+                        limitValue = limits.maxEntryBytes,
+                        message = "IAR archive entry '$entryName' exceeds maximum entry size (${limits.maxEntryBytes} bytes)",
+                    )
+                }
                 val lower = entryName.lowercase(Locale.ROOT)
                 val isDirectory = typeFlag == '5' || entryName.endsWith("/")
                 val isArchiveXml = lower == "archive.xml"
@@ -273,7 +286,7 @@ object LocalGridIarCodec {
                     if (size > 0L) skipFully(bounded, size, skipScratch)
                     if (pad > 0L) skipFully(bounded, pad, skipScratch)
                     if (isInventoryEntry) {
-                        val rel = entryName.removePrefix("inventory/").trim('/')
+                        val rel = entryName.substringAfter('/', missingDelimiterValue = "").trim('/')
                         if (rel.isNotEmpty()) {
                             val _ = ensureFolderPath(rel.split('/'))
                         }
@@ -281,17 +294,11 @@ object LocalGridIarCodec {
                     continue
                 }
 
-                if (size > limits.maxEntryBytes) {
-                    throw IarLimitExceededException(
-                        limitType = IarLimitType.MAX_ENTRY_BYTES,
-                        limitValue = limits.maxEntryBytes,
-                        message = "IAR archive entry '$entryName' exceeds maximum entry size (${limits.maxEntryBytes} bytes)",
-                    )
-                }
-
                 val data = if (size > 0L) {
                     val buf = ByteArray(size.toInt())
-                    val _ = readFully(bounded, buf)
+                    if (readFully(bounded, buf) != buf.size) {
+                        throw EOFException("Truncated IAR archive entry '$entryName'")
+                    }
                     buf
                 } else {
                     ByteArray(0)
@@ -321,7 +328,7 @@ object LocalGridIarCodec {
                                 message = "IAR archive exceeds maximum item count (${limits.maxItems})",
                             )
                         }
-                        val relPath = entryName.removePrefix("inventory/").trim('/')
+                        val relPath = entryName.substringAfter('/', missingDelimiterValue = "").trim('/')
                         val parts = relPath.split('/').filter { it.isNotEmpty() }
                         val parentFolderId = if (parts.size > 1) {
                             ensureFolderPath(parts.dropLast(1))
@@ -716,7 +723,7 @@ object LocalGridIarCodec {
         var remaining = count
         while (remaining > 0L) {
             val n = input.read(scratch, 0, minOf(remaining, scratch.size.toLong()).toInt())
-            if (n < 0) break
+            if (n < 0) throw EOFException("Truncated IAR archive while skipping $remaining bytes")
             remaining -= n
         }
     }
