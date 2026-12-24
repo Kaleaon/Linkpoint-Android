@@ -6106,7 +6106,43 @@ internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color {
     )
 }
 
-internal fun resolveOrbitalRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 58.dp else 10.dp
+private val ORBITAL_RAIL_BEACON_HEIGHT = 10.dp
+
+/**
+ * Fixed vertical chrome budget passed from [OrbitalHudShell] to [DecoratedScrollableShellRail]
+ * so [computeFitRailMetrics] accounts for the 10dp beacon dot and, when compact landscape mode
+ * merges the top header into the rail, the 48dp [ShellCompactRailHeaderSection], horizontal
+ * divider, and two extra `Column` gaps.
+ */
+@Immutable
+internal data class OrbitalRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveOrbitalRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): OrbitalRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (mergeHeaderIntoRail) {
+        val mergedHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + ORBITAL_RAIL_BEACON_HEIGHT
+        OrbitalRailChromeBudget(
+            baseHeaderHeight = mergedHeaderHeight,
+            minHeaderHeight = mergedHeaderHeight,
+            extraFixedHeight = safeDivider + safeGap * 2,
+        )
+    } else {
+        OrbitalRailChromeBudget(
+            baseHeaderHeight = ORBITAL_RAIL_BEACON_HEIGHT,
+            minHeaderHeight = ORBITAL_RAIL_BEACON_HEIGHT,
+            extraFixedHeight = 0.dp,
+        )
+    }
+}
 
 internal fun resolveOrbitalWideCanopyMaxWidth(
     splitMode: SplitCockpitMode,
@@ -6204,6 +6240,13 @@ private fun OrbitalHudShell(
         }
     }
 
+    val railBaseGap = panelGap.coerceIn(4.dp, 10.dp)
+    val railBudget = resolveOrbitalRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
+
     val orbitalRail: @Composable (Modifier) -> Unit = { railModifier ->
         DecoratedScrollableShellRail(
             color = cs.surfaceContainer,
@@ -6214,9 +6257,11 @@ private fun OrbitalHudShell(
                 horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                 vertical = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp),
             ),
-            baseGap = panelGap.coerceIn(4.dp, 10.dp),
+            baseGap = railBaseGap,
             baseItemHeight = 68.dp,
-            baseHeaderHeight = resolveOrbitalRailBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
+            baseHeaderHeight = railBudget.baseHeaderHeight,
+            minHeaderHeight = railBudget.minHeaderHeight,
+            extraFixedHeight = railBudget.extraFixedHeight,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val isCompressed = fitMetrics.compressionPass > 0
@@ -6383,6 +6428,8 @@ private fun OrbitalHudShell(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                     verticalAlignment = Alignment.CenterVertically,
+                    overflowFadeColor = cs.surfaceContainerHigh,
+                    overflowChevronInset = 8.dp,
                 ) { dest, itemModifier, isScrollable ->
                     val active = state.selectedDestination.compactSelection() == dest
                     val badgeCount = state.badgeCount(dest)
