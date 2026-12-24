@@ -50,13 +50,13 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
@@ -264,16 +264,35 @@ internal fun DesktopCameraHud(
                     .fillMaxWidth()
                     .then(if (isMacAqua) Modifier.macAquaPinstripe() else Modifier)
                     .padding(
-                        start = 8.dp,
+                        start = if (isMacAqua) 4.dp else 8.dp,
                         top = if (isMacAqua) 4.dp else 8.dp,
-                        end = if (isMacAqua) 4.dp else 8.dp,
+                        end = 8.dp,
                         bottom = if (isMacAqua) 4.dp else 0.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (isMacAqua) {
+                        look.densityTokens.compactSpacing
+                    } else {
+                        look.densityTokens.listSpacing
+                    },
+                ),
             ) {
                 if (isMacAqua) {
-                    MacAquaTrafficLights()
+                    MacAquaTrafficLightOrbButton(
+                        dotColor = MaterialTheme.colorScheme.error,
+                        rimBackground = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onClose()
+                        },
+                        modifier = Modifier.testTag("desktop_camera_hud_close"),
+                        minWidth = HUD_MIN_TOUCH_TARGET,
+                        minHeight = HUD_MIN_TOUCH_TARGET,
+                        chromeTestTag = "desktop_camera_hud_close_orb",
+                        sound = UiInteractionSound.DRAWER_CLOSE,
+                    )
                 }
                 Text(
                     text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
@@ -287,20 +306,22 @@ internal fun DesktopCameraHud(
                         .weight(1f)
                         .testTag("desktop_camera_hud_title"),
                 )
-                ThemedIconButton(
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        onClose()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("desktop_camera_hud_close"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
-                        modifier = Modifier.size(16.dp),
-                    )
+                if (!isMacAqua) {
+                    ThemedIconButton(
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onClose()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("desktop_camera_hud_close"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
 
