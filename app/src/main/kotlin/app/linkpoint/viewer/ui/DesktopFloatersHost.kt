@@ -46,6 +46,7 @@ import app.linkpoint.viewer.layout.LpPanelState
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -404,7 +405,7 @@ internal fun DesktopFloatersHost(
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                                 .horizontalScroll(rememberScrollState())
                                 .testTag("desktop_minimised_tray"),
                             horizontalArrangement = Arrangement.spacedBy(listSpacing),
@@ -490,7 +491,7 @@ internal fun DesktopOverlayModalContainer(
             .testTag("desktop_login_modal_backdrop")
             .windowInsetsPadding(modalSafeInsets)
             .consumeWindowInsets(modalSafeInsets)
-            .padding(24.dp),
+            .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
         contentAlignment = Alignment.Center,
     ) {
         ThemedSurface(
@@ -711,7 +712,7 @@ private fun DesktopFloaterAvatarAndEconomyContent(
 
         DesktopFloaterContentTarget.PROFILE -> ProfileScreen(host)
 
-        DesktopFloaterContentTarget.OBJECTS -> Box(Modifier.fillMaxSize().padding(10.dp)) { AreaSearchPanel(host = host) }
+        DesktopFloaterContentTarget.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }
 
         DesktopFloaterContentTarget.SEARCH -> GridSearchScreen(host)
 
@@ -742,12 +743,12 @@ private fun DesktopFloaterSystemAndToolsContent(
 
         DesktopFloaterContentTarget.GRID_CONSOLE -> GridConsoleScreen(host)
 
-        DesktopFloaterContentTarget.VOICE -> Box(Modifier.fillMaxSize().padding(10.dp)) { VoiceControlsSheet(host = host) }
+        DesktopFloaterContentTarget.VOICE -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { VoiceControlsSheet(host = host) }
 
         else -> Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(PaddingValues(12.dp)),
+                .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding)),
         ) {
             MoreScreen(host = host, returnDestination = null, onReturnToDestination = {})
         }

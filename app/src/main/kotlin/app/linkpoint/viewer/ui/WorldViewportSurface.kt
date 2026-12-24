@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.world.WorldSurfaceView
@@ -244,7 +245,7 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(24.dp),
+                        .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -258,7 +259,7 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                         text = stringResource(R.string.world_world_capturing_360_panorama),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 12.dp),
+                        modifier = Modifier.padding(top = LocalLinkpointDensity.current.cardPadding),
                     )
                     Text(
                         text = stringResource(R.string.world_world_holding_steady_display_while_6),

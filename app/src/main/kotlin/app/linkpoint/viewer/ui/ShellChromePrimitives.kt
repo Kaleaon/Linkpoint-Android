@@ -148,6 +148,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
@@ -2392,6 +2393,7 @@ internal fun DecoratedScrollableShellRail(
     baseHeaderHeight: Dp = 0.dp,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
@@ -2426,6 +2428,7 @@ internal fun DecoratedScrollableShellRail(
             baseHeaderHeight = baseHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
+            minHeaderHeight = minHeaderHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
@@ -3451,7 +3454,7 @@ internal fun MetroCompactAppBarRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 4.dp),
+            .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {

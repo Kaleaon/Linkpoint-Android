@@ -18,16 +18,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
@@ -92,6 +89,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
@@ -100,7 +98,6 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -140,7 +137,6 @@ import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.xr.GyroViewfinderState
-import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -842,7 +838,7 @@ private fun PhototoolsEnvironmentTabContent(
                 .testTag("phototools_postfx_cap_notice"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1002,7 +998,7 @@ private fun PhototoolsEnvironmentTabContent(
                 .testTag("phototools_gles_notice"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -1643,300 +1639,7 @@ private fun PhototoolsLookTabContent(
 }
 
 @Composable
-private fun PhototoolsCameraTabContent(
-    host: ViewerHost,
-    cameraRig: CameraRig?,
-    camMode: CameraMode,
-    fovDeg: Float,
-    onFovDegChange: (Float) -> Unit,
-    rollDeg: Float,
-    onRollDegChange: (Float) -> Unit,
-    cameraPresetName: String,
-    onCameraPresetNameChange: (String) -> Unit,
-    gyroViewfinderState: GyroViewfinderState,
-    onToggleGyroViewfinder: (Boolean) -> Unit,
-    onRecenterGyroViewfinder: () -> Unit,
-    onToggleGyroLock: () -> Unit,
-    onGyroSensitivityChange: (Float) -> Unit,
-    onGyroDutchRollChange: (Boolean) -> Unit,
-    videoRecordingSupported: Boolean,
-    videoRecordingState: VideoRecordingSnapshot,
-    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
-    onCameraChanged: () -> Unit,
-    onPreviewCameraRail: (CameraRail) -> Unit,
-    onRecordCameraRail: (CameraRail) -> Unit,
-    onStopCameraRail: () -> Unit,
-) {
-    val bookmarks by host.cameraBookmarks.collectAsStateWithLifecycle()
-    val savedRails by host.cameraRails.collectAsStateWithLifecycle()
-    val railPlaybackState by remember(cameraRig) {
-        cameraRig?.railPlaybackFlow
-    }?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(CameraRailPlaybackState()) }
-    val cs = MaterialTheme.colorScheme
-    if (cameraRig != null) {
-        ThemedSectionTitle(stringResource(R.string.world_phototools_section_camera_lens))
-
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = 6.dp,
-        ) {
-            for (m in CameraMode.entries) {
-                ThemedChip(
-                    selected = camMode == m,
-                    onClick = {
-                        cameraRig.selectMode(m, host.session.bodyYawRadians)
-                        onCameraChanged()
-                    },
-                    label = { Text(stringResource(m.labelRes())) },
-                    modifier = Modifier.testTag("phototools_cam_${m.name.lowercase()}"),
-                )
-            }
-        }
-
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_fov),
-            value = fovDeg,
-            onValueChange = {
-                onFovDegChange(it)
-                cameraRig.fovDegrees = it
-                onCameraChanged()
-            },
-            valueRange = CameraRig.MIN_FOV_DEGREES..CameraRig.MAX_FOV_DEGREES,
-            unit = SliderValueUnit.DEGREES,
-            sliderModifier = Modifier.testTag("phototools_fov_slider"),
-        )
-
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_camera_roll),
-            value = rollDeg,
-            onValueChange = {
-                val clamped = it.coerceIn(CameraRig.MIN_ROLL_DEGREES, CameraRig.MAX_ROLL_DEGREES)
-                onRollDegChange(clamped)
-                cameraRig.rollDegrees = clamped
-                onCameraChanged()
-            },
-            valueRange = CameraRig.MIN_ROLL_DEGREES..CameraRig.MAX_ROLL_DEGREES,
-            unit = SliderValueUnit.DEGREES,
-            valueFormatter = { v -> formatSignedDegrees(v) },
-            sliderModifier = Modifier.testTag("phototools_roll_slider"),
-        )
-
-        ThemedHudChip(
-            label = stringResource(R.string.phototools_gyro_viewfinder),
-            icon = Icons.Filled.ScreenRotation,
-            checked = gyroViewfinderState.enabled,
-            enabled = gyroViewfinderState.hasSensor,
-            accent = cs.secondary,
-            onClick = { onToggleGyroViewfinder(!gyroViewfinderState.enabled) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("phototools_gyro_toggle"),
-        )
-        if (!gyroViewfinderState.hasSensor) {
-            Text(
-                text = stringResource(R.string.phototools_gyro_unavailable),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("phototools_gyro_unavailable"),
-            )
-        } else if (gyroViewfinderState.enabled) {
-            Text(
-                text = stringResource(
-                    if (gyroViewfinderState.locked) {
-                        R.string.phototools_gyro_status_locked
-                    } else {
-                        R.string.phototools_gyro_status_live
-                    },
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (gyroViewfinderState.locked) cs.tertiary else cs.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("phototools_gyro_status"),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedHudChip(
-                    label = stringResource(R.string.phototools_gyro_recenter),
-                    icon = Icons.Filled.CenterFocusStrong,
-                    enabled = !gyroViewfinderState.locked,
-                    onClick = onRecenterGyroViewfinder,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("phototools_gyro_recenter"),
-                )
-                ThemedHudChip(
-                    label = stringResource(
-                        if (gyroViewfinderState.locked) {
-                            R.string.phototools_gyro_locked
-                        } else {
-                            R.string.phototools_gyro_lock_framing
-                        },
-                    ),
-                    icon = if (gyroViewfinderState.locked) LinkpointIcons.System.Locked else Icons.Filled.LockOpen,
-                    checked = gyroViewfinderState.locked,
-                    accent = cs.tertiary,
-                    onClick = onToggleGyroLock,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("phototools_gyro_lock"),
-                )
-            }
-            ThemedLabeledSlider(
-                label = stringResource(R.string.phototools_gyro_sensitivity),
-                value = gyroViewfinderState.sensitivity,
-                onValueChange = onGyroSensitivityChange,
-                valueRange = HandheldGyroViewfinderController.MIN_SENSITIVITY..HandheldGyroViewfinderController.MAX_SENSITIVITY,
-                unit = SliderValueUnit.MULTIPLIER,
-                sliderModifier = Modifier.testTag("phototools_gyro_sensitivity"),
-            )
-            ThemedSwitchRow(
-                title = stringResource(R.string.phototools_gyro_dutch_roll_title),
-                summary = stringResource(R.string.phototools_gyro_dutch_roll_summary),
-                checked = gyroViewfinderState.dutchRollEnabled,
-                onCheckedChange = onGyroDutchRollChange,
-                modifier = Modifier.testTag("phototools_gyro_dutch_roll"),
-            )
-        }
-
-        ThemedTextField(
-            value = cameraPresetName,
-            onValueChange = { onCameraPresetNameChange(it.take(CameraBookmarkCodec.MAX_NAME_LENGTH)) },
-            label = { Text(stringResource(R.string.world_phototools_camera_preset_name)) },
-            singleLine = true,
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
-                .testTag("phototools_camera_preset_name_input"),
-        )
-
-        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing), modifier = Modifier.fillMaxWidth()) {
-            ThemedHudChip(
-                label = stringResource(R.string.world_phototools_save_preset),
-                icon = Icons.Filled.BookmarkAdd,
-                onClick = {
-                    val resolvedName = resolveCameraPresetName(
-                        rawInput = cameraPresetName,
-                        existingBookmarks = bookmarks,
-                        fovDeg = fovDeg,
-                        rollDeg = rollDeg,
-                    )
-                    host.addCameraBookmark(
-                        captureCameraBookmark(
-                            cameraRig = cameraRig,
-                            name = resolvedName,
-                        ),
-                    )
-                    onCameraPresetNameChange("")
-                },
-                modifier = Modifier.weight(1f).testTag("phototools_save_bookmark"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.world_phototools_reset_cam),
-                icon = Icons.Filled.RestartAlt,
-                onClick = {
-                    cameraRig.resetToDefault(host.session.bodyYawRadians)
-                    cameraRig.fovDegrees = 60f
-                    cameraRig.rollDegrees = 0f
-                    onFovDegChange(60f)
-                    onRollDegChange(0f)
-                    if (gyroViewfinderState.enabled) {
-                        onRecenterGyroViewfinder()
-                    }
-                    onCameraChanged()
-                },
-                modifier = Modifier.testTag("phototools_reset_cam"),
-            )
-        }
-
-        if (bookmarks.isNotEmpty()) {
-            ThemedSectionTitle(stringResource(R.string.world_phototools_saved_camera_presets))
-            for (b in bookmarks) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                ) {
-                    ThemedHudChip(
-                        label = b.name,
-                        onClick = {
-                            cameraRig.applyBookmark(b)
-                            onFovDegChange(cameraRig.fovDegrees)
-                            onRollDegChange(cameraRig.rollDegrees)
-                            if (gyroViewfinderState.enabled) {
-                                onRecenterGyroViewfinder()
-                            }
-                            onCameraChanged()
-                        },
-                        modifier = Modifier.weight(1f).testTag("phototools_saved_bookmark_${b.id}"),
-                    )
-                    ThemedEntityIconButton(
-                        actionLabel = stringResource(R.string.world_phototools_overwrite_preset),
-                        entityName = b.name,
-                        icon = LinkpointIcons.Action.Save,
-                        iconSize = 18.dp,
-                        onClick = {
-                            host.addCameraBookmark(
-                                captureCameraBookmark(
-                                    cameraRig = cameraRig,
-                                    name = b.name,
-                                    id = b.id,
-                                ),
-                            )
-                        },
-                        modifier = Modifier.testTag("phototools_overwrite_bookmark_${b.id}"),
-                    )
-                    ThemedEntityIconButton(
-                        actionLabel = stringResource(R.string.world_phototools_delete_preset),
-                        entityName = b.name,
-                        icon = LinkpointIcons.Action.Trash,
-                        iconSize = 18.dp,
-                        onClick = { host.removeCameraBookmark(b.name) },
-                        modifier = Modifier.testTag("phototools_delete_bookmark_${b.id}"),
-                    )
-                }
-            }
-        }
-
-        val videoRecordingBusy = rememberVideoRecordingBusyState(
-            videoRecordingState = videoRecordingState,
-            videoRecordingStateFlow = videoRecordingStateFlow,
-            includeReplayArmed = true,
-        )
-        PhototoolsCameraRailSection(
-            cameraRig = cameraRig,
-            bookmarks = bookmarks,
-            savedRails = savedRails,
-            railPlaybackState = railPlaybackState,
-            videoRecordingSupported = videoRecordingSupported,
-            videoRecordingBusy = videoRecordingBusy,
-            onSaveRail = { rail -> host.addCameraRail(rail) },
-            onDeleteRail = { id -> host.removeCameraRail(id) },
-            onPreviewRail = { rail ->
-                val _ = cameraRig.startCameraRail(
-                    rail = rail,
-                    recordingActive = false,
-                    restorePoseOnEnd = true,
-                )
-                onPreviewCameraRail(rail)
-            },
-            onRecordRail = onRecordCameraRail,
-            onStopRail = {
-                cameraRig.cancelCameraRail()
-                onStopCameraRail()
-            },
-        )
-    }
-}
-
-@Composable
-private fun rememberVideoRecordingBusyState(
+internal fun rememberVideoRecordingBusyState(
     videoRecordingState: VideoRecordingSnapshot,
     videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>?,
     includeReplayArmed: Boolean,
@@ -2094,7 +1797,7 @@ private fun PhototoolsVideoCaptureBarRow(
                     style = MaterialTheme.typography.labelMedium,
                     color = if (activeVideoState.isRecording) cs.error else cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
                         .linkpointPoliteStatus()
                         .testTag("phototools_video_timer"),
                 )
@@ -2268,7 +1971,7 @@ private fun CameraRailDirection.labelRes(): Int = when (this) {
 }
 
 @Composable
-private fun PhototoolsCameraRailSection(
+internal fun PhototoolsCameraRailSection(
     cameraRig: CameraRig?,
     bookmarks: List<CameraBookmark>,
     savedRails: List<CameraRail>,
@@ -2577,7 +2280,7 @@ internal fun disambiguateCameraRailName(
     }
 }
 
-private fun formatSignedDegrees(value: Float): String {
+internal fun formatSignedDegrees(value: Float): String {
     val rounded = value.roundToInt()
     return if (rounded > 0) "+$rounded°" else "$rounded°"
 }
@@ -2962,7 +2665,7 @@ private fun PhototoolsDofControls(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                     ) {
                         Text(
                             text = stringResource(dofFocusModeLabelRes(mode)),
@@ -2997,7 +2700,7 @@ private fun PhototoolsDofControls(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -3301,7 +3004,7 @@ internal fun CustomSnapshotDimensionsRow(
                 singleLine = true,
             )
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
 
             ThemedTextField(
                 value = heightText,

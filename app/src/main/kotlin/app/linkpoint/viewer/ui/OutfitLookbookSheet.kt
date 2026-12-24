@@ -62,6 +62,7 @@ import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.data.WardrobeHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -189,7 +190,7 @@ internal fun OutfitLookbookThumbnailBox(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                modifier = Modifier.padding(8.dp).testTag("outfit_thumb_fallback_${folder.id}"),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding).testTag("outfit_thumb_fallback_${folder.id}"),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Avatar.Outfit,
@@ -218,14 +219,14 @@ internal fun OutfitLookbookThumbnailBox(
                 containerColor = cs.primaryContainer,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(8.dp)
+                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .testTag(activeBadgeTestTag),
             ) {
                 Text(
                     text = stringResource(R.string.outfits_active_badge),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                 )
             }
         }
@@ -610,7 +611,7 @@ fun OutfitLookbookSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 20.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
                     .testTag("outfit_lookbook_empty"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -635,7 +636,7 @@ fun OutfitLookbookSheet(
                     .testTag("outfit_lookbook_grid"),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = 8.dp),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
             ) {
                 items(visibleOutfits, key = { it.id }) { folder ->
                     val isActive = folder.id == activeBaseOutfitId
@@ -680,7 +681,7 @@ fun OutfitLookbookSheet(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 val expandedStateLabel = stringResource(R.string.a11y_state_expanded)

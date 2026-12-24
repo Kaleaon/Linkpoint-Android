@@ -15,6 +15,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -86,7 +87,7 @@ internal fun LoginFailedErrorCard(
             }
             if (showAlreadyLoggedInRetry || showResetInError || showHelpInError) {
                 FlowRow(
-                    modifier = Modifier.padding(start = 26.dp),
+                    modifier = Modifier.padding(start = LocalLinkpointDensity.current.controlHorizontalPadding),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {

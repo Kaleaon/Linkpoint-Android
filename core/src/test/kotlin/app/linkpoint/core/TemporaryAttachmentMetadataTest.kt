@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -514,7 +515,39 @@ class TemporaryAttachmentMetadataTest {
 
         RecordingSim(agentId, confirmInventoryLinks = true).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = createTestViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val cofHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "https://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url.startsWith("https://sim.test/ais/category/") -> {
+                        val reqLinks = (Llsd.parseXml(body).asLlsdMap()?.get("links") as? List<*>)
+                            ?.mapNotNull { it as? Map<*, *> }
+                            .orEmpty()
+                        val linksJson = reqLinks.joinToString(",") { req ->
+                            val linkedId = req["linked_id"]?.toString().orEmpty()
+                            """{"item_id":"${UUID.randomUUID()}","linked_id":"$linkedId"}"""
+                        }
+                        HttpResponse(
+                            200,
+                            """{"_embedded":{"links":[$linksJson]},"_categories_versions":{"$cofId":2}}""".toByteArray(Charsets.UTF_8),
+                        )
+                    }
+
+                    else -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray(Charsets.UTF_8))
+                }
+            }
+            val session = createTestViewerSession(cofHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(
                     buildLogin(
