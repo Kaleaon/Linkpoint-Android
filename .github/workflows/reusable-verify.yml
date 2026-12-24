@@ -1291,7 +1291,7 @@ jobs:
               "> - Hardware Vulkan instrumentation cases skipped via `assumeTrue`: "
               + (f"**{len(skipped_vulkan)}** (`" + "`, `".join(skipped_vulkan[:6]) + "`)" if skipped_vulkan else "emulator software-GL mode active"),
               "> - Thermal pacing uses relaxed emulator ceilings (`2.60x-2.75x` vs `1.25x-1.75x` hardware) and PSS soak allows `graphicsPssKb == 0` software-GL trim fallback.",
-              "> - Real ARM64 Vulkan, strict thermal pacing, and graphics memory trim are verified by `.github/workflows/physical-device-lab.yml`.",
+              "> - Real ARM64 Vulkan, strict thermal pacing, and graphics memory trim require a successful measured run of `.github/workflows/physical-device-lab.yml`.",
               "",
           ]
           text = "\n".join(lines)
@@ -1570,7 +1570,7 @@ jobs:
                       f"> - Hardware Vulkan benchmarks skipped via `assumeTrue`: **{len(skipped_vulkan)}** case(s)."
                   )
               lines.append(
-                  "> - Real ARM64 Vulkan and GPU-backed FrameTimeline verification runs in `.github/workflows/physical-device-lab.yml`."
+                  "> - Real ARM64 Vulkan and GPU-backed FrameTimeline verification requires a successful measured run of `.github/workflows/physical-device-lab.yml`."
               )
               lines.append("")
               text = "\n".join(lines)

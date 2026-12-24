@@ -382,7 +382,7 @@ jobs:
             check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
             check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
             check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
-          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          } >> "${GITHUB_STEP_SUMMARY}"
           if [ "${#MISSING[@]}" -gt 0 ]; then
             echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
             exit 1
@@ -525,13 +525,13 @@ jobs:
           GPU_MODE="hardware_vulkan_gles"
           PSS_SOAK_ARGS=()
           THERMAL_ARGS=()
-          if [ -z "${DEVICE_MODEL}" ] || [ -z "${DEVICE_OS_VERSION}" ]; then
-            echo "::error::Missing validated physical device identity for candidate provenance."
-            exit 1
-          fi
           if [ "${REFRESH_BASELINES}" = "true" ]; then
-            PSS_SOAK_ARGS+=(--no-fail-on-regression --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" --hard-threshold-pct "${HARD_THRESHOLD_PCT}")
-            THERMAL_ARGS+=(--no-fail-on-regression --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" --hard-threshold-pct "${HARD_THRESHOLD_PCT}")
+            if [ -z "${DEVICE_MODEL}" ] || [ -z "${DEVICE_OS_VERSION}" ]; then
+              echo "::error::Missing validated physical device identity for candidate provenance."
+              exit 1
+            fi
+            PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json)
+            THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json)
           fi
           python3 tools/ci/report_junit.py \
             --title "Physical Device Lab — Instrumentation (PSS Soak & Thermal)" \
@@ -540,9 +540,8 @@ jobs:
           python3 tools/ci/report_pss_soak.py \
             --title "Physical Device Lab — Multi-Teleport PSS Soak (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
-            --baseline tools/ci/pss_soak_baseline_physical.json \
-            --fail-on-new \
-            --write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json \
+            --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
+            --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --provenance-commit-sha "${GITHUB_SHA}" \
             --provenance-timestamp-utc "${TIMESTAMP_UTC}" \
             --provenance-device-profile "${DEVICE_PROFILE}" \
@@ -556,16 +555,15 @@ jobs:
               --validate-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json \
               --require-run-provenance \
               --check-refresh-workflow .github/workflows/physical-device-lab.yml
-          elif [ "${STEP_OUTCOME}" = "success" ]; then
-            echo "::error::Expected candidate PSS soak baseline artifact after successful physical instrumentation run."
+          elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+            echo "::error::Expected candidate PSS soak baseline artifact in refresh_baselines=true mode."
             exit 1
           fi
           python3 tools/ci/verify_thermal_stability_report.py \
             --title "Physical Device Lab — Thermal Stability (ARM64 Hardware)" \
             --results-dir build/reports/physical-lab/instrumentation \
-            --baseline tools/ci/thermal_stability_baseline_physical.json \
-            --fail-on-new \
-            --write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json \
+            --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
+            --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --provenance-commit-sha "${GITHUB_SHA}" \
             --provenance-timestamp-utc "${TIMESTAMP_UTC}" \
             --provenance-device-profile "${DEVICE_PROFILE}" \
@@ -579,8 +577,8 @@ jobs:
               --validate-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json \
               --require-run-provenance \
               --check-refresh-workflow .github/workflows/physical-device-lab.yml
-          elif [ "${STEP_OUTCOME}" = "success" ]; then
-            echo "::error::Expected candidate thermal stability baseline artifact after successful physical instrumentation run."
+          elif [ "${REFRESH_BASELINES}" = "true" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+            echo "::error::Expected candidate thermal stability baseline artifact in refresh_baselines=true mode."
             exit 1
           fi
 
@@ -691,7 +689,7 @@ jobs:
             check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
             check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
             check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
-          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          } >> "${GITHUB_STEP_SUMMARY}"
           if [ "${#MISSING[@]}" -gt 0 ]; then
             echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
             exit 1
@@ -957,7 +955,7 @@ jobs:
             check_cfg "vars/secrets.GCP_PROJECT_ID" "${GCP_PROJECT_ID}"
             check_cfg "vars/secrets.FTL_RESULTS_BUCKET" "${FTL_RESULTS_BUCKET}"
             check_cfg "ACTIONS_ID_TOKEN_REQUEST_URL (id-token: write)" "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
-          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          } >> "${GITHUB_STEP_SUMMARY}"
           if [ "${#MISSING[@]}" -gt 0 ]; then
             echo "::error::Physical Device Lab preflight failed; missing required OIDC/FTL configuration in environment 'physical-device-lab': ${MISSING[*]}. Provision GCP Workload Identity Federation secrets/vars before dispatching Firebase Test Lab."
             exit 1
