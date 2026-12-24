@@ -35,6 +35,13 @@ object AvatarBodyMesh {
         AvatarTextureSlots.EYES_BAKED,
     )
 
+    /**
+     * Returns `true` when [faceIndex] is deformed by [ClassicVertexMorphWeights]
+     * ([FACE_HEAD_LOWER], [FACE_HEAD_UPPER], [FACE_EYES]), and `false` for unmorphed torso/leg
+     * faces ([FACE_UPPER], [FACE_LOWER]) that can be shared across all classic avatars.
+     */
+    fun isMorphableFaceIndex(faceIndex: Int): Boolean = faceIndex == FACE_HEAD_LOWER || faceIndex == FACE_HEAD_UPPER || faceIndex == FACE_EYES
+
     private val SKIN_JOINT_NAMES: List<String> = AvatarRig.JOINTS.map { it.name }
 
     /** Bind-pose skin matching [AvatarRig.REST_POSITIONS]: identity bindShape + inverse-bind translations. */

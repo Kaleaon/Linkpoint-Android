@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -119,6 +120,7 @@ data class BuildObjectSnapshot(
     val flags: BuildObjectFlagsSnapshot,
     val sale: BuildSaleSnapshot,
     val kind: BuildEditKind,
+    val sculpt: SculptInfo? = null,
 )
 
 fun replayBuildSnapshotToSimulator(
@@ -154,7 +156,14 @@ fun replayBuildSnapshotToSimulator(
         }
 
         BuildEditKind.SHAPE -> {
-            backend.updateObjectShape(localId, target.params, onError = onDisconnected)
+            var ok = true
+            if (from.params != target.params || from.sculpt == target.sculpt) {
+                ok = ok && backend.updateObjectShape(localId, target.params, onError = onDisconnected)
+            }
+            if (from.sculpt != target.sculpt) {
+                ok = ok && backend.updateObjectSculpt(localId, target.sculpt, onError = onDisconnected)
+            }
+            ok
         }
 
         BuildEditKind.TEXTURE -> {

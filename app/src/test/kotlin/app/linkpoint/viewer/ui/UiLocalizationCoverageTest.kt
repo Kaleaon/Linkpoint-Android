@@ -1348,8 +1348,10 @@ class UiLocalizationCoverageTest {
             val baseText = baseStrings[name] ?: continue
             val baseWithoutPlaceholders = formatPlaceholderStripRegex.replace(baseText, "")
             val hasAsciiLetters = baseAsciiLetterRegex.find(baseWithoutPlaceholders) != null
-            val isPassthrough = text.trim() == baseText.trim() ||
-                (hasAsciiLetters && normalizeForPassthroughComparison(text) == normalizeForPassthroughComparison(baseText))
+            val isPassthrough = hasAsciiLetters && (
+                text.trim() == baseText.trim() ||
+                    normalizeForPassthroughComparison(text) == normalizeForPassthroughComparison(baseText)
+                )
             if (isPassthrough && "string:$name" !in allowed) {
                 violations += "$localeDirName/$fileName:string:$name (\"$text\")"
             }
@@ -2098,6 +2100,7 @@ class UiLocalizationCoverageTest {
             "sample_brand" to "Second Life",
             "sample_case_punct" to "Close purchase preview",
             "sample_trailing_period" to "Beacon",
+            "sample_punctuation_template" to "%1\$s. %2\$s",
         )
         val basePlurals = mapOf(
             "sample_items" to setOf("%1\$d item", "%1\$d items"),
@@ -2116,6 +2119,7 @@ class UiLocalizationCoverageTest {
                 "sample_brand" to "Second Life",
                 "sample_case_punct" to "Close Purchase Preview",
                 "sample_trailing_period" to "Beacon.",
+                "sample_punctuation_template" to "%1\$s. %2\$s",
             ),
             localizedPlurals = mapOf(
                 "sample_items" to mapOf("one" to "%1\$d item", "other" to "%1\$d objets"),

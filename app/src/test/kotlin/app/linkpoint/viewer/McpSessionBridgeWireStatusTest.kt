@@ -626,4 +626,34 @@ class McpSessionBridgeWireStatusTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `render-stats resource distinguishes Filament and GLES GPU duration sources`() {
+        val (host, bridge) = newBridgeWithHost()
+
+        for (source in listOf(
+            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+        )) {
+            host.latestWorldStats.value = WorldStats(
+                fps = 60,
+                targetFps = 60,
+                frameTimeMs = 16.0f,
+                gpuFrameMs = 6.2f,
+                gpuDurationMeanMs = 6.2f,
+                gpuDurationP50Ms = 6.0f,
+                gpuDurationP95Ms = 8.4f,
+                gpuDurationSampleCount = 30,
+                gpuDurationSource = source,
+            )
+
+            val result = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+            assertFalse(result.isError)
+            val json = Json.parseToJsonElement(result.text).jsonObject
+            val gpuObj = json["frameTelemetry"]?.jsonObject?.get("gpu")?.jsonObject
+                ?: error("Expected frameTelemetry.gpu object in render-stats JSON")
+            assertEquals(30, gpuObj["sampleCount"]?.jsonPrimitive?.int)
+            assertEquals(source, gpuObj["source"]?.jsonPrimitive?.content)
+        }
+    }
 }

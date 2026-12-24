@@ -171,7 +171,7 @@ core/src/test/kotlin/app/linkpoint/core/ObjectPropertiesFamilyCoalescingTest.kt 
 core/src/test/kotlin/app/linkpoint/core/ObjectPropertiesMergeTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/OfflineTeleportPrecheckTest.kt 5
 core/src/test/kotlin/app/linkpoint/core/OutfitActionResultTest.kt 4
-core/src/test/kotlin/app/linkpoint/core/OutfitMutationSerializationAndBusyGuardTest.kt 10
+core/src/test/kotlin/app/linkpoint/core/OutfitMutationSerializationAndBusyGuardTest.kt 9
 core/src/test/kotlin/app/linkpoint/core/OutfitWearablesAndAttachmentTest.kt 48
 core/src/test/kotlin/app/linkpoint/core/OutfitsSearchSaveAndQuickStripTest.kt 24
 core/src/test/kotlin/app/linkpoint/core/ParcelCommerceTest.kt 2

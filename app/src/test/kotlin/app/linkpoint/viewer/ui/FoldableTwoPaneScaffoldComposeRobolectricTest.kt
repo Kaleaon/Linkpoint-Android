@@ -38,9 +38,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1198,6 +1204,217 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
             "Expected no redundant non_world_detail_summary in compact TABLETOP RADAR pane",
             composeRule.onAllNodesWithTag("non_world_detail_summary").fetchSemanticsNodes().isEmpty(),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun foldableTwoPaneScaffold_portraitStackedPropagatesPaneHeightsAndPreventsThreePaneNesting() {
+        var showSecondary by mutableStateOf(true)
+        var containerHeightPx by mutableStateOf(1024f)
+        var observedPrimaryClass: WindowLayoutClass? = null
+        var observedSecondaryClass: WindowLayoutClass? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalWindowLayoutClass provides classifyWindowLayout(768f, 1024f, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 768f,
+                        containerHeightPx = containerHeightPx,
+                        showSecondary = showSecondary,
+                        primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+                        secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+                        trailingTabletopBar = { Box(Modifier.fillMaxWidth().height(48.dp).testTag("stub_toggle_bar")) },
+                        primaryContent = { paneModifier ->
+                            observedPrimaryClass = LocalWindowLayoutClass.current
+                            Box(paneModifier.testTag("portrait_stacked_height_primary"))
+                        },
+                        secondaryContent = { paneModifier ->
+                            observedSecondaryClass = LocalWindowLayoutClass.current
+                            Box(paneModifier.testTag("portrait_stacked_height_secondary"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expandedPrimary = requireNotNull(observedPrimaryClass)
+        val expandedSecondary = requireNotNull(observedSecondaryClass)
+        val expectedAvailable = 1024f - 1f
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT, expandedPrimary.heightDp, 1f)
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, expandedSecondary.heightDp, 1f)
+        assertEquals(768f, expandedPrimary.widthDp, 1f)
+        assertEquals(768f, expandedSecondary.widthDp, 1f)
+        assertFalse(expandedPrimary.isCompactHeight)
+        assertTrue("Expected lower PORTRAIT_STACKED pane (< 480dp) to report isCompactHeight", expandedSecondary.isCompactHeight)
+
+        // Simulating IME shrinking live containerHeightPx must not alter structural pane height classification.
+        composeRule.runOnIdle { containerHeightPx = 500f }
+        composeRule.waitForIdle()
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT, requireNotNull(observedPrimaryClass).heightDp, 1f)
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, requireNotNull(observedSecondaryClass).heightDp, 1f)
+
+        // Collapsing secondary restores full structural window height in primary pane.
+        composeRule.runOnIdle { showSecondary = false }
+        composeRule.waitForIdle()
+        val collapsedPrimary = requireNotNull(observedPrimaryClass)
+        assertEquals(1024f, collapsedPrimary.heightDp, 1f)
+        assertFalse(collapsedPrimary.isCompactHeight)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun nonWorldSplitHost_portraitStackedMapScreenPreventsLShapedThreePaneNesting() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_region",
+            RegionInfo(
+                name = "Ahern",
+                access = 13,
+                handle = (1000L * 256L shl 32) or (1000L * 256L),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "world")
+        val selectionState = NonWorldSplitSelectionState()
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalWindowLayoutClass provides classifyWindowLayout(768f, 1024f, WindowPostureState.FLAT),
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = host,
+                        destination = NavDestination.MAP,
+                        splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 768f,
+                        containerHeightPx = 1024f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                        selectionState = selectionState,
+                    ) {
+                        MapScreen(host = host)
+                    }
+                }
+            }
+        }
+        pumpFrames(6)
+
+        assertTrue(selectionState.isSplitSecondaryPaneVisible)
+        assertFalse(selectionState.isSplitDetailPaneActive)
+        val _ = composeRule.onNodeWithTag("map_portrait_footer").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_inspector_scroll").assertDoesNotExist()
+
+        composeRule.runOnUiThread { sidePaneVisible = false }
+        pumpFrames(6)
+
+        assertFalse(selectionState.isSplitSecondaryPaneVisible)
+        composeRule.onNodeWithTag("map_portrait_footer").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("map_inspector_scroll").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun placesDrawer_enablesCompactHeightHandlingInTabletopAndPortraitStackedPanes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var splitMode by mutableStateOf(SplitCockpitMode.TABLETOP)
+        var posture by mutableStateOf(tabletopPosture)
+        var showSecondary by mutableStateOf(true)
+        var windowClass by mutableStateOf(classifyWindowLayout(600f, 800f, tabletopPosture))
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalWindowLayoutClass provides windowClass,
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = splitMode,
+                        posture = posture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = windowClass.widthDp,
+                        containerHeightPx = windowClass.heightDp,
+                        showSecondary = showSecondary,
+                        primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+                        secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+                        trailingTabletopBar = if (showSecondary) null else ({ Box(Modifier.fillMaxWidth().height(48.dp)) }),
+                        primaryContent = { paneModifier ->
+                            Box(paneModifier) {
+                                PlacesDrawer(
+                                    host = host,
+                                    onDismiss = {},
+                                    embeddedInSheet = true,
+                                )
+                            }
+                        },
+                        secondaryContent = { paneModifier ->
+                            Box(paneModifier.testTag("places_compact_secondary_stub"))
+                        },
+                    )
+                }
+            }
+        }
+        pumpFrames(6)
+
+        // In TABLETOP (390dp pane height -> isCompactHeight = true), Destinations hides headerContent (including reconnecting banner).
+        val _ = composeRule.onNodeWithTag("places_destinations_pane").assertExists()
+        assertTrue(
+            "Expected PlacesDrawer Destinations header to collapse when TABLETOP pane isCompactHeight=true",
+            composeRule.onAllNodesWithTag("places_reconnecting_banner").fetchSemanticsNodes().isEmpty(),
+        )
+
+        // In PORTRAIT_STACKED (800dp * 0.56 = 447dp -> isCompactHeight = true), PlacesDrawer also stays compact.
+        composeRule.runOnUiThread {
+            posture = WindowPostureState.FLAT
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED
+            windowClass = classifyWindowLayout(600f, 800f, WindowPostureState.FLAT)
+        }
+        pumpFrames(6)
+        assertTrue(
+            "Expected PlacesDrawer Destinations header to collapse when PORTRAIT_STACKED pane isCompactHeight=true",
+            composeRule.onAllNodesWithTag("places_reconnecting_banner").fetchSemanticsNodes().isEmpty(),
+        )
+
+        // Collapsing secondary restores full 800dp non-compact height and shows the Destinations header banner.
+        composeRule.runOnUiThread { showSecondary = false }
+        pumpFrames(6)
+        val _ = composeRule.onNodeWithTag("places_reconnecting_banner").assertExists()
+        host.closePlacesDrawer()
     }
 
     @Test

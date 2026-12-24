@@ -1068,6 +1068,68 @@ object InventoryActionLogic {
     }
 
     /**
+     * Allocates a single-sort-pass [Comparator] for [InventoryFolder] entries supporting:
+     * - [systemFoldersToTop]: places protected default system folders ([InventoryFolder.isProtectedDefault])
+     *   before custom folders.
+     * - [alwaysSortFoldersByName]: when `false` and [sortOrder] is [InventorySortOrder.NEWEST_FIRST],
+     *   sorts folders within each partition by the newest loaded item `creationDate` in the folder
+     *   subtree descending (defaulting empty/unloaded folders to `0`), tie-broken by locale-collated
+     *   name ascending and folder UUID ascending.
+     */
+    fun folderComparator(
+        state: InventoryState? = null,
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
+        systemFoldersToTop: Boolean = false,
+        alwaysSortFoldersByName: Boolean = true,
+        locale: Locale = Locale.getDefault(),
+    ): Comparator<InventoryFolder> {
+        val nameComparator = LocaleFormatters.stringComparator(locale = locale)
+        val sortByNewestDate = !alwaysSortFoldersByName &&
+            sortOrder == InventorySortOrder.NEWEST_FIRST &&
+            state != null
+        val newestDateMemo = if (sortByNewestDate) HashMap<UUID, Int>() else null
+        val visiting = if (sortByNewestDate) HashSet<UUID>() else null
+
+        fun newestCreationDate(folderId: UUID): Int {
+            val inv = state ?: return 0
+            val memo = newestDateMemo ?: return 0
+            val active = visiting ?: return 0
+            memo[folderId]?.let { return it }
+            if (!active.add(folderId)) return 0
+            var maxDate = 0
+            val directItems = inv.items[folderId]
+            if (directItems != null) {
+                for (item in directItems) {
+                    if (item.creationDate > maxDate) {
+                        maxDate = item.creationDate
+                    }
+                }
+            }
+            for (child in inv.children(folderId)) {
+                val childMax = newestCreationDate(child.id)
+                if (childMax > maxDate) {
+                    maxDate = childMax
+                }
+            }
+            active.remove(folderId)
+            memo[folderId] = maxDate
+            return maxDate
+        }
+
+        return Comparator { a, b ->
+            if (systemFoldersToTop && a.isProtectedDefault != b.isProtectedDefault) {
+                return@Comparator if (a.isProtectedDefault) -1 else 1
+            }
+            if (sortByNewestDate) {
+                val byDate = newestCreationDate(b.id).compareTo(newestCreationDate(a.id))
+                if (byDate != 0) return@Comparator byDate
+            }
+            val byName = nameComparator.compare(a.name, b.name)
+            if (byName != 0) byName else a.id.compareTo(b.id)
+        }
+    }
+
+    /**
      * Allocates a single-sort-pass locale-collated [Comparator] for [InventoryItem] names
      * (`Collator.SECONDARY`, tie-broken deterministically by item UUID).
      */
@@ -1114,18 +1176,30 @@ object InventoryActionLogic {
         selectedAssetTypes.isEmpty()
 
     /**
-     * Returns direct child folders of [folderId] sorted by locale collation using [state]'s
-     * incremental parent-to-children index (O(K log K) for K direct children instead of O(F)).
+     * Returns direct child folders of [folderId] sorted according to [sortOrder], [systemFoldersToTop],
+     * [alwaysSortFoldersByName], and [locale] using [state]'s incremental parent-to-children index
+     * (O(K log K) for K direct children instead of O(F)).
      */
     fun directChildren(
         state: InventoryState,
         folderId: UUID,
         locale: Locale = Locale.getDefault(),
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
+        systemFoldersToTop: Boolean = false,
+        alwaysSortFoldersByName: Boolean = true,
     ): List<InventoryFolder> {
         val indexed = state.children(folderId)
         if (indexed.size <= 1) return indexed
         return ArrayList(indexed).apply {
-            sortWith(folderNameComparator(locale = locale))
+            sortWith(
+                folderComparator(
+                    state = state,
+                    sortOrder = sortOrder,
+                    systemFoldersToTop = systemFoldersToTop,
+                    alwaysSortFoldersByName = alwaysSortFoldersByName,
+                    locale = locale,
+                ),
+            )
         }
     }
 
@@ -1167,6 +1241,8 @@ object InventoryActionLogic {
         nowEpochSec: Long = System.currentTimeMillis() / 1000L,
         lastLogoffEpochSec: Long? = null,
         loginEpochSec: Long? = null,
+        systemFoldersToTop: Boolean = false,
+        alwaysSortFoldersByName: Boolean = true,
     ): InventoryVisibleEntries = withContext(dispatcher) {
         resolveVisibleEntries(
             state = state,
@@ -1183,6 +1259,8 @@ object InventoryActionLogic {
             nowEpochSec = nowEpochSec,
             lastLogoffEpochSec = lastLogoffEpochSec,
             loginEpochSec = loginEpochSec,
+            systemFoldersToTop = systemFoldersToTop,
+            alwaysSortFoldersByName = alwaysSortFoldersByName,
         )
     }
 
@@ -1560,6 +1638,9 @@ object InventoryActionLogic {
         trimmedQuery: String,
         includeTrash: Boolean,
         locale: Locale,
+        sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
+        systemFoldersToTop: Boolean = false,
+        alwaysSortFoldersByName: Boolean = true,
     ): List<InventoryFolder> {
         val trashId = state.trashFolderId()
         return state.folders.values
@@ -1575,7 +1656,15 @@ object InventoryActionLogic {
                     isDemoFolder(folder) &&
                     (trimmedQuery.isEmpty() || folder.name.contains(trimmedQuery, ignoreCase = true))
             }
-            .sortedWith(folderNameComparator(locale = locale))
+            .sortedWith(
+                folderComparator(
+                    state = state,
+                    sortOrder = sortOrder,
+                    systemFoldersToTop = systemFoldersToTop,
+                    alwaysSortFoldersByName = alwaysSortFoldersByName,
+                    locale = locale,
+                ),
+            )
             .toList()
     }
 
@@ -1821,6 +1910,8 @@ object InventoryActionLogic {
         includeTrash: Boolean = false,
         knownNames: Map<UUID, String> = emptyMap(),
         locale: Locale = Locale.getDefault(),
+        systemFoldersToTop: Boolean = false,
+        alwaysSortFoldersByName: Boolean = true,
     ): InventoryVisibleEntries {
         val trimmed = query.trim()
         val unloadedCount = state.unloadedFolderCount
@@ -1851,7 +1942,18 @@ object InventoryActionLogic {
         return if (trimmed.isEmpty()) {
             InventoryVisibleEntries(
                 isGlobalSearch = false,
-                folders = if (effectiveAssetTypes.isEmpty()) directChildren(state, currentFolderId, locale) else emptyList(),
+                folders = if (effectiveAssetTypes.isEmpty()) {
+                    directChildren(
+                        state = state,
+                        folderId = currentFolderId,
+                        locale = locale,
+                        sortOrder = sortOrder,
+                        systemFoldersToTop = systemFoldersToTop,
+                        alwaysSortFoldersByName = alwaysSortFoldersByName,
+                    )
+                } else {
+                    emptyList()
+                },
                 items = sortItemsByOrder(
                     state.filterAndSortItems(
                         source = state.items[currentFolderId].orEmpty(),
@@ -1869,7 +1971,15 @@ object InventoryActionLogic {
                 isGlobalSearch = true,
                 folders = if (effectiveAssetTypes.isEmpty()) {
                     state.searchFolders(trimmed, includeTrash = includeTrash)
-                        .sortedWith(folderNameComparator(locale = locale))
+                        .sortedWith(
+                            folderComparator(
+                                state = state,
+                                sortOrder = sortOrder,
+                                systemFoldersToTop = systemFoldersToTop,
+                                alwaysSortFoldersByName = alwaysSortFoldersByName,
+                                locale = locale,
+                            ),
+                        )
                 } else {
                     emptyList()
                 },
@@ -1909,6 +2019,8 @@ object InventoryActionLogic {
         nowEpochSec: Long = System.currentTimeMillis() / 1000L,
         lastLogoffEpochSec: Long? = null,
         loginEpochSec: Long? = null,
+        systemFoldersToTop: Boolean = false,
+        alwaysSortFoldersByName: Boolean = true,
     ): InventoryVisibleEntries = resolveVisibleEntriesInternal(
         state = state,
         currentFolderId = currentFolderId,
@@ -1925,6 +2037,8 @@ object InventoryActionLogic {
         nowEpochSec = nowEpochSec,
         lastLogoffEpochSec = lastLogoffEpochSec,
         loginEpochSec = loginEpochSec,
+        systemFoldersToTop = systemFoldersToTop,
+        alwaysSortFoldersByName = alwaysSortFoldersByName,
     )
 
     fun resolveVisibleEntriesInternal(
@@ -1943,12 +2057,15 @@ object InventoryActionLogic {
         nowEpochSec: Long = System.currentTimeMillis() / 1000L,
         lastLogoffEpochSec: Long? = null,
         loginEpochSec: Long? = null,
+        systemFoldersToTop: Boolean = false,
+        alwaysSortFoldersByName: Boolean = true,
     ): InventoryVisibleEntries {
         val preparedQuery = PreparedInventoryQuery.from(query)
         val trimmed = preparedQuery.trimmed
         val unloadedCount = state.unloadedFolderCount
         val hasExtraTypeFilter = selectedAssetTypes.isNotEmpty()
         val hasAnyItemFilter = filter.hasActiveItemFilter || hasExtraTypeFilter
+        val activeFolderSortOrder = sortOrder ?: InventorySortOrder.NAME_ASC
 
         fun List<InventoryItem>.sortedByOrder(defaultOrder: InventorySortOrder): List<InventoryItem> {
             onSort?.invoke(size)
@@ -1960,7 +2077,14 @@ object InventoryActionLogic {
                 if (preparedQuery.isEmpty && !hasAnyItemFilter) {
                     InventoryVisibleEntries(
                         isGlobalSearch = false,
-                        folders = directChildren(state, currentFolderId, locale),
+                        folders = directChildren(
+                            state = state,
+                            folderId = currentFolderId,
+                            locale = locale,
+                            sortOrder = activeFolderSortOrder,
+                            systemFoldersToTop = systemFoldersToTop,
+                            alwaysSortFoldersByName = alwaysSortFoldersByName,
+                        ),
                         items = state.items[currentFolderId].orEmpty().sortedByOrder(InventorySortOrder.NAME_ASC),
                         isRecentView = false,
                         unloadedFolderCount = unloadedCount,
@@ -1978,10 +2102,21 @@ object InventoryActionLogic {
                                 trimmedQuery = trimmed,
                                 includeTrash = filter.includeTrash,
                                 locale = locale,
+                                sortOrder = activeFolderSortOrder,
+                                systemFoldersToTop = systemFoldersToTop,
+                                alwaysSortFoldersByName = alwaysSortFoldersByName,
                             )
                         } else if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
                             state.searchFolders(trimmed, includeTrash = filter.includeTrash)
-                                .sortedWith(folderNameComparator(locale = locale))
+                                .sortedWith(
+                                    folderComparator(
+                                        state = state,
+                                        sortOrder = activeFolderSortOrder,
+                                        systemFoldersToTop = systemFoldersToTop,
+                                        alwaysSortFoldersByName = alwaysSortFoldersByName,
+                                        locale = locale,
+                                    ),
+                                )
                         } else {
                             emptyList()
                         }
@@ -2149,7 +2284,14 @@ object InventoryActionLogic {
                             filter.dateFilter.isActive
                     val inboxFolders =
                         if (!hasNonDemoItemFilter) {
-                            directChildren(state, inboxId, locale).filter { f ->
+                            directChildren(
+                                state = state,
+                                folderId = inboxId,
+                                locale = locale,
+                                sortOrder = activeFolderSortOrder,
+                                systemFoldersToTop = systemFoldersToTop,
+                                alwaysSortFoldersByName = alwaysSortFoldersByName,
+                            ).filter { f ->
                                 (trimmed.isEmpty() || f.name.contains(trimmed, ignoreCase = true)) &&
                                     (!filter.demosOnly || isDemoFolder(f))
                             }
@@ -2211,7 +2353,14 @@ object InventoryActionLogic {
                     if (preparedQuery.isEmpty && !hasAnyItemFilter) {
                         InventoryVisibleEntries(
                             isGlobalSearch = false,
-                            folders = directChildren(state, currentFolderId, locale),
+                            folders = directChildren(
+                                state = state,
+                                folderId = currentFolderId,
+                                locale = locale,
+                                sortOrder = activeFolderSortOrder,
+                                systemFoldersToTop = systemFoldersToTop,
+                                alwaysSortFoldersByName = alwaysSortFoldersByName,
+                            ),
                             items = state.items[currentFolderId].orEmpty().sortedByOrder(InventorySortOrder.NAME_ASC),
                             isRecentView = false,
                             unloadedFolderCount = libraryUnloadedCount,
@@ -2220,7 +2369,15 @@ object InventoryActionLogic {
                         val matchedFolders =
                             if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
                                 state.searchLibraryFolders(trimmed)
-                                    .sortedWith(folderNameComparator(locale = locale))
+                                    .sortedWith(
+                                        folderComparator(
+                                            state = state,
+                                            sortOrder = activeFolderSortOrder,
+                                            systemFoldersToTop = systemFoldersToTop,
+                                            alwaysSortFoldersByName = alwaysSortFoldersByName,
+                                            locale = locale,
+                                        ),
+                                    )
                             } else {
                                 emptyList()
                             }
@@ -3132,9 +3289,10 @@ object InventoryActionLogic {
     ): UUID? = state.activeBaseOutfitFolderId(cofId)
 
     /**
-     * Filter saved outfit [folders] by optional [selectedTag] and case-insensitive substring
-     * [query] against the folder name, saved semantic [tagsByFolderId], or any already-loaded
-     * child item name (without crawling unloaded folders).
+     * Filter saved outfit [folders] by optional [selectedTag], optional [targetColorArgb] (ranked
+     * by ascending perceptual CIE-Lab distance against [dominantColorsByFolderId]), and
+     * case-insensitive substring [query] against the folder name, saved semantic [tagsByFolderId],
+     * or any already-loaded child item name (without crawling unloaded folders).
      */
     fun filterSavedOutfits(
         folders: List<InventoryFolder>,
@@ -3142,10 +3300,13 @@ object InventoryActionLogic {
         query: String,
         tagsByFolderId: Map<UUID, List<OutfitTag>> = emptyMap(),
         selectedTag: OutfitTag? = null,
+        dominantColorsByFolderId: Map<UUID, List<Int>> = emptyMap(),
+        targetColorArgb: Int? = null,
+        maxColorDeltaE: Double = app.linkpoint.viewer.data.OutfitColorPalette.DEFAULT_MAX_DELTA_E,
     ): List<InventoryFolder> {
         val needle = query.trim()
-        if (needle.isEmpty() && selectedTag == null) return folders
-        return folders.filter { folder ->
+        if (needle.isEmpty() && selectedTag == null && targetColorArgb == null) return folders
+        val filtered = folders.filter { folder ->
             val tags = tagsByFolderId[folder.id].orEmpty()
             if (selectedTag != null && tags.none { it.matchesTag(selectedTag) }) {
                 return@filter false
@@ -3166,6 +3327,16 @@ object InventoryActionLogic {
                 }
             }
         }
+        if (targetColorArgb == null) return filtered
+        return filtered
+            .mapIndexedNotNull { index, folder ->
+                val palette = dominantColorsByFolderId[folder.id].orEmpty()
+                val distance = app.linkpoint.viewer.data.OutfitColorPalette.minCieLabDistance(targetColorArgb, palette)
+                    ?: return@mapIndexedNotNull null
+                if (distance <= maxColorDeltaE) Triple(folder, distance, index) else null
+            }
+            .sortedWith(compareBy<Triple<InventoryFolder, Double, Int>> { it.second }.thenBy { it.third })
+            .map { it.first }
     }
 
     /**
