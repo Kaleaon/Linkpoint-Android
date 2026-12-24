@@ -1939,8 +1939,9 @@ class ThemedToolPanelStyleTest {
                     callerBorder,
                     policy.surfaceBorder,
                 )
-                val expectedTonal = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
-                val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 8.dp
+                val suppressElevation = look.shadowPolicy == ShadowPolicy.NONE || callerColor == Color.Transparent
+                val expectedTonal = if (suppressElevation) 0.dp else 6.dp
+                val expectedShadow = if (suppressElevation) 0.dp else 8.dp
                 assertEquals(
                     "${pack.key} (glass=$glassEnabled) must preserve tonalElevation",
                     expectedTonal,

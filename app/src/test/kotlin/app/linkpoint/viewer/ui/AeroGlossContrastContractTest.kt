@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -20,7 +22,9 @@ import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlContentColor
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveThemedButtonGlossStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -710,6 +714,91 @@ class AeroGlossContrastContractTest {
 
         assertTrue(
             "Unified button/surface gloss highlight contract failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun aeroLoginHeaderSnackbarAndLoginCardPolicyPassWcagAaAndZeroShadowAcrossAll64Palettes() {
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val highlight = ColorContrast.specularHighlightFor(cs)
+                val tag = "${palette.key}×${pack.key}"
+
+                // 1. LoginHeaderStyle.FRUTIGER_AERO_GLOSS label must pass >= 4.5:1 against raw & glossed primaryContainer
+                val headerLabelColor = resolveAeroLoginHeaderLabelColor(cs)
+                val glossedHeaderBg = ColorContrast.aeroGlossCompositedSurface(cs.primaryContainer, highlight)
+                val headerBaseRatio = ColorContrast.contrastRatio(headerLabelColor, cs.primaryContainer)
+                val headerGlossedRatio = ColorContrast.contrastRatio(headerLabelColor, glossedHeaderBg)
+                if (headerBaseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag login header vs base primaryContainer ${"%.2f".format(headerBaseRatio)}:1 < 4.5:1"
+                }
+                if (headerGlossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag login header vs glossed primaryContainer ${"%.2f".format(headerGlossedRatio)}:1 < 4.5:1"
+                }
+
+                // 2. LinkpointSnackbarStyle under GLOSS must pass >= 4.5:1 for content/action and >= 3.0:1 for border
+                val snackbar = resolveLinkpointSnackbarStyle(look, cs)
+                val glossedSnackbarBg = ColorContrast.aeroGlossCompositedSurface(snackbar.containerColor, highlight)
+                for ((bgName, bg) in listOf("base" to snackbar.containerColor, "glossed" to glossedSnackbarBg)) {
+                    val contentRatio = ColorContrast.contrastRatio(snackbar.contentColor, bg)
+                    if (contentRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag snackbar content vs $bgName ${"%.2f".format(contentRatio)}:1 < 4.5:1"
+                    }
+                    val actionRatio = ColorContrast.contrastRatio(snackbar.actionContentColor, bg)
+                    if (actionRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag snackbar action vs $bgName ${"%.2f".format(actionRatio)}:1 < 4.5:1"
+                    }
+                    val borderColor = (snackbar.border?.brush as? SolidColor)?.value
+                    if (borderColor != null) {
+                        val borderRatio = ColorContrast.contrastRatio(borderColor, bg)
+                        if (borderRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            failures += "$tag snackbar border vs $bgName ${"%.2f".format(borderRatio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+
+                // 3. CardStyle.GLOSS login card routed through ThemedSurface zeroes elevation when glassEnabled=true
+                val (_, glassOnPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.cardShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    contentColor = look.cardContentColor,
+                    border = null,
+                    useDefaultBorder = false,
+                    shadowElevation = look.cardElevation,
+                )
+                assertTrue("$tag CardStyle.GLOSS glassEnabled=true must use shader backdrop", glassOnPolicy.useShaderBackdrop)
+                assertEquals("$tag CardStyle.GLOSS glassEnabled=true tonalElevation", 0.dp, glassOnPolicy.tonalElevation)
+                assertEquals("$tag CardStyle.GLOSS glassEnabled=true shadowElevation", 0.dp, glassOnPolicy.shadowElevation)
+
+                val (_, glassOffPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.cardShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    contentColor = look.cardContentColor,
+                    border = look.cardBorder,
+                    useDefaultBorder = false,
+                    shadowElevation = look.cardElevation,
+                )
+                assertFalse("$tag CardStyle.GLOSS glassEnabled=false must not use shader backdrop", glassOffPolicy.useShaderBackdrop)
+                assertEquals("$tag CardStyle.GLOSS glassEnabled=false shadowElevation", look.cardElevation, glassOffPolicy.shadowElevation)
+            }
+        }
+
+        assertTrue(
+            "Aero login header/snackbar gloss contrast contract failures:\n" + failures.joinToString("\n"),
             failures.isEmpty(),
         )
     }
