@@ -1611,7 +1611,25 @@ class LookTokenAndControlContractTest {
         )
         assertEquals("brutalist panelChromeStyle bodySpacing must preserve 4.dp gap", 4.dp, brutalistPanelStyle.bodySpacing)
         assertEquals("brutalist segmentedDividerAlpha must be opaque 1.0f", 1.0f, brutalistResolved.segmentedDividerAlpha, 0.0001f)
-        assertEquals("non-brutalist segmentedDividerAlpha must remain 0.45f", 0.45f, pressResolved.segmentedDividerAlpha, 0.0001f)
+        assertEquals("press segmentedDividerAlpha must be opaque 1.0f", 1.0f, pressResolved.segmentedDividerAlpha, 0.0001f)
+        for (pack in LayoutPacks.ALL.filter { it.look.seg == SegStyle.TEXT }) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(
+                "${pack.key} SegStyle.TEXT segmentedDividerAlpha must be opaque 1.0f",
+                1.0f,
+                resolved.segmentedDividerAlpha,
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key} SegStyle.TEXT segmentedDividerAlphaFor must be opaque 1.0f",
+                1.0f,
+                LookResolver.segmentedDividerAlphaFor(pack),
+                0.0001f,
+            )
+        }
+        assertEquals("polished non-TEXT segmentedDividerAlpha must remain 0.45f", 0.45f, polishedResolved.segmentedDividerAlpha, 0.0001f)
 
         // List spacing must unify with ResolvedDensityTokens.listSpacing, honor compact look.gap
         // (4.dp..6.dp), and preserve Swiss Grid's canonical 16dp / 24dp modular rhythm.
@@ -1651,6 +1669,53 @@ class LookTokenAndControlContractTest {
                 resolved.densityTokens.listSpacing,
                 LookResolver.listSpacingFor(pack),
             )
+        }
+    }
+
+    @Test
+    fun textTabSegmentedDividerMeetsWcagChromeContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val textPacks = LayoutPacks.ALL.filter { it.look.seg == SegStyle.TEXT }
+        assertTrue(
+            "All canonical SegStyle.TEXT packs must be covered",
+            textPacks.containsAll(
+                listOf(
+                    LayoutPacks.PRESS,
+                    LayoutPacks.BRUTALIST,
+                    LayoutPacks.SWISS,
+                    LayoutPacks.RULE_RAIL,
+                    LayoutPacks.PSP_XMB,
+                ),
+            ),
+        )
+        for (palette in Palettes.ALL) {
+            for (pack in textPacks) {
+                val tag = "${palette.key} × ${pack.key}"
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val resolved = LookResolver.resolve(pack, scheme, extra)
+                assertEquals(
+                    "$tag SegStyle.TEXT segmentedDividerAlpha must be opaque 1.0f",
+                    1.0f,
+                    resolved.segmentedDividerAlpha,
+                    0.0001f,
+                )
+                val divider = resolved.headerDividerColor.copy(alpha = resolved.segmentedDividerAlpha)
+                val onSurface = ColorContrast.compositeOver(divider, scheme.surface)
+                assertMinContrast(
+                    "$tag segmented divider vs surface",
+                    onSurface,
+                    scheme.surface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                val onBackground = ColorContrast.compositeOver(divider, scheme.background)
+                assertMinContrast(
+                    "$tag segmented divider vs background",
+                    onBackground,
+                    scheme.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            }
         }
     }
 

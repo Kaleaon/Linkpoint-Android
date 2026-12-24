@@ -843,7 +843,7 @@ data class ResolvedLook(
     val swatchShape: Shape,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
-    val segmentedDividerAlpha: Float = 0.45f,
+    val segmentedDividerAlpha: Float = 1.0f,
     val monoFontFamily: FontFamily,
     val measure: Dp?,
     // Palette-level visual effects resolved from PaletteDef.effects (palette-schema.v2.json)
@@ -1300,9 +1300,15 @@ object LookResolver {
 
     /**
      * Resolves the bottom divider opacity for [SegStyle.TEXT] segmented sub-view bars:
-     * opaque (`1.0f`) for flat [NavChrome.BRUTALIST] chrome, `0.45f` otherwise.
+     * opaque (`1.0f`) for all [SegStyle.TEXT] packs (and [NavChrome.BRUTALIST]) so the
+     * WCAG-calibrated [ResolvedLook.headerDividerColor] preserves `>= 3.0:1` non-text contrast
+     * (WCAG 2.2 AA SC 1.4.11), and `0.45f` for non-text segmented styles.
      */
-    fun segmentedDividerAlphaFor(layout: LayoutPack): Float = if (layout.navChrome == NavChrome.BRUTALIST) 1.0f else 0.45f
+    fun segmentedDividerAlphaFor(layout: LayoutPack): Float = if (layout.look.seg == SegStyle.TEXT || layout.navChrome == NavChrome.BRUTALIST) {
+        1.0f
+    } else {
+        0.45f
+    }
 
     /**
      * Resolves the navigation indicator shape from [LayoutPack.look] and
