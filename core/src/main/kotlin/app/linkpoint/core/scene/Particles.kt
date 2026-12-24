@@ -197,7 +197,9 @@ data class ParticleParams(
                 val count = c.u8()
                 val av = Vec3(c.fixed(true, 8, 7), c.fixed(true, 8, 7), c.fixed(true, 8, 7))
                 val acc = Vec3(c.fixed(true, 8, 7), c.fixed(true, 8, 7), c.fixed(true, 8, 7))
-                val tex = c.uuid()
+                val rawTex = c.uuid()
+                // BoM sentinel = no particle texture, masked like nil.
+                val tex = if (AvatarTextureSlots.isBomSentinel(rawTex)) UUID(0, 0) else rawTex
                 val target = c.uuid()
                 if (size > LEGACY_SIZE) c.u32() // size of the legacy data block
                 val dataFlags = c.u32()

@@ -756,8 +756,11 @@ class MultiLayerBomWearablesTest {
                     listOf(tat2.id, tat1.id),
                     sim.nowWearing.last().filter { it.second == WearableType.TATTOO.code }.map { it.first },
                 )
-                // UDP folder mutation incremented COF version from 1 -> 3.
-                assertEquals(3, session.inventory.value.folders[cofId]?.version)
+                // The simulator can observe the second UDP packet before its local folder-version bump.
+                val committed = session.inventory.awaitState(what = "both UDP COF version increments") {
+                    (it.folders[cofId]?.version ?: 0) >= 3
+                }
+                assertEquals(3, committed.folders[cofId]?.version)
             } finally {
                 session.logout()
                 scope.cancel()

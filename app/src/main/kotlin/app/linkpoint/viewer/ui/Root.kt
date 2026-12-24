@@ -4304,7 +4304,9 @@ private fun PolishedGlassShell(
                             }
                         },
                         minHeight = packGeometry.toolbarHeightDp.dp,
-                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
+                        collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine ||
+                            currentEffectiveFontScale() >= 1.5f ||
+                            state.isUltraCompactWidth,
                         modifier = Modifier.padding(
                             start = if (subscreenHeader != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
                             end = 4.dp,

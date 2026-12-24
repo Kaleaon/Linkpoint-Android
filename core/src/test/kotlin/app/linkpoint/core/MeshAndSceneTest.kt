@@ -621,6 +621,28 @@ class MeshAndSceneTest {
         assertNull(ParticleParams.parse(ByteArray(10)))
     }
 
+    @Test fun bomSentinelParticleTextureMasksLikeNil() {
+        // A BoM sentinel (IMG_USE_BAKED_*) names no particle texture:
+        // masked to the null id on parse, exactly like a wire nil.
+        // Blank/invisible stay real.
+        fun block(texture: UUID): ByteArray {
+            val w = WireWriter()
+            w.u32(0).u32(1).u8(ParticleParams.PATTERN_EXPLODE)
+            w.u16(0).u16(0).u8(0).u8(0)
+            w.u16(128).u16(0).u16(256).u16(512).u8(3)
+            repeat(6) { w.u16(256 * 128) }
+            w.uuid(texture).uuid(UUID(0, 0))
+            w.u32(0).u16(256 * 2)
+            w.bytes(byteArrayOf(-1, -1, -1, -1)).bytes(byteArrayOf(-1, -1, -1, -1))
+            w.u8(32).u8(32).u8(32).u8(32)
+            return w.toByteArray()
+        }
+        val bomUpper = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
+        assertEquals(UUID(0, 0), ParticleParams.parse(block(bomUpper))!!.textureId)
+        val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
+        assertEquals(invisible, ParticleParams.parse(block(invisible))!!.textureId)
+    }
+
     @Test fun emitterBurstsAgesAndDies() {
         val w = WireWriter()
         w.u32(0).u32(0).u8(ParticleParams.PATTERN_EXPLODE).u16(0).u16(0).u8(0).u8(0).u16(128).u16(0).u16(256).u16(512).u8(3)
