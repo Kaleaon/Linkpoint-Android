@@ -579,6 +579,24 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         )
         self.assertFalse((self.root / "app/src/main/startup-prof.txt").exists())
 
+    def test_promotion_workflow_requires_verified_run_identity_and_digest(self) -> None:
+        workflow = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(encoding="utf-8")
+        for requirement in (
+            '.workflow_id == $workflow_id',
+            '.head_repository.full_name == $repo',
+            '.head_branch == "main"',
+            '.conclusion == "success"',
+            '.workflow_run.head_sha == $sha',
+            'sha256sum -c -',
+            'Candidate provenance does not match verified run',
+            'Unsafe candidate archive entry',
+            'success() &&',
+            '--draft',
+        ):
+            self.assertIn(requirement, workflow)
+        self.assertNotIn('git push --force', workflow)
+        self.assertNotIn('gh run download', workflow)
+
     def test_cli_returns_nonzero_when_candidate_missing(self) -> None:
         rc = promote_device_baselines.main(
             [
