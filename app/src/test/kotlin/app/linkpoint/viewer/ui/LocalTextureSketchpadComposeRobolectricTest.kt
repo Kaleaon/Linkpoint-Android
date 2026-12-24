@@ -38,6 +38,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -272,8 +273,10 @@ class LocalTextureSketchpadComposeRobolectricTest {
         val structuralBefore = host.session.scene.structuralVersion
         val versionBefore = host.session.scene.version
 
-        val updatedObjects = host.completeLocalTexturePromotion(entry.id, UUID.randomUUID())
-        assertEquals(0, updatedObjects)
+        val dispatch = host.completeLocalTexturePromotion(entry.id, UUID.randomUUID())
+        assertEquals(0, dispatch.boundPrims)
+        assertEquals(0, dispatch.dispatchedPrims)
+        assertFalse(dispatch.shouldClaimPromoted)
         assertNull(host.session.localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
         assertEquals(appearanceBefore + 1L, host.session.scene.appearanceRevision.value)
         assertEquals(structuralBefore + 1L, host.session.scene.structuralVersion)
