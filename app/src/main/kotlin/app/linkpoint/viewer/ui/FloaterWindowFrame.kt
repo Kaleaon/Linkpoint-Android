@@ -119,6 +119,8 @@ import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -1421,7 +1423,14 @@ private fun FloaterCaptionButton(
                     .fillMaxSize()
                     .then(
                         when {
-                            useSharpBevel -> Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
+                            useSharpBevel -> if (look.retroControlBevel.enabled) {
+                                Modifier.retroBevelChrome(
+                                    look = look,
+                                    polarity = resolveRetroBevelPolarity(pressed = isPressed),
+                                )
+                            } else {
+                                Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
+                            }
 
                             useRoundedBevel -> Modifier.roundedTactileBevel(
                                 cornerRadius = look.desktopAdaptation.windowChrome.controlRadius

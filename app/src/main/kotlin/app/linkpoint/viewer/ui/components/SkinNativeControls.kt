@@ -69,14 +69,17 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
@@ -88,6 +91,8 @@ internal data class XmbSwitchColors(
     val thumbFill: Color,
     val thumbBorder: Color,
 )
+
+private fun resolveWinampNativeBevel(look: ResolvedLook): RetroControlBevelTokens = look.retroControlBevel.takeIf { it.enabled } ?: LookResolver.retroControlBevelFor(LayoutPacks.WINAMP)
 
 internal data class XmbCheckboxColors(
     val boxFill: Color,
@@ -520,10 +525,15 @@ fun SkinSwitchIndicator(
         }
 
         SwitchControlStyle.WINAMP_LED -> {
+            val retroBevel = resolveWinampNativeBevel(resolved)
             Row(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .bevel3DFrame(raised = !checked, thickness = 1.5.dp)
+                    .bevel3DFrame(
+                        raised = !checked,
+                        thickness = retroBevel.thickness,
+                        doubleBevel = retroBevel.doubleBevel,
+                    )
                     .background(if (checked) cs.surfaceContainerHighest else cs.surfaceContainer)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("skin_switch_winamp"),
@@ -1465,11 +1475,16 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.WINAMP_LED -> {
+            val retroBevel = resolveWinampNativeBevel(resolved)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
-                    .bevel3DFrame(raised = false, thickness = 1.dp)
+                    .bevel3DFrame(
+                        raised = false,
+                        thickness = retroBevel.thickness,
+                        doubleBevel = retroBevel.doubleBevel,
+                    )
                     .background(cs.background)
                     .testTag("skin_checkbox_winamp"),
                 contentAlignment = Alignment.Center,
@@ -1968,11 +1983,16 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.WINAMP_LED -> {
+            val retroBevel = resolveWinampNativeBevel(resolved)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
-                    .bevel3DFrame(raised = false, thickness = 1.dp)
+                    .bevel3DFrame(
+                        raised = false,
+                        thickness = retroBevel.thickness,
+                        doubleBevel = retroBevel.doubleBevel,
+                    )
                     .background(cs.background)
                     .testTag("skin_radio_winamp"),
                 contentAlignment = Alignment.Center,
@@ -2474,12 +2494,17 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.WINAMP_FADER -> {
+                            val retroBevel = resolveWinampNativeBevel(resolved)
                             // Beveled horizontal EQ fader knob with center grip line
                             Box(
                                 modifier = Modifier
                                     .size(width = 14.dp, height = 22.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
+                                    .bevel3DFrame(
+                                        raised = true,
+                                        thickness = retroBevel.thickness,
+                                        doubleBevel = retroBevel.doubleBevel,
+                                    )
                                     .background(cs.surfaceContainerHighest),
                                 contentAlignment = Alignment.Center,
                             ) {

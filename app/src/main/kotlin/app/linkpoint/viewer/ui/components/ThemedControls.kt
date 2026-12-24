@@ -3358,7 +3358,6 @@ fun ThemedIconButton(
                 Modifier.retroBevelChrome(
                     look = look,
                     polarity = bevelPolarity,
-                    doubleBevel = true,
                 )
             } else if (containerStyle.borderColor != null) {
                 Modifier.border(
@@ -3587,7 +3586,6 @@ fun ThemedFilledTonalIconButton(
         .retroBevelChrome(
             look = look,
             polarity = bevelPolarity,
-            doubleBevel = true,
         )
         .then(
             if (isSkeuomorphBevel && baseContainer != Color.Transparent) {
