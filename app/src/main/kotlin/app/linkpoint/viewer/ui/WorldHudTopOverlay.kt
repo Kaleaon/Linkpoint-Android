@@ -52,6 +52,7 @@ import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
@@ -493,7 +494,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             ) {
                 chipsContent()
             }
-        } else if (maxWidth < 360.dp || maxHeight < 520.dp || density.fontScale > 1.3f) {
+        } else if (maxWidth < 360.dp || maxHeight < 520.dp || currentEffectiveFontScale() > 1.3f) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),

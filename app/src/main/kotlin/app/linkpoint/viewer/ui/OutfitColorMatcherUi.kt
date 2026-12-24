@@ -170,7 +170,7 @@ internal fun OutfitColorSwatchFilterBar(
                         .background(Color(presetOpaque))
                         .themedBorder(
                             width = 1.dp,
-                            color = cs.outlineVariant.copy(alpha = 0.5f),
+                            color = cs.outlineVariant,
                             shape = look.badgeShape,
                         ),
                 )
@@ -219,7 +219,7 @@ internal fun OutfitDominantPaletteRow(
                         .background(Color(OutfitColorPalette.toOpaqueArgb(argb)))
                         .themedBorder(
                             width = 0.5.dp,
-                            color = cs.outlineVariant.copy(alpha = 0.6f),
+                            color = cs.outlineVariant,
                             shape = look.badgeShape,
                         ),
                 )
@@ -322,7 +322,7 @@ internal fun ManualColorSwatchPickerDialog(
                                 .background(Color(opaque))
                                 .themedBorder(
                                     width = 1.dp,
-                                    color = cs.outlineVariant.copy(alpha = 0.6f),
+                                    color = cs.outlineVariant,
                                     shape = look.badgeShape,
                                 ),
                         )

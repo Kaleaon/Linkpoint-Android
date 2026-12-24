@@ -91,7 +91,7 @@ internal fun WardrobeHygieneDrawer(
         role = ThemedSurfaceRole.PANEL,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.large,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("wardrobe_hygiene_drawer"),
@@ -234,7 +234,7 @@ internal fun WardrobeHygieneDrawer(
                         }
                     }
                 }
-                ThemedHorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                ThemedHorizontalDivider()
 
                 HygieneCategoryRow(
                     label = stringResource(R.string.outfits_hygiene_empty_folders_row, report.emptyFolders.size),
@@ -284,7 +284,7 @@ internal fun WardrobeHygieneDrawer(
                         }
                     }
                 }
-                ThemedHorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                ThemedHorizontalDivider()
 
                 HygieneCategoryRow(
                     label = stringResource(R.string.outfits_hygiene_duplicates_row, report.duplicateGroups.size),
@@ -326,7 +326,7 @@ internal fun WardrobeHygieneDrawer(
                         }
                     }
                 }
-                ThemedHorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                ThemedHorizontalDivider()
 
                 HygieneCategoryRow(
                     label = stringResource(R.string.outfits_hygiene_unworn_row, report.unwornOutfits.size),
