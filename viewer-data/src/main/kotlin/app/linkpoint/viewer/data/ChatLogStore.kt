@@ -1132,8 +1132,6 @@ class ChatLogStore(
         private val exportTimeFmt: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
 
-        private val CANONICAL_HASH_REGEX = Regex("^[0-9a-f]{64}$")
-
         private fun parseSegmentId(name: String): Long? = SEGMENT_FILE_REGEX.matchEntire(name)?.groupValues?.get(1)?.toLongOrNull()
 
         private fun encodeSegmentIndexLine(fileName: String, summary: SegmentSummary): String = buildString {
@@ -1192,16 +1190,7 @@ class ChatLogStore(
          * Splits a canonical `<gridCacheKey>_<64-hex-sha256>` account scope into
          * `(gridCacheKey, accountHash)`, or returns `null` if [accountKey] is not in canonical form.
          */
-        fun parseCanonicalAccountScope(accountKey: String): Pair<String, String>? {
-            val trimmed = accountKey.trim().lowercase(Locale.US)
-            val sepIdx = trimmed.lastIndexOf('_')
-            if (sepIdx <= 0 || sepIdx >= trimmed.length - 1) return null
-            val hashPart = trimmed.substring(sepIdx + 1)
-            if (!CANONICAL_HASH_REGEX.matches(hashPart)) return null
-            val gridPart = trimmed.substring(0, sepIdx)
-            val safeGrid = GridCacheKey.sanitize(gridPart)
-            return safeGrid to hashPart
-        }
+        fun parseCanonicalAccountScope(accountKey: String): Pair<String, String>? = GridCacheKey.parseCanonicalAccountScope(accountKey)
 
         private fun esc(s: String): String = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "")
 

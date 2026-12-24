@@ -667,6 +667,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES ->
         stringResource(R.string.settings_cache_shared_studio_local_textures_label)
 
+    AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC ->
+        stringResource(R.string.settings_cache_shared_studio_build_sync_label)
+
     AssetCacheManager.CONTRIBUTOR_UPDATE_APKS ->
         stringResource(R.string.settings_cache_shared_update_apks_label)
 

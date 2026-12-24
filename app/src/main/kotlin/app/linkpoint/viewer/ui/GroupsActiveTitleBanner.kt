@@ -5,9 +5,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -75,7 +72,7 @@ internal fun GroupsActiveTitleBanner(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Shield,
+                    imageVector = LinkpointIcons.System.PermissionsShield,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(22.dp),
@@ -179,7 +176,7 @@ internal fun GroupListCard(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Groups,
+                    imageVector = LinkpointIcons.Avatar.NearbyGroup,
                     contentDescription = null,
                     tint = if (isTagActive) cs.primary else cs.onSurfaceVariant,
                 )
