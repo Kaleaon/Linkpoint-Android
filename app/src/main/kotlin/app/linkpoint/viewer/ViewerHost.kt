@@ -3856,6 +3856,7 @@ class ViewerHost(
             prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
             notificationChannelRevisions.update { it + (channel to nextRevision) }
         },
+        onDndOverrideLost = ::recordDndOverrideLostChannelIds,
         isGroupMuted = { isGroupMuted(it) },
         ioDispatcher = notificationIoDispatcher,
         isPrivacyShieldActive = { privacyShieldState.value.isActive },
