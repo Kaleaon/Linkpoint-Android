@@ -526,6 +526,7 @@ enum class WornItemBlockedAction {
     TRASH,
     DELETE,
     EMPTY,
+    SHARE,
 }
 
 /**
@@ -627,6 +628,7 @@ sealed interface SessionNoticeReason {
     ) : SessionNoticeReason
     data class WornItemCannotTrash(val itemName: String? = null) : SessionNoticeReason
     data class WornItemCannotDelete(val itemName: String? = null) : SessionNoticeReason
+    data class WornItemCannotShare(val itemName: String? = null) : SessionNoticeReason
     data class AncestorContainsWornItem(
         val folderName: String,
         val wornItemName: String,
@@ -3521,6 +3523,42 @@ data class InventoryState(
     ): Boolean = firstWornDescendantItem(folderId, activeWornItemIds) != null
 
     /**
+     * Returns the first loaded no-copy item (`!canOwnerCopy`) inside [folderId]'s subtree whose
+     * ID is in [activeWornItemIds], or `null` when no loaded descendant is an actively worn
+     * no-copy item.
+     *
+     * Unloaded subfolders cannot be inspected until synced; this check evaluates loaded subtree
+     * state only.
+     */
+    fun firstWornNoCopyDescendantItem(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): InventoryItem? {
+        if (activeWornItemIds.isEmpty()) return null
+        for (subId in subtreeFolderIds(folderId)) {
+            val folderItems = items[subId] ?: continue
+            for (item in folderItems) {
+                if (!item.canOwnerCopy && item.id in activeWornItemIds) {
+                    return item
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * True when any loaded no-copy item (`!canOwnerCopy`) inside [folderId]'s subtree is in
+     * [activeWornItemIds].
+     *
+     * Unloaded subfolders cannot be inspected until synced; this check evaluates loaded subtree
+     * state only.
+     */
+    fun hasWornNoCopyDescendant(
+        folderId: UUID,
+        activeWornItemIds: Set<UUID>,
+    ): Boolean = firstWornNoCopyDescendantItem(folderId, activeWornItemIds) != null
+
+    /**
      * Typed counterpart of [destinationValidationError] for localized UI notices.
      *
      * Rejects:
@@ -5801,7 +5839,7 @@ enum class ExperiencePermissionDecision {
     BLOCK,
 }
 
-/** Management action submitted to the `UpdateAgentExperiences` capability. */
+/** Management action submitted to the `ExperiencePreferences` capability. */
 enum class AgentExperienceAction {
     ALLOW,
     BLOCK,
@@ -5894,8 +5932,9 @@ data class RegionExperiencesState(
 )
 
 /**
- * Incoming Second Life Experience permission request delivered via `EventQueueGet`
- * (`ExperiencePermissionRequest`), optionally enriched asynchronously via `GetExperienceInfo`.
+ * Incoming Second Life Experience permission request delivered via UDP `ScriptQuestion`
+ * (Low 188, trailing `Experience.ExperienceID`), optionally enriched asynchronously via
+ * `GetExperienceInfo`.
  */
 data class ExperiencePermissionPrompt(
     val experienceId: UUID,
@@ -5908,6 +5947,9 @@ data class ExperiencePermissionPrompt(
     val permissionMessage: String = "",
     val summary: ExperienceSummary? = null,
     val receivedAt: Long = System.currentTimeMillis(),
+    val taskId: UUID? = objectId,
+    val itemId: UUID? = null,
+    val questions: Int = 0,
 ) {
     /** Resolved Experience title, falling back to the raw object name or Experience UUID. */
     val displayTitle: String

@@ -266,7 +266,7 @@
     <string name="experiences_refresh_cd">エクスペリエンス一覧を更新</string>
     <string name="experiences_retry">再試行</string>
     <string name="experiences_search_label">名前、所有者、または UUID で検索</string>
-    <string name="experiences_unsupported_body">このグリッドは AgentExperiences または UpdateAgentExperiences を提供していません。Second Life エクスペリエンスは OpenSim およびローカルグリッドでは利用できません。</string>
+    <string name="experiences_unsupported_body">このグリッドは GetExperiences または ExperiencePreferences を提供していません。Second Life エクスペリエンスは OpenSim およびローカルグリッドでは利用できません。</string>
     <string name="experiences_unsupported_title">このグリッドではエクスペリエンスがサポートされていません</string>
     <string name="experiences_view_allowed">許可済みを表示</string>
     <string name="experiences_view_blocked">ブロック済みを表示</string>

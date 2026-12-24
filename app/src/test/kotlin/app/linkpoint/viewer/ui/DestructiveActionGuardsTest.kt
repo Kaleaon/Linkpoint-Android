@@ -3,9 +3,11 @@ package app.linkpoint.viewer.ui
 import androidx.compose.material3.SnackbarHostState
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,8 +40,9 @@ class DestructiveActionGuardsTest {
         return file.readText()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun undoSnackbarTimeoutIsFiveSecondsAndInvokesOnUndoWhenActionPerformed() = runBlocking {
+    fun undoSnackbarTimeoutIsFiveSecondsAndInvokesOnUndoWhenActionPerformed() = runTest {
         assertEquals(5_000L, UNDO_SNACKBAR_TIMEOUT_MS)
         val hostState = SnackbarHostState()
         var undone = false
@@ -56,12 +59,7 @@ class DestructiveActionGuardsTest {
                 assertTrue("showUndoSnackbar must return true when Undo is tapped", result)
             }
 
-        // Wait until snackbar becomes active, then perform the Undo action.
-        var attempts = 0
-        while (hostState.currentSnackbarData == null && attempts < 100) {
-            delay(10)
-            attempts++
-        }
+        runCurrent()
         val current = hostState.currentSnackbarData
         assertTrue("Snackbar should be visible", current != null)
         current!!.performAction()

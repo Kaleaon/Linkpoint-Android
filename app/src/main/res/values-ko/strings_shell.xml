@@ -266,7 +266,7 @@
     <string name="experiences_refresh_cd">익스피리언스 목록 새로고침</string>
     <string name="experiences_retry">다시 시도</string>
     <string name="experiences_search_label">이름, 소유자 또는 UUID로 검색</string>
-    <string name="experiences_unsupported_body">이 그리드는 AgentExperiences 또는 UpdateAgentExperiences를 제공하지 않습니다. Second Life 익스피리언스는 OpenSim 및 로컬 그리드에서 사용할 수 없습니다.</string>
+    <string name="experiences_unsupported_body">이 그리드는 GetExperiences 또는 ExperiencePreferences를 제공하지 않습니다. Second Life 익스피리언스는 OpenSim 및 로컬 그리드에서 사용할 수 없습니다.</string>
     <string name="experiences_unsupported_title">이 그리드에서는 익스피리언스를 지원하지 않습니다</string>
     <string name="experiences_view_allowed">허용됨 표시</string>
     <string name="experiences_view_blocked">차단됨 표시</string>
