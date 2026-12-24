@@ -437,7 +437,7 @@ def validate_baseline_workflow_alignment(
         baseline_doc,
         workflow_path,
         baseline_source=baseline_source,
-        job_id="refresh-pss-soak-baseline",
+        job_id=("refresh-pss-soak-baseline", "report-instrumentation"),
     )
 
 
@@ -857,6 +857,8 @@ def emit_annotations(
     parse_errors: list[dict[str, str]],
     file_count: int,
     stream=None,
+    *,
+    breach_warnings: list[dict[str, str]] | None = None,
 ) -> None:
     out = stream or sys.stdout
     if file_count == 0:
@@ -872,6 +874,10 @@ def emit_annotations(
         title = escape_annotation_property(item["key"])
         body = escape_annotation_value(item["message"])
         print(f"::error title={title}::{body}", file=out)
+    for item in breach_warnings or []:
+        title = escape_annotation_property(item["key"])
+        body = escape_annotation_value(item["message"])
+        print(f"::warning title={title}::{body}", file=out)
     for item in warnings:
         title = escape_annotation_property(item["key"])
         body = escape_annotation_value(item["message"])
@@ -903,10 +909,13 @@ def render_markdown(
     baseline_path: str = "",
     write_baseline_path: str = "",
     step_outcome: str = "",
+    breach_warnings: list[dict[str, str]] | None = None,
+    blocking_failures: list[dict[str, str]] | None = None,
 ) -> str:
     rows = comparison["rows"]
     warnings = comparison["warnings"]
-    failures = comparison["failures"]
+    failures = comparison["failures"] if blocking_failures is None else blocking_failures
+    breaches = list(breach_warnings or [])
     defaults = comparison["defaults"]
 
     normalized_outcome = (step_outcome or "").strip().lower()
@@ -933,6 +942,11 @@ def render_markdown(
         overall = (
             f"FAILED ({len(parse_errors)} parse error(s), "
             f"{len(failures)} failure(s), {len(warnings)} soft regression(s))"
+        )
+    elif breaches:
+        overall = (
+            f"WARN ({len(breaches)} candidate threshold breach(es), "
+            f"{len(warnings)} soft regression(s))"
         )
     elif warnings:
         overall = f"WARN ({len(warnings)} soft regression(s))"
@@ -1057,6 +1071,19 @@ def render_markdown(
             lines.append(f"- **`{item['key']}`**: {item['message']}")
         lines.append("")
 
+    if breaches:
+        lines.append("### Candidate Baseline Threshold Violations (Review Required)")
+        lines.append("")
+        lines.append(
+            "> **Reviewer action required:** Candidate baseline JSON was emitted in refresh mode "
+            "despite one or more ceiling or trim threshold violations. Review the violations below "
+            "and decide whether to fix the regression or promote the candidate baseline."
+        )
+        lines.append("")
+        for item in breaches:
+            lines.append(f"- **`{item['key']}`**: {item['message']}")
+        lines.append("")
+
     if warnings:
         lines.append("### Soft Regression Warnings")
         lines.append("")
@@ -1173,6 +1200,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Do not exit non-zero on baseline comparison regressions (evaluation failures and parse errors still fail).",
     )
     ap.add_argument(
+        "--allow-ceiling-breach-candidate",
+        action="store_true",
+        help=(
+            "Refresh-only mode (requires --write-baseline): write the candidate baseline JSON and "
+            "downgrade ceiling/trim evaluation failures to ::warning annotations and a step-summary "
+            "review callout instead of exiting non-zero. Missing reports, parse errors, and missing "
+            "baseline metrics still fail."
+        ),
+    )
+    ap.add_argument(
         "--step-outcome",
         default="",
         help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
@@ -1216,6 +1253,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 1
 
+    if args.allow_ceiling_breach_candidate and not args.write_baseline:
+        ap.error("--allow-ceiling-breach-candidate requires --write-baseline.")
+
     result_inputs = list(args.results) + list(args.paths)
     reports, parse_errors, file_count = parse_soak_reports(result_inputs)
 
@@ -1257,12 +1297,33 @@ def main(argv: list[str] | None = None) -> int:
             json.dump(out_doc, fh, indent=2, sort_keys=False)
             fh.write("\n")
 
+    breach_warnings: list[dict[str, str]] = []
+    if args.allow_ceiling_breach_candidate:
+        blocking_failures = []
+        for item in comparison["failures"]:
+            kind = item.get("kind")
+            if kind == "evaluation_failed":
+                breach_warnings.append(item)
+            elif args.no_fail_on_regression and kind == "hard_regression":
+                breach_warnings.append(item)
+            else:
+                blocking_failures.append(item)
+        annotation_failures = blocking_failures
+    else:
+        blocking_failures = [
+            item
+            for item in comparison["failures"]
+            if not (args.no_fail_on_regression and item.get("kind") == "hard_regression")
+        ]
+        annotation_failures = comparison["failures"]
+
     if not upstream_failed:
         emit_annotations(
             comparison["warnings"],
-            comparison["failures"],
+            annotation_failures,
             parse_errors,
             file_count,
+            breach_warnings=breach_warnings,
         )
 
     markdown = render_markdown(
@@ -1274,6 +1335,8 @@ def main(argv: list[str] | None = None) -> int:
         baseline_path=args.baseline,
         write_baseline_path="" if upstream_failed else args.write_baseline,
         step_outcome=normalized_step_outcome,
+        breach_warnings=breach_warnings,
+        blocking_failures=blocking_failures if args.allow_ceiling_breach_candidate else None,
     )
 
     if args.summary_file:
@@ -1288,11 +1351,6 @@ def main(argv: list[str] | None = None) -> int:
     if upstream_failed:
         return 0
 
-    blocking_failures = [
-        item
-        for item in comparison["failures"]
-        if not (args.no_fail_on_regression and item.get("kind") == "hard_regression")
-    ]
     if file_count == 0 or parse_errors or blocking_failures:
         return 1
     return 0
