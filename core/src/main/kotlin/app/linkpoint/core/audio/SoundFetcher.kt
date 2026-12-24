@@ -55,13 +55,20 @@ class SoundFetcher(
     private var cachedBytes = 0L
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun peek(id: UUID): Sound? = synchronized(lock) { entries[id] }?.result?.let {
-        if (it.isCompleted && !it.isCancelled) it.getCompleted().getOrNull() else null
+    fun peek(id: UUID): Sound? {
+        // The null UUID names no sound; never serve a poisoned entry for it.
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) return null
+        return synchronized(lock) { entries[id] }?.result?.let {
+            if (it.isCompleted && !it.isCancelled) it.getCompleted().getOrNull() else null
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun failure(id: UUID): Throwable? = synchronized(lock) { entries[id] }?.result?.let {
-        if (it.isCompleted && !it.isCancelled) it.getCompleted().exceptionOrNull() else null
+    fun failure(id: UUID): Throwable? {
+        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) return null
+        return synchronized(lock) { entries[id] }?.result?.let {
+            if (it.isCompleted && !it.isCancelled) it.getCompleted().exceptionOrNull() else null
+        }
     }
 
     override fun isReady(soundId: UUID) = peek(soundId) != null
@@ -76,6 +83,9 @@ class SoundFetcher(
      * When [forceRetry] is true, bypasses the [retryAfterMs] failure cooldown to start a fresh download.
      */
     suspend fun fetch(soundId: UUID, forceRetry: Boolean = false): Result<Sound> {
+        if (soundId.mostSignificantBits == 0L && soundId.leastSignificantBits == 0L) {
+            return Result.failure(java.io.IOException("Null UUID names no sound asset"))
+        }
         val entry = requestEntry(soundId, forceRetry = forceRetry)
             ?: return Result.failure(java.io.IOException("No ViewerAsset capability for sound $soundId"))
         return try {
@@ -89,6 +99,10 @@ class SoundFetcher(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun requestEntry(soundId: UUID, forceRetry: Boolean): Entry? {
+        // The null UUID names no sound (CapabilityAssetCache already fails
+        // closed on it): never fetch, cache, or record a failure for it, so
+        // a poisoned null-id entry can neither be created nor served.
+        if (soundId.mostSignificantBits == 0L && soundId.leastSignificantBits == 0L) return null
         val cacheKey = "sound_$soundId"
         val cap = capability()
         if (cap == null && diskCache?.contains(cacheKey) != true) return null
