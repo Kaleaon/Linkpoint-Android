@@ -590,7 +590,14 @@ private fun InventoryOrganizeDialogsHost(
                         }
                     }
                     val prevParent = currentParentId
-                    if (prevParent != null && prevParent != dest.id) {
+                    if (prevParent != null &&
+                        prevParent != dest.id &&
+                        inv.isValidDestinationFolder(
+                            destinationFolderId = prevParent,
+                            movingFolderId = movingFolderId,
+                            allowTrash = false,
+                        )
+                    ) {
                         val targetId = when (target) {
                             is InventoryTarget.Folder -> target.folder.id
                             is InventoryTarget.Item -> target.item.id
@@ -1475,7 +1482,14 @@ private fun InventoryBulkActionDialogsHost(
                         when (target) {
                             is InventoryTarget.Folder ->
                                 target.folder.parentId
-                                    ?.takeIf { it != dest.id }
+                                    ?.takeIf { parentId ->
+                                        parentId != dest.id &&
+                                            inv.isValidDestinationFolder(
+                                                destinationFolderId = parentId,
+                                                movingFolderId = target.folder.id,
+                                                allowTrash = false,
+                                            )
+                                    }
                                     ?.let { parentId ->
                                         InventoryUndoCommand.MovedEntry(
                                             id = target.folder.id,
@@ -1487,7 +1501,13 @@ private fun InventoryBulkActionDialogsHost(
 
                             is InventoryTarget.Item ->
                                 target.item.parentId
-                                    .takeIf { it != dest.id }
+                                    .takeIf { parentId ->
+                                        parentId != dest.id &&
+                                            inv.isValidDestinationFolder(
+                                                destinationFolderId = parentId,
+                                                allowTrash = false,
+                                            )
+                                    }
                                     ?.let { parentId ->
                                         InventoryUndoCommand.MovedEntry(
                                             id = target.item.id,
