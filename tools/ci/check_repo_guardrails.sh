@@ -112,6 +112,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_unused_kotlin_imports.py"
+    "tools/ci/check_xml_localization_guardrails.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/prune_merged_branches.py"
@@ -639,6 +640,7 @@ PY
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/sort_string_catalogs.py --check
+./tools/ci/check_xml_localization_guardrails.py --repo-root "$REPO_ROOT"
 python3 ./tools/ci/report_benchmarks.py \
   --validate-baseline tools/ci/benchmark_baseline.json \
   --require-commit \

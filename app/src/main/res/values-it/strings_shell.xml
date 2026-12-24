@@ -44,7 +44,7 @@
     <string name="custom_grid_edit_title">Modifica griglia personalizzata</string>
     <string name="custom_grid_info_destinations_label">Destinazioni:</string>
     <string name="custom_grid_info_help_label">Aiuto:</string>
-    <string name="custom_grid_info_password_label">Password:</string>
+    <string name="custom_grid_info_password_label">Recupero password:</string>
     <string name="custom_grid_info_register_label">Registrazione:</string>
     <string name="custom_grid_info_splash_label">Schermata iniziale:</string>
     <string name="custom_grid_nearby_heading">Grid nelle vicinanze</string>
