@@ -10,6 +10,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
@@ -31,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
@@ -201,6 +204,7 @@ fun TeleportModalSheet(
     canSkipAndRetryLater: Boolean = false,
     onSkipAndRetryLater: (() -> Unit)? = null,
     suppressErrorBanner: Boolean = false,
+    maxHeightDp: Dp = Dp.Unspecified,
 ) {
     val teleportState by session.teleportSession.collectAsStateWithLifecycle()
     val accountMaturity by session.accountMaturity.collectAsStateWithLifecycle()
@@ -255,6 +259,7 @@ fun TeleportModalSheet(
             accountMaturity = accountMaturity,
             onRaiseMaturityAndRetry = onRaiseMaturityAndRetry,
             onOpenMaturitySettings = onOpenMaturitySettings,
+            maxHeightDp = maxHeightDp,
         )
     }
 }
@@ -278,6 +283,7 @@ fun TeleportModalSheetContent(
     onCancelAutoRetry: (() -> Unit)? = null,
     canSkipAndRetryLater: Boolean = false,
     onSkipAndRetryLater: (() -> Unit)? = null,
+    maxHeightDp: Dp = Dp.Unspecified,
 ) {
     val isFailed = teleport.phase == TeleportPhase.FAILED
     val localizedFailureReason = if (isFailed) {
@@ -312,6 +318,13 @@ fun TeleportModalSheetContent(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (maxHeightDp != Dp.Unspecified) {
+                    Modifier.heightIn(max = maxHeightDp)
+                } else {
+                    Modifier
+                },
+            )
             .safeTopBarPadding()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         contentAlignment = Alignment.TopCenter,
@@ -333,6 +346,7 @@ fun TeleportModalSheetContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             ) {
                 Row(

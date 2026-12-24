@@ -121,6 +121,7 @@ class BackgroundNotificationManagerTest {
         ioDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
         notifyVipFriendIm: MutableStateFlow<Boolean> = MutableStateFlow(true),
         isVipFriend: (UUID) -> Boolean = { false },
+        isPrivacyShieldActive: () -> Boolean = { false },
     ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
@@ -147,6 +148,7 @@ class BackgroundNotificationManagerTest {
             mutedIdsProvider = mutedIdsProvider ?: { session.mutedIds.value },
             isGroupMuted = isGroupMuted,
             ioDispatcher = ioDispatcher,
+            isPrivacyShieldActive = isPrivacyShieldActive,
             chatFlow = chatFlow ?: session.chat,
             reconnectRestoreWatermarkFlow = reconnectRestoreWatermarkFlow ?: session.reconnectRestoreWatermark,
             notifyVipFriendIm = notifyVipFriendIm,
@@ -3587,5 +3589,108 @@ class BackgroundNotificationManagerTest {
         assertTrue(manager.canChannelBypassDnd())
         assertTrue(manager.canChannelBypassDnd(BackgroundNotificationChannel.VIP_FRIEND_IM))
         assertFalse(manager.canChannelBypassDnd(BackgroundNotificationChannel.PRIVATE_IM))
+    }
+
+    @Test
+    fun `onPrivacyShieldStateChanged silently reposts active cards and redacts pre-shield summary lines`() {
+        var shieldActive = false
+        val (manager, poster, _) = createTestFixture(
+            isPrivacyShieldActive = { shieldActive },
+        )
+        val aliceId = UUID.randomUUID()
+        val bobId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(101L, ChatKind.IM, aliceId, "Alice", "Secret rendezvous at 9pm", sessionId = aliceId, timestampMs = 1_000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(102L, ChatKind.IM, aliceId, "Alice", "Bring the passphrase", sessionId = aliceId, timestampMs = 2_000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(103L, ChatKind.IM, bobId, "Bob", "Private offer details", sessionId = bobId, timestampMs = 3_000L),
+        )
+
+        val preShieldSummary = poster.latestSummary
+        assertNotNull(preShieldSummary)
+        assertEquals(3, preShieldSummary!!.totalUnreadCount)
+        assertEquals(2, preShieldSummary.conversationCount)
+        assertEquals(
+            listOf("Bob: Private offer details", "Alice (2): Bring the passphrase"),
+            preShieldSummary.inboxLines,
+        )
+        val postsBeforeShield = poster.conversationPostRecords.size
+
+        // Activate Privacy Shield and trigger the silent refresh hook.
+        shieldActive = true
+        manager.onPrivacyShieldStateChanged(true)
+        kotlinx.coroutines.runBlocking { manager.awaitPendingIpc() }
+
+        val refreshRecords = poster.conversationPostRecords.drop(postsBeforeShield)
+        assertEquals(2, refreshRecords.size)
+        assertTrue("All refreshed conversation cards must set onlyAlertOnce = true", refreshRecords.all { it.onlyAlertOnce })
+        assertEquals(
+            setOf(manager.store.snapshotFor("im:$aliceId")!!.notificationId, manager.store.snapshotFor("im:$bobId")!!.notificationId),
+            refreshRecords.map { it.snapshot.notificationId }.toSet(),
+        )
+
+        val redactedSummary = poster.latestSummary
+        assertNotNull(redactedSummary)
+        assertEquals(3, redactedSummary!!.totalUnreadCount)
+        assertEquals(2, redactedSummary.conversationCount)
+        assertEquals(
+            listOf(
+                PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY,
+                PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY,
+            ),
+            redactedSummary.inboxLines,
+        )
+        assertNull(redactedSummary.deepLink.displayName)
+
+        // Turning Privacy Shield off must not re-post or re-expose plaintext cards.
+        val postsAfterActivation = poster.conversationPostRecords.size
+        shieldActive = false
+        manager.onPrivacyShieldStateChanged(false)
+        kotlinx.coroutines.runBlocking { manager.awaitPendingIpc() }
+        assertEquals(postsAfterActivation, poster.conversationPostRecords.size)
+        assertEquals(redactedSummary, poster.latestSummary)
+    }
+
+    @Test
+    fun `syncSummary redacts pre-shield single-conversation summary and scrubs deepLink displayName`() {
+        var shieldActive = false
+        val (manager, poster, _) = createTestFixture(
+            isPrivacyShieldActive = { shieldActive },
+        )
+        val aliceId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(201L, ChatKind.IM, aliceId, "Alice Secret", "Before shield text", sessionId = aliceId, timestampMs = 1_000L),
+        )
+        assertEquals("Alice Secret", poster.latestSummary?.deepLink?.displayName)
+
+        shieldActive = true
+        manager.onPrivacyShieldStateChanged(true)
+        kotlinx.coroutines.runBlocking { manager.awaitPendingIpc() }
+
+        val redactedSummary = poster.latestSummary
+        assertNotNull(redactedSummary)
+        assertEquals(1, redactedSummary!!.totalUnreadCount)
+        assertEquals(1, redactedSummary.conversationCount)
+        assertEquals(listOf(PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY), redactedSummary.inboxLines)
+        assertNull("Single-conversation summary deepLink displayName must be scrubbed", redactedSummary.deepLink.displayName)
+        assertEquals(NotificationDestination.PRIVATE_IM, redactedSummary.deepLink.destination)
+        assertEquals(aliceId, redactedSummary.deepLink.targetId)
+
+        // Subsequent IM while shield is active preserves unread counts and keeps summary redacted.
+        val bobId = UUID.randomUUID()
+        manager.onIncomingChatEntry(
+            ChatEntry(202L, ChatKind.IM, bobId, "Bob Secret", "During shield text", sessionId = bobId, timestampMs = 2_000L),
+        )
+        val updatedSummary = poster.latestSummary
+        assertNotNull(updatedSummary)
+        assertEquals(2, updatedSummary!!.totalUnreadCount)
+        assertEquals(2, updatedSummary.conversationCount)
+        assertTrue(updatedSummary.inboxLines.all { it == PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY })
+        assertNull(updatedSummary.deepLink.displayName)
     }
 }

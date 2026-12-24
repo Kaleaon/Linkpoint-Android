@@ -314,6 +314,7 @@ internal fun OfflineDressingRoomSheet(
         onDismissRequest = onDismiss,
         paneTitle = displayTitle,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        hingeSafe = false,
     ) { dismiss ->
         HingeSafeModalFrame(
             paneContentAlignment = Alignment.Center,

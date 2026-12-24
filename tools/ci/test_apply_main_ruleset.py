@@ -9,9 +9,13 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import parallel_unittest  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 APPLY_SCRIPT = REPO_ROOT / "tools/ci/apply_main_ruleset.sh"
@@ -1203,6 +1207,15 @@ print(json.dumps(payloads[branch]))
 
         verify_res = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", "--verify", bin_dir=bin_dir)
         self.assertEqual(verify_res.returncode, 0, msg=f"stdout:\n{verify_res.stdout}\nstderr:\n{verify_res.stderr}")
+
+
+def load_tests(
+    loader: unittest.TestLoader,
+    tests: unittest.TestSuite,
+    pattern: str | None,
+) -> unittest.TestSuite:
+    del tests, pattern
+    return parallel_unittest.load_parallel_tests(loader, ApplyMainRulesetTest)
 
 
 if __name__ == "__main__":

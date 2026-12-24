@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,6 +104,7 @@ internal fun ColladaToGltfPipelineCard(
     onRunConversion: () -> Unit,
     onExportGlb: () -> Unit,
     modifier: Modifier = Modifier,
+    onPreviewInAr: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -396,6 +398,27 @@ internal fun ColladaToGltfPipelineCard(
                             stringResource(R.string.commerce_upload_stat_physics_hull),
                             "$hullVertsText · $convexHullText",
                         )
+                    }
+                }
+
+                if (mesh.llMeshBytes.isNotEmpty() && onPreviewInAr != null) {
+                    val previewArCd = stringResource(R.string.ar_inspector_launch_mesh_upload_cd)
+                    ThemedButton(
+                        onClick = onPreviewInAr,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics { contentDescription = previewArCd }
+                            .testTag("collada_preview_ar_btn"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Media.Camera,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.ar_inspector_launch_mesh_upload))
                     }
                 }
 

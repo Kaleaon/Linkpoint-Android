@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -64,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CheckboxControlStyle
@@ -533,7 +533,7 @@ fun SkinSwitchIndicator(
                 Box(
                     modifier = Modifier
                         .size(7.dp)
-                        .clip(CircleShape)
+                        .clip(resolved.controlThumbShape)
                         .background(if (checked) cs.primary else stateTokens.switchUncheckedLedIndicatorColor),
                 )
                 Text(
@@ -575,7 +575,7 @@ fun SkinSwitchIndicator(
         }
 
         SwitchControlStyle.AQUA_GEL -> {
-            val pillShape = RoundedCornerShape(999.dp)
+            val pillShape = resolved.controlTrackShape
             val aquaColors = resolveMacAquaSwitchColors(
                 resolved = resolved,
                 colorScheme = cs,
@@ -639,7 +639,7 @@ fun SkinSwitchIndicator(
         )
 
         SwitchControlStyle.AERO_GLOSS -> {
-            val aeroShape = RoundedCornerShape(12.dp)
+            val aeroShape = resolved.controlTrackShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -658,7 +658,7 @@ fun SkinSwitchIndicator(
                     .padding(3.dp)
                     .testTag("skin_switch_aero"),
             ) {
-                val thumbShape = RoundedCornerShape(50)
+                val thumbShape = resolved.controlThumbShape
                 Box(
                     modifier = Modifier
                         .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
@@ -993,7 +993,7 @@ private fun FrostedGlassSwitchIndicator(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val pillShape = RoundedCornerShape(999.dp)
+    val pillShape = resolved.controlTrackShape
     val baseTrackColor = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
     val trackBorderColor = ColorContrast.ensureMinContrast(
         fg = if (checked) cs.primary else resolved.controlBorder,
@@ -1503,9 +1503,9 @@ fun SkinCheckboxIndicator(
                             )
                         } else {
                             Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(resolved.checkboxShape)
                                 .background(aquaColors.uncheckedFill)
-                                .border(1.dp, aquaColors.uncheckedBorder, RoundedCornerShape(6.dp))
+                                .border(1.dp, aquaColors.uncheckedBorder, resolved.checkboxShape)
                         },
                     )
                     .testTag("skin_checkbox_glass"),
@@ -1523,7 +1523,7 @@ fun SkinCheckboxIndicator(
         }
 
         CheckboxControlStyle.FROSTED_GLASS -> {
-            val boxShape = RoundedCornerShape(6.dp)
+            val boxShape = resolved.checkboxShape
             val baseFill = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
             val borderColor = ColorContrast.ensureMinContrast(
                 fg = if (checked) cs.primary else resolved.controlBorder,
@@ -1584,7 +1584,7 @@ fun SkinCheckboxIndicator(
                             )
                         },
                     )
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(resolved.checkboxShape)
                     .testTag("skin_checkbox_aero"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1630,9 +1630,9 @@ fun SkinCheckboxIndicator(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .clip(RoundedCornerShape(5.dp))
+                    .clip(resolved.checkboxShape)
                     .background(colors.boxFill)
-                    .border(1.5.dp, colors.border, RoundedCornerShape(5.dp))
+                    .border(1.5.dp, colors.border, resolved.checkboxShape)
                     .testTag("skin_checkbox_xmb"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1862,11 +1862,7 @@ fun SkinRadioIndicator(
     when (profile.radioStyle) {
         RadioControlStyle.TERMINAL_RING -> {
             val outerShape = resolved.radioShape
-            val innerShape = if (resolved.navChrome == NavChrome.BOTTOM_TERMINAL) {
-                resolved.controlThumbShape
-            } else {
-                CircleShape
-            }
+            val innerShape = resolved.controlThumbShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -1887,17 +1883,18 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.METRO_RING -> {
+            val outerShape = resolved.radioShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .clip(CircleShape)
-                    .border(2.dp, if (selected) cs.primary else cs.onSurface, CircleShape)
+                    .clip(outerShape)
+                    .border(resolved.controlBorderWidth, if (selected) cs.primary else cs.onSurface, outerShape)
                     .testTag("skin_radio_metro"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(cs.primary))
+                    Box(Modifier.size(10.dp).clip(resolved.controlThumbShape).background(cs.primary))
                 }
             }
         }
@@ -1981,7 +1978,7 @@ fun SkinRadioIndicator(
                     Box(
                         modifier = Modifier
                             .size(8.dp)
-                            .clip(CircleShape)
+                            .clip(resolved.controlThumbShape)
                             .background(cs.primary),
                     )
                 }
@@ -2068,7 +2065,7 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.AERO_GLOSS -> {
-            val radioShape = RoundedCornerShape(50)
+            val radioShape = resolved.radioShape
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -2544,14 +2541,14 @@ fun SkinSlider(
                                     )
                             } else {
                                 Modifier
-                                    .clip(RoundedCornerShape(percent = 50))
+                                    .clip(resolved.controlThumbShape)
                                     .background(resolved.controlThumbOn.copy(alpha = 1f))
-                                    .border(1.5.dp, thumbBorder, RoundedCornerShape(percent = 50))
+                                    .border(1.5.dp, thumbBorder, resolved.controlThumbShape)
                             }
                             Box(
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RoundedCornerShape(percent = 50))
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .then(thumbSurfaceModifier)
                                     .testTag(if (glassEnabled) "skin_slider_thumb_frosted_glass" else "skin_slider_thumb_frosted_glass_solid"),
                             )
@@ -2562,10 +2559,10 @@ fun SkinSlider(
                             Box(
                                 modifier = Modifier
                                     .size(16.dp)
-                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RoundedCornerShape(percent = 50))
-                                    .clip(RoundedCornerShape(percent = 50))
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .clip(resolved.controlThumbShape)
                                     .background(colors.fill)
-                                    .border(1.5.dp, colors.border, RoundedCornerShape(percent = 50)),
+                                    .border(1.5.dp, colors.border, resolved.controlThumbShape),
                             )
                         }
 
@@ -2581,14 +2578,14 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.EDITORIAL_MARKER -> {
-                            val shape = RoundedCornerShape(2.dp)
+                            val shape = resolved.controlThumbShape
                             Box(
                                 modifier = Modifier
                                     .size(width = 12.dp, height = 20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
                                     .background(cs.onSurface)
-                                    .border(1.dp, cs.surface, shape),
+                                    .border(resolved.controlBorderWidth, cs.surface, shape),
                             )
                         }
 
@@ -2661,7 +2658,8 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.dp, resolved.controlThumbOn, resolved.controlThumbShape),
+                                    .border(1.dp, resolved.controlThumbOn, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_cyberpunk"),
                             )
                         }
 
@@ -2711,6 +2709,7 @@ fun SkinSlider(
                 ) {
                     val centerY = size.height / 2f
                     val strokePx = 1.dp.toPx()
+                    val isRtl = layoutDirection == LayoutDirection.Rtl
                     when (resolved.sliderTrackStyle) {
                         SliderTrackStyle.SEGMENTED_BLOCKS -> {
                             val blocks = 12
@@ -2722,7 +2721,13 @@ fun SkinSlider(
                                 .coerceAtMost(blockH / 2f)
                             val filled = (frac * blocks).toInt().coerceIn(0, blocks)
                             for (i in 0 until blocks) {
-                                val x = i * (blockW + gap)
+                                val x = resolveSliderSegmentStartX(
+                                    trackWidthPx = size.width,
+                                    segmentIndex = i,
+                                    segmentWidthPx = blockW,
+                                    gapPx = gap,
+                                    isRtl = isRtl,
+                                )
                                 val topLeft = Offset(x, centerY - blockH / 2f)
                                 val blockSize = Size(blockW, blockH)
                                 val fillColor = if (i < filled) cs.primary else lp.trackFill
@@ -2772,7 +2777,13 @@ fun SkinSlider(
                             val r = CornerRadius(geometry.segmentHeightPx / 2f, geometry.segmentHeightPx / 2f)
                             val top = centerY - geometry.segmentHeightPx / 2f
                             for (i in 0 until geometry.segments) {
-                                val x = i * (geometry.segmentWidthPx + geometry.gapPx)
+                                val x = resolveSliderSegmentStartX(
+                                    trackWidthPx = size.width,
+                                    segmentIndex = i,
+                                    segmentWidthPx = geometry.segmentWidthPx,
+                                    gapPx = geometry.gapPx,
+                                    isRtl = isRtl,
+                                )
                                 val isFilled = i < geometry.filledCount
                                 drawRoundRect(
                                     color = if (isFilled) cs.primary else lp.trackFill,
@@ -2806,6 +2817,8 @@ fun SkinSlider(
                         SliderTrackStyle.HAIRLINE -> {
                             val hairlineColors = resolveHairlineSliderTrackColors(resolved)
                             val h = 2.dp.toPx()
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
                             drawRect(
                                 color = hairlineColors.trackColor,
                                 topLeft = Offset(0f, centerY - h / 2f),
@@ -2813,8 +2826,8 @@ fun SkinSlider(
                             )
                             drawRect(
                                 color = hairlineColors.activeTrackColor,
-                                topLeft = Offset(0f, centerY - h / 2f),
-                                size = Size(size.width * frac, h),
+                                topLeft = Offset(activeStartX, centerY - h / 2f),
+                                size = Size(activeWidth, h),
                             )
                             // Swiss end-rule ticks
                             val tickH = 8.dp.toPx()
@@ -2840,6 +2853,8 @@ fun SkinSlider(
                             }
                             val insetFill = profile.sliderThumbStyle == SliderThumbStyle.WINAMP_FADER ||
                                 profile.sliderThumbStyle == SliderThumbStyle.WIN95_BEVEL
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
                             drawRect(
                                 color = lp.trackFill,
                                 topLeft = Offset(0f, centerY - h / 2f),
@@ -2847,8 +2862,8 @@ fun SkinSlider(
                             )
                             drawRect(
                                 color = cs.primary,
-                                topLeft = Offset(0f, centerY - h / 2f + if (insetFill) 1f else 0f),
-                                size = Size(size.width * frac, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
+                                topLeft = Offset(activeStartX, centerY - h / 2f + if (insetFill) 1f else 0f),
+                                size = Size(activeWidth, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
                             )
                             if (insetFill) {
                                 val top = centerY - h / 2f
@@ -2905,6 +2920,8 @@ fun SkinSlider(
                                 surfaceContainerLowest = cs.surfaceContainerLowest,
                                 specularHighlight = lp.specularHighlight,
                             )
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
                             drawRoundRect(
                                 color = lp.trackFill,
                                 topLeft = Offset(0f, centerY - h / 2f),
@@ -2913,8 +2930,8 @@ fun SkinSlider(
                             )
                             drawRoundRect(
                                 color = cs.primary,
-                                topLeft = Offset(0f, centerY - h / 2f),
-                                size = Size((size.width * frac).coerceAtLeast(0f), h),
+                                topLeft = Offset(activeStartX, centerY - h / 2f),
+                                size = Size(activeWidth, h),
                                 cornerRadius = r,
                             )
                             // Top-lit recessed groove: dark top inner shadow + subtle bottom catchlight
@@ -2953,7 +2970,13 @@ fun SkinSlider(
                             val top = centerY - segH / 2f
                             val bottom = top + segH
                             for (i in 0 until segments) {
-                                val left = i * (segW + gap)
+                                val left = resolveSliderSegmentStartX(
+                                    trackWidthPx = size.width,
+                                    segmentIndex = i,
+                                    segmentWidthPx = segW,
+                                    gapPx = gap,
+                                    isRtl = isRtl,
+                                )
                                 val right = left + segW
                                 chamferPath.rewind()
                                 chamferPath.moveTo(left + cut, top)
@@ -2980,6 +3003,8 @@ fun SkinSlider(
                         SliderTrackStyle.ROUNDED -> {
                             val h = resolveRoundedSliderTrackHeight(profile.sliderThumbStyle).toPx()
                             val r = CornerRadius(h / 2f, h / 2f)
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
                             drawRoundRect(
                                 color = lp.trackFill,
                                 topLeft = Offset(0f, centerY - h / 2f),
@@ -2988,8 +3013,8 @@ fun SkinSlider(
                             )
                             drawRoundRect(
                                 color = cs.primary,
-                                topLeft = Offset(0f, centerY - h / 2f),
-                                size = Size((size.width * frac).coerceAtLeast(0f), h),
+                                topLeft = Offset(activeStartX, centerY - h / 2f),
+                                size = Size(activeWidth, h),
                                 cornerRadius = r,
                             )
                             drawRoundRect(
@@ -3005,6 +3030,41 @@ fun SkinSlider(
             },
         )
     }
+}
+
+internal fun resolveSliderActiveFillWidth(
+    trackWidthPx: Float,
+    fraction: Float,
+): Float {
+    if (!trackWidthPx.isFinite() || trackWidthPx <= 0f) return 0f
+    val clampedFraction = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
+    return (trackWidthPx * clampedFraction).coerceIn(0f, trackWidthPx)
+}
+
+internal fun resolveSliderActiveFillStartX(
+    trackWidthPx: Float,
+    activeWidthPx: Float,
+    isRtl: Boolean,
+): Float {
+    if (!trackWidthPx.isFinite() || trackWidthPx <= 0f) return 0f
+    val clampedActive = if (activeWidthPx.isFinite()) activeWidthPx.coerceIn(0f, trackWidthPx) else 0f
+    return if (isRtl) (trackWidthPx - clampedActive).coerceIn(0f, trackWidthPx) else 0f
+}
+
+internal fun resolveSliderSegmentStartX(
+    trackWidthPx: Float,
+    segmentIndex: Int,
+    segmentWidthPx: Float,
+    gapPx: Float,
+    isRtl: Boolean,
+): Float {
+    val safeIndex = segmentIndex.coerceAtLeast(0)
+    val safeSegW = if (segmentWidthPx.isFinite()) segmentWidthPx.coerceAtLeast(0f) else 0f
+    val safeGap = if (gapPx.isFinite()) gapPx.coerceAtLeast(0f) else 0f
+    val ltrX = safeIndex * (safeSegW + safeGap)
+    if (!isRtl) return ltrX
+    val safeTrackW = if (trackWidthPx.isFinite()) trackWidthPx.coerceAtLeast(0f) else 0f
+    return (safeTrackW - safeSegW - ltrX).coerceAtLeast(0f)
 }
 
 internal data class HairlineSliderTrackColors(

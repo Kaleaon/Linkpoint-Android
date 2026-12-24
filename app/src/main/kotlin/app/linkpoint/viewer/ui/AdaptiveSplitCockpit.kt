@@ -510,7 +510,8 @@ fun AdaptiveSplitCockpitPane(
         val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
             navChrome = LocalLinkpointLayout.current.navChrome,
             screenKey = cockpitSubViewKey,
-            isWide = true,
+            useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+            inSplitPane = true,
         )
         if (ScreenSubViewRegistry.hasLiveShellConsumer(cockpitSubViewKey) && !suppressTopSubViewBar) {
             SubViewBarHost(
@@ -521,7 +522,10 @@ fun AdaptiveSplitCockpitPane(
             ThemedHorizontalDivider()
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            CompositionLocalProvider(LocalCockpitDragEnabled provides true) {
+            CompositionLocalProvider(
+                LocalCockpitDragEnabled provides true,
+                LocalInSplitCockpitPane provides true,
+            ) {
                 when (selected) {
                     SplitCockpitPane.CHAT -> ChatScreen(host)
                     SplitCockpitPane.PEOPLE -> PeopleHubScreen(host)

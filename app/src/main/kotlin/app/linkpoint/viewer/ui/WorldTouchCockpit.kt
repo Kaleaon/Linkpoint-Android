@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -464,7 +465,11 @@ private fun TouchCockpitSeatedStandBanner(
                     containerColor = cs.tertiaryContainer,
                     contentColor = cs.onTertiaryContainer,
                 ),
-                border = look.borderStroke(color = cs.hudOverlayBorderColor(look, cs.tertiary)),
+                border = if (look.look.card == CardStyle.TONAL) {
+                    null
+                } else {
+                    look.borderStroke(color = cs.hudOverlayBorderColor(look, cs.tertiary))
+                },
                 shape = look.chipShape,
                 variant = ThemedButtonVariant.TONAL,
                 modifier = Modifier
@@ -844,10 +849,14 @@ private fun TouchCockpitTabStrip(
                 shape = look.chipShape,
                 containerColor = if (selected) cs.primaryContainer else cs.surfaceContainer,
                 contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface,
-                border = look.borderStroke(
-                    color = if (selected) cs.primary else look.controlBorder,
-                    width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                ),
+                border = if (look.look.card == CardStyle.TONAL) {
+                    null
+                } else {
+                    look.borderStroke(
+                        color = if (selected) cs.primary else look.controlBorder,
+                        width = look.controlBorderWidth.coerceAtLeast(1.dp),
+                    )
+                },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(look.chipShape)

@@ -135,7 +135,7 @@ sealed class SystemDialogMoment(val priority: Int) {
     /** Priority 5: Standard script runtime permission (`llRequestPermissions`). */
     data class ScriptPermission(val prompt: ScriptPermissionPrompt) : SystemDialogMoment(5)
 
-    /** Priority 5: Second Life Experience permission request (`ExperiencePermissionRequest`). */
+    /** Priority 5: Second Life Experience permission request (UDP `ScriptQuestion` with `ExperienceID`). */
     data class ExperiencePermission(val prompt: ExperiencePermissionPrompt) : SystemDialogMoment(5)
 
     /** Priority 6: General simulator / estate alert (`NotificationKind.SIMULATOR_ALERT`). */

@@ -102,6 +102,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.world.ArSpatialInspectorSubject
+import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
@@ -522,6 +524,8 @@ fun AssetUploadScreen(
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
     val balanceLinden by host.session.balance.collectAsStateWithLifecycle()
     val pendingInboundUpload by host.pendingInboundUpload.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val filamentApiPreference by host.filamentGraphicsApi.collectAsStateWithLifecycle()
 
     val hasUploadCap = connState == ConnectionState.CONNECTED && !caps["NewFileAgentInventory"].isNullOrBlank()
 
@@ -549,6 +553,7 @@ fun AssetUploadScreen(
 
     // Format-specific inspection & bitmap thumbnail (for images)
     var inspection by remember { mutableStateOf<AssetInspection?>(null) }
+    var arPreviewSubject by remember { mutableStateOf<ArSpatialInspectorSubject?>(null) }
     var imagePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var transcodingBusy by remember { mutableStateOf(false) }
     var parseError by remember { mutableStateOf<String?>(null) }
@@ -1621,6 +1626,21 @@ fun AssetUploadScreen(
                 )
             }
 
+            if (arPreviewSubject != null) {
+                val activeSubject = arPreviewSubject!!
+                ArSpatialInspectorSheet(
+                    subject = activeSubject,
+                    onDismiss = { arPreviewSubject = null },
+                    deviceTier = deviceTier,
+                    memoryBudgetProfile = host.memoryBudgetProfile,
+                    assetCacheManager = host.caches,
+                    filamentApiPreference = filamentApiPreference,
+                    trimEventFlow = host.buildStudioTrimEvent,
+                    registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
+                    unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
+                )
+            }
+
             if (kind == UploadAssetKind.MESH) {
                 ColladaToGltfPipelineCard(
                     fileName = fileName,
@@ -1645,6 +1665,23 @@ fun AssetUploadScreen(
                     onExportGlb = {
                         val suggested = (assetName.ifBlank { "converted_mesh" }) + ".glb"
                         val _ = glbSaver.safeLaunch(suggested) { uploadError = ctx.getString(R.string.picker_file_unavailable) }
+                    },
+                    onPreviewInAr = {
+                        val mesh = inspection as? AssetInspection.Mesh
+                        if (mesh != null && mesh.llMeshBytes.isNotEmpty()) {
+                            val title = assetName.ifBlank {
+                                fileName.ifBlank { "Mesh Upload" }
+                            }
+                            arPreviewSubject = ArSpatialSubjectAdapter.fromMeshUpload(
+                                title = title,
+                                llMeshBytes = mesh.llMeshBytes,
+                                boundsSizeMeters = mesh.lodPackage.boundsSize,
+                                highTriangles = mesh.lodPackage.highTriangles,
+                                mediumTriangles = mesh.lodPackage.mediumTriangles,
+                                lowTriangles = mesh.lodPackage.lowTriangles,
+                                lowestTriangles = mesh.lodPackage.lowestTriangles,
+                            )
+                        }
                     },
                 )
             } else if (activePbrPack != null) {

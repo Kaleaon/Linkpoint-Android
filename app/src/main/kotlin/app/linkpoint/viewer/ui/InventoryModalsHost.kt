@@ -81,6 +81,10 @@ internal fun InventoryScreenModalsHost(
     },
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    onMoveTargetToOtherPane: ((InventoryTarget, InventoryOtherPaneTarget) -> Unit)? = null,
+    onCopyItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
+    onPasteLinkItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     with(uiState) {
         InventoryCreateMenuHost(
@@ -175,6 +179,10 @@ internal fun InventoryScreenModalsHost(
             onPasteClipboardAsLink = onPasteClipboardAsLink,
             folders = folders,
             items = items,
+            otherPaneTarget = otherPaneTarget,
+            onMoveTargetToOtherPane = onMoveTargetToOtherPane,
+            onCopyItemToOtherPane = onCopyItemToOtherPane,
+            onPasteLinkItemToOtherPane = onPasteLinkItemToOtherPane,
         )
         linkManagerRequest?.let { req ->
             InventoryLinkManagerSheet(
@@ -332,6 +340,14 @@ private fun InventoryOrganizeDialogsHost(
         sharingTarget?.let { target ->
             val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
             val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
             val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
                 !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
             }
@@ -339,8 +355,13 @@ private fun InventoryOrganizeDialogsHost(
                 { recipientId: UUID -> !rlvaEnabled || host.session.rlva.canShare(recipientId) }
             }
             val rlvaShareBlockedLabel = stringResource(R.string.core_notice_rlva_share_restricted)
-            val shareCaps = remember(inv, target, rlvaAllowsShare) {
-                InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = rlvaAllowsShare)
+            val shareCaps = remember(inv, target, rlvaAllowsShare, activeWornItemIds) {
+                InventoryActionLogic.capabilitiesFor(
+                    state = inv,
+                    target = target,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    activeWornItemIds = activeWornItemIds,
+                )
             }
             val shareFailedMsg = stringResource(R.string.inventory_share_failed)
             val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
@@ -368,7 +389,12 @@ private fun InventoryOrganizeDialogsHost(
             val shareBlockedMessage = when {
                 subtreeLoadError != null -> subtreeLoadError
 
-                !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target, rlvaAllowsShare = rlvaAllowsShare)
+                !shareCaps.canShare -> InventoryActionLogic.shareValidationError(
+                    state = inv,
+                    target = target,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    activeWornItemIds = activeWornItemIds,
+                )
                     ?.let { ctx.getString(it.messageResId) }
                     ?: shareFailedMsg
 
@@ -591,7 +617,14 @@ private fun InventoryOrganizeDialogsHost(
                         }
                     }
                     val prevParent = currentParentId
-                    if (prevParent != null && prevParent != dest.id) {
+                    if (prevParent != null &&
+                        prevParent != dest.id &&
+                        inv.isValidDestinationFolder(
+                            destinationFolderId = prevParent,
+                            movingFolderId = movingFolderId,
+                            allowTrash = false,
+                        )
+                    ) {
                         val targetId = when (target) {
                             is InventoryTarget.Folder -> target.folder.id
                             is InventoryTarget.Item -> target.item.id
@@ -1476,7 +1509,14 @@ private fun InventoryBulkActionDialogsHost(
                         when (target) {
                             is InventoryTarget.Folder ->
                                 target.folder.parentId
-                                    ?.takeIf { it != dest.id }
+                                    ?.takeIf { parentId ->
+                                        parentId != dest.id &&
+                                            inv.isValidDestinationFolder(
+                                                destinationFolderId = parentId,
+                                                movingFolderId = target.folder.id,
+                                                allowTrash = false,
+                                            )
+                                    }
                                     ?.let { parentId ->
                                         InventoryUndoCommand.MovedEntry(
                                             id = target.folder.id,
@@ -1488,7 +1528,13 @@ private fun InventoryBulkActionDialogsHost(
 
                             is InventoryTarget.Item ->
                                 target.item.parentId
-                                    .takeIf { it != dest.id }
+                                    .takeIf { parentId ->
+                                        parentId != dest.id &&
+                                            inv.isValidDestinationFolder(
+                                                destinationFolderId = parentId,
+                                                allowTrash = false,
+                                            )
+                                    }
                                     ?.let { parentId ->
                                         InventoryUndoCommand.MovedEntry(
                                             id = target.item.id,
@@ -1533,6 +1579,14 @@ private fun InventoryBulkActionDialogsHost(
         if (showBulkSharePicker && selectedTargets.isNotEmpty()) {
             val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
             val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
             val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
                 !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
             }
@@ -1569,7 +1623,12 @@ private fun InventoryBulkActionDialogsHost(
             val bulkShareBlockedMessage = when {
                 bulkSubtreeLoadError != null -> bulkSubtreeLoadError
 
-                !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets, rlvaAllowsShare = rlvaAllowsShare)
+                !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(
+                    state = inv,
+                    targets = selectedTargets,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    activeWornItemIds = activeWornItemIds,
+                )
                     ?.let { ctx.getString(it.messageResId) }
                     ?: shareFailedMsg
 

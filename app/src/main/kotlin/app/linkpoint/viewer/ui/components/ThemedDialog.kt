@@ -438,7 +438,7 @@ internal fun modalChromeTokens(
 fun ThemedModalDialog(
     onDismissRequest: () -> Unit,
     paneTitle: String,
-    properties: DialogProperties = DialogProperties(decorFitsSystemWindows = false),
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
