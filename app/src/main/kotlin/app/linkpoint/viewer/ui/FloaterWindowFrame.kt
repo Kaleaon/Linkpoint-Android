@@ -24,14 +24,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -198,6 +197,49 @@ internal fun handleFloaterKeyEvent(
         onRectChange(clamped)
     }
     return true
+}
+
+/**
+ * Resolved WCAG 2.1 AA non-text (`>= 3.0:1`) corner tick colors for Cyberpunk floating windows,
+ * contrasting [topColor] against the opaque titlebar background and [bottomColor] against the
+ * window body surface (or the opaque titlebar background when shaded).
+ */
+@Immutable
+internal data class CyberpunkFloaterTickColors(
+    val topColor: Color,
+    val bottomColor: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for [FloaterWindowFrame] Cyberpunk corner ticks, mirroring the
+ * dual-zone surface clamping of `stargateTacticalFrameForSurface`.
+ */
+internal fun resolveCyberpunkFloaterTickColors(
+    colorScheme: ColorScheme,
+    windowSurface: Color,
+    titleBarBackground: Color,
+    isFocused: Boolean,
+    shaded: Boolean = false,
+): CyberpunkFloaterTickColors {
+    val accent = if (isFocused) colorScheme.primary else colorScheme.outlineVariant
+    val opaqueWindowSurface = windowSurface.copy(alpha = 1f)
+    val opaqueTitleBarBackground = ColorContrast.compositeOver(
+        foreground = titleBarBackground,
+        background = opaqueWindowSurface,
+    )
+    val bottomSurface = if (shaded) opaqueTitleBarBackground else opaqueWindowSurface
+    return CyberpunkFloaterTickColors(
+        topColor = ColorContrast.ensureMinContrast(
+            fg = accent,
+            bg = opaqueTitleBarBackground,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+        bottomColor = ColorContrast.ensureMinContrast(
+            fg = accent,
+            bg = bottomSurface,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+    )
 }
 
 /**
@@ -464,15 +506,18 @@ internal fun FloaterWindowFrame(
                         }
 
                         chrome.isCyberpunkCornerTicksFrame -> {
-                            val cyberpunkTickColor = ColorContrast.ensureMinContrast(
-                                fg = if (isFocused) cs.primary else cs.outlineVariant,
-                                bg = chrome.windowSurface,
-                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                            val tickColors = resolveCyberpunkFloaterTickColors(
+                                colorScheme = cs,
+                                windowSurface = chrome.windowSurface,
+                                titleBarBackground = titleBarBackground,
+                                isFocused = isFocused,
+                                shaded = shaded,
                             )
                             Modifier
                                 .cyberpunkCornerTicks(
-                                    color = cyberpunkTickColor,
+                                    color = tickColors.bottomColor,
                                     cutSize = if (shaded) 4.dp else 6.dp,
+                                    topColor = tickColors.topColor,
                                 )
                                 .testTag("floater_cyberpunk_frame_$panelId")
                         }
@@ -832,7 +877,7 @@ internal fun FloaterWindowFrame(
                                         text = { Text(text = shadeCd) },
                                         leadingIcon = {
                                             Icon(
-                                                imageVector = if (shaded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                                                imageVector = if (shaded) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronUp,
                                                 contentDescription = null,
                                             )
                                         },
@@ -1156,7 +1201,7 @@ private fun FloaterStandardCaptionButtons(
 ) {
     FloaterCaptionButton(
         chrome = chrome,
-        icon = if (shaded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+        icon = if (shaded) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronUp,
         contentDescription = shadeCd,
         stateDescription = shadeStateDescription,
         chromeTestTag = "floater_shade_chrome_$panelId",
