@@ -6,6 +6,8 @@ import app.linkpoint.buildlogic.CompileFilamentMaterialsTask
 import app.linkpoint.buildlogic.CompileNativeOpenJpegHostTask
 import app.linkpoint.buildlogic.CompileNativeVorbisHostTask
 import app.linkpoint.buildlogic.CompilerVersionValueSource
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
+import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.GenerateAppFunctionsSchemaTask
 import app.linkpoint.buildlogic.GenerateDesignTokensTask
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
@@ -19,8 +21,10 @@ import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
 import app.linkpoint.buildlogic.VerifyDesignTokensParityTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
+import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
+import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
@@ -481,6 +485,12 @@ android {
     val appTestDefaultMaxForksCap = 2
     val configuredAppTestMaxParallelForks =
         resolveConfiguredMaxTestForks(providers, "linkpoint.appTestMaxParallelForks")
+    val configuredAppTestForkEvery =
+        resolveConfiguredTestForkEvery(
+            providers = providers,
+            moduleProp = "linkpoint.appTestForkEvery",
+            defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
+        )
     val appUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes(providers, defaultMinutes = 15L)
     val appTestMaxHeapSize =
         providers
@@ -497,13 +507,12 @@ android {
             test.enabled = hasAppTestSources
             test.exclude("**/*BenchmarkTest.class")
             test.maxHeapSize = appTestMaxHeapSize
-            test.forkEvery = 300
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
             configureAdaptiveMaxParallelForks(test, configuredAppTestMaxParallelForks, appTestDefaultMaxForksCap)
-            test.jvmArgs(
-                "-XX:MaxMetaspaceSize=1024m",
-                "-XX:+UseG1GC",
-                "-XX:SoftRefLRUPolicyMSPerMB=50",
+            configureTestWorkerIsolation(
+                test = test,
+                forkEvery = configuredAppTestForkEvery,
+                maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
             )
             prepareSharedRobolectricDependencies?.let { robolectricTask ->
                 test.dependsOn(robolectricTask)

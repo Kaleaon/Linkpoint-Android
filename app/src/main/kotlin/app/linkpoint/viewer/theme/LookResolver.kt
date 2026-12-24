@@ -277,6 +277,7 @@ enum class HudChipInactiveColorRole {
     ACCENT_ON_CONTAINER_LOW,
     ON_SURFACE_ON_CONTAINER_HIGH,
     FROSTED_ON_SURFACE_ON_CONTAINER_HIGH,
+    GLOSS_ON_SURFACE_ON_CONTAINER_HIGH,
 }
 
 /**
@@ -288,6 +289,7 @@ enum class HudChipBorderColorRole {
     OUTLINE_VARIANT_ALWAYS,
     ACCENT_WHEN_ACTIVE,
     FROSTED_ACCENT_WHEN_ACTIVE,
+    GLOSS_ACCENT_WHEN_ACTIVE,
 }
 
 /**
@@ -808,6 +810,7 @@ data class ResolvedLook(
     // Liquid Glass translucent + damped AGSL contrast-verified tokens
     val liquidGlassForeground: Color,
     val liquidGlassSecondaryForeground: Color,
+    val liquidGlassAccentForeground: Color,
     val liquidGlassRimBorder: Color,
     val liquidGlassActivePillBorder: Color,
     // Profile, login, preview card, and shared chrome tokens
@@ -843,7 +846,7 @@ data class ResolvedLook(
     val swatchShape: Shape,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
-    val segmentedDividerAlpha: Float = 0.45f,
+    val segmentedDividerAlpha: Float = 1.0f,
     val monoFontFamily: FontFamily,
     val measure: Dp?,
     // Palette-level visual effects resolved from PaletteDef.effects (palette-schema.v2.json)
@@ -1042,6 +1045,15 @@ object LookResolver {
      * and Winamp Classic (`look.look.card == CardStyle.BEVEL && look.cornerProfile == CornerProfile.SHARP`).
      */
     fun isSharpBevel(look: ResolvedLook): Boolean = look.look.card == CardStyle.BEVEL && look.cornerProfile == CornerProfile.SHARP
+
+    /**
+     * Returns true for frosted capsule-corner layout packs whose desktop floaters use
+     * [LayoutPack.cornerLarge] when expanded and [LayoutPack.cornerSmall] when shaded
+     * (`NavChrome.LIQUID_GLASS` and `NavChrome.ORBITAL_HUD`), while keeping
+     * `NavChrome.BOTTOM_DOCK` (`POLISHED`) and `NavChrome.PSP_XMB` on their
+     * `desktopAdaptation.windowChrome` corner overrides.
+     */
+    internal fun usesFrostedCapsuleFloaterCorners(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD
 
     /**
      * Resolves semantic focus ring stroke style from [LayoutPack.look], matching
@@ -1300,9 +1312,15 @@ object LookResolver {
 
     /**
      * Resolves the bottom divider opacity for [SegStyle.TEXT] segmented sub-view bars:
-     * opaque (`1.0f`) for flat [NavChrome.BRUTALIST] chrome, `0.45f` otherwise.
+     * opaque (`1.0f`) for all [SegStyle.TEXT] packs (and [NavChrome.BRUTALIST]) so the
+     * WCAG-calibrated [ResolvedLook.headerDividerColor] preserves `>= 3.0:1` non-text contrast
+     * (WCAG 2.2 AA SC 1.4.11), and `0.45f` for non-text segmented styles.
      */
-    fun segmentedDividerAlphaFor(layout: LayoutPack): Float = if (layout.navChrome == NavChrome.BRUTALIST) 1.0f else 0.45f
+    fun segmentedDividerAlphaFor(layout: LayoutPack): Float = if (layout.look.seg == SegStyle.TEXT || layout.navChrome == NavChrome.BRUTALIST) {
+        1.0f
+    } else {
+        0.45f
+    }
 
     /**
      * Resolves the navigation indicator shape from [LayoutPack.look] and
@@ -1377,6 +1395,135 @@ object LookResolver {
 
         CardStyle.TONAL -> RoundedCornerShape(layout.cornerLarge)
     }
+
+    /** Resolves pack-matched top sheet corner geometry for bottom sheets across all 21 packs. */
+    fun sheetTopShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
+        CardStyle.FLAT -> RectangleShape
+
+        CardStyle.CAP -> RoundedCornerShape(
+            topStart = 24.dp,
+            topEnd = 10.dp,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+
+        CardStyle.CHAMFER -> CutCornerShape(
+            topStart = 8.dp,
+            topEnd = 8.dp,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+
+        CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerMedium,
+                topEnd = layout.cornerMedium,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            )
+        }
+
+        CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerMedium,
+                topEnd = layout.cornerMedium,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            )
+        }
+
+        CardStyle.BEVEL -> if (isSharpBevel(layout)) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerLarge,
+                topEnd = layout.cornerLarge,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            )
+        }
+
+        CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> if (layout.isSharpCorners) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerLarge,
+                topEnd = layout.cornerLarge,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            )
+        }
+    }
+
+    /** Resolves leading-edge sheet corner geometry (`topStart`/`bottomStart` shaped, trailing flat) for trailing side sheets. */
+    fun sheetLeadingEdgeShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
+        CardStyle.FLAT -> RectangleShape
+
+        CardStyle.CAP -> RoundedCornerShape(
+            topStart = 24.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 10.dp,
+        )
+
+        CardStyle.CHAMFER -> CutCornerShape(
+            topStart = 8.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 8.dp,
+        )
+
+        CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerMedium,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = layout.cornerMedium,
+            )
+        }
+
+        CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerMedium,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = layout.cornerMedium,
+            )
+        }
+
+        CardStyle.BEVEL -> if (isSharpBevel(layout)) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerLarge,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = layout.cornerLarge,
+            )
+        }
+
+        CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> if (layout.isSharpCorners) {
+            RectangleShape
+        } else {
+            RoundedCornerShape(
+                topStart = layout.cornerLarge,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = layout.cornerLarge,
+            )
+        }
+    }
+
+    /** Canonical chamfered drag handle shape for `CardStyle.CHAMFER` bottom sheets. */
+    val sheetChamferDragHandleShape: Shape = CutCornerShape(2.dp)
 
     /** Resolves input field shape modeled on `look.js` and the Stitch LCARS mockup. */
     fun inputShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
@@ -1480,6 +1627,12 @@ object LookResolver {
             look.head == HeadStyle.PIVOT -> {
                 val bg = if (look.card == CardStyle.FLAT) colorScheme.surface else colorScheme.surfaceContainerLow
                 val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+                fg to bg
+            }
+
+            look.head == HeadStyle.RULE -> {
+                val bg = colorScheme.surfaceContainer
+                val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
                 fg to bg
             }
 
@@ -1611,6 +1764,8 @@ object LookResolver {
     fun radioShapeFor(layout: LayoutPack): Shape = when (layout.navChrome) {
         NavChrome.SWISS_GRID,
         NavChrome.BRUTALIST,
+        NavChrome.TOP_PIVOT,
+        NavChrome.WINAMP_CLASSIC,
         NavChrome.LEFT_RAIL,
         -> RectangleShape
 
@@ -1620,14 +1775,13 @@ object LookResolver {
 
         NavChrome.LCARS_SPLIT_FRAME -> PILL_CORNER_SHAPE
 
-        NavChrome.BOTTOM_EDITORIAL -> RoundedCornerShape(2.dp)
+        NavChrome.PIP_BOY,
+        NavChrome.BOTTOM_EDITORIAL,
+        -> RoundedCornerShape(2.dp)
 
         NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(layout.cornerSmall)
 
         NavChrome.SKEUOMORPH,
-        NavChrome.PIP_BOY,
-        NavChrome.TOP_PIVOT,
-        NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
         NavChrome.FRUTIGER_AERO,
         NavChrome.MAC_AQUA,
@@ -2158,11 +2312,16 @@ object LookResolver {
             borderColorRole = HudChipBorderColorRole.FROSTED_ACCENT_WHEN_ACTIVE,
         )
 
+        NavChrome.FRUTIGER_AERO -> HudChipChromeTokens(
+            inactiveColorRole = HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH,
+            activeCueThickness = 2.dp,
+            borderColorRole = HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE,
+        )
+
         NavChrome.COMPACT_DOCK,
         NavChrome.M3_EXPRESSIVE,
         NavChrome.WINAMP_CLASSIC,
         NavChrome.WIN95_CLASSIC,
-        NavChrome.FRUTIGER_AERO,
         NavChrome.MAC_AQUA,
         NavChrome.SWISS_GRID,
         NavChrome.SKEUOMORPH,
@@ -2347,15 +2506,17 @@ object LookResolver {
 
     /**
      * Converts a [Dp] corner radius into a [Shape], collapsing non-positive radii (or sharp bevel
-     * overrides) to [RectangleShape].
+     * overrides) to [RectangleShape], returning [CutCornerShape] when [isChamfer] is true, and
+     * [RoundedCornerShape] otherwise.
      */
     fun resolveDesktopCornerShape(
         radius: Dp,
         forceSharp: Boolean = false,
-    ): Shape = if (forceSharp || radius <= 0.dp) {
-        RectangleShape
-    } else {
-        RoundedCornerShape(radius)
+        isChamfer: Boolean = false,
+    ): Shape = when {
+        forceSharp || radius <= 0.dp -> RectangleShape
+        isChamfer -> CutCornerShape(radius)
+        else -> RoundedCornerShape(radius)
     }
 
     /**
@@ -2390,15 +2551,18 @@ object LookResolver {
     fun resolveDesktopMenuBarChrome(
         desktopAdaptation: DesktopAdaptation,
         isSharpBevel: Boolean = false,
+        isChamfer: Boolean = false,
     ): ResolvedDesktopMenuBarChrome {
         val menuBar = desktopAdaptation.menuBar
         val controlShape = resolveDesktopCornerShape(
             radius = desktopAdaptation.windowChrome.controlRadius,
             forceSharp = isSharpBevel,
+            isChamfer = isChamfer,
         )
         val dropdownShape = resolveDesktopCornerShape(
             radius = menuBar.dropdownRadius,
             forceSharp = isSharpBevel,
+            isChamfer = isChamfer,
         )
         return ResolvedDesktopMenuBarChrome(
             height = menuBar.height.coerceAtLeast(24.dp),
@@ -2424,6 +2588,7 @@ object LookResolver {
     fun resolveDesktopTaskbarChrome(
         desktopAdaptation: DesktopAdaptation,
         isSharpBevel: Boolean = false,
+        isChamfer: Boolean = false,
     ): ResolvedDesktopTaskbarChrome {
         val taskbar = desktopAdaptation.taskbar
         return ResolvedDesktopTaskbarChrome(
@@ -2432,12 +2597,14 @@ object LookResolver {
             buttonShape = resolveDesktopCornerShape(
                 radius = taskbar.buttonRadius,
                 forceSharp = isSharpBevel,
+                isChamfer = isChamfer,
             ),
             dockAlignment = taskbar.dockAlignment,
             quickChatBorderRadius = taskbar.quickChatBorderRadius,
             quickChatShape = resolveDesktopCornerShape(
                 radius = taskbar.quickChatBorderRadius,
                 forceSharp = isSharpBevel,
+                isChamfer = isChamfer,
             ),
         )
     }
@@ -2449,6 +2616,7 @@ object LookResolver {
         desktopAdaptation: DesktopAdaptation,
         isBevel: Boolean = false,
         flatOverlayChrome: Boolean = false,
+        isChamfer: Boolean = false,
     ): ResolvedDesktopCameraHudChrome {
         val cameraHud = desktopAdaptation.cameraHud
         val suppressShadow = isBevel || flatOverlayChrome
@@ -2457,11 +2625,13 @@ object LookResolver {
             panelShape = resolveDesktopCornerShape(
                 radius = cameraHud.panelRadius,
                 forceSharp = isBevel,
+                isChamfer = isChamfer,
             ),
             buttonRadius = cameraHud.buttonRadius,
             buttonShape = resolveDesktopCornerShape(
                 radius = cameraHud.buttonRadius,
                 forceSharp = isBevel,
+                isChamfer = isChamfer,
             ),
             shadow = if (flatOverlayChrome) DesktopShadowSpec.NONE else cameraHud.shadow,
             shadowElevation = if (suppressShadow) 0.dp else resolveDesktopShadowElevation(cameraHud.shadow, maxElevation = 12.dp),
@@ -2582,9 +2752,9 @@ object LookResolver {
                 },
             )
 
-            (isGlossTreatment || layout.navChrome == NavChrome.LIQUID_GLASS) && isGlassChrome -> {
+            (isGlossTreatment || usesFrostedCapsuleFloaterCorners(layout)) && isGlassChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
-                if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
+                if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
             }
 
             isSweepDesk -> {
@@ -3454,6 +3624,29 @@ object LookResolver {
         val liquidGlassChromeBaseTint = withPaletteOverlay(colorScheme.surfaceContainerHigh)
         val liquidGlassChromeEnvelope = buildList {
             add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+            if (isFrosted) {
+                addAll(frostedCardEnvelope)
+                val sectionTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = liquidGlassChromeBaseTint,
+                    alpha = 0.78f,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.85f,
+                )
+                val sectionEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = sectionTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.85f,
+                )
+                addAll(sectionEnvelope)
+                val insetOverlay = resolveFrostedInsetContainerColor(
+                    colorScheme = colorScheme,
+                    isLight = extra.isLight,
+                )
+                addAll(sectionEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
+                addAll(frostedCardEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
+            }
             val railTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = liquidGlassChromeBaseTint,
                 alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
@@ -3507,6 +3700,11 @@ object LookResolver {
         )
         val liquidGlassSecondaryForeground = ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurfaceVariant,
+            liquidGlassChromeEnvelope,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+        val liquidGlassAccentForeground = ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.primary,
             liquidGlassChromeEnvelope,
             ColorContrast.WCAG_AA_TEXT,
         )
@@ -3861,12 +4059,17 @@ object LookResolver {
             layout.uppercaseHeaders -> 0.9.sp
             else -> 0.sp
         }
+        val isCyberpunkOrWireframeHud = usesWireframeHud || layout.navChrome == NavChrome.CYBERPUNK
         val hudOverlayBorderWidth = if (usesWireframeHud) controlBorderWidth else 1.5.dp
         val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else 0.94f
         val hudBannerSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
-        val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
-        val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
-        val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
+        val hudMacroStripSurfaceAlpha = when {
+            isBrutalist -> 1.0f
+            isCyberpunkOrWireframeHud -> HUD_OVERLAY_SURFACE_ALPHA
+            else -> 0.82f
+        }
+        val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) 1.0f else 0.85f
+        val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud) 1.0f else 0.55f
         val statusDotShape = if (layout.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
         val hudStatusIndicatorShape = hudStatusIndicatorShapeFor(layout)
         val swatchShape = swatchShapeFor(layout)
@@ -3955,6 +4158,7 @@ object LookResolver {
             focusRingExtraInset = focusRingExtraInsetFor(layout),
             liquidGlassForeground = liquidGlassForeground,
             liquidGlassSecondaryForeground = liquidGlassSecondaryForeground,
+            liquidGlassAccentForeground = liquidGlassAccentForeground,
             liquidGlassRimBorder = liquidGlassRimBorder,
             liquidGlassActivePillBorder = liquidGlassActivePillBorder,
             avatarClipShape = avatarClipShapeFor(layout),
