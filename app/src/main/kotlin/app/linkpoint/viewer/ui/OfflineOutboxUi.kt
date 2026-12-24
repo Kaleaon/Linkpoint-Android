@@ -1288,6 +1288,7 @@ internal fun OfflineOutboxReviewSheet(
         subtitle = stringResource(R.string.offline_outbox_review_sheet_subtitle),
         canDismiss = !syncing,
         closeTestTag = "offline_outbox_review_close",
+        scrollableBody = false,
         modifier = Modifier.testTag("offline_outbox_review_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
