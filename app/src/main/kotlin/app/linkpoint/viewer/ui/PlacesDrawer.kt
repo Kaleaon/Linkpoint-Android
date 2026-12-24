@@ -143,6 +143,7 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
@@ -941,10 +942,11 @@ fun PlacesDrawer(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("places_slurl_add_tour_button"),
                 ) {
+                    val stateTokens = rememberThemedControlStateTokens()
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
                         contentDescription = stringResource(R.string.hop_itinerary_add_to_tour),
-                        tint = if (slurlInput.isNotBlank()) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                        tint = if (slurlInput.isNotBlank()) cs.primary else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
             }

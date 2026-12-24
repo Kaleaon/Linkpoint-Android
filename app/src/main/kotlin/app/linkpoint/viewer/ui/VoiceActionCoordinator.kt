@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceCaptionError
@@ -1148,6 +1149,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                             )
                         }
                     }
+                    val stateTokens = rememberThemedControlStateTokens()
                     ThemedIconButton(
                         onClick = onCopyTranscript,
                         enabled = state.hasTranscript,
@@ -1158,7 +1160,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         Icon(
                             imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = copyCd,
-                            tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                            tint = if (state.hasTranscript) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -1172,7 +1174,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         Icon(
                             imageVector = LinkpointIcons.Action.Save,
                             contentDescription = saveCd,
-                            tint = if (state.hasTranscript) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.4f),
+                            tint = if (state.hasTranscript) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                             modifier = Modifier.size(18.dp),
                         )
                     }

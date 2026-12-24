@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
@@ -989,11 +990,12 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     leadingContent = {
+                                        val stateTokens = rememberThemedControlStateTokens()
                                         Icon(
                                             Icons.Filled.WbSunny,
                                             contentDescription = null,
                                             tint = if (envLockedByRlva) {
-                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                                stateTokens.listRowDisabledIconColor
                                             } else {
                                                 MaterialTheme.colorScheme.primary
                                             },
