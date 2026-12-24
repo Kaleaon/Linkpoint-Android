@@ -2294,7 +2294,10 @@ private fun SnapshotPreviewImageCard(
                 )
             }
 
-            // Segmented Crop / Fit toggle in bottom-right corner
+            // Segmented Crop / Fit toggle in bottom-right corner. Hidden while
+            // capturing / before a bitmap exists: there is no frame to crop yet,
+            // and the toggle overlapped the centered capturing label.
+            if (!retaking && displayBmp != null && !displayBmp.isRecycled) {
             val look = LocalLinkpointLook.current
             val segShape = look.segShape
             Row(
@@ -2335,6 +2338,7 @@ private fun SnapshotPreviewImageCard(
                         )
                     }
                 }
+            }
             }
         }
 
