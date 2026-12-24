@@ -4680,19 +4680,23 @@ private val LCARS_SLIM_RAIL_MAX_WIDTH: Dp = 88.dp
  * Returns `true` when an LCARS rail item should collapse from its two-row stacked layout
  * (`01-CHT` code + icon above the uppercase label) into a single-row compact [Row].
  *
- * Standard tablet and wide-rail heights (`48.dp..56.dp`, including Pass 1 compression at `768.dp`
- * viewport height) stay two-row so numeric codes remain visible; collapse triggers only when
- * Pass 4 dense sub-view compression drops [itemHeight] below `44.dp` or when high [fontScale]
- * prevents two `labelSmall` rows from fitting cleanly.
+ * Standard tablet and wide-rail heights (`48.dp..58.dp`, including Pass 1 compression at `768.dp`
+ * viewport height) stay two-row so numeric codes remain visible; collapse triggers when
+ * [itemHeight] drops below `44.dp` or when high [fontScale] / expanded [baseLineHeightSp]
+ * (such as in-app Large Type `22.sp` `labelSmall` line height) prevents two rows from fitting
+ * cleanly without vertical clipping.
  */
 internal fun shouldUseCompactSingleRowLcarsRailItem(
     itemHeight: Dp,
     fontScale: Float = 1f,
+    baseLineHeightSp: Float = LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP,
 ): Boolean {
     val safeFontScale = fontScale.coerceAtLeast(1f)
+    val safeBaseLineHeight = baseLineHeightSp.takeIf { it.isFinite() && it > 0f }
+        ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
     val minTwoRowHeight = maxOf(
         LCARS_RAIL_TWO_ROW_MIN_HEIGHT_DP,
-        (LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP * 2f * safeFontScale) + LCARS_RAIL_TWO_ROW_MIN_VERTICAL_PADDING_DP,
+        (safeBaseLineHeight * 2f * safeFontScale) + LCARS_RAIL_TWO_ROW_MIN_VERTICAL_PADDING_DP,
     ).dp
     return itemHeight < minTwoRowHeight
 }
@@ -5046,25 +5050,29 @@ private fun LcarsSplitFrameShell(
                             baseSubItemHeight = 48.dp,
                             baseHeaderHeight = lcarsBaseHeaderHeight,
                             primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                            primarySubItemMinHeight = 36.dp,
+                            primarySubItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                             minHeaderHeight = if (mergeHeaderIntoRail) {
                                 lcarsBaseHeaderHeight
                             } else {
                                 SHELL_FIT_RAIL_MIN_HEADER_HEIGHT
                             },
-                            secondaryItemMinHeight = if (hasInlineSubViews) SHELL_FIT_RAIL_DENSE_MIN_HEIGHT else SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                            secondarySubItemMinHeight = SHELL_FIT_RAIL_DENSE_MIN_HEIGHT,
+                            secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                            secondarySubItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                             extraFixedHeight = if (hasInlineSubViews) 8.dp else 0.dp,
                             pinnedPrimaryItemCount = activePrimaryCount,
                             overflowFadeColor = cs.background,
                         ) {
                             val railScope = this
-                            val fontScale = LocalDensity.current.fontScale
+                            val fontScale = currentEffectiveFontScale()
+                            val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
+                                .takeIf { it.isSp }
+                                ?.value
+                                ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
                             val isSlimRail = spineWidth <= LCARS_SLIM_RAIL_MAX_WIDTH
                             val itemHorizontalPadding = if (isSlimRail) 4.dp else 6.dp
                             val itemIconSize = if (isSlimRail) 13.dp else 15.dp
                             val labelLetterSpacing = if (isSlimRail) 0.2.sp else 0.8.sp
-                            val solvedSubItemHeight = subItemHeight
+                            val solvedSubItemHeight = maxOf(subItemHeight, SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
                             if (mergeHeaderIntoRail) {
                                 val badgeFg = ColorContrast.bestOnColor(
                                     container = cs.primary,
@@ -5099,14 +5107,11 @@ private fun LcarsSplitFrameShell(
                                 val fg = blockColors.foreground
                                 val codeColor = blockColors.codeColor
                                 val code = lcarsCodes.getOrElse(idx) { "${(idx + 1).toString().padStart(2, '0')}-LP" }
-                                val resolvedPrimaryHeight = if (active) {
-                                    maxOf(itemHeight, SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
-                                } else {
-                                    itemHeight
-                                }
+                                val resolvedPrimaryHeight = maxOf(itemHeight, SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
                                 val isCompactSingleRow = shouldUseCompactSingleRowLcarsRailItem(
                                     itemHeight = resolvedPrimaryHeight,
                                     fontScale = fontScale,
+                                    baseLineHeightSp = labelSmallLineHeightSp,
                                 )
                                 val itemVerticalPadding = when {
                                     isCompactSingleRow -> 1.dp
@@ -5117,8 +5122,9 @@ private fun LcarsSplitFrameShell(
                                     modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .defaultMinSize(minWidth = 48.dp)
+                                        .minimumInteractiveComponentSize()
                                         .railItemModifier(selected = active, minHeight = resolvedPrimaryHeight)
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(navShape)
                                         .background(bg)
                                         .shellTabSelectable(
@@ -5198,11 +5204,13 @@ private fun LcarsSplitFrameShell(
                                     val subEntries = resolvedRailSubViews.entries
                                     val selectedSubId = resolvedRailSubViews.selectedId
                                     val performSubViewAudio = rememberUiAudioPerformer()
+                                    val subViewStartIndent = if (isSlimRail) 2.dp else LocalLinkpointDensity.current.listSpacing
+                                    val subViewHorizontalPadding = if (isSlimRail) 4.dp else 6.dp
                                     Column(
                                         modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .padding(start = LocalLinkpointDensity.current.listSpacing)
+                                            .padding(start = subViewStartIndent)
                                             .selectableGroup()
                                             .testTag("lcars_subview_group_${subViewKey.lowercase()}"),
                                         verticalArrangement = Arrangement.spacedBy(itemSpacing),
@@ -5235,8 +5243,9 @@ private fun LcarsSplitFrameShell(
                                                 with(railScope) {
                                                     Modifier
                                                         .fillMaxWidth()
-                                                        .defaultMinSize(minWidth = 48.dp)
+                                                        .minimumInteractiveComponentSize()
                                                         .railItemModifier(selected = isSubActive, minHeight = solvedSubItemHeight)
+                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                                 }
                                                     .clip(navShape)
                                                     .background(segBg)
@@ -5253,7 +5262,7 @@ private fun LcarsSplitFrameShell(
                                                     .semantics(mergeDescendants = true) {
                                                         contentDescription = rowContentDescription
                                                     }
-                                                    .padding(horizontal = 6.dp, vertical = if (railScope.fitMetrics.compressionPass > 0) 0.dp else 4.dp)
+                                                    .padding(horizontal = subViewHorizontalPadding, vertical = if (railScope.fitMetrics.compressionPass > 0) 0.dp else 4.dp)
                                                     .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
                                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -5288,7 +5297,7 @@ private fun LcarsSplitFrameShell(
                                                         )
                                                     }
                                                 }
-                                                if (entry.code.isNotBlank()) {
+                                                if (!isSlimRail && entry.code.isNotBlank()) {
                                                     Text(
                                                         text = entry.code,
                                                         style = MaterialTheme.typography.labelSmall,
