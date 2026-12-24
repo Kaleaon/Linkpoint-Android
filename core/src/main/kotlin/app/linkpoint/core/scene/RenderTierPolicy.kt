@@ -27,6 +27,10 @@ data class RenderTierPolicy(
     val maxSunShadowCascades: Int,
     /** Maximum square shadow-map resolution (px) permitted on this tier. */
     val maxShadowMapSize: Int,
+    /** Maximum concurrent shadow-casting local point lights (6 cube faces each) permitted on this tier. */
+    val maxPointLightShadows: Int = STANDARD_MAX_POINT_LIGHT_SHADOWS,
+    /** Maximum per-face cube shadow-map resolution (px) for local point lights on this tier (`0` = disabled). */
+    val maxPointShadowMapSize: Int = STANDARD_MAX_POINT_SHADOW_MAP_SIZE,
     /** Maximum Filament shadow filtering type permitted on this tier. */
     val maxShadowType: FilamentShadowType,
     /** Maximum Filament `View.RenderQuality.hdrColorBuffer` precision permitted on this tier. */
@@ -284,6 +288,14 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_SHADOW_MAP_SIZE: Int = 1024
         const val STANDARD_MAX_SHADOW_MAP_SIZE: Int = 2048
 
+        const val CONSTRAINED_MAX_POINT_LIGHT_SHADOWS: Int = 0
+        const val STANDARD_MAX_POINT_LIGHT_SHADOWS: Int = 1
+        const val HIGH_END_MAX_POINT_LIGHT_SHADOWS: Int = 2
+
+        const val CONSTRAINED_MAX_POINT_SHADOW_MAP_SIZE: Int = 0
+        const val STANDARD_MAX_POINT_SHADOW_MAP_SIZE: Int = POINT_SHADOW_MAP_SIZE_MIN
+        const val HIGH_END_MAX_POINT_SHADOW_MAP_SIZE: Int = POINT_SHADOW_MAP_SIZE_MAX
+
         const val CONSTRAINED_MAX_LOCAL_PROBE_CUBEMAP_SIZE: Int = 0
         const val STANDARD_MAX_LOCAL_PROBE_CUBEMAP_SIZE: Int = 128
         const val HIGH_END_MAX_LOCAL_PROBE_CUBEMAP_SIZE: Int = 256
@@ -388,6 +400,8 @@ data class RenderTierPolicy(
             dithering = FilamentDithering.NONE,
             maxSunShadowCascades = CONSTRAINED_MAX_SUN_CASCADES,
             maxShadowMapSize = CONSTRAINED_MAX_SHADOW_MAP_SIZE,
+            maxPointLightShadows = CONSTRAINED_MAX_POINT_LIGHT_SHADOWS,
+            maxPointShadowMapSize = CONSTRAINED_MAX_POINT_SHADOW_MAP_SIZE,
             maxShadowType = FilamentShadowType.PCF,
             hdrColorBufferQuality = FilamentQualityLevel.MEDIUM,
             allowWaterRefraction = false,
@@ -425,6 +439,8 @@ data class RenderTierPolicy(
             dithering = FilamentDithering.TEMPORAL,
             maxSunShadowCascades = STANDARD_MAX_SUN_CASCADES,
             maxShadowMapSize = STANDARD_MAX_SHADOW_MAP_SIZE,
+            maxPointLightShadows = STANDARD_MAX_POINT_LIGHT_SHADOWS,
+            maxPointShadowMapSize = STANDARD_MAX_POINT_SHADOW_MAP_SIZE,
             maxShadowType = FilamentShadowType.PCF,
             hdrColorBufferQuality = FilamentQualityLevel.HIGH,
             allowWaterRefraction = true,
@@ -451,6 +467,8 @@ data class RenderTierPolicy(
 
         val HIGH_END: RenderTierPolicy = STANDARD.copy(
             tier = DeviceTier.HIGH_END,
+            maxPointLightShadows = HIGH_END_MAX_POINT_LIGHT_SHADOWS,
+            maxPointShadowMapSize = HIGH_END_MAX_POINT_SHADOW_MAP_SIZE,
             maxShadowType = FilamentShadowType.PCSS,
             maxLocalProbeCubemapSize = HIGH_END_MAX_LOCAL_PROBE_CUBEMAP_SIZE,
             maxMediaTextureDimension = HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION,
