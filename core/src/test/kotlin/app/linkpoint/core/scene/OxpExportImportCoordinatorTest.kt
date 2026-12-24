@@ -614,6 +614,14 @@ class OxpExportImportCoordinatorTest {
         )
         fakeSession.onFetchRawAsset = { id, _ -> fetchedRaw += id }
         val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val poisonedAudit = coordinator.auditLinkset(510L, includeContents = false)
+        assertEquals(setOf(FaceAppearance.BLANK_ID, AvatarTextureSlots.IMG_INVISIBLE), poisonedAudit.assetEntries.map { it.assetId }.toSet())
+        assertTrue("Wrong-type ownership records cannot authorize textures", poisonedAudit.permittedAssets.isEmpty())
+        assertTrue(poisonedAudit.legacyMaterials.isEmpty())
+        assertTrue(fetchedRaw.isEmpty())
+        val textureItems = invItems.filter { it.assetId == FaceAppearance.BLANK_ID || it.assetId == AvatarTextureSlots.IMG_INVISIBLE }
+            .map { it.copy(id = UUID.randomUUID(), assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE) }
+        fakeSession.inventory.value = InventoryState(items = mapOf(folderId to (invItems + textureItems)))
         val audit = coordinator.auditLinkset(510L, includeContents = false)
 
         // Only the real blank/invisible textures are audited; no sentinel
@@ -623,6 +631,7 @@ class OxpExportImportCoordinatorTest {
             audit.assetEntries.map { it.assetId }.toSet(),
         )
         assertTrue(audit.assetEntries.all { it.assetType == OxpArchiveCodec.ASSET_TYPE_TEXTURE })
+        assertEquals(setOf(FaceAppearance.BLANK_ID, AvatarTextureSlots.IMG_INVISIBLE), audit.permittedAssets.map { it.assetId }.toSet())
         assertTrue(audit.legacyMaterials.isEmpty())
         assertTrue("sentinel materials must not be fetched: $fetchedRaw", fetchedRaw.isEmpty())
 
@@ -639,7 +648,6 @@ class OxpExportImportCoordinatorTest {
         assertEquals(FaceAppearance.NULL_ID, decoded.linkset[0].textures?.default?.materialId)
         assertEquals(FaceAppearance.BLANK_ID, decoded.linkset[0].textures?.face(1)?.textureId)
     }
-
 
     @Test
     fun `export task-fetches sentinel-asset contents and bundles them under item ids`() = runTest {
