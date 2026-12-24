@@ -3,6 +3,7 @@ package app.linkpoint.viewer.notifications
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.provider.Settings
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.NotificationChannelRotationCoordinator
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.backgroundNotificationChannelConfigProvider
@@ -35,6 +37,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -102,6 +105,30 @@ class ChannelRotationDndTrackingRobolectricTest {
             )
         }
         UpdateNotifications.ensureChannel(app)
+    }
+
+    @Test
+    fun backgroundRotationDoesNotReportSuccessWhenRevisionPersistenceFails() {
+        val delegate = app.getSharedPreferences("rotation_failure", Context.MODE_PRIVATE)
+        var failWrites = false
+        val prefs = Prefs(object : SharedPreferences by delegate {
+            override fun edit(): SharedPreferences.Editor {
+                check(!failWrites) { "Revision persistence failed" }
+                return delegate.edit()
+            }
+        })
+        failWrites = true
+        val failure = assertThrows(IllegalStateException::class.java) {
+            val _ = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
+                context = app,
+                prefs = prefs,
+                channel = BackgroundNotificationChannel.RADAR_ALERTS,
+                previousRevision = 1,
+                toneUri = null,
+                rotateChannel = { _, _, _, _ -> },
+            )
+        }
+        assertEquals("Revision persistence failed", failure.message)
     }
 
     @Test
