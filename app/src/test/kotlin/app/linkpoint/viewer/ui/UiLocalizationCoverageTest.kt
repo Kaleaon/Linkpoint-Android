@@ -1454,7 +1454,7 @@ class UiLocalizationCoverageTest {
     )
     private val uriStripRegex = Regex("""(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+""", RegexOption.IGNORE_CASE)
     private val exemptEnglishPhrasesRegex = Regex(
-        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM|Firestorm LSL Bridge|Linkpoint LSL Bridge)\b""",
+        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val embeddedEnglishRunRegex = Regex("""\b[A-Za-z]{2,}(?:[\s\-/]+[A-Za-z]{2,}){2,}\b""")
@@ -1548,12 +1548,12 @@ class UiLocalizationCoverageTest {
             resourceLabel == "string:lsl_bridge_no_bridge_hint"
         ) {
             if (resourceLabel == "string:lsl_bridge_setup_guide_body" &&
-                lslBridgeObjectNameRegex.containsMatchIn(baseText)
+                lslBridgeObjectNameRegex.find(baseText) != null
             ) {
                 withoutExempt = lslBridgeObjectNameRegex.replace(withoutExempt, " ")
             }
             for (product in lslBridgeProductNames) {
-                if (product.containsMatchIn(baseText)) {
+                if (product.find(baseText) != null) {
                     withoutExempt = product.replace(withoutExempt, " ")
                 }
             }
@@ -1639,8 +1639,8 @@ class UiLocalizationCoverageTest {
         }
 
         if (resourceLabel == "string:lsl_bridge_setup_guide_body" &&
-            lslBridgeObjectNameRegex.containsMatchIn(baseText) &&
-            !lslBridgeObjectNameRegex.containsMatchIn(localizedText)
+            lslBridgeObjectNameRegex.find(baseText) != null &&
+            lslBridgeObjectNameRegex.find(localizedText) == null
         ) {
             violations += "$localeDirName/$fileName:$resourceLabel [lsl_bridge_object_identifier_changed] (\"$localizedText\")"
         }
