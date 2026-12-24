@@ -289,7 +289,10 @@
     <string name="hypergrid_hop_issue_both">Hors de Ma Valise · Permission d\'export manquante</string>
     <string name="hypergrid_hop_issue_no_export">Permission d\'export manquante</string>
     <string name="hypergrid_hop_issue_outside_suitcase">Hors de Ma Valise</string>
+    <string name="hypergrid_hop_issue_unresolved_link">Lien de tenue non résolu (cible non chargée)</string>
     <string name="hypergrid_hop_more_items">Autres éléments signalés : %1$s</string>
+    <string name="hypergrid_hop_remediation_failed_notice">Impossible de déplacer des éléments vers Ma valise : %1$s</string>
+    <string name="hypergrid_hop_remediation_partial_notice">%1$s déplacé(s) vers Ma valise ; %2$s en échec ou verrouillé(s)</string>
     <string name="hypergrid_hop_teleport_anyway">Téléporter quand même</string>
     <string name="hypergrid_hop_warning_body">Certains objets portés peuvent ne pas voyager vers %1$s car ils sont hors de Ma Valise ou sans permission d\'export.</string>
     <string name="hypergrid_hop_warning_title">Vérification de tenue Hypergrid</string>

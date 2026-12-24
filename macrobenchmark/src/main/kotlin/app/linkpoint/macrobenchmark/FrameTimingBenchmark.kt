@@ -337,9 +337,12 @@ class FrameTimingBenchmark {
         }
         // GLSurfaceView renders on GLThread, so Choreographer+RenderThread may emit as few as
         // one paired frame per iteration on headless aosp-atd. Enforce at least 5 iterations for
-        // OpenGL ES cases so ResilientFrameTimingMetric always meets report_benchmarks.py's
-        // minSamples=5 floor without relying on extra UI invalidations.
-        val minIterations = if (backend == BenchmarkBackend.OPENGL_ES) MIN_GLES_FRAME_ITERATIONS else 1
+        // OpenGL ES cases, and for Filament / Filament Vulkan when hardware Vulkan mode is active,
+        // so physical runs always meet report_benchmarks.py's minSamples=5 floor.
+        val minIterations = resolveMinIterations(
+            backend = backend,
+            requireHardwareVulkan = BenchmarkConfig.resolveRequireHardwareVulkan(),
+        )
         val iterations =
             BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
                 .coerceAtLeast(minIterations)
@@ -490,6 +493,20 @@ class FrameTimingBenchmark {
 
     companion object {
         private const val MIN_GLES_FRAME_ITERATIONS = 5
+        private const val MIN_HARDWARE_FRAME_ITERATIONS = 5
+
+        internal fun resolveMinIterations(
+            backend: BenchmarkBackend,
+            requireHardwareVulkan: Boolean,
+        ): Int = when {
+            backend == BenchmarkBackend.OPENGL_ES -> MIN_GLES_FRAME_ITERATIONS
+
+            requireHardwareVulkan &&
+                (backend == BenchmarkBackend.FILAMENT || backend == BenchmarkBackend.FILAMENT_VULKAN) ->
+                MIN_HARDWARE_FRAME_ITERATIONS
+
+            else -> 1
+        }
 
         internal fun verifyTeleportChurnTelemetry(
             server: BenchmarkWorkloadServer,

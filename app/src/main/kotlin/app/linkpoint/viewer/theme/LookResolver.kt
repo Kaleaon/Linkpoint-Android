@@ -808,6 +808,7 @@ data class ResolvedLook(
     // Liquid Glass translucent + damped AGSL contrast-verified tokens
     val liquidGlassForeground: Color,
     val liquidGlassSecondaryForeground: Color,
+    val liquidGlassAccentForeground: Color,
     val liquidGlassRimBorder: Color,
     val liquidGlassActivePillBorder: Color,
     // Profile, login, preview card, and shared chrome tokens
@@ -1042,6 +1043,15 @@ object LookResolver {
      * and Winamp Classic (`look.look.card == CardStyle.BEVEL && look.cornerProfile == CornerProfile.SHARP`).
      */
     fun isSharpBevel(look: ResolvedLook): Boolean = look.look.card == CardStyle.BEVEL && look.cornerProfile == CornerProfile.SHARP
+
+    /**
+     * Returns true for frosted capsule-corner layout packs whose desktop floaters use
+     * [LayoutPack.cornerLarge] when expanded and [LayoutPack.cornerSmall] when shaded
+     * (`NavChrome.LIQUID_GLASS` and `NavChrome.ORBITAL_HUD`), while keeping
+     * `NavChrome.BOTTOM_DOCK` (`POLISHED`) and `NavChrome.PSP_XMB` on their
+     * `desktopAdaptation.windowChrome` corner overrides.
+     */
+    internal fun usesFrostedCapsuleFloaterCorners(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.LIQUID_GLASS || layout.navChrome == NavChrome.ORBITAL_HUD
 
     /**
      * Resolves semantic focus ring stroke style from [LayoutPack.look], matching
@@ -2712,9 +2722,9 @@ object LookResolver {
                 },
             )
 
-            (isGlossTreatment || layout.navChrome == NavChrome.LIQUID_GLASS) && isGlassChrome -> {
+            (isGlossTreatment || usesFrostedCapsuleFloaterCorners(layout)) && isGlassChrome -> {
                 val radius = if (isShaded) layout.cornerSmall else layout.cornerLarge
-                if (radius == 0.dp) RectangleShape else RoundedCornerShape(radius)
+                if (radius <= 0.dp) RectangleShape else RoundedCornerShape(radius)
             }
 
             isSweepDesk -> {
@@ -3584,6 +3594,29 @@ object LookResolver {
         val liquidGlassChromeBaseTint = withPaletteOverlay(colorScheme.surfaceContainerHigh)
         val liquidGlassChromeEnvelope = buildList {
             add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+            if (isFrosted) {
+                addAll(frostedCardEnvelope)
+                val sectionTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = liquidGlassChromeBaseTint,
+                    alpha = 0.78f,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.85f,
+                )
+                val sectionEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = sectionTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.85f,
+                )
+                addAll(sectionEnvelope)
+                val insetOverlay = resolveFrostedInsetContainerColor(
+                    colorScheme = colorScheme,
+                    isLight = extra.isLight,
+                )
+                addAll(sectionEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
+                addAll(frostedCardEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
+            }
             val railTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = liquidGlassChromeBaseTint,
                 alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
@@ -3637,6 +3670,11 @@ object LookResolver {
         )
         val liquidGlassSecondaryForeground = ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurfaceVariant,
+            liquidGlassChromeEnvelope,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+        val liquidGlassAccentForeground = ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.primary,
             liquidGlassChromeEnvelope,
             ColorContrast.WCAG_AA_TEXT,
         )
@@ -4085,6 +4123,7 @@ object LookResolver {
             focusRingExtraInset = focusRingExtraInsetFor(layout),
             liquidGlassForeground = liquidGlassForeground,
             liquidGlassSecondaryForeground = liquidGlassSecondaryForeground,
+            liquidGlassAccentForeground = liquidGlassAccentForeground,
             liquidGlassRimBorder = liquidGlassRimBorder,
             liquidGlassActivePillBorder = liquidGlassActivePillBorder,
             avatarClipShape = avatarClipShapeFor(layout),
