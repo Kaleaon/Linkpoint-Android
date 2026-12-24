@@ -149,11 +149,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            raw_icons_allowlist_path = root / "tools/ci/raw_material_icons_allowlist.txt"
-            raw_icons_allowlist_path.write_text(
-                "# Stub raw Material icons allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
+            raw_icons_allowlist_dir = root / "tools/ci/raw_material_icons_allowlist"
+            if raw_icons_allowlist_dir.exists():
+                shutil.rmtree(raw_icons_allowlist_dir)
+            raw_icons_allowlist_dir.mkdir(parents=True, exist_ok=True)
 
             compose_stability_path = root / "compose_stability.conf"
             compose_stability_path.write_text(
@@ -1455,6 +1454,27 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_msg, result.stderr)
 
+    def test_fails_when_ci_cancels_main_push_runs_or_publish_drops_verified_target_sha(self) -> None:
+        fixture_ci = self._create_repo_fixture(writable_dirs=(".github",))
+        ci_path = fixture_ci / ".github/workflows/ci.yml"
+        ci_content = ci_path.read_text(encoding="utf-8")
+        target_ci = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+        self.assertIn(target_ci, ci_content)
+        ci_path.write_text(ci_content.replace(target_ci, "cancel-in-progress: true", 1), encoding="utf-8")
+        res_ci = self._run_guardrails(fixture_ci)
+        self.assertNotEqual(res_ci.returncode, 0)
+        self.assertIn("ci.yml: concurrency.cancel-in-progress", res_ci.stderr)
+
+        fixture_pub = self._create_repo_fixture(writable_dirs=(".github",))
+        pub_path = fixture_pub / ".github/workflows/publish.yml"
+        pub_content = pub_path.read_text(encoding="utf-8")
+        target_ref = "          ref: ${{ needs.verify.outputs.target_sha }}\n"
+        self.assertIn(target_ref, pub_content)
+        pub_path.write_text(pub_content.replace(target_ref, "          ref: main\n", 1), encoding="utf-8")
+        res_pub = self._run_guardrails(fixture_pub)
+        self.assertNotEqual(res_pub.returncode, 0)
+        self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
@@ -2420,6 +2440,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("check_kotlin_source_invariants error:", result.stderr)
         self.assertIn("SyntheticBadModal.kt", result.stderr)
+
+    def test_sharded_raw_material_icons_allowlist_enforces_budget_and_stale_shard_deletion(
+        self,
+    ) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin", "tools/ci"))
+        shard = fixture / "tools/ci/raw_material_icons_allowlist/syntheticlegacyicons.txt"
+        shard.write_text(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticLegacyIcons.kt 1\n",
+            encoding="utf-8",
+        )
+        ui_file = fixture / "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticLegacyIcons.kt"
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon = Icons.Filled.Folder\n",
+            encoding="utf-8",
+        )
+
+        ok_result = self._run_guardrails(fixture)
+        self.assertEqual(ok_result.returncode, 0, msg=ok_result.stderr)
+
+        # Exceeding budget fails.
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon1 = Icons.Filled.Folder\n"
+            "val icon2 = Icons.Filled.Star\n",
+            encoding="utf-8",
+        )
+        over_result = self._run_guardrails(fixture)
+        self.assertNotEqual(over_result.returncode, 0)
+        self.assertIn("exceeds allowlist budget (1)", over_result.stderr)
+
+        # Migrating to 0 raw icons without deleting the shard fails with delete guidance.
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon = LinkpointIcons.Nav.ChevronRight\n",
+            encoding="utf-8",
+        )
+        stale_result = self._run_guardrails(fixture)
+        self.assertNotEqual(stale_result.returncode, 0)
+        self.assertIn(
+            "delete tools/ci/raw_material_icons_allowlist/syntheticlegacyicons.txt",
+            stale_result.stderr,
+        )
 
     def test_fails_when_unused_kotlin_import_is_present(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
