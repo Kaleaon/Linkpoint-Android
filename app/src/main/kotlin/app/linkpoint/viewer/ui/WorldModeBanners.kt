@@ -32,6 +32,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -50,12 +51,17 @@ internal fun HudAdjustModeBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val bannerContainerColor = cs.surfaceContainer.copy(alpha = look.hudBannerSurfaceAlpha)
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = look.buttonShape,
-        containerColor = cs.surfaceContainer.copy(alpha = look.hudBannerSurfaceAlpha),
+        containerColor = bannerContainerColor,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha),
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            minAlpha = look.hudBannerBorderAlpha,
+            surfaceBackground = bannerContainerColor,
+        ),
         modifier = Modifier
             .widthIn(max = 368.dp)
             .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
@@ -143,7 +149,15 @@ internal fun DiagnosticPickModeBanner(
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = look.borderStroke(cs.tertiary, width = look.hudOverlayBorderWidth),
+        border = look.borderStroke(
+            color = cs.hudOverlayBorderColor(
+                look = look,
+                baseColor = cs.tertiary,
+                minAlpha = 1f,
+                surfaceBackground = bannerColors.container,
+            ),
+            width = look.hudOverlayBorderWidth,
+        ),
         modifier = Modifier
             .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
             .testTag("world_diagnostic_pick_banner"),
@@ -207,7 +221,11 @@ internal fun RenderFallbackModeBanner(
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        borderColor = cs.tertiary.copy(alpha = look.hudOverlayBorderAlpha),
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            baseColor = cs.tertiary,
+            surfaceBackground = bannerColors.container,
+        ),
         modifier = Modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("render_fallback_banner"),

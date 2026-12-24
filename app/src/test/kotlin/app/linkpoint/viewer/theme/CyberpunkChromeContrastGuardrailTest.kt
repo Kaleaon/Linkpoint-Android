@@ -10,6 +10,8 @@ import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.resolveCyberpunkRadarColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
 import app.linkpoint.viewer.ui.resolveHud2dSnapGridContrastColors
+import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
+import app.linkpoint.viewer.ui.resolveNearbyChatToastSurfaceAlpha
 import app.linkpoint.viewer.ui.resolveSoundRadarContrastColors
 import app.linkpoint.viewer.ui.resolveWorld3dHudSafeRectGuideColors
 import app.linkpoint.viewer.ui.resolveWorldChatBarCyberpunkTickColor
@@ -431,6 +433,156 @@ class CyberpunkChromeContrastGuardrailTest {
         }
 
         assertTrue("Most canonical palettes should stay on the unmodified fast path (was $unchangedCount)", unchangedCount >= 50)
+    }
+
+    @Test
+    fun worldHudOverlayBordersAndMacroStripHintMeetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.CYBERPUNK
+        val terminalLayout = LayoutPacks.TERMINAL
+        val backdrops = listOf("black" to Color.Black, "white" to Color.White)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val resolved = LookResolver.resolve(layout, cs, extra)
+            val tag = palette.key
+
+            assertEquals("$tag CYBERPUNK hudOverlayBorderAlpha must be opaque", 1.0f, resolved.hudOverlayBorderAlpha, 0.0001f)
+            assertEquals("$tag CYBERPUNK hudBannerBorderAlpha must be opaque", 1.0f, resolved.hudBannerBorderAlpha, 0.0001f)
+            assertTrue(
+                "$tag CYBERPUNK hudMacroStripSurfaceAlpha (${resolved.hudMacroStripSurfaceAlpha}) must be >= $HUD_OVERLAY_SURFACE_ALPHA",
+                resolved.hudMacroStripSurfaceAlpha >= HUD_OVERLAY_SURFACE_ALPHA,
+            )
+
+            val terminalCs = buildLinkpointColorScheme(palette, terminalLayout)
+            val terminalExtra = buildLinkpointExtraColors(palette, terminalLayout)
+            val terminalResolved = LookResolver.resolve(terminalLayout, terminalCs, terminalExtra)
+            assertEquals("$tag TERMINAL wireframe hudOverlayBorderAlpha must be opaque", 1.0f, terminalResolved.hudOverlayBorderAlpha, 0.0001f)
+            assertEquals("$tag TERMINAL wireframe hudBannerBorderAlpha must be opaque", 1.0f, terminalResolved.hudBannerBorderAlpha, 0.0001f)
+            assertTrue(
+                "$tag TERMINAL wireframe hudMacroStripSurfaceAlpha (${terminalResolved.hudMacroStripSurfaceAlpha}) must be >= $HUD_OVERLAY_SURFACE_ALPHA",
+                terminalResolved.hudMacroStripSurfaceAlpha >= HUD_OVERLAY_SURFACE_ALPHA,
+            )
+
+            val hudSurface = cs.hudOverlaySurface(resolved)
+            val hopPillSurface = cs.surfaceContainerHigh.copy(alpha = resolved.hudOverlaySurfaceAlpha)
+            val macroStripSurface = cs.surfaceContainer.copy(alpha = resolved.hudMacroStripSurfaceAlpha)
+            val adjustBannerSurface = cs.surfaceContainer.copy(alpha = resolved.hudBannerSurfaceAlpha)
+            val tertiaryBannerSurface = cs.opaqueContainerColors(ContainerTone.TERTIARY).container
+            val secondaryResumeSurface = cs.opaqueContainerColors(ContainerTone.SECONDARY).container
+
+            val hudBorderPairs = mutableListOf<Triple<String, Color, Color>>(
+                // 1. HopItineraryHudPill
+                Triple(
+                    "HopItineraryHudPill border",
+                    cs.hudOverlayBorderColor(resolved, cs.primary, surfaceBackground = hopPillSurface),
+                    hopPillSurface,
+                ),
+                // 2. HudMacroStripOverlay
+                Triple(
+                    "HudMacroStripOverlay border",
+                    cs.hudOverlayBorderColor(resolved, surfaceBackground = macroStripSurface),
+                    macroStripSurface,
+                ),
+                // 3. WorldModeBanners (HudAdjustModeBanner)
+                Triple(
+                    "HudAdjustModeBanner border",
+                    cs.hudOverlayBorderColor(resolved, minAlpha = resolved.hudBannerBorderAlpha, surfaceBackground = adjustBannerSurface),
+                    adjustBannerSurface,
+                ),
+                // 4. WorldModeBanners (RenderFallbackModeBanner & DiagnosticPickModeBanner)
+                Triple(
+                    "RenderFallbackModeBanner border",
+                    cs.hudOverlayBorderColor(resolved, cs.tertiary, surfaceBackground = tertiaryBannerSurface),
+                    tertiaryBannerSurface,
+                ),
+                // 5. WorldStatusBanners (WorldFrozenBanner & WorldQuickTouchBanner)
+                Triple(
+                    "WorldStatusBanners container border",
+                    cs.hudOverlayBorderColor(resolved, minAlpha = resolved.hudBannerBorderAlpha, surfaceBackground = hudSurface),
+                    hudSurface,
+                ),
+                // 6. WorldStatusBanners (WorldFrozenBanner resume button on secondaryContainer)
+                Triple(
+                    "WorldFrozenBanner resume border",
+                    cs.hudOverlayBorderColor(resolved, cs.secondary, surfaceBackground = secondaryResumeSurface),
+                    secondaryResumeSurface,
+                ),
+                // 7. WorldDockedOverlayBand (Stand button on tertiaryContainer)
+                Triple(
+                    "WorldDockedOverlayBand stand border",
+                    cs.hudOverlayBorderColor(resolved, cs.tertiary, surfaceBackground = tertiaryBannerSurface),
+                    tertiaryBannerSurface,
+                ),
+                // 8. WorldStatsOverlay
+                Triple(
+                    "WorldStatsOverlay border",
+                    cs.hudOverlayBorderColor(resolved, surfaceBackground = hudSurface),
+                    hudSurface,
+                ),
+                // 9. WorldMovementPadOverlay (active primaryContainer, inactive hudOverlaySurface, RLVA badge surfaceContainerHigh)
+                Triple(
+                    "WorldMovementPadOverlay active border (primaryContainer)",
+                    cs.hudOverlayBorderColor(resolved, cs.primary, surfaceBackground = cs.primaryContainer),
+                    cs.primaryContainer,
+                ),
+                Triple(
+                    "WorldMovementPadOverlay inactive border (hudOverlaySurface)",
+                    cs.hudOverlayBorderColor(resolved, surfaceBackground = hudSurface),
+                    hudSurface,
+                ),
+                Triple(
+                    "WorldMovementPadOverlay RLVA badge border (surfaceContainerHigh)",
+                    cs.hudOverlayBorderColor(resolved, surfaceBackground = cs.surfaceContainerHigh),
+                    cs.surfaceContainerHigh,
+                ),
+            )
+
+            // 10. WorldChatBar nearby chat toasts for ages 0, 1, 2+
+            val toastAges = listOf(0 to 0.55f, 1 to 0.45f, 2 to 0.35f)
+            for ((age, legacyAlpha) in toastAges) {
+                val toastSurfaceAlpha = resolveNearbyChatToastSurfaceAlpha(layout, resolved, ageFromNewest = age)
+                val toastSurface = resolved.panelSurface.copy(alpha = toastSurfaceAlpha)
+                val toastBorder = requireNotNull(
+                    resolveNearbyChatToastBorder(
+                        pack = layout,
+                        look = resolved,
+                        borderAlpha = legacyAlpha,
+                        surfaceBackground = toastSurface,
+                    ),
+                ) { "$tag nearby chat toast age=$age border must not be null" }
+                val toastBorderColor = (toastBorder.brush as SolidColor).value
+                hudBorderPairs += Triple("WorldChatBar toast border (age=$age)", toastBorderColor, toastSurface)
+            }
+
+            for ((backdropName, backdrop) in backdrops) {
+                for ((label, borderColor, backingSurface) in hudBorderPairs) {
+                    val compositedBg = ColorContrast.compositeOver(backingSurface, backdrop)
+                    val compositedBorder = ColorContrast.compositeOver(borderColor, compositedBg)
+                    val ratio = ColorContrast.contrastRatio(compositedBorder, compositedBg)
+                    if (borderColor.alpha < 1f) {
+                        failures += "$tag ($backdropName) $label: border must be opaque (alpha=${borderColor.alpha})"
+                    } else if (ratio < ColorContrast.WCAG_AA_CHROME) {
+                        failures += "$tag ($backdropName) $label: ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                // HudMacroStripOverlay hint text (onSurfaceVariant) must meet >= 4.5:1 WCAG AA text contrast
+                val compositedMacroBg = ColorContrast.compositeOver(macroStripSurface, backdrop)
+                val hintRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, compositedMacroBg)
+                if (hintRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$tag ($backdropName) HudMacroStripOverlay hint text: ${"%.2f".format(hintRatio)}:1 < 4.5:1"
+                }
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk world HUD overlay borders or macro strip hint text failed WCAG 2.1 AA across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 
     private fun checkContrast(
