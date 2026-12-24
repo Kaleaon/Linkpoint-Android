@@ -2080,7 +2080,7 @@ class ThemeAndLayoutTest {
         assertEquals(30.dp, def.sweep.elbowWidth)
         assertEquals(10.dp, def.sweep.titleCapRadius)
         assertEquals(DesktopAccentBand.PRIMARY, def.sweep.accentBand)
-        assertTrue(def.sweep.showElbowBar)
+        assertFalse(def.sweep.showElbowBar)
 
         for (pack in LayoutPacks.ALL) {
             when (pack.key) {
@@ -2766,16 +2766,29 @@ class ThemeAndLayoutTest {
         assertNotEquals(baseFloater.accentBand, mutatedAccentBand.accentBand)
         assertNotEquals(baseFloater.elbowBadge.background, mutatedAccentBand.elbowBadge.background)
 
-        // 24. sweep.showElbowBar
-        val mutatedShowElbowBar = LookResolver.resolveFloaterChrome(
-            layout = layout,
-            colorScheme = scheme,
+        // 24. sweep.showElbowBar (tested on LCARS split-frame where elbow bar chrome is active)
+        val lcarsLayout = LayoutPacks.LCARS
+        val lcarsScheme = buildLinkpointColorScheme(palette, lcarsLayout)
+        val lcarsBase = lcarsLayout.desktopAdaptation
+        val lcarsBaseFloater = LookResolver.resolveFloaterChrome(
+            layout = lcarsLayout,
+            colorScheme = lcarsScheme,
             isActive = true,
             isShaded = false,
-            desktopAdaptation = base.copy(sweep = base.sweep.copy(showElbowBar = false)),
+            desktopAdaptation = lcarsBase,
         )
-        assertNotEquals(baseFloater.showElbowBar, mutatedShowElbowBar.showElbowBar)
-        assertNotEquals(baseFloater.elbowBadge.visible, mutatedShowElbowBar.elbowBadge.visible)
+        val mutatedShowElbowBar = LookResolver.resolveFloaterChrome(
+            layout = lcarsLayout,
+            colorScheme = lcarsScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = lcarsBase.copy(sweep = lcarsBase.sweep.copy(showElbowBar = false)),
+        )
+        assertTrue(lcarsBaseFloater.showElbowBar)
+        assertFalse(mutatedShowElbowBar.showElbowBar)
+        assertNotEquals(lcarsBaseFloater.showElbowBar, mutatedShowElbowBar.showElbowBar)
+        assertFalse(baseFloater.showElbowBar)
+        assertFalse(baseFloater.elbowBadge.visible)
     }
 
     @Test

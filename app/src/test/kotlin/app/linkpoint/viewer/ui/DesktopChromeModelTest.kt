@@ -19,6 +19,8 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
+import app.linkpoint.viewer.ui.components.resolveDesktopInlineChatInputBorder
+import app.linkpoint.viewer.ui.components.resolveDesktopMenuBarTriggerBorder
 import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
@@ -1425,7 +1427,14 @@ class DesktopChromeModelTest {
                     glassEnabled = glassEnabled,
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = idleTriggerContainer,
-                    border = if (isSharpBevel || !isBevel) null else look.borderStroke(cs.outlineVariant, width = look.controlBorderWidth),
+                    border = resolveDesktopMenuBarTriggerBorder(
+                        look = look,
+                        expanded = false,
+                        expandedColor = cs.primary,
+                        idleColor = cs.outlineVariant,
+                        isSharpBevel = isSharpBevel,
+                        isIdleTransparent = !isBevel,
+                    ),
                     useDefaultBorder = false,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
@@ -1441,8 +1450,22 @@ class DesktopChromeModelTest {
                 val activeTaskbarBorderWidth = resolveDesktopTaskbarControlBorderWidth(look, isActive = true)
                 val inactiveTaskbarBorderWidth = resolveDesktopTaskbarControlBorderWidth(look, isActive = false)
                 val controlCases = listOf(
-                    "DesktopMenuBarTrigger(expanded)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = look.controlBorderWidth)),
-                    "DesktopInlineChatInput" to (cs.surface to look.borderStroke(cs.outlineVariant)),
+                    "DesktopMenuBarTrigger(expanded)" to (
+                        cs.primaryContainer to resolveDesktopMenuBarTriggerBorder(
+                            look = look,
+                            expanded = true,
+                            expandedColor = cs.primary,
+                            idleColor = cs.outlineVariant,
+                            isSharpBevel = isSharpBevel,
+                        )
+                        ),
+                    "DesktopInlineChatInput" to (
+                        look.inputContainer to resolveDesktopInlineChatInputBorder(
+                            look = look,
+                            outlineColor = cs.outlineVariant,
+                            isSharpBevel = isSharpBevel,
+                        )
+                        ),
                     "DesktopTaskbarWindowPill(active)" to (cs.primaryContainer to activeTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.primary, width = it) }),
                     "DesktopTaskbarWindowPill(unfocused)" to (cs.surfaceContainerHigh to inactiveTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.outlineVariant, width = it) }),
                     "DesktopTaskbarToggleButton(active)" to (cs.primaryContainer to activeTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.primary, width = it) }),
