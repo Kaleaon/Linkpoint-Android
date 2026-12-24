@@ -1,8 +1,11 @@
 package app.linkpoint.viewer
 
 import android.app.Service
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpLocalServer
@@ -49,6 +52,7 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
         private val wifiIpv4Provider: () -> String? = { "192.168.1.50" },
         private val serverFactory: ((McpPolicyController, McpSessionBridge, String, String, String, Int, McpAccessScope, Set<String>, String?) -> McpLocalServer)? = null,
         private val onBeforeActivate: (() -> Unit)? = null,
+        private val deviceTierDefaultsOverride: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
     ) : McpBridgeService() {
         override val ioDispatcher: CoroutineDispatcher = workerDispatcher
 
@@ -151,6 +155,8 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
         }
 
         override fun nowMs(): Long = currentTimeMs
+
+        override fun resolveDeviceTierDefaults(): DeviceTierDefaults = deviceTierDefaultsOverride
     }
 
     private val noOpBridge = object : McpSessionBridge {
@@ -776,5 +782,152 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
         val direct = File(relativePath)
         if (direct.exists()) return direct
         return File("app/$relativePath")
+    }
+
+    @Test
+    fun `createAndStartServer and createRelayClient pass resolved DeviceTier`() {
+        val service = FakeMcpBridgeService(deviceTierDefaultsOverride = DeviceTierDefaults.CONSTRAINED)
+        val started = service.createAndStartServer(
+            policy = McpPolicyController(),
+            bridge = noOpBridge,
+            bearerToken = "0123456789abcdef0123456789abcdef",
+            advertisedHost = "127.0.0.1",
+            bindAddress = "127.0.0.1",
+            port = 0,
+            accessScope = McpAccessScope.LOOPBACK,
+            allowedPublicHosts = emptySet(),
+            publicEndpointUrl = null,
+        )
+        activeServer = started
+        assertEquals(DeviceTier.CONSTRAINED, started.deviceTier)
+
+        val relay = service.createRelayClient(
+            rawRelayUrl = "wss://relay.example.com/mcp-relay",
+            relayRegistrationToken = "fedcba9876543210fedcba9876543210",
+            mcpServer = started,
+            clientToken = "0123456789abcdef0123456789abcdef",
+            isOnlineProvider = { false },
+            onStateChanged = {},
+        )
+        relay.use {
+            assertEquals(DeviceTier.CONSTRAINED, it.deviceTier)
+            assertEquals(60_000, it.ownedHttpClient?.pingIntervalMillis)
+            assertEquals(2, it.workerPool.corePoolSize)
+        }
+    }
+
+    @Test
+    fun `idle watchdog enforces shorter 5m disconnected and 20m connected timeouts on CONSTRAINED tier`() {
+        val disconnectedService = FakeMcpBridgeService(
+            currentTimeMs = 10_000L,
+            deviceTierDefaultsOverride = DeviceTierDefaults.CONSTRAINED,
+        )
+        val server1 = startEphemeralServer { disconnectedService.nowMs() }
+        disconnectedService.server = server1
+        McpRuntime.isSessionConnected = { false }
+
+        disconnectedService.advanceTimeMs(4L * 60L * 1_000L)
+        assertFalse(disconnectedService.evaluateIdleWatchdogNow())
+        assertNotNull(disconnectedService.server)
+
+        disconnectedService.advanceTimeMs(60L * 1_000L)
+        assertTrue(disconnectedService.evaluateIdleWatchdogNow())
+        assertNull(disconnectedService.server)
+        assertEquals(1, disconnectedService.stopSelfCount)
+
+        val connectedService = FakeMcpBridgeService(
+            currentTimeMs = 10_000L,
+            deviceTierDefaultsOverride = DeviceTierDefaults.CONSTRAINED,
+        )
+        val server2 = startEphemeralServer { connectedService.nowMs() }
+        connectedService.server = server2
+        McpRuntime.isSessionConnected = { true }
+
+        connectedService.advanceTimeMs(19L * 60L * 1_000L)
+        assertFalse(connectedService.evaluateIdleWatchdogNow())
+        assertNotNull(connectedService.server)
+
+        connectedService.advanceTimeMs(60L * 1_000L)
+        assertTrue(connectedService.evaluateIdleWatchdogNow())
+        assertNull(connectedService.server)
+        assertEquals(1, connectedService.stopSelfCount)
+    }
+
+    @Test
+    fun `onTrimMemory moderate and normal keep bridge alive while aggressive stops idle service`() {
+        val service = FakeMcpBridgeService(deviceTierDefaultsOverride = DeviceTierDefaults.STANDARD)
+        val server = startEphemeralServer { service.nowMs() }
+        service.server = server
+        McpRuntime.isSessionConnected = { false }
+        McpRuntime.updateStatus(
+            McpRuntimeStatus.Running(
+                endpointUrl = server.endpoint.mcpUrl,
+                lanEnabled = false,
+                port = server.endpoint.port,
+            ),
+        )
+
+        // MODERATE (5), NORMAL (10), and UI_HIDDEN (20 on STANDARD) must keep service alive.
+        service.onTrimMemory(5)
+        assertNotNull(service.server)
+        service.onTrimMemory(10)
+        assertNotNull(service.server)
+        service.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertNotNull(service.server)
+        assertEquals(0, service.stopSelfCount)
+
+        // AGGRESSIVE (TRIM_MEMORY_BACKGROUND) stops idle service cleanly.
+        service.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+        assertNull(service.server)
+        assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+        assertEquals(false, service.lastMcpEnabledPref)
+        assertEquals(1, service.stopForegroundCount)
+        assertEquals(1, service.stopSelfCount)
+    }
+
+    @Test
+    fun `onTrimMemory UI_HIDDEN escalates to aggressive on CONSTRAINED tier and onLowMemory stops idle service`() {
+        val constrainedService = FakeMcpBridgeService(deviceTierDefaultsOverride = DeviceTierDefaults.CONSTRAINED)
+        val server1 = startEphemeralServer { constrainedService.nowMs() }
+        constrainedService.server = server1
+        McpRuntime.isSessionConnected = { false }
+
+        constrainedService.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertNull(constrainedService.server)
+        assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+        assertEquals(1, constrainedService.stopSelfCount)
+
+        val lowMemService = FakeMcpBridgeService(deviceTierDefaultsOverride = DeviceTierDefaults.STANDARD)
+        val server2 = startEphemeralServer { lowMemService.nowMs() }
+        lowMemService.server = server2
+        McpRuntime.isSessionConnected = { false }
+
+        lowMemService.onLowMemory()
+        assertNull(lowMemService.server)
+        assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+        assertEquals(1, lowMemService.stopSelfCount)
+    }
+
+    @Test
+    fun `onTrimMemory aggressive keeps bridge alive while an MCP session is connected`() {
+        val service = FakeMcpBridgeService(deviceTierDefaultsOverride = DeviceTierDefaults.CONSTRAINED)
+        val server = startEphemeralServer { service.nowMs() }
+        service.server = server
+        McpRuntime.isSessionConnected = { true }
+        McpRuntime.updateStatus(
+            McpRuntimeStatus.Running(
+                endpointUrl = server.endpoint.mcpUrl,
+                lanEnabled = false,
+                port = server.endpoint.port,
+            ),
+        )
+
+        service.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+        assertNotNull("Connected MCP bridge must stay alive on aggressive trim", service.server)
+        assertEquals(0, service.stopSelfCount)
+
+        service.onLowMemory()
+        assertNotNull("Connected MCP bridge must stay alive on onLowMemory", service.server)
+        assertEquals(0, service.stopSelfCount)
     }
 }
