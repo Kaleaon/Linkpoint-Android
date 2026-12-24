@@ -527,6 +527,7 @@ fun ThemedDockedSheetSurface(
         bevelShadow = 2.dp,
         isTransparentSurface = tokens.surfaceColor == Color.Transparent,
         flatOverlayChrome = tokens.panelStyle.flatOverlayChrome,
+        suppressTonalElevation = tokens.panelStyle.suppressTonalElevation,
     )
 
     Surface(
