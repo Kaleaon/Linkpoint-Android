@@ -555,7 +555,7 @@ internal fun PeopleSubScreenFilterStrip(
         isPivot -> null
 
         else -> look.borderStroke(
-            color = cs.outlineVariant.copy(alpha = 0.45f),
+            color = cs.outlineVariant,
             width = look.controlBorderWidth,
         )
     }
@@ -2544,7 +2544,7 @@ internal fun RadarScreenContent(
                                     .testTag("radar_portrait_collapsed_bar"),
                                 shape = MaterialTheme.shapes.small,
                                 containerColor = cs.surfaceContainer,
-                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                                borderColor = cs.outlineVariant,
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -2822,7 +2822,7 @@ private fun RadarPlotPanel(
                                         .testTag("radar_ring_legend"),
                                     shape = MaterialTheme.shapes.small,
                                     containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                                    borderColor = cs.outlineVariant,
                                 ) {
                                     FlowRow(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -2855,7 +2855,7 @@ private fun RadarPlotPanel(
                                     .testTag("radar_ring_legend"),
                                 shape = MaterialTheme.shapes.small,
                                 containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                                borderColor = cs.outlineVariant,
                             ) {
                                 FlowRow(
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -2884,7 +2884,7 @@ private fun RadarPlotPanel(
                                 .testTag("radar_nearest_readout"),
                             shape = MaterialTheme.shapes.small,
                             containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                            borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                            borderColor = cs.outlineVariant,
                         ) {
                             Text(
                                 text = nearestReadoutText,
@@ -3006,7 +3006,7 @@ private fun RadarPlotPanel(
                                 .testTag("radar_nearest_readout"),
                             shape = MaterialTheme.shapes.small,
                             containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                            borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                            borderColor = cs.outlineVariant,
                         ) {
                             Text(
                                 text = nearestReadoutText,
@@ -3024,7 +3024,7 @@ private fun RadarPlotPanel(
                                 .testTag("radar_ring_legend"),
                             shape = MaterialTheme.shapes.small,
                             containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
-                            borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                            borderColor = cs.outlineVariant,
                         ) {
                             FlowRow(
                                 modifier = Modifier
@@ -3312,7 +3312,7 @@ internal fun RadarScope(
                         .testTag("radar_ring_legend"),
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.hudOverlaySurface(look),
-                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                    borderColor = cs.outlineVariant,
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -3345,7 +3345,7 @@ internal fun RadarScope(
                         .testTag("radar_nearest_readout"),
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.hudOverlaySurface(look),
-                    borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                    borderColor = cs.outlineVariant,
                 ) {
                     Text(
                         text = nearestReadoutText,
@@ -4467,6 +4467,7 @@ private fun ColumnScope.RadarObjectListSection(
             }
         } else {
             val toggleObjModLabel = stringResource(R.string.radar_toggle_moderation_action)
+            val look = LocalLinkpointLook.current
             ResponsiveLazyColumn(
                 state = objectListState,
                 modifier = Modifier.weight(1f),
@@ -4479,11 +4480,18 @@ private fun ColumnScope.RadarObjectListSection(
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (headerContent != null) {
                     item(key = "radar_filter_header") {
-                        headerContent()
+                        Box(
+                            modifier = if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            headerContent()
+                        }
                     }
                 }
                 if (displayedObjects.isEmpty()) {
@@ -4949,6 +4957,7 @@ private fun ColumnScope.RadarAvatarListSection(
             }
         } else {
             val toggleAvatarModLabel = stringResource(R.string.radar_toggle_moderation_action)
+            val look = LocalLinkpointLook.current
             ResponsiveLazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
@@ -4961,11 +4970,18 @@ private fun ColumnScope.RadarAvatarListSection(
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (headerContent != null) {
                     item(key = "radar_filter_header") {
-                        headerContent()
+                        Box(
+                            modifier = if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            headerContent()
+                        }
                     }
                 }
                 if (hasActiveAvatarFilter && displayedNearby.isEmpty()) {

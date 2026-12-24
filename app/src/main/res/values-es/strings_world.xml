@@ -89,6 +89,7 @@
     <string name="automation_match_parcel_label">Filtro de parcela (vacío para cualquiera)</string>
     <string name="automation_match_region_label">Filtro de región (vacío para cualquiera)</string>
     <string name="automation_maturity_adult">Adulto</string>
+    <string name="automation_maturity_any">Cualquier madurez</string>
     <string name="automation_maturity_general">General</string>
     <string name="automation_maturity_moderate">Moderado</string>
     <string name="automation_maturity_tiers_label">Niveles de clasificación</string>
@@ -1469,6 +1470,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconéctate a una región antes de crear un plan de estudio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plan de estudio no contiene prims para crear.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">El número de prims del conjunto enlazado (%1$d) supera el máximo permitido (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">Esperando tu posición en la región antes de materializar.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Esperando los datos de la parcela activa del simulador.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La creación de objetos está restringida actualmente por RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Presupuesto objetivo: %1$d LI (%2$d restantes)</string>
@@ -2836,6 +2838,24 @@
         <item quantity="other">Se reiniciaron %1$d scripts</item>
     </plurals>
     <string name="world_inspector_uuid_label">UUID del objeto</string>
+    <string name="world_inventory_restore_no_copy_blocked">Restaurar el objeto sin copia \"%1$s\" a su última posición está bloqueado en Second Life para evitar la pérdida permanente. Usa Rez en el mundo en su lugar.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Restaurar objetos sin copia a su última posición en Second Life puede causar pérdida permanente si la región rechaza la colocación. %1$d elemento seleccionado es sin copia (%2$s).</item>
+        <item quantity="many">Restaurar objetos sin copia a su última posición en Second Life puede causar pérdida permanente si la región rechaza la colocación. %1$d elementos seleccionados son sin copia (%2$s).</item>
+        <item quantity="other">Restaurar objetos sin copia a su última posición en Second Life puede causar pérdida permanente si la región rechaza la colocación. %1$d elementos seleccionados son sin copia (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Restaurar objetos sin copia a su última posición en Second Life puede causar pérdida permanente si la región rechaza la colocación. %1$s es sin copia.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Objeto sin copia protegido en Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">Restaurar %1$d objeto copiable</item>
+        <item quantity="many">Restaurar %1$d objetos copiables</item>
+        <item quantity="other">Restaurar %1$d objetos copiables</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Rez en el mundo en su lugar</string>
+    <string name="world_inventory_restore_to_last_position">Restaurar a la última posición</string>
+    <string name="world_inventory_restore_to_last_position_desc">Devolver el objeto a sus coordenadas y rotación anteriores en la región</string>
+    <string name="world_inventory_restore_to_world">Restaurar al mundo</string>
+    <string name="world_inventory_restored_to_last_position">%1$s restaurado a su última posición</string>
     <string name="world_inventory_rez_in_world">Rez en el mundo</string>
     <string name="world_inventory_rez_in_world_desc">Coloque el objeto delante de su avatar</string>
     <string name="world_joystick_mode_strafe">Desplazamiento lateral</string>
@@ -3677,6 +3697,8 @@
     <string name="world_phototools_panel_title">Estudio de fotoherramientas</string>
     <string name="world_phototools_passthrough_camera_error">No se pudo iniciar la vista previa de la cámara.</string>
     <string name="world_phototools_passthrough_hint">Inclina para encuadrar, arrastra para girar o subir, pellizca para escalar, toca para centrar.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Cámara en vivo pausada mientras el ahorro de batería está activo.</string>
+    <string name="world_phototools_passthrough_paused_memory">Cámara en vivo pausada para liberar memoria.</string>
     <string name="world_phototools_passthrough_paused_thermal">Cámara en vivo pausada por alta temperatura del dispositivo.</string>
     <string name="world_phototools_passthrough_recenter">Centrar</string>
     <string name="world_phototools_passthrough_switch_camera_front">Cámara frontal</string>

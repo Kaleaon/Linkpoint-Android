@@ -205,11 +205,12 @@ internal fun DesktopCameraHud(
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val isChamfer = look.look.card == CardStyle.CHAMFER
     val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
         desktopAdaptation = look.desktopAdaptation,
         isBevel = isBevel,
         flatOverlayChrome = look.flatOverlayChrome,
-        isChamfer = layout.look.card == CardStyle.CHAMFER,
+        isChamfer = isChamfer,
     )
     val buttonShape: Shape = if (isBevel) {
         hudChrome.buttonShape
@@ -480,10 +481,12 @@ internal fun DesktopCameraHudTaskbarToggle(
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL || layout.shadowPolicy == ShadowPolicy.BEVEL
+    val isChamfer = look.look.card == CardStyle.CHAMFER
     val buttonShape = if (isBevel) {
         LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = look.desktopAdaptation,
             isBevel = true,
+            isChamfer = isChamfer,
         ).buttonShape
     } else {
         resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)

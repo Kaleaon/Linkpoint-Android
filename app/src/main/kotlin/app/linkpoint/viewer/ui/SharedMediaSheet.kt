@@ -1962,6 +1962,7 @@ private fun TransportCircleButton(
         contentColor = if (enabled) cs.onSurface else stateTokens.filledTonalIconButtonDisabledContentColor,
         border = LocalLinkpointLook.current.borderStroke(
             color = if (enabled) cs.outlineVariant else stateTokens.buttonOutlinedDisabledBorderColor,
+            enforceContrast = enabled,
         ),
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

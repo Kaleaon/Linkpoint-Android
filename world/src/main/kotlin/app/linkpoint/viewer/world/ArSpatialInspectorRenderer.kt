@@ -249,6 +249,7 @@ class ArSpatialInspectorRenderer(
             this.scene = this@ArSpatialInspectorRenderer.scene
             this.camera = this@ArSpatialInspectorRenderer.camera
             isPostProcessingEnabled = postProcessingSupported
+            isScreenSpaceRefractionEnabled = postProcessingSupported
             if (postProcessingSupported) {
                 colorGrading = ColorGrading.Builder()
                     .toneMapper(ToneMapper.ACES())
@@ -937,6 +938,13 @@ class ArSpatialInspectorRenderer(
 
         WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
             mats.faceLitBlend(
+                app = faceApp,
+                texture = baseTex,
+                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            )
+
+        WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
+            mats.faceLitRefract(
                 app = faceApp,
                 texture = baseTex,
                 baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
