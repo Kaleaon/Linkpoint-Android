@@ -144,7 +144,8 @@ object OverlayAndDesktopVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     override val invariantConfigNames: Set<String>
         get() = INVARIANT_CONFIG_NAMES
 
-    override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("overlay_")
+    override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("overlay_") &&
+        !fileName.startsWith(CatalogOverlayVisualSnapshotSpec.SNAPSHOT_PREFIX)
 }
 
 /**

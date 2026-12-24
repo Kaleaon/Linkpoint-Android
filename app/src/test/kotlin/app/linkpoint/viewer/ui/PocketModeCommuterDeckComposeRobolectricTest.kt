@@ -1,15 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.NearbyAvatar
@@ -161,5 +168,60 @@ class PocketModeCommuterDeckComposeRobolectricTest {
         assertTrue(unknown.size == 1)
         assertEquals("—", unknown[0].displayName)
         assertEquals(null, unknown[0].distanceMeters)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun pttButtonSupportsDpadHoldReleaseAndTalkBackToggleFallback() {
+        var pttStarts = 0
+        var pttEnds = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PocketModeCommuterDeckContent(
+                    regionName = "Ahern",
+                    parcelAudioSubtitle = "Idle",
+                    isParcelAudioPlaying = false,
+                    isParcelAudioMuted = false,
+                    voiceSubtitle = "Ready",
+                    isMicMuted = false,
+                    isPttTransmitting = false,
+                    nearbyCount = 0,
+                    nearbyEntries = emptyList(),
+                    onToggleParcelAudioPlayPause = {},
+                    onToggleParcelAudioMute = {},
+                    onToggleVoiceMicMute = {},
+                    onPttHoldStart = { pttStarts++ },
+                    onPttHoldEnd = { pttEnds++ },
+                    onViewRadar = {},
+                    onResume3dWorld = {},
+                )
+            }
+        }
+
+        val pttNode = composeRule.onNodeWithTag("pocket_mode_voice_ptt_button")
+        val _ = pttNode.assertHeightIsAtLeast(48.dp).requestFocus().assertIsFocused()
+
+        // Holding D-pad Center starts transmitting; releasing stops transmitting.
+        val _ = pttNode.performKeyInput { keyDown(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(1, pttStarts)
+        assertEquals(0, pttEnds)
+
+        val _ = pttNode.performKeyInput { keyUp(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(1, pttStarts)
+        assertEquals(1, pttEnds)
+
+        // TalkBack / single-switch semantics action toggles PTT on then off.
+        val _ = pttNode.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(2, pttStarts)
+        assertEquals(1, pttEnds)
+
+        val _ = pttNode.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(2, pttStarts)
+        assertEquals(2, pttEnds)
     }
 }

@@ -1,7 +1,0 @@
-radar|catalog_snapshot_foldable_book_600dp|collapsed_node|text='Teleport'
-radar|catalog_snapshot_foldable_book_font_scale_1.5x|collapsed_node|text='East-North-East · Friend'
-radar|catalog_snapshot_foldable_book_font_scale_1.5x|collapsed_node|text='Elena Vance'
-radar|catalog_snapshot_foldable_book_font_scale_1.5x|collapsed_node|text='Friend'
-radar|catalog_snapshot_foldable_book_font_scale_1.5x|collapsed_node|text='Teleport'
-radar|foldable_book_600dp_light|collapsed_node|text='Teleport'
-radar|foldable_book_600dp_rtl|collapsed_node|text='Teleport'

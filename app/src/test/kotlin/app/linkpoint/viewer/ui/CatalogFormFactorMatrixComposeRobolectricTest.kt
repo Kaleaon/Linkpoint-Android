@@ -2033,6 +2033,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_book_600dp_light",
             "foldable_tabletop_600dp_light",
             "tablet_1024dp_light",
-        ) + VisualSnapshotSuiteRegistry.ALL_INVARIANT_CONFIG_NAMES
+        ) + VisualSnapshotSuiteRegistry.ALL_INVARIANT_CONFIG_NAMES +
+            OverlayFormFactorMatrixSpec.INVARIANT_CONFIG_NAMES
     }
 }

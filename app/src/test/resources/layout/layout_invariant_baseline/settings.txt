@@ -1,5 +1,0 @@
-settings|layout_pack_foldable_book_600dp_metro|collapsed_node|text='CRT Off'
-settings|layout_pack_foldable_book_600dp_polished|collapsed_node|text='CRT Off'
-settings|layout_pack_foldable_book_600dp_press|collapsed_node|text='CRT Off'
-settings|layout_pack_foldable_book_600dp_swiss|collapsed_node|text='CRT Off'
-settings|layout_pack_foldable_book_600dp_terminal|collapsed_node|text='CRT OFF'
