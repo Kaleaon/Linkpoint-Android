@@ -841,7 +841,8 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
  * [CardStyle.CHAMFER] layouts use [CutCornerShape] (`2.dp`);
  * sharp [CardStyle.BOX], [CardStyle.FLAT], [CardStyle.BEVEL], and [CardStyle.RULE] layouts (such
  * as Brutalist, Terminal, Metro, Win95, and Art Deco) use [RectangleShape] to preserve their 0dp
- * sharp grid; other layouts use [CircleShape].
+ * sharp grid; sharp [CardStyle.QUIET] layouts (Press) use [RoundedCornerShape] (`2.dp`) to match
+ * their micro-radius controls; other layouts use [CircleShape].
  */
 internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
     look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
@@ -851,6 +852,8 @@ internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape
             look.cornerProfile == CornerProfile.SHARP &&
                 (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT || look.look.card == CardStyle.RULE)
             ) -> RectangleShape
+
+    look.cornerProfile == CornerProfile.SHARP && look.look.card == CardStyle.QUIET -> RoundedCornerShape(2.dp)
 
     else -> CircleShape
 }
