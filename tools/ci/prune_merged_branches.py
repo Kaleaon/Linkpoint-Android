@@ -188,7 +188,12 @@ def run_git(
 
 
 def _git_auth_config_args(remote: str, token: str | None, cwd: Path | None = None) -> list[str]:
-    """Return ephemeral ``-c http.<host>.extraheader=...`` args for HTTPS GitHub remotes."""
+    """Return ephemeral ``-c http.<host>.extraheader=...`` args for HTTPS GitHub remotes.
+
+    Resets any inherited ``extraheader`` entries (such as credentials persisted by
+    ``actions/checkout``) before setting the explicit token header to avoid sending
+    duplicate ``Authorization`` headers.
+    """
     if not token:
         return []
     proc = run_git(["remote", "get-url", remote], cwd=cwd)
@@ -201,7 +206,12 @@ def _git_auth_config_args(remote: str, token: str | None, cwd: Path | None = Non
     if not parsed.netloc:
         return []
     basic = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
-    return ["-c", f"http.https://{parsed.netloc}/.extraheader=AUTHORIZATION: basic {basic}"]
+    return [
+        "-c",
+        f"http.https://{parsed.netloc}/.extraheader=",
+        "-c",
+        f"http.https://{parsed.netloc}/.extraheader=AUTHORIZATION: basic {basic}",
+    ]
 
 
 def evaluate_tree_equivalence(
