@@ -2815,6 +2815,24 @@
         <item quantity="other">%1$d scripts réinitialisés</item>
     </plurals>
     <string name="world_inspector_uuid_label">UUID de l\'objet</string>
+    <string name="world_inventory_restore_no_copy_blocked">La restauration de l\'objet sans copie \"%1$s\" à sa dernière position est bloquée sur Second Life pour éviter une perte permanente. Utilisez Rez dans le monde à la place.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$d élément sélectionné est sans copie (%2$s).</item>
+        <item quantity="many">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$d éléments sélectionnés sont sans copie (%2$s).</item>
+        <item quantity="other">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$d éléments sélectionnés sont sans copie (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$s est sans copie.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Objet sans copie protégé sur Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">Restaurer %1$d élément copiable</item>
+        <item quantity="many">Restaurer %1$d éléments copiables</item>
+        <item quantity="other">Restaurer %1$d éléments copiables</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Rez dans le monde à la place</string>
+    <string name="world_inventory_restore_to_last_position">Restaurer à la dernière position</string>
+    <string name="world_inventory_restore_to_last_position_desc">Replacer l\'objet à ses coordonnées et rotation précédentes</string>
+    <string name="world_inventory_restore_to_world">Restaurer dans le monde</string>
+    <string name="world_inventory_restored_to_last_position">%1$s restauré à sa dernière position</string>
     <string name="world_inventory_rez_in_world">Rez dans le monde</string>
     <string name="world_inventory_rez_in_world_desc">Placez l\'objet devant votre avatar</string>
     <string name="world_joystick_mode_strafe">Fraise</string>
