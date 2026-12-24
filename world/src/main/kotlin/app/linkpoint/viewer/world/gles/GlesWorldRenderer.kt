@@ -121,6 +121,7 @@ import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.LocalBoxProbeBindingLogic
+import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.PendingBudgetSignal
@@ -1002,6 +1003,7 @@ class GlesWorldRenderer(
     private var lastMaterialCompletionVersion: Long = -1L
     private var lastLegacyMaterialCompletionVersion: Long = -1L
     private var lastBomMaterialVersion: Long = -1L
+    private var lastSplitSpecularReadyGeneration: Long = -1L
     private val renderScaleController = GlesRenderScaleController()
 
     @Volatile private var renderScaleDirty = true
@@ -1452,13 +1454,21 @@ class GlesWorldRenderer(
         sv.onSurfaceDoubleTap = { x, y -> dispatchViewportDoubleTap(sv, x, y) }
         sv.virtualNodesProvider = { w, h -> buildVirtualAccessibilityNodes(w, h) }
         sv.virtualNodeClickHandler = { node, w, h -> handleVirtualNodeClick(node, w, h) }
-        activeTouchController?.cancelPendingSingleTap()
+        activeTouchController?.dispatchCancel()
         val touchController = createTouchController()
         activeTouchController = touchController
         sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
         sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
         sv.onMouseHoverExit = { clearViewportHover() }
         sv.setOnTouchListener(touchController)
+    }
+
+    override fun cancelActiveTouchGestures() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            activeTouchController?.dispatchCancel()
+        } else {
+            val _ = mainHandler.post { activeTouchController?.dispatchCancel() }
+        }
     }
 
     private fun dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
@@ -1527,7 +1537,7 @@ class GlesWorldRenderer(
 
     override fun stop() {
         cubemapCapture.onLifecycleStoppedOrDestroyed()
-        activeTouchController?.cancelPendingSingleTap()
+        activeTouchController?.dispatchCancel()
         hudControls.cancelActiveHudGrab()
         started = false
         lastFrameNanos = 0L
@@ -4542,6 +4552,11 @@ class GlesWorldRenderer(
         }
         lastMaterialCompletionVersion = matVersion
         lastLegacyMaterialCompletionVersion = legacyMatVersion
+        val currentSplitSpecularReadyGeneration = splitSpecularPackCache.readyGeneration
+        if (currentSplitSpecularReadyGeneration != lastSplitSpecularReadyGeneration) {
+            lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
+            retainedDrawCache.invalidate()
+        }
         val currentHighlightTransparent = renderDebugFilter.highlightTransparent
         if (currentHighlightTransparent != lastHighlightTransparent) {
             lastHighlightTransparent = currentHighlightTransparent
@@ -6978,7 +6993,6 @@ class GlesWorldRenderer(
                     val packedCpu = splitSpecularPackCache.getOrEnqueue(
                         key = key,
                         fetchUncompressed = { id, dim -> textureFetcher.awaitTexture(id, dim) },
-                        onReady = { retainedDrawCache.invalidate() },
                     )
                     if (packedCpu != null) {
                         splitSpecEntry = splitSpecularGpuCache.getOrUpload(
@@ -7071,7 +7085,11 @@ class GlesWorldRenderer(
             val isTransparent = resolvedAlpha.isBlended
             val alphaCutoff = if (resolvedAlpha.isMasked) resolvedAlpha.alphaCutoff else 0f
             if (isTransparent) d.hasTransparentFace = true
-            val fullbright = app?.fullbright == true
+            val fullbright = resolveGlesFaceFullbright(
+                appFullbright = app?.fullbright == true,
+                pbr = pbr,
+                isJelly = isJelly,
+            )
             val rot = app?.rotation ?: 0f
             val glowVal = if (glowOn) (app?.glow ?: 0f) else 0f
 
@@ -7208,6 +7226,53 @@ class GlesWorldRenderer(
                 } else {
                     radMeters
                 }
+            val pendingSpecularTextureId =
+                if (effectiveSpecSel.usingPackedRgba) {
+                    null
+                } else {
+                    specularColorId ?: specularId
+                }
+            val pendingSpecularChannelMask =
+                when {
+                    pendingSpecularTextureId == null -> effectiveSpecSel.channelMask
+
+                    specularMode == SpecularChannelMode.ALPHA_ONLY -> SpecularChannelMode.MASK_ALPHA
+
+                    specularMode == SpecularChannelMode.RGB_ONLY -> SpecularChannelMode.MASK_RGB
+
+                    specularMode == SpecularChannelMode.PACKED_RGBA -> SpecularChannelMode.MASK_RGBA
+
+                    specularMode == SpecularChannelMode.SPLIT ->
+                        if (pendingSpecularTextureId == specularColorId) {
+                            SpecularChannelMode.MASK_RGB
+                        } else {
+                            SpecularChannelMode.MASK_ALPHA
+                        }
+
+                    else -> SpecularChannelMode.MASK_NONE
+                }
+            val pendingSpecularKhr =
+                when {
+                    effectiveSpecSel.texture != null -> effectiveSpecSel.transform
+
+                    pendingSpecularTextureId == null -> resolvedFaceMat.specularKhr
+
+                    specularMode == SpecularChannelMode.ALPHA_ONLY ->
+                        pbr?.specularTextureTransform ?: resolvedFaceMat.specularKhr
+
+                    specularMode == SpecularChannelMode.RGB_ONLY ||
+                        specularMode == SpecularChannelMode.PACKED_RGBA ->
+                        pbr?.specularColorTextureTransform ?: resolvedFaceMat.specularKhr
+
+                    specularMode == SpecularChannelMode.SPLIT ->
+                        if (pendingSpecularTextureId == specularColorId) {
+                            pbr?.specularColorTextureTransform ?: resolvedFaceMat.specularKhr
+                        } else {
+                            pbr?.specularTextureTransform ?: resolvedFaceMat.specularKhr
+                        }
+
+                    else -> resolvedFaceMat.specularKhr
+                }
             val drawItem =
                 if (highlightFace) {
                     GlesDrawItem(
@@ -7279,6 +7344,12 @@ class GlesWorldRenderer(
                         specularColorR = resolvedFaceMat.specularColorR,
                         specularColorG = resolvedFaceMat.specularColorG,
                         specularColorB = resolvedFaceMat.specularColorB,
+                        clearcoatFactor = resolvedFaceMat.clearcoatFactor,
+                        clearcoatRoughnessFactor = resolvedFaceMat.clearcoatRoughnessFactor,
+                        sheenColorR = resolvedFaceMat.sheenColorR,
+                        sheenColorG = resolvedFaceMat.sheenColorG,
+                        sheenColorB = resolvedFaceMat.sheenColorB,
+                        sheenRoughnessFactor = resolvedFaceMat.sheenRoughnessFactor,
                         doubleSided = resolvedFaceMat.doubleSided,
                         normalTexGlId = effectiveNormalGlId,
                         mrTexGlId = mrTex?.glId ?: 0,
@@ -7300,12 +7371,13 @@ class GlesWorldRenderer(
                         emissiveTexIsSrgb = emissiveTex?.isSrgb == true,
                         specularTexIsSrgb = effectiveSpecSel.texture?.isSrgb == true,
                         specularChannelMask = effectiveSpecSel.channelMask,
+                        pendingSpecularChannelMask = pendingSpecularChannelMask,
                         baseKhr = resolvedFaceMat.baseKhr,
                         normalKhr = resolvedFaceMat.normalKhr,
                         mrKhr = resolvedFaceMat.mrKhr,
                         emissiveKhr = resolvedFaceMat.emissiveKhr,
                         occlusionKhr = resolvedFaceMat.occlusionKhr,
-                        specularKhr = if (effectiveSpecSel.texture != null) effectiveSpecSel.transform else resolvedFaceMat.specularKhr,
+                        specularKhr = pendingSpecularKhr,
                         legacySpecularMode = resolvedFaceMat.legacySpecularMode,
                         legacyNormalUv = resolvedFaceMat.legacyNormalUv,
                         emissiveMask = resolvedFaceMat.emissiveMask,
@@ -7324,7 +7396,7 @@ class GlesWorldRenderer(
                         mrTextureId = mrId,
                         emissiveTextureId = emissiveId,
                         occlusionTextureId = occlusionId,
-                        specularTextureId = if (effectiveSpecSel.usingPackedRgba) null else (specularColorId ?: specularId),
+                        specularTextureId = pendingSpecularTextureId,
                         diffuseAlphaPolicy = diffuseAlphaPolicy,
                         isMirror = o.reflectionProbe?.isMirror == true,
                     )
@@ -7762,6 +7834,36 @@ class GlesWorldRenderer(
                     item.specularColorG,
                     item.specularColorB,
                     item.specularFactor,
+                )
+            }
+            val clearCoatLoc = prog.uClearCoatParamsLoc
+            if (drawShadowState.shouldUploadClearCoatParams(
+                    clearCoatLoc,
+                    item.clearcoatFactor,
+                    item.clearcoatRoughnessFactor,
+                )
+            ) {
+                GLES20.glUniform2f(
+                    clearCoatLoc,
+                    item.clearcoatFactor,
+                    item.clearcoatRoughnessFactor,
+                )
+            }
+            val sheenLoc = prog.uSheenParamsLoc
+            if (drawShadowState.shouldUploadSheenParams(
+                    sheenLoc,
+                    item.sheenColorR,
+                    item.sheenColorG,
+                    item.sheenColorB,
+                    item.sheenRoughnessFactor,
+                )
+            ) {
+                GLES20.glUniform4f(
+                    sheenLoc,
+                    item.sheenColorR,
+                    item.sheenColorG,
+                    item.sheenColorB,
+                    item.sheenRoughnessFactor,
                 )
             }
             uploadKhrUniform(
@@ -8874,6 +8976,7 @@ class GlesWorldRenderer(
         lastMaterialCompletionVersion = -1L
         lastLegacyMaterialCompletionVersion = -1L
         lastBomMaterialVersion = -1L
+        lastSplitSpecularReadyGeneration = -1L
         GlesGeometryBuilder.releaseScratchBuffers()
         glContext.destroy()
     }
@@ -9898,3 +10001,19 @@ internal fun runGlesConstrainedTierOffscreenRelease(
         GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> false
     }
 }
+
+/**
+ * Resolves effective GLES world-face fullbright state, matching Filament's
+ * [Materials.resolveUnlitFullbright] so `KHR_materials_unlit` glTF faces render unlit
+ * even when `FaceAppearance.fullbright` is `false`, while suppressing unlit PBR routing
+ * on ARC JellyDolls (`isJelly == true`).
+ */
+internal fun resolveGlesFaceFullbright(
+    appFullbright: Boolean,
+    pbr: ResolvedPbr?,
+    isJelly: Boolean = false,
+): Boolean = Materials.resolveUnlitFullbright(
+    hud = false,
+    fullbright = appFullbright,
+    unlit = !isJelly && pbr?.unlit == true,
+) > 0.5f

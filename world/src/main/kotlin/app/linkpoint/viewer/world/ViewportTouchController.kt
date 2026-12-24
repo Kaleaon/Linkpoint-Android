@@ -60,7 +60,6 @@ class ViewportTouchController(
         (view as? WorldSurfaceView)?.shouldConsumePrimaryMouseClickForRecapture?.invoke() == true
     },
     private val onPrimaryMouseRecapture: (view: View) -> Unit = {},
-    private val hudLoupeLongPressMs: Long = DEFAULT_HUD_LOUPE_LONG_PRESS_MS,
     private val isHudLoupeModeEnabled: () -> Boolean = { false },
     private val canStartHudLoupeAt: (view: View, x: Float, y: Float) -> Boolean = { _, _, _ -> false },
     private val onHudLoupeStart: (view: View, x: Float, y: Float) -> Boolean = { _, _, _ -> false },
@@ -94,13 +93,6 @@ class ViewportTouchController(
     private var twoFingerPanEngaged = false
     private var hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
     private var hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
-    private var pendingHudLoupePointerId = MotionEvent.INVALID_POINTER_ID
-    private var pendingHudLoupeView: View? = null
-    private var pendingHudLoupeRunnable: Runnable? = null
-    private var pendingHudLoupeDownX = 0f
-    private var pendingHudLoupeDownY = 0f
-    private var pendingHudLoupeLastX = 0f
-    private var pendingHudLoupeLastY = 0f
     private var gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
     private var stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
     private var pendingSingleTapView: View? = null
@@ -117,7 +109,6 @@ class ViewportTouchController(
     val isPointerGestureActive: Boolean
         get() = hudGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
             hudLoupePointerId != MotionEvent.INVALID_POINTER_ID ||
-            pendingHudLoupePointerId != MotionEvent.INVALID_POINTER_ID ||
             gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID ||
             stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID ||
             activeMouseGesture != ActiveMouseGesture.NONE ||
@@ -388,51 +379,18 @@ class ViewportTouchController(
             return
         }
         stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
-        cancelPendingHudLoupe()
         if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
             hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
             onHudLoupeCancel()
         }
-        if (canStartHudLoupeAt(v, x, y)) {
-            if (isHudLoupeModeEnabled() && onHudLoupeStart(v, x, y)) {
-                tapDetector.clearDoubleTapHistory()
-                hudLoupePointerId = pointerId
-                hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
-                gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
-                worldSv?.onViewportTouchDown?.invoke()
-                WorldHostBridge.performHaptic(v, WorldHapticCue.GESTURE_START, isHapticsEnabled())
-                return
-            }
-            if (!isHudLoupeModeEnabled() && hudLoupeLongPressMs > 0L) {
-                tapDetector.clearDoubleTapHistory()
-                pendingHudLoupePointerId = pointerId
-                pendingHudLoupeView = v
-                pendingHudLoupeDownX = x
-                pendingHudLoupeDownY = y
-                pendingHudLoupeLastX = x
-                pendingHudLoupeLastY = y
-                val runnable = Runnable {
-                    if (pendingHudLoupePointerId != pointerId) return@Runnable
-                    val targetView = pendingHudLoupeView ?: return@Runnable
-                    val lx = pendingHudLoupeLastX
-                    val ly = pendingHudLoupeLastY
-                    pendingHudLoupePointerId = MotionEvent.INVALID_POINTER_ID
-                    pendingHudLoupeView = null
-                    pendingHudLoupeRunnable = null
-                    if (onHudLoupeStart(targetView, lx, ly)) {
-                        hudLoupePointerId = pointerId
-                        WorldHostBridge.performHaptic(targetView, WorldHapticCue.GESTURE_START, isHapticsEnabled())
-                    } else if (onHudGrabDown(targetView, pendingHudLoupeDownX, pendingHudLoupeDownY)) {
-                        hudGrabPointerId = pointerId
-                    }
-                }
-                pendingHudLoupeRunnable = runnable
-                postDelayedAction(v, hudLoupeLongPressMs, runnable)
-                hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
-                gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
-                worldSv?.onViewportTouchDown?.invoke()
-                return
-            }
+        if (isHudLoupeModeEnabled() && canStartHudLoupeAt(v, x, y) && onHudLoupeStart(v, x, y)) {
+            tapDetector.clearDoubleTapHistory()
+            hudLoupePointerId = pointerId
+            hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
+            gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
+            worldSv?.onViewportTouchDown?.invoke()
+            WorldHostBridge.performHaptic(v, WorldHapticCue.GESTURE_START, isHapticsEnabled())
+            return
         }
         if (onHudGrabDown(v, x, y)) {
             tapDetector.clearDoubleTapHistory()
@@ -465,7 +423,6 @@ class ViewportTouchController(
     ) {
         if (stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID) return
         if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) return
-        if (pendingHudLoupePointerId != MotionEvent.INVALID_POINTER_ID) return
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) return
         if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) return
         cancelPendingSingleTap()
@@ -498,30 +455,6 @@ class ViewportTouchController(
             } else {
                 hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
                 onHudLoupeCancel()
-            }
-            return
-        }
-        if (pendingHudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
-            val pendingId = pendingHudLoupePointerId
-            val coords = lookup(pendingId)
-            if (coords == null) {
-                cancelPendingHudLoupe()
-                return
-            }
-            pendingHudLoupeLastX = coords.first
-            pendingHudLoupeLastY = coords.second
-            val dist = hypot(
-                (coords.first - pendingHudLoupeDownX).toDouble(),
-                (coords.second - pendingHudLoupeDownY).toDouble(),
-            ).toFloat()
-            if (dist > touchSlopPx) {
-                val downX = pendingHudLoupeDownX
-                val downY = pendingHudLoupeDownY
-                cancelPendingHudLoupe()
-                if (onHudGrabDown(v, downX, downY)) {
-                    hudGrabPointerId = pendingId
-                    onHudGrabMove(v, coords.first, coords.second)
-                }
             }
             return
         }
@@ -570,17 +503,6 @@ class ViewportTouchController(
             }
             return
         }
-        if (pendingHudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
-            if (pointerId == pendingHudLoupePointerId) {
-                val downX = pendingHudLoupeDownX
-                val downY = pendingHudLoupeDownY
-                cancelPendingHudLoupe()
-                if (onHudGrabDown(v, downX, downY)) {
-                    onHudGrabUp(v, x, y)
-                }
-            }
-            return
-        }
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
             if (pointerId == hudGrabPointerId) {
                 hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
@@ -602,7 +524,6 @@ class ViewportTouchController(
     internal fun dispatchCancel() {
         stylusPrimaryButtonPointerId = MotionEvent.INVALID_POINTER_ID
         resetMouseGestureState()
-        cancelPendingHudLoupe()
         if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
             hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
             onHudLoupeCancel()
@@ -638,17 +559,6 @@ class ViewportTouchController(
                 onHudLoupeCommit(v, x, y)
             } else {
                 onHudLoupeCancel()
-            }
-            handleCancel()
-            return
-        }
-        if (pendingHudLoupePointerId != MotionEvent.INVALID_POINTER_ID) {
-            val isPendingPointer = pointerId == pendingHudLoupePointerId
-            val downX = pendingHudLoupeDownX
-            val downY = pendingHudLoupeDownY
-            cancelPendingHudLoupe()
-            if (isPendingPointer && onHudGrabDown(v, downX, downY)) {
-                onHudGrabUp(v, x, y)
             }
             handleCancel()
             return
@@ -767,17 +677,6 @@ class ViewportTouchController(
         val runnable = pendingSingleTapRunnable
         pendingSingleTapView = null
         pendingSingleTapRunnable = null
-        if (view != null && runnable != null) {
-            cancelDelayedAction(view, runnable)
-        }
-    }
-
-    internal fun cancelPendingHudLoupe() {
-        val view = pendingHudLoupeView
-        val runnable = pendingHudLoupeRunnable
-        pendingHudLoupePointerId = MotionEvent.INVALID_POINTER_ID
-        pendingHudLoupeView = null
-        pendingHudLoupeRunnable = null
         if (view != null && runnable != null) {
             cancelDelayedAction(view, runnable)
         }
@@ -921,7 +820,6 @@ class ViewportTouchController(
         private const val MOUSELOOK_EXIT_THRESHOLD_METERS = 0.2f
         private const val ALT_DOLLY_ZOOM_SCALE_PER_PX = 0.004f
         internal const val TWO_FINGER_PAN_DEADZONE_PX = 12f
-        const val DEFAULT_HUD_LOUPE_LONG_PRESS_MS = 320L
 
         /**
          * Returns true when a stylus or eraser pointer has its primary side button pressed
