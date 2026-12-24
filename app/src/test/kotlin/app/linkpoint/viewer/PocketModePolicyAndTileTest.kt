@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.tiles.handlePocketModeTileClick
 import app.linkpoint.viewer.tiles.mapPocketModeTileState
 import app.linkpoint.viewer.ui.shouldMountWorldViewport
+import app.linkpoint.viewer.world.WorldRenderEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,6 +84,52 @@ class PocketModePolicyAndTileTest {
         val afterSecondClick = handlePocketModeTileClick(currentEnabled = afterFirstClick) { recorded += it }
         assertFalse(afterSecondClick)
         assertEquals(listOf(true, false), recorded)
+    }
+
+    @Test
+    fun pocketModePropagatesToMountedRendererAndNewRendererRegistration() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var renderPocketMode = false
+        val engine = java.lang.reflect.Proxy.newProxyInstance(
+            WorldRenderEngine::class.java.classLoader,
+            arrayOf(WorldRenderEngine::class.java),
+        ) { _, method, args ->
+            when (method.name) {
+                "setPocketModeEnabled" -> {
+                    renderPocketMode = args!![0] as Boolean
+                    Unit
+                }
+
+                "getPocketModeEnabled" -> renderPocketMode
+
+                "nearbyComplexityReports" -> emptyMap<Any, Any>()
+
+                "getSupportsExternalPresentationDisplay" -> false
+
+                "equals" -> false
+
+                "hashCode" -> 0
+
+                else -> null
+            }
+        } as WorldRenderEngine
+        try {
+            host.setPocketModeEnabled(false)
+            host.registerActiveWorldRenderEngine(engine)
+            assertFalse(renderPocketMode)
+            host.setPocketModeEnabled(true)
+            assertTrue("Mounted renderer must stop headless warmup before UI unmount", renderPocketMode)
+            host.unregisterActiveWorldRenderEngine(engine)
+            renderPocketMode = false
+            host.registerActiveWorldRenderEngine(engine)
+            assertTrue("An engine registered during Pocket Mode must inherit it", renderPocketMode)
+            host.setPocketModeEnabled(false)
+            assertFalse("Resuming 3D must restore renderer warmup policy", renderPocketMode)
+        } finally {
+            host.unregisterActiveWorldRenderEngine(engine)
+            host.setPocketModeEnabled(false)
+        }
     }
 
     @Test

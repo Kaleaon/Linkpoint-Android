@@ -489,9 +489,7 @@ class MeshFetcher(
         downloads.activeFailureForRequest(id, forceRetry = forceRetry)?.let { err ->
             return CompletableDeferred(Result.failure(err))
         }
-        if ((!downloads.hasCapabilityOrDisk() || downloads.downloadsPaused) &&
-            downloads.peekReadyPayload(id, normalizedLod) == null
-        ) {
+        if ((downloads.downloadsPaused || !downloads.hasCapabilityOrDisk()) && downloads.peekReadyPayload(id, normalizedLod) == null) {
             return null
         }
         if (generation.get() != reqGen) {

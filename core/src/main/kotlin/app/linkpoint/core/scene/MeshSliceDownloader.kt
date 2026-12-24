@@ -131,26 +131,23 @@ internal class MeshSliceDownloader(
     private var _maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
 
     @Volatile
-    var maxCachedBytes: Long = maxCachedBytes.coerceAtLeast(0L)
-        private set
+    private var _downloadsPaused: Boolean = false
+
+    val downloadsPaused: Boolean
+        get() = _downloadsPaused
+
+    /** Pauses new HTTP requests without discarding already-cached mesh slices. */
+    fun setDownloadsPaused(paused: Boolean) {
+        _downloadsPaused = paused
+    }
 
     @Volatile
-    private var _downloadsPaused: Boolean = false
+    var maxCachedBytes: Long = maxCachedBytes.coerceAtLeast(0L)
+        private set
 
     val maxConcurrent: Int get() = gate.maxPermits
     val maxPriorityConcurrent: Int get() = priorityGate.maxPermits
     val maxResponseBytes: Int get() = _maxResponseBytes
-
-    /** True while new mesh HTTP downloads are paused (e.g. Pocket 3D-Off mode). */
-    val downloadsPaused: Boolean get() = _downloadsPaused
-
-    /**
-     * Pause or resume new mesh HTTP downloads at runtime without altering capability URLs or
-     * recording negative-cache failures.
-     */
-    fun setDownloadsPaused(paused: Boolean) {
-        _downloadsPaused = paused
-    }
 
     private val ramHeaders = ConcurrentHashMap<UUID, CachedHeader>()
     private val ramSlices = ConcurrentHashMap<Pair<UUID, String>, ByteArray>()
@@ -1091,46 +1088,43 @@ internal class MeshSliceDownloader(
         activeGate: DynamicConcurrencyGate,
         reqGen: Long,
         responseLimit: Int,
-    ): HttpResponse {
+    ): HttpResponse = activeGate.withPermit {
+        if (generation.get() != reqGen) {
+            throw CancellationException("MeshSliceDownloader reset for grid switch")
+        }
+        // Check after acquiring the permit, so a queued header, LOD, skin or
+        // fallback request cannot start while Pocket Mode is active.
         if (_downloadsPaused) {
-            throw CancellationException("Mesh slice download paused")
+            throw CancellationException("Mesh download paused")
         }
-        return activeGate.withPermit {
-            if (_downloadsPaused) {
-                throw CancellationException("Mesh slice download paused")
-            }
-            if (generation.get() != reqGen) {
-                throw CancellationException("MeshSliceDownloader reset for grid switch")
-            }
-            telemetry.beginHttpRequest()
-            val httpStartNs = System.nanoTime()
-            val r = try {
-                http.get(
-                    url = url,
-                    headers = headers,
-                    timeoutMs = HTTP_TIMEOUT_MS,
-                    maxResponseBytes = responseLimit,
-                ).also {
-                    telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
+        telemetry.beginHttpRequest()
+        val httpStartNs = System.nanoTime()
+        val r = try {
+            http.get(
+                url = url,
+                headers = headers,
+                timeoutMs = HTTP_TIMEOUT_MS,
+                maxResponseBytes = responseLimit,
+            ).also {
                 telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
-                telemetry.recordHttpError()
-                throw e
-            } finally {
-                telemetry.endHttpRequest()
             }
-            if (generation.get() != reqGen) {
-                throw CancellationException("MeshSliceDownloader reset for grid switch")
-            }
-            if (r.body.size > responseLimit) {
-                telemetry.recordHttpError()
-                throw IOException("Mesh $id exceeds $responseLimit byte limit (${r.body.size} bytes)")
-            }
-            r
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+            telemetry.recordHttpError()
+            throw e
+        } finally {
+            telemetry.endHttpRequest()
         }
+        if (generation.get() != reqGen) {
+            throw CancellationException("MeshSliceDownloader reset for grid switch")
+        }
+        if (r.body.size > responseLimit) {
+            telemetry.recordHttpError()
+            throw IOException("Mesh $id exceeds $responseLimit byte limit (${r.body.size} bytes)")
+        }
+        r
     }
 
     private fun ensureOkOrThrow(id: UUID, response: HttpResponse) {

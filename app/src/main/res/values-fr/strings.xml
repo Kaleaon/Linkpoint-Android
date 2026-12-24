@@ -195,6 +195,7 @@
     <string name="core_notice_ancestor_contains_worn_item">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être vidé. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_ancestor_contains_worn_item_share">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être partagé. Retirez-le ou détachez-le d\'abord.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">%1$d lien rompu ignoré dans la tenue.</item>
         <item quantity="many">%1$d liens rompus ignorés dans la tenue.</item>
@@ -421,6 +422,8 @@
     <string name="core_notice_wearables_syncing">Les vêtements sont encore en cours de synchronisation avec le serveur. Réessayez dans un instant.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s est actuellement porté et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Les éléments portés ne peuvent pas être supprimés. Retirez-les ou détachez-les d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_share">%1$s est actuellement porté et ne peut pas être partagé sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_share_generic">Les objets portés non copiables ne peuvent pas être partagés. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s est actuellement porté et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Les éléments portés ne peuvent pas être mis à la corbeille. Retirez-les ou détachez-les d\'abord.</string>
     <string name="core_recovery_attempts_progress">Tentative %1$d sur %2$d</string>
@@ -1367,6 +1370,7 @@
     <string name="inventory_share_blocked_current_outfit_item">Les objets de la Tenue actuelle ne peuvent pas être partagés directement.</string>
     <string name="inventory_share_blocked_folder_contains_links">Les dossiers contenant des liens d\'inventaire ne peuvent pas être partagés directement.</string>
     <string name="inventory_share_blocked_folder_contains_non_transferable">Les dossiers contenant des objets non transférables ne peuvent pas être partagés.</string>
+    <string name="inventory_share_blocked_folder_contains_worn_no_copy">Les dossiers contenant des objets portés non copiables ne peuvent pas être partagés. Retirez ou détachez d\'abord les objets portés.</string>
     <string name="inventory_share_blocked_folder_generic">Ce dossier ne peut pas être partagé.</string>
     <string name="inventory_share_blocked_item_generic">Cet objet ne peut pas être partagé.</string>
     <string name="inventory_share_blocked_library_folder">Les dossiers de la Bibliothèque ne peuvent pas être partagés directement.</string>
@@ -1378,6 +1382,7 @@
     <string name="inventory_share_blocked_trash_folder">Sortez ce dossier de la Corbeille avant de le partager.</string>
     <string name="inventory_share_blocked_trash_item">Sortez cet objet de la Corbeille avant de le partager.</string>
     <string name="inventory_share_blocked_user_protected_folder">Les dossiers protégés ne peuvent pas être partagés. Retirez d\'abord la protection du dossier.</string>
+    <string name="inventory_share_blocked_worn_no_copy_item">Cet objet non copiable est actuellement porté. Retirez-le ou détachez-le avant de le partager.</string>
     <string name="inventory_share_clear_search_cd">Effacer la recherche</string>
     <string name="inventory_share_dialog_title">Partager \"%1$s\"</string>
     <string name="inventory_share_directory_placeholder">Rechercher dans l\'annuaire par nom ou UUID…</string>
@@ -2040,7 +2045,7 @@
     <string name="qs_tile_busy_label">Linkpoint Occupé</string>
     <string name="qs_tile_content_description">%1$s, %2$s</string>
     <string name="qs_tile_pocket_mode_label">Poche 3D Off</string>
-    <string name="qs_tile_pocket_mode_off">3D activée</string>
+    <string name="qs_tile_pocket_mode_off">3D actif</string>
     <string name="qs_tile_pocket_mode_on">3D désactivée</string>
     <string name="qs_tile_privacy_shield_label">Bouclier de confidentialité</string>
     <string name="qs_tile_privacy_shield_off">Désactivé</string>
@@ -2444,10 +2449,12 @@
     <string name="try_on_diff_wearable_reordered">%1$s déplacé de la couche %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s a remplacé %2$s</string>
     <string name="try_on_diff_wearables_section_title">Vêtements et couches alpha</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Échec de la mise à jour du dossier Tenue actuelle lors du rétablissement de l\'essayage.</string>
     <string name="try_on_notice_revert_not_connected">Non connecté à Second Life. Connectez-vous d\'abord pour rétablir les changements d\'essayage.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa a bloqué le rétablissement pour : %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
+    <string name="try_on_notice_unresolved_revert">Impossible de restaurer les éléments d\'origine manquants : %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d emplacement modifié</item>
         <item quantity="many">%1$d emplacements modifiés</item>
