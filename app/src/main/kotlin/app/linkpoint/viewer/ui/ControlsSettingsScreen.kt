@@ -822,7 +822,7 @@ private fun BindingRow(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.55f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),

@@ -1576,7 +1576,7 @@ private fun SavedAccountRow(
     ThemedSurface(
         shape = cardShape,
         containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh.copy(alpha = 0.7f),
-        border = LocalLinkpointLook.current.borderStroke(color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f), width = borderWidth),
+        border = LocalLinkpointLook.current.borderStroke(color = if (isActive) cs.primary else cs.outlineVariant, width = borderWidth),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
