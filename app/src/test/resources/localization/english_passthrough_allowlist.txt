@@ -235,6 +235,9 @@ string:upload_bulk_detail_sound_ogg_duration
 string:upload_bulk_detail_text_lsl
 string:upload_bulk_detail_text_slua
 string:sketchpad_brush_size_value
+string:pocket_mode_distance_m
+string:pocket_mode_voice_route_bluetooth
+string:pocket_mode_zero_mb_badge
 [values-es]
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
@@ -835,6 +838,7 @@ string:inventory_filter_section_date
 string:social_voice_captions_layout_spatial
 string:world_target_picker_type_avatar
 [values-de]
+string:pocket_mode_voice_route_headset
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
 string:settings_theme_combo_metro_zune_hd_label

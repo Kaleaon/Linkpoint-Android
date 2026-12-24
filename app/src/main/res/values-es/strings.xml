@@ -1942,7 +1942,7 @@
     <string name="pocket_mode_spatial_voice_title">Voz espacial</string>
     <string name="pocket_mode_status_summary">Renderizado 3D y descargas de escena en pausa. El chat, la voz y el audio siguen activos.</string>
     <string name="pocket_mode_topbar_pill_cd">Modo bolsillo (3D desactivado) activo</string>
-    <string name="pocket_mode_topbar_pill_label">3D Off</string>
+    <string name="pocket_mode_topbar_pill_label">Sin 3D</string>
     <string name="pocket_mode_topbar_state_active">Renderizado 3D en pausa</string>
     <string name="pocket_mode_view_radar">Ver radar</string>
     <string name="pocket_mode_voice_ready">Voz lista</string>
