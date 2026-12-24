@@ -1291,8 +1291,8 @@ class MockGrid(
 
                     Msg.AgentSit -> {
                         agentSitCount.incrementAndGet()
-                        val target = pendingSitTargetId
-                        val parentLocalId = if (target != null && target.mostSignificantBits == 0x1234L) target.leastSignificantBits else 1L
+                        val target = pendingSitTargetId ?: continue
+                        val parentLocalId = if (target.mostSignificantBits == 0x1234L) target.leastSignificantBits else 1L
                         if (!deferAgentSitParenting) {
                             sendAvatarParentUpdate(parentLocalId)
                         }
