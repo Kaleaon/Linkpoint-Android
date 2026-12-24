@@ -201,6 +201,11 @@
     <string name="block_keypad_bounds_min_error">Value must be at least %1$s</string>
     <string name="block_keypad_bounds_range_error">Enter a value between %1$s and %2$s</string>
     <string name="block_keypad_clear_value_cd">Clear value</string>
+    <string name="block_keypad_decimal_cd">Decimal point</string>
+    <string name="block_keypad_hardware_hint">Type digits on keypad • Enter to confirm</string>
+    <string name="block_keypad_hide_onscreen_pad">Hide on-screen keypad</string>
+    <string name="block_keypad_next_axis">Next axis</string>
+    <string name="block_keypad_show_onscreen_pad">Show on-screen keypad</string>
     <string name="bom_layer_channel_clear_local_preview">Clear Preview</string>
     <string name="bom_layer_channel_local_preview_active">Local preview active (L$0, client-only)</string>
     <string name="bom_layer_sketch_bom">Sketch BoM</string>

@@ -88,9 +88,10 @@ internal fun SavedOutfitLookbookCard(
                 null
             }
         }
+    val look = LocalLinkpointLook.current
     ThemedCard(
         modifier = modifier.testTag("outfit_card_${folder.id}"),
-        border = if (isActiveOutfit) LocalLinkpointLook.current.borderStroke(cs.primary, width = 2.dp) else null,
+        border = if (isActiveOutfit) look.borderStroke(cs.primary, width = look.emphasisBorderWidth()) else null,
         accentBarColor = if (isActiveOutfit) cs.primary else null,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of outfit card
     ) {

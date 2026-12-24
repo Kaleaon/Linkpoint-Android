@@ -206,6 +206,11 @@
     <string name="block_keypad_bounds_min_error">يجب أن تكون القيمة %1$s على الأقل</string>
     <string name="block_keypad_bounds_range_error">أدخل قيمة بين %1$s و%2$s</string>
     <string name="block_keypad_clear_value_cd">مسح القيمة</string>
+    <string name="block_keypad_decimal_cd">فاصلة عشرية</string>
+    <string name="block_keypad_hardware_hint">اكتب الأرقام بلوحة المفاتيح • إدخال للتأكيد</string>
+    <string name="block_keypad_hide_onscreen_pad">إخفاء لوحة الأرقام</string>
+    <string name="block_keypad_next_axis">المحور التالي</string>
+    <string name="block_keypad_show_onscreen_pad">إظهار لوحة الأرقام</string>
     <string name="bom_layer_channel_clear_local_preview">مسح المعاينة</string>
     <string name="bom_layer_channel_local_preview_active">المعاينة المحلية نشطة (&#x2066;L$0&#x2069;، على العميل فقط)</string>
     <string name="bom_layer_sketch_bom">رسم BoM</string>
