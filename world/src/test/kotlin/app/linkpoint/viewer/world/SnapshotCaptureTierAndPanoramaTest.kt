@@ -268,4 +268,72 @@ class SnapshotCaptureTierAndPanoramaTest {
             ),
         )
     }
+
+    @Test
+    fun applyChromaKeyCutoutStripProcessingMatchesKeyChromaGreenPixelsPixelForPixel() {
+        val config = ChromaKeyConfig(
+            tolerance = 0.30f,
+            softness = 0.14f,
+            despillStrength = 0.85f,
+        )
+        // Test both multi-strip with partial tail (150 rows = 64 + 64 + 22) and single short strip (17 rows).
+        for ((w, h) in listOf(23 to 150, 19 to 17)) {
+            val srcPixels = IntArray(w * h) { idx ->
+                val x = idx % w
+                val y = idx / w
+                when ((x + y * 3) % 7) {
+                    0 -> Color.argb(255, 0, 220, 0)
+                    1 -> Color.argb(255, 40, 195, 45)
+                    2 -> Color.argb(255, 110, 165, 105)
+                    3 -> Color.argb(255, 220, 180, 150)
+                    4 -> Color.argb(255, 128, 128, 128)
+                    5 -> Color.argb(0, 0, 255, 0)
+                    else -> Color.argb(200, (x * 11) and 0xFF, (y * 7) and 0xFF, ((x + y) * 5) and 0xFF)
+                }
+            }
+            val srcBmp = createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            srcBmp.setPixels(srcPixels, 0, w, 0, 0, w, h)
+            val expected = SnapshotCapture.keyChromaGreenPixels(srcPixels, config)
+            val cutout = SnapshotCapture.applyChromaKeyCutout(srcBmp, config)
+            try {
+                assertEquals(w, cutout.width)
+                assertEquals(h, cutout.height)
+                assertTrue(cutout.hasAlpha())
+                val actual = IntArray(w * h)
+                cutout.getPixels(actual, 0, w, 0, 0, w, h)
+                assertArrayEquals("Strip cutout (${w}x$h) must match keyChromaGreenPixels pixel-for-pixel", expected, actual)
+            } finally {
+                if (cutout !== srcBmp && !cutout.isRecycled) cutout.recycle()
+                if (!srcBmp.isRecycled) srcBmp.recycle()
+            }
+        }
+    }
+
+    @Test
+    fun computeBoundedCaptureDimensionsRespectsConstrainedCapAndLeavesUncappedNative() {
+        assertEquals(
+            864 to 1920,
+            SnapshotCapture.computeBoundedCaptureDimensions(
+                srcW = 1080,
+                srcH = 2400,
+                maxLongEdgePx = SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX,
+            ),
+        )
+        assertEquals(
+            886 to 1920,
+            SnapshotCapture.computeBoundedCaptureDimensions(
+                srcW = 1440,
+                srcH = 3120,
+                maxLongEdgePx = SnapshotCapture.MAX_CUSTOM_DIMENSION_CONSTRAINED_PX,
+            ),
+        )
+        assertEquals(
+            1440 to 3120,
+            SnapshotCapture.computeBoundedCaptureDimensions(
+                srcW = 1440,
+                srcH = 3120,
+                maxLongEdgePx = 0,
+            ),
+        )
+    }
 }

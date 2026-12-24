@@ -254,4 +254,211 @@ class FindAgentFriendMapTrackingTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun friendLocationsCacheUpdatesPrunesOnOfflineRevocationDisconnectAndEnforcesCap() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val friendA = sim.friend
+            val friendB = UUID.randomUUID()
+            val friendC = UUID.randomUUID()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            session.maxFriendLocationCacheEntries = 2
+            session.connect(
+                login(
+                    sim,
+                    buddies = listOf(
+                        Buddy(friendA.toString(), FriendRights.ONLINE, FriendRights.ONLINE or FriendRights.MAP),
+                        Buddy(friendB.toString(), FriendRights.ONLINE, FriendRights.ONLINE or FriendRights.MAP),
+                        Buddy(friendC.toString(), FriendRights.ONLINE, FriendRights.ONLINE or FriendRights.MAP),
+                    ),
+                ),
+            )
+
+            // Mark all three friends online
+            sim.inject(
+                Outgoing(
+                    Msg.OnlineNotification,
+                    WireWriter().u8(3).uuid(friendA).uuid(friendB).uuid(friendC).toByteArray(),
+                    reliable = true,
+                ),
+            )
+            val _ = session.friends.awaitStateValue(what = "three online friends") { list ->
+                list.takeIf { friends -> friends.count { it.online == true } == 3 }
+            }
+
+            // Inject FindAgent replies for friendA and friendB without setting trackedFriendLocation
+            fun injectFindAgent(preyId: UUID, gridX: Int, gridY: Int, localX: Double, localY: Double) {
+                sim.inject(
+                    Outgoing(
+                        Msg.FindAgent,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(preyId)
+                            .u32(0L)
+                            .u8(1)
+                            .f64(gridX * 256.0 + localX)
+                            .f64(gridY * 256.0 + localY)
+                            .toByteArray(),
+                        reliable = true,
+                    ),
+                )
+            }
+
+            injectFindAgent(friendA, 1001, 1002, 50.0, 60.0)
+            val afterA = session.friendLocations.awaitStateValue(what = "friendA cached") { map ->
+                map[friendA]
+            }
+            assertEquals(1001, afterA.gridX)
+            assertEquals(1002, afterA.gridY)
+            assertNull("Background FindAgent reply must not hijack trackedFriendLocation", session.trackedFriendLocation.value)
+
+            injectFindAgent(friendB, 1003, 1004, 70.0, 80.0)
+            val _ = session.friendLocations.awaitStateValue(what = "friendB cached") { map ->
+                map[friendB]
+            }
+            assertEquals(2, session.friendLocations.value.size)
+
+            // Adding friendC evicts eldest (friendA) due to maxFriendLocationCacheEntries = 2
+            injectFindAgent(friendC, 1005, 1006, 90.0, 100.0)
+            val afterC = session.friendLocations.awaitStateValue(what = "friendC cached") { map ->
+                map.takeIf { it.containsKey(friendC) }
+            }
+            assertEquals(2, afterC.size)
+            assertFalse("LRU cap must evict friendA", afterC.containsKey(friendA))
+            assertTrue(afterC.containsKey(friendB))
+            assertTrue(afterC.containsKey(friendC))
+
+            // Offline notification prunes friendB
+            sim.inject(
+                Outgoing(
+                    Msg.OfflineNotification,
+                    WireWriter().u8(1).uuid(friendB).toByteArray(),
+                    reliable = true,
+                ),
+            )
+            val afterOffline = session.friendLocations.awaitStateValue(what = "friendB pruned on offline") { map ->
+                map.takeIf { !it.containsKey(friendB) }
+            }
+            assertFalse(afterOffline.containsKey(friendB))
+            assertTrue(afterOffline.containsKey(friendC))
+
+            // Revoking FriendRights.MAP prunes friendC
+            sim.inject(
+                Outgoing(
+                    Msg.ChangeUserRights,
+                    WireWriter()
+                        .uuid(friendC)
+                        .u8(1)
+                        .uuid(sim.agent)
+                        .s32(FriendRights.ONLINE)
+                        .toByteArray(),
+                    reliable = true,
+                ),
+            )
+            val afterRevoke = session.friendLocations.awaitStateValue(what = "friendC pruned on MAP revoke") { map ->
+                map.takeIf { !it.containsKey(friendC) }
+            }
+            assertTrue(afterRevoke.isEmpty())
+
+            // Re-cache friendA and verify logout clears cache
+            injectFindAgent(friendA, 1010, 1020, 12.0, 34.0)
+            val _ = session.friendLocations.awaitStateValue(what = "friendA re-cached") { map ->
+                map[friendA]
+            }
+
+            session.logout()
+            assertTrue("Logout must clear friendLocations cache", session.friendLocations.value.isEmpty())
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun requestFriendLocationsEnforcesEligibilityBatchCapIntervalAndTtl() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            var nowMs = 10_000L
+            val f1 = UUID.randomUUID()
+            val f2 = UUID.randomUUID()
+            val f3 = UUID.randomUUID()
+            val f4 = UUID.randomUUID()
+            val f5 = UUID.randomUUID()
+            val noMapFriend = UUID.randomUUID()
+            val offlineFriend = UUID.randomUUID()
+
+            val session = ViewerSession(
+                noHttp,
+                sc,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                monotonicClock = { nowMs },
+            )
+            // Disconnected call must send 0 packets
+            assertEquals(0, session.requestFriendLocations(listOf(f1, f2)))
+
+            session.connect(
+                login(
+                    sim,
+                    buddies = listOf(
+                        Buddy(f1.toString(), FriendRights.ONLINE, FriendRights.ONLINE or FriendRights.MAP),
+                        Buddy(f2.toString(), FriendRights.ONLINE, FriendRights.ONLINE or FriendRights.MAP),
+                        Buddy(f3.toString(), FriendRights.ONLINE, FriendRights.ONLINE or FriendRights.MAP),
+                        Buddy(f4.toString(), FriendRights.ONLINE, FriendRights.ONLINE or FriendRights.MAP),
+                        Buddy(f5.toString(), FriendRights.ONLINE, FriendRights.ONLINE or FriendRights.MAP),
+                        Buddy(noMapFriend.toString(), FriendRights.ONLINE, FriendRights.ONLINE),
+                        Buddy(offlineFriend.toString(), FriendRights.ONLINE, FriendRights.ONLINE or FriendRights.MAP),
+                    ),
+                ),
+            )
+
+            sim.inject(
+                Outgoing(
+                    Msg.OnlineNotification,
+                    WireWriter()
+                        .u8(6)
+                        .uuid(f1)
+                        .uuid(f2)
+                        .uuid(f3)
+                        .uuid(f4)
+                        .uuid(f5)
+                        .uuid(noMapFriend)
+                        .toByteArray(),
+                    reliable = true,
+                ),
+            )
+            val _ = session.friends.awaitStateValue(what = "six online friends") { list ->
+                list.takeIf { friends -> friends.count { it.online == true } == 6 }
+            }
+
+            val allCandidates = listOf(sim.agent, offlineFriend, noMapFriend, f1, f2, f3, f4, f5, f1)
+
+            // First batch caps at AUTO_FIND_AGENT_MAX_BATCH_SIZE (4), skipping self, offline, and non-MAP
+            assertEquals(ViewerSession.AUTO_FIND_AGENT_MAX_BATCH_SIZE, session.requestFriendLocations(allCandidates))
+            for (expectedPrey in listOf(f1, f2, f3, f4)) {
+                val _ = sim.awaitPacketMatching(what = "FindAgent for $expectedPrey") { (msgId, body) ->
+                    msgId == Msg.FindAgent && (Messages.parse(Msg.FindAgent, body) as Incoming.FindAgent).preyId == expectedPrey
+                }
+            }
+
+            // Immediate retry within batch interval is throttled to 0
+            assertEquals(0, session.requestFriendLocations(allCandidates))
+
+            // Advance past batch interval (but within per-friend TTL): only f5 is sent
+            nowMs += ViewerSession.AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS
+            assertEquals(1, session.requestFriendLocations(allCandidates))
+            val _ = sim.awaitPacketMatching(what = "FindAgent for $f5") { (msgId, body) ->
+                msgId == Msg.FindAgent && (Messages.parse(Msg.FindAgent, body) as Incoming.FindAgent).preyId == f5
+            }
+
+            // Advance past batch interval again (still within 30s TTL): 0 sent because all 5 are fresh
+            nowMs += ViewerSession.AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS
+            assertEquals(0, session.requestFriendLocations(allCandidates))
+
+            // Advance past per-friend staleness TTL: first 4 friends become eligible again
+            nowMs += ViewerSession.FRIEND_LOCATION_STALE_TTL_MS
+            assertEquals(ViewerSession.AUTO_FIND_AGENT_MAX_BATCH_SIZE, session.requestFriendLocations(allCandidates))
+
+            session.logout()
+            sc.cancel()
+        }
+    }
 }

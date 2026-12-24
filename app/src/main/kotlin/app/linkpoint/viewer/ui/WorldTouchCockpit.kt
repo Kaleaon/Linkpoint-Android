@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -463,7 +464,11 @@ private fun TouchCockpitSeatedStandBanner(
                     containerColor = cs.tertiaryContainer,
                     contentColor = cs.onTertiaryContainer,
                 ),
-                border = look.borderStroke(color = cs.hudOverlayBorderColor(look, cs.tertiary)),
+                border = if (look.look.card == CardStyle.TONAL) {
+                    null
+                } else {
+                    look.borderStroke(color = cs.hudOverlayBorderColor(look, cs.tertiary))
+                },
                 shape = look.chipShape,
                 variant = ThemedButtonVariant.TONAL,
                 modifier = Modifier
@@ -843,10 +848,14 @@ private fun TouchCockpitTabStrip(
                 shape = look.chipShape,
                 containerColor = if (selected) cs.primaryContainer else cs.surfaceContainer,
                 contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface,
-                border = look.borderStroke(
-                    color = if (selected) cs.primary else look.controlBorder,
-                    width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                ),
+                border = if (look.look.card == CardStyle.TONAL) {
+                    null
+                } else {
+                    look.borderStroke(
+                        color = if (selected) cs.primary else look.controlBorder,
+                        width = look.controlBorderWidth.coerceAtLeast(1.dp),
+                    )
+                },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(look.chipShape)
@@ -1019,6 +1028,7 @@ private fun CameraTrackpadPane(
                             var twoFingerPanAccumX = 0f
                             var twoFingerPanAccumY = 0f
                             var twoFingerPanEngaged = false
+                            var pinchSeen = false
                             do {
                                 val event = awaitPointerEvent()
                                 val canceled = event.changes.any { it.isConsumed }
@@ -1032,12 +1042,14 @@ private fun CameraTrackpadPane(
                                         val pan = event.calculatePan()
                                         val startedInMouselook = cameraRig.mode == CameraMode.MOUSELOOK
                                         if (zoom.isFinite() && abs(zoom - 1f) > 0.001f) {
+                                            // A pinch wins over centroid drift until every finger lifts.
+                                            pinchSeen = true
                                             val deltaMeters = (1f - zoom) * TRACKPAD_PINCH_ZOOM_SENSITIVITY_METERS
                                             if (deltaMeters.isFinite()) {
                                                 cameraRig.zoom(deltaMeters)
                                             }
                                         }
-                                        if (!startedInMouselook && cameraRig.mode != CameraMode.MOUSELOOK) {
+                                        if (!pinchSeen && !startedInMouselook && cameraRig.mode != CameraMode.MOUSELOOK) {
                                             if (
                                                 pan.x.isFinite() &&
                                                 pan.y.isFinite() &&

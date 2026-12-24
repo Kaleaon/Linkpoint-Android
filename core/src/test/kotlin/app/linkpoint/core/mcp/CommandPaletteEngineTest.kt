@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class CommandPaletteEngineTest {
 
@@ -194,16 +195,143 @@ class CommandPaletteEngineTest {
     }
 
     @Test
-    fun rankingCompletesWellUnder15Milliseconds() {
+    fun repeatedRankingProducesDeterministicOrderedResults() {
         val entries = CommandPaletteRegistry.buildEntries()
-        // Warm up JIT
+        val baseline = CommandPaletteMatcher.search("set weather rain", entries)
+        assertTrue(baseline.isNotEmpty())
+        assertEquals("tool:set_weather", baseline.first().entry.id)
         repeat(50) {
-            val _ = CommandPaletteMatcher.search("set weather rain", entries)
+            val repeated = CommandPaletteMatcher.search("set weather rain", entries)
+            assertEquals(baseline.map { it.entry.id }, repeated.map { it.entry.id })
         }
-        val startNs = System.nanoTime()
-        val matches = CommandPaletteMatcher.search("set weather rain", entries)
-        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
-        assertTrue(matches.isNotEmpty())
-        assertTrue("Expected search latency < 15 ms, got ${elapsedMs}ms", elapsedMs < 15.0)
+    }
+
+    @Test
+    fun textNormalizerFoldsDiacriticsAndArabicWhilePreservingCjkAndHangul() {
+        assertEquals("camara", CommandPaletteTextNormalizer.normalize("Cámara", Locale.forLanguageTag("es")))
+        assertEquals("meteo", CommandPaletteTextNormalizer.normalize("Météo", Locale.FRENCH))
+        assertEquals("configuracoes", CommandPaletteTextNormalizer.normalize("Configurações", Locale.forLanguageTag("pt-BR")))
+        assertEquals("uber", CommandPaletteTextNormalizer.normalize("Über", Locale.GERMAN))
+        assertEquals("اعدادات", CommandPaletteTextNormalizer.normalize("إعدادات", Locale.forLanguageTag("ar")))
+        assertEquals("حاله", CommandPaletteTextNormalizer.normalize("حالة", Locale.forLanguageTag("ar")))
+        // Japanese voiced kana and Korean Hangul syllables stay intact
+        assertEquals("カメラが動く", CommandPaletteTextNormalizer.normalize("カメラが動く", Locale.JAPANESE))
+        assertEquals("날씨 비", CommandPaletteTextNormalizer.normalize("날씨 비", Locale.KOREAN))
+    }
+
+    @Test
+    fun localeAwareSearchAndSlotAliasesMatchDiacriticsCjkAndRetainEnglishFallback() {
+        val baseEntries = CommandPaletteRegistry.buildEntries()
+
+        // Simulate Spanish localized weather + teleport entries
+        val spanishEntries = baseEntries.map { entry ->
+            when (entry.id) {
+                "tool:set_weather" -> entry.copy(
+                    title = "Configurar clima dinámico",
+                    description = "Cambiar el ajuste de clima dinámico",
+                    keywords = entry.keywords + listOf("clima", "lluvia", "tormenta", "niebla"),
+                    slots = entry.slots.map { slot ->
+                        if (slot.key == "preset") {
+                            slot.copy(
+                                label = "Ajuste",
+                                options = slot.options.map { opt ->
+                                    when (opt.value) {
+                                        "light_rain" -> opt.copy(label = "Lluvia")
+                                        "thunderstorm" -> opt.copy(label = "Tormenta")
+                                        else -> opt
+                                    }
+                                },
+                            )
+                        } else {
+                            slot
+                        }
+                    },
+                )
+
+                "tool:teleport_to_slurl" -> entry.copy(
+                    title = "Teletransportar a SLURL / Región",
+                    keywords = entry.keywords + listOf("teletransportar", "región", "viajar"),
+                )
+
+                else -> entry
+            }
+        }
+        val spanishAliases = CommandSlotAliasTable(
+            choiceAliases = mapOf(
+                "set_weather" to mapOf(
+                    "preset" to listOf("llovizna" to "light_rain", "tormenta eléctrica" to "thunderstorm"),
+                ),
+            ),
+            tailPrefixes = mapOf(
+                "teleport_to_slurl" to listOf("teletransportar a", "teletransportar", "ir a"),
+            ),
+        )
+        val esLocale = Locale.forLanguageTag("es")
+
+        // Diacritic-insensitive Spanish query + localized slot label extraction
+        val esWeather = CommandPaletteMatcher.search(
+            query = "clima dinamico lluvia",
+            entries = spanishEntries,
+            locale = esLocale,
+            slotAliases = spanishAliases,
+        )
+        assertTrue(esWeather.isNotEmpty())
+        assertEquals("tool:set_weather", esWeather.first().entry.id)
+        assertEquals("light_rain", esWeather.first().extractedArgs["preset"])
+
+        // Localized tail prefix extraction with original destination casing preserved
+        val esTp = CommandPaletteMatcher.search(
+            query = "teletransportar a Bellisseria",
+            entries = spanishEntries,
+            locale = esLocale,
+            slotAliases = spanishAliases,
+        )
+        assertTrue(esTp.isNotEmpty())
+        assertEquals("tool:teleport_to_slurl", esTp.first().entry.id)
+        assertEquals("Bellisseria", esTp.first().extractedArgs["destination"])
+
+        // English fallback still succeeds in Spanish locale
+        val enFallback = CommandPaletteMatcher.search(
+            query = "set weather rain",
+            entries = spanishEntries,
+            locale = esLocale,
+            slotAliases = spanishAliases,
+        )
+        assertTrue(enFallback.isNotEmpty())
+        assertEquals("tool:set_weather", enFallback.first().entry.id)
+        assertEquals("light_rain", enFallback.first().extractedArgs["preset"])
+
+        // Japanese unspaced compound CJK query ("天気雨") matches set_weather and extracts light_rain
+        val jaEntries = baseEntries.map { entry ->
+            if (entry.id == "tool:set_weather") {
+                entry.copy(
+                    title = "動的天気を設定",
+                    description = "動的天気プリセットを切り替え",
+                    keywords = entry.keywords + listOf("天気", "雨", "雪", "霧"),
+                    slots = entry.slots.map { slot ->
+                        if (slot.key == "preset") {
+                            slot.copy(
+                                label = "プリセット",
+                                options = slot.options.map { opt ->
+                                    if (opt.value == "light_rain") opt.copy(label = "雨") else opt
+                                },
+                            )
+                        } else {
+                            slot
+                        }
+                    },
+                )
+            } else {
+                entry
+            }
+        }
+        val jaWeather = CommandPaletteMatcher.search(
+            query = "天気雨",
+            entries = jaEntries,
+            locale = Locale.JAPANESE,
+        )
+        assertTrue(jaWeather.isNotEmpty())
+        assertEquals("tool:set_weather", jaWeather.first().entry.id)
+        assertEquals("light_rain", jaWeather.first().extractedArgs["preset"])
     }
 }

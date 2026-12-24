@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -20,6 +21,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -911,6 +913,131 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun resolveDesktopMenuItemToggleSoundAppliesModeAwareDeduplication() {
+        val destinationBackedFloaterIds = listOf(
+            "chat",
+            "radar",
+            "map",
+            "parcel",
+            "objects",
+            "friends",
+            "inventory",
+            "outfits",
+            "transactions",
+            "mute_list",
+        )
+        val closedFloaters = defaultDesktopFloaters().map { it.copy(isOpen = false, isMinimized = false) }
+
+        for (floaterId in destinationBackedFloaterIds) {
+            val action = DesktopMenuAction.ToggleFloater(floaterId)
+
+            // Standard desktop mode: open is suppressed (null so TAB_SWITCH fires once), close emits TOGGLE_OFF
+            val standardSound = resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = false)
+            assertNotNull(
+                "Expected open-suppression lambda for $floaterId outside desktop floaters mode",
+                standardSound,
+            )
+            assertNull(
+                "Expected suppressed open cue for $floaterId outside desktop floaters mode",
+                standardSound!!.invoke(true),
+            )
+            assertEquals(
+                "Expected TOGGLE_OFF on close for $floaterId outside desktop floaters mode",
+                UiInteractionSound.TOGGLE_OFF,
+                standardSound.invoke(false),
+            )
+            assertNull(
+                "Expected keyboard open cue parity for $floaterId outside desktop floaters mode",
+                resolveDesktopMenuActionSound(action, closedFloaters, isDesktopFloatersMode = false),
+            )
+
+            // Desktop floaters mode: null delegates to Modifier.audioToggleable defaults (TOGGLE_ON / TOGGLE_OFF)
+            assertNull(
+                "Expected default audioToggleable cues for $floaterId in desktop floaters mode",
+                resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = true),
+            )
+            assertEquals(
+                "Expected keyboard TOGGLE_ON parity for $floaterId in desktop floaters mode",
+                UiInteractionSound.TOGGLE_ON,
+                resolveDesktopMenuActionSound(action, closedFloaters, isDesktopFloatersMode = true),
+            )
+        }
+
+        // Non-destination-backed floaters use default TOGGLE_ON / TOGGLE_OFF cues in both modes
+        val nonDestinationFloaterIds = defaultDesktopFloaters()
+            .map { it.id }
+            .filterNot { it in destinationBackedFloaterIds }
+        assertTrue(nonDestinationFloaterIds.isNotEmpty())
+        for (floaterId in nonDestinationFloaterIds) {
+            val action = DesktopMenuAction.ToggleFloater(floaterId)
+            assertNull(resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = false))
+            assertNull(resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = true))
+        }
+
+        // Non-ToggleFloater and null actions return null in both modes
+        val nonToggleActions = listOf<DesktopMenuAction?>(
+            null,
+            DesktopMenuAction.OpenOutfits,
+            DesktopMenuAction.ToggleWorldMap,
+            DesktopMenuAction.OpenParcel,
+            DesktopMenuAction.TakeSnapshot,
+        )
+        for (action in nonToggleActions) {
+            assertNull(resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = false))
+            assertNull(resolveDesktopMenuItemToggleSound(action, isDesktopFloatersMode = true))
+        }
+    }
+
+    @Test
+    fun resolveDesktopDockButtonSoundCoversAllDockButtonsAcrossBothModes() {
+        for (buttonId in DesktopDockButtonId.entries) {
+            when (buttonId) {
+                DesktopDockButtonId.INV,
+                DesktopDockButtonId.RADAR,
+                -> {
+                    // Standard desktop mode: open suppressed (null), close emits TOGGLE_OFF
+                    val standardSound = resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = false)
+                    assertNotNull("Expected open-suppression lambda for $buttonId outside floaters mode", standardSound)
+                    assertNull("Expected suppressed open cue for $buttonId outside floaters mode", standardSound!!.invoke(true))
+                    assertEquals(
+                        "Expected TOGGLE_OFF on close for $buttonId outside floaters mode",
+                        UiInteractionSound.TOGGLE_OFF,
+                        standardSound.invoke(false),
+                    )
+
+                    // Desktop floaters mode: null delegates to default TOGGLE_ON / TOGGLE_OFF
+                    assertNull(
+                        "Expected default audioToggleable cues for $buttonId in desktop floaters mode",
+                        resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = true),
+                    )
+                }
+
+                DesktopDockButtonId.MAP -> {
+                    // Direct destination action: suppressed in both modes for open and close
+                    for (floatersMode in listOf(false, true)) {
+                        val mapSound = resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = floatersMode)
+                        assertNotNull("Expected suppression lambda for MAP when floatersMode=$floatersMode", mapSound)
+                        assertNull(mapSound!!.invoke(true))
+                        assertNull(mapSound.invoke(false))
+                    }
+                }
+
+                else -> {
+                    // All other dock buttons use default Modifier.audioToggleable cues in both modes
+                    assertNull(
+                        "Expected default audioToggleable cues for $buttonId outside floaters mode",
+                        resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = false),
+                    )
+                    assertNull(
+                        "Expected default audioToggleable cues for $buttonId in desktop floaters mode",
+                        resolveDesktopDockButtonSound(buttonId, isDesktopFloatersMode = true),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun dispatchRootPreviewKeyEventEmitsAudioForPaneCycleAndShortcutsAndRespectsGuards() {
         val floaters = defaultDesktopFloaters().map { floater ->
             when (floater.id) {
@@ -1124,6 +1251,11 @@ class DesktopChromeModelTest {
                             assertNull("$barName/${pack.key} sharp bevel must omit flat border", policy.surfaceBorder)
                         }
 
+                        look.look.card == CardStyle.TONAL && look.panelBorder == null -> {
+                            assertFalse("$barName/${pack.key} borderless tonal must not use shader backdrop", policy.useShaderBackdrop)
+                            assertNull("$barName/${pack.key} borderless tonal must omit bar border", policy.surfaceBorder)
+                        }
+
                         else -> {
                             assertFalse("$barName/${pack.key} must not use shader backdrop", policy.useShaderBackdrop)
                             assertNotNull("$barName/${pack.key} must retain bar border", policy.surfaceBorder)
@@ -1179,13 +1311,15 @@ class DesktopChromeModelTest {
                 }
 
                 // 4, 5, 6. Expanded trigger, DesktopInlineChatInput, DesktopTaskbarWindowPill, DesktopTaskbarToggleButton
+                val activeTaskbarBorderWidth = resolveDesktopTaskbarControlBorderWidth(look, isActive = true)
+                val inactiveTaskbarBorderWidth = resolveDesktopTaskbarControlBorderWidth(look, isActive = false)
                 val controlCases = listOf(
                     "DesktopMenuBarTrigger(expanded)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = look.controlBorderWidth)),
                     "DesktopInlineChatInput" to (cs.surface to look.borderStroke(cs.outlineVariant)),
-                    "DesktopTaskbarWindowPill(active)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = true))),
-                    "DesktopTaskbarWindowPill(unfocused)" to (cs.surfaceContainerHigh to look.borderStroke(cs.outlineVariant, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = false))),
-                    "DesktopTaskbarToggleButton(active)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = true))),
-                    "DesktopTaskbarToggleButton(inactive)" to (cs.surfaceContainerHigh to look.borderStroke(cs.outlineVariant, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = false))),
+                    "DesktopTaskbarWindowPill(active)" to (cs.primaryContainer to activeTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.primary, width = it) }),
+                    "DesktopTaskbarWindowPill(unfocused)" to (cs.surfaceContainerHigh to inactiveTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.outlineVariant, width = it) }),
+                    "DesktopTaskbarToggleButton(active)" to (cs.primaryContainer to activeTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.primary, width = it) }),
+                    "DesktopTaskbarToggleButton(inactive)" to (cs.surfaceContainerHigh to inactiveTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.outlineVariant, width = it) }),
                 )
                 for ((controlName, pair) in controlCases) {
                     val (container, border) = pair
@@ -1342,6 +1476,201 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun desktopShortcutAndPaneCyclingGatingCombinesShellModalWorldOverlayAndTextFocus() {
+        assertFalse(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = false))
+        assertTrue(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = false))
+        assertTrue(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = true))
+        assertTrue(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = true))
+
+        val openGating = DesktopShortcutGatingState(
+            textInputFocused = false,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = false,
+        )
+        assertFalse(openGating.hasBlockingOverlay)
+
+        // When no modal, world overlay, or text field is active, Ctrl+Q, Ctrl+Shift+H, Ctrl+M, and Ctrl+K all fire.
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.Logout),
+            resolveShellPreviewShortcut(
+                key = Key.Q,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.TeleportHome),
+            resolveShellPreviewShortcut(
+                key = Key.H,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.ToggleWorldMap),
+            resolveShellPreviewShortcut(
+                key = Key.M,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+
+        val blockedStates = listOf(
+            DesktopShortcutGatingState(textInputFocused = true, hasOpenShellModal = false, hasOpenWorldOverlay = false),
+            DesktopShortcutGatingState(textInputFocused = false, hasOpenShellModal = true, hasOpenWorldOverlay = false),
+            DesktopShortcutGatingState(textInputFocused = false, hasOpenShellModal = false, hasOpenWorldOverlay = true),
+            DesktopShortcutGatingState(textInputFocused = false, hasOpenShellModal = true, hasOpenWorldOverlay = true),
+            DesktopShortcutGatingState(textInputFocused = true, hasOpenShellModal = true, hasOpenWorldOverlay = true),
+        )
+        for (blocked in blockedStates) {
+            assertNull(
+                "Ctrl+Q must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.Q,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+            assertNull(
+                "Ctrl+Shift+H must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.H,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = true,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+            assertNull(
+                "Ctrl+M must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.M,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+            assertNull(
+                "Ctrl+K must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun worldInputOverlaySyncKeepsMovementAndDesktopShortcutGatingAligned() {
+        val controller = app.linkpoint.viewer.input.WorldInputController(
+            app.linkpoint.viewer.input.InputConfig.DEFAULT,
+        )
+        controller.worldActive = true
+
+        // Opening a world overlay suppresses both 3D movement and desktop shortcuts.
+        controller.overlayOpen = true
+        assertFalse(controller.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
+        val overlayGating = DesktopShortcutGatingState(
+            textInputFocused = controller.textInputFocused,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = controller.overlayOpen,
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.Q,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = overlayGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = overlayGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+
+        // Closing the world overlay (or switching away from the world screen) restores shortcuts.
+        controller.overlayOpen = false
+        assertTrue(controller.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
+        val restoredGating = DesktopShortcutGatingState(
+            textInputFocused = controller.textInputFocused,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = controller.overlayOpen,
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.Logout),
+            resolveShellPreviewShortcut(
+                key = Key.Q,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = restoredGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = restoredGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+    }
+
+    @Test
     fun hasBlockingShortcutOverlayCombinesShellModalAndWorldOverlay() {
         assertFalse(hasBlockingShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = false))
         assertTrue(hasBlockingShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = false))
@@ -1438,9 +1767,10 @@ class DesktopChromeModelTest {
             Triple(Key.Q, false, DesktopMenuAction.Logout),
             Triple(Key.H, true, DesktopMenuAction.TeleportHome),
             Triple(Key.M, false, DesktopMenuAction.ToggleWorldMap),
+            Triple(Key.K, false, DesktopMenuAction.OpenCommandPalette),
         )
 
-        // All gates clear -> shortcuts resolve normally; Ctrl+K is not a DesktopMenuAction
+        // All gates clear -> shortcuts resolve normally
         for ((key, shift, expected) in expectedByChord) {
             assertEquals(
                 expected,
@@ -1454,16 +1784,6 @@ class DesktopChromeModelTest {
                 ),
             )
         }
-        assertNull(
-            resolveDesktopChromeFallbackShortcutAction(
-                desktopChrome = state,
-                key = Key.K,
-                type = KeyEventType.KeyDown,
-                isCtrlPressed = true,
-                isShiftPressed = false,
-                isAltPressed = false,
-            ),
-        )
 
         // Shell modal active -> suppressed
         shellModalOpen = true
@@ -1525,6 +1845,32 @@ class DesktopChromeModelTest {
                     isShiftPressed = shift,
                     isAltPressed = false,
                 ),
+            )
+        }
+    }
+
+    @Test
+    fun metroTaskbarControlsKeepControlBorderWidthAndRectangleFocusIndicatorAcrossPalettes() {
+        val metro = LayoutPacks.METRO
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, metro)
+            val lp = buildLinkpointExtraColors(palette, metro, cs)
+            val look = LookResolver.resolve(metro, cs, lp, palette.effects, palette.desktopAdaptation)
+
+            assertEquals(
+                "METRO/${palette.key} active taskbar border width must equal controlBorderWidth",
+                look.controlBorderWidth,
+                resolveDesktopTaskbarControlBorderWidth(look, isActive = true),
+            )
+            assertEquals(
+                "METRO/${palette.key} inactive taskbar border width must equal controlBorderWidth",
+                look.controlBorderWidth,
+                resolveDesktopTaskbarControlBorderWidth(look, isActive = false),
+            )
+            assertEquals(
+                "METRO/${palette.key} taskbar focus indicator must be RectangleShape",
+                RectangleShape,
+                resolveDesktopTaskbarFocusIndicatorShape(look),
             )
         }
     }

@@ -42,8 +42,6 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FindReplace
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1553,7 +1551,7 @@ private fun LslScriptEditorDialogContent(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = if (running) Icons.Filled.PlayArrow else Icons.Filled.Stop,
+                            imageVector = if (running) LinkpointIcons.Media.Play else Icons.Filled.Stop,
                             contentDescription = if (running) {
                                 stringResource(R.string.world_lsl_script_editor_running)
                             } else {
@@ -2305,7 +2303,7 @@ private fun LslScriptEditorDialogContent(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_reset_button"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                         Text(stringResource(R.string.world_lsl_script_editor_reset))
                     }
                 }
@@ -3782,8 +3780,9 @@ internal fun formatScriptLintDiagnostic(
             )
 
         is ScriptLintReason.WrongArgCount ->
-            context.getString(
-                R.string.world_lsl_script_editor_lint_wrong_arg_count,
+            context.resources.getQuantityString(
+                R.plurals.world_lsl_script_editor_lint_wrong_arg_count,
+                reason.expectedArgs,
                 reason.functionName,
                 reason.expectedArgs,
                 reason.actualArgs,

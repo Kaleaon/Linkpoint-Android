@@ -88,7 +88,11 @@ internal data class ArCoreFrameSnapshot(
     val avatarScale: Float,
     val cameraTextureWidth: Int = 0,
     val cameraTextureHeight: Int = 0,
-)
+) {
+    /** Generalized alias for spatial inspector callers. */
+    val subjectScale: Float
+        get() = avatarScale
+}
 
 /** Classification of exceptions thrown by ARCore `Session.update()`. */
 internal enum class ArCoreUpdateErrorDisposition {
@@ -113,9 +117,6 @@ internal sealed interface ArCoreFrameUpdateResult {
     /** Successful frame step with updated ARCore camera pose, projection, UVs, and tracking state. */
     data class Frame(val snapshot: ArCoreFrameSnapshot) : ArCoreFrameUpdateResult
 
-    /** Classified error result produced by [ArCoreUpdateErrorTracker]. */
-    data class Error(val message: String, val unrecoverable: Boolean) : ArCoreFrameUpdateResult
-
     /** Fatal or threshold-exceeded error requiring session teardown and CameraX fallback. */
     data class Failed(
         val message: String,
@@ -124,66 +125,16 @@ internal sealed interface ArCoreFrameUpdateResult {
 }
 
 /**
- * Classifies ARCore frame update exceptions and tracks consecutive transient failures so
- * unrecoverable or persistent faults surface cleanly to `onArCoreSessionError` instead of
- * leaving a black passthrough screen.
- */
-internal class ArCoreUpdateErrorTracker(
-    private val maxConsecutiveTransientErrors: Int = DEFAULT_MAX_CONSECUTIVE_ERRORS,
-) {
-    private var consecutiveErrors = 0
-
-    fun recordSuccess() {
-        consecutiveErrors = 0
-    }
-
-    fun reset() {
-        consecutiveErrors = 0
-    }
-
-    fun classifyFailure(err: Throwable): ArCoreFrameUpdateResult {
-        if (err is CancellationException) throw err
-        if (err is SessionPausedException) {
-            return ArCoreFrameUpdateResult.NotReady
-        }
-        val isTransient = err is NotYetAvailableException || err is DeadlineExceededException
-        val immediatelyUnrecoverable = !isTransient && (
-            err is MissingGlContextException ||
-                err is FatalException ||
-                err is CameraNotAvailableException ||
-                err is SecurityException ||
-                err is IllegalStateException
-            )
-        if (immediatelyUnrecoverable) {
-            consecutiveErrors = maxConsecutiveTransientErrors
-            val reason = err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
-            return ArCoreFrameUpdateResult.Error(
-                message = "ARCore frame update failed: $reason",
-                unrecoverable = true,
-            )
-        }
-        consecutiveErrors++
-        val reason = err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
-        return ArCoreFrameUpdateResult.Error(
-            message = "ARCore frame update failed: $reason",
-            unrecoverable = consecutiveErrors >= maxConsecutiveTransientErrors,
-        )
-    }
-
-    companion object {
-        internal const val DEFAULT_MAX_CONSECUTIVE_ERRORS = 5
-    }
-}
-
-/**
  * Manages an optional ARCore [Session] for rear-camera 6DoF surface anchoring and Environmental
- * HDR light estimation. All GL-dependent ARCore calls execute under [glContextScope] so they
- * work on both Vulkan and OpenGL ES Filament backends, and unrecoverable faults cleanly signal
- * fallback to 2D CameraX passthrough.
+ * HDR light estimation. All GL-dependent ARCore calls execute on the caller's offscreen EGL thread
+ * so they work on both Vulkan and OpenGL ES Filament backends, and unrecoverable faults cleanly
+ * signal fallback to 2D CameraX passthrough.
  */
 internal class ArCorePassthroughSession(
     private val context: Context,
-    private val glContextScope: ArCoreGlContextScope? = null,
+    private val minScale: Float = ArCoreCoordinateBridge.MIN_AVATAR_SCALE,
+    private val maxScale: Float = ArCoreCoordinateBridge.MAX_AVATAR_SCALE,
+    private val defaultAnchorDistanceMeters: Float = ArCoreCoordinateBridge.DEFAULT_ANCHOR_DISTANCE_METERS,
 ) {
     private var session: Session? = null
     private var resumed = false
@@ -221,8 +172,18 @@ internal class ArCorePassthroughSession(
 
     var anchorYawOffsetRad: Float = 0f
         private set
-    var avatarScale: Float = 1.0f
+    var subjectScale: Float = 1.0f
         private set
+
+    /** Backward-compatible alias for avatar photo booth callers. */
+    val avatarScale: Float
+        get() = subjectScale
+
+    private fun clampSessionScale(scale: Float): Float = if (scale.isFinite()) {
+        scale.coerceIn(minScale, maxScale)
+    } else {
+        1.0f
+    }
 
     val isAnchored: Boolean
         get() = activeAnchor != null
@@ -256,21 +217,13 @@ internal class ArCorePassthroughSession(
             if (existingSession != null) {
                 setLightEstimationEnabled(lightEstimationEnabled)
             }
-            val bindAndResume = {
-                if (cameraTextureId != boundTextureId) {
-                    activeSession.setCameraTextureName(cameraTextureId)
-                    boundTextureId = cameraTextureId
-                }
-                if (!resumed) {
-                    activeSession.resume()
-                    resumed = true
-                }
+            if (cameraTextureId != boundTextureId) {
+                activeSession.setCameraTextureName(cameraTextureId)
+                boundTextureId = cameraTextureId
             }
-            val scope = glContextScope
-            if (scope != null) {
-                scope.withContextCurrent(bindAndResume)
-            } else {
-                bindAndResume()
+            if (!resumed) {
+                activeSession.resume()
+                resumed = true
             }
             consecutiveTransientErrors = 0
             null
@@ -369,14 +322,19 @@ internal class ArCorePassthroughSession(
         anchorYawOffsetRad += deltaYawRad
     }
 
-    /** Scale the anchored avatar via two-finger pinch ratio. */
+    /** Scale the anchored subject via two-finger pinch ratio. */
     fun scaleAnchor(pinchRatio: Float) {
         if (!pinchRatio.isFinite() || pinchRatio <= 0f) return
-        avatarScale = ArCoreCoordinateBridge.clampScale(avatarScale * pinchRatio)
+        subjectScale = clampSessionScale(subjectScale * pinchRatio)
     }
 
-    /** Detach the current surface anchor and reset scale/yaw so the user can re-place the avatar. */
-    fun resetAnchor() {
+    /** Set the anchored subject scale directly (e.g., when switching Tabletop / 1:1 presets). */
+    fun setSubjectScale(scale: Float) {
+        subjectScale = clampSessionScale(scale)
+    }
+
+    /** Detach the current surface anchor and reset yaw/scale so the user can re-place the subject. */
+    fun resetAnchor(defaultScale: Float = 1.0f) {
         try {
             activeAnchor?.detach()
         } catch (_: Throwable) {
@@ -384,7 +342,7 @@ internal class ArCorePassthroughSession(
         }
         activeAnchor = null
         anchorYawOffsetRad = 0f
-        avatarScale = 1.0f
+        subjectScale = clampSessionScale(defaultScale)
     }
 
     /** Reset HDR light smoothing state when toggling Live Light Match. */
@@ -421,8 +379,10 @@ internal class ArCorePassthroughSession(
 
     /**
      * Step ARCore once per Filament render frame while the offscreen EGL context is current.
-     * Returns [ArCoreFrameUpdateResult.NotReady] if paused/not ready, [ArCoreFrameUpdateResult.Frame]
-     * on success, or [ArCoreFrameUpdateResult.Error] when an update fault occurs.
+     * Returns [ArCoreFrameUpdateResult.NotReady] if paused/not ready,
+     * [ArCoreFrameUpdateResult.TransientSkip] for transient camera-not-ready faults below threshold,
+     * [ArCoreFrameUpdateResult.Frame] on success, or [ArCoreFrameUpdateResult.Failed] when a fatal
+     * or threshold-exceeded update fault occurs.
      */
     fun updateFrame(
         near: Float,
@@ -437,12 +397,7 @@ internal class ArCorePassthroughSession(
             onConsecutiveTransientErrorsChanged = { consecutiveTransientErrors = it },
             onFailureClose = ::close,
         ) {
-            val scope = glContextScope
-            val frame = if (scope != null) {
-                scope.withContextCurrent { activeSession.update() }
-            } else {
-                activeSession.update()
-            }
+            val frame = activeSession.update()
             lastFrame = frame
             val arCamera = frame.camera
             val texDims = runCatching { arCamera.textureIntrinsics.imageDimensions }.getOrNull()
@@ -477,7 +432,10 @@ internal class ArCorePassthroughSession(
             if (anchorValid) {
                 currentAnchor.pose.toMatrix(anchorMatrixAr, 0)
             } else {
-                val defaultAnchor = ArCoreCoordinateBridge.buildDefaultAnchorInFrontOfCamera(cameraMatrixAr)
+                val defaultAnchor = ArCoreCoordinateBridge.buildDefaultAnchorInFrontOfCamera(
+                    cameraMatrixAr = cameraMatrixAr,
+                    distanceMeters = defaultAnchorDistanceMeters,
+                )
                 defaultAnchor.copyInto(anchorMatrixAr)
             }
 
@@ -521,7 +479,7 @@ internal class ArCorePassthroughSession(
                 transformedUvCoords = if (hasValidUvs) uvArray.copyOf() else null,
                 lightEstimate = hdrEstimate,
                 anchorYawOffsetRad = anchorYawOffsetRad,
-                avatarScale = avatarScale,
+                avatarScale = subjectScale,
                 cameraTextureWidth = camTexW,
                 cameraTextureHeight = camTexH,
             )

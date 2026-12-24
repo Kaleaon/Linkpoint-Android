@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -10,12 +11,20 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -24,9 +33,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -45,6 +57,10 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,6 +76,7 @@ import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopDockAlignment
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -83,6 +100,7 @@ import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.DesktopStatusActionButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarToggleButton
 import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -99,6 +117,7 @@ import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
+import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
 
@@ -154,15 +173,140 @@ internal fun resolveDesktopTaskbarWidthCaps(
     )
 }
 
+private val DESKTOP_FROSTED_CAPSULE_RADIUS: Dp = 999.dp
+
+private fun Modifier.consumeDesktopOverlayPointers(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            event.changes.forEach { change ->
+                if (!change.isConsumed) change.consume()
+            }
+            if (event.changes.none { it.pressed }) break
+        }
+    }
+}
+
 /**
  * Dedicated desktop workspace shell pairing the 32dp [DesktopMenuBar] and 40dp [DesktopTaskbar]
  * (72dp total vertical chrome) around the 3D world and desktop floaters.
+ *
+ * Under [SurfaceTreatment.FROSTED], renders the menu bar and taskbar as floating frosted capsule
+ * overlays over full-bleed content while reporting [LocalShellOverlayInsets] and
+ * [LocalShellTopOverlayInsetReporter] (mirroring [LiquidGlassShell]). Non-frosted packs retain
+ * [ShellScaffoldFrame].
  */
 @Composable
 internal fun DesktopWorkspaceShell(
     state: ShellChromeState,
     content: @Composable () -> Unit,
 ) {
+    if (state.look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+        val cs = MaterialTheme.colorScheme
+        val density = LocalDensity.current
+        val isWorldDestination = state.selectedDestination == NavDestination.WORLD
+
+        var topBarHeightPx by remember { mutableIntStateOf(0) }
+        var bottomBarHeightPx by remember { mutableIntStateOf(0) }
+        val topOverlayInsetDp = with(density) { topBarHeightPx.toDp() }
+        val bottomOverlayInsetDp = with(density) { bottomBarHeightPx.toDp() }
+
+        val topInsetReporter = LocalShellTopOverlayInsetReporter.current
+        DisposableEffect(topInsetReporter, topOverlayInsetDp) {
+            topInsetReporter?.invoke(topOverlayInsetDp)
+            onDispose {
+                topInsetReporter?.invoke(0.dp)
+            }
+        }
+
+        val overlayInsets = remember(topOverlayInsetDp, bottomOverlayInsetDp) {
+            PaddingValues(
+                top = topOverlayInsetDp,
+                bottom = bottomOverlayInsetDp,
+            )
+        }
+
+        var coveredSafeAreaSides: WindowInsetsSides? = null
+        if (topOverlayInsetDp > 0.dp) {
+            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+        }
+        if (bottomOverlayInsetDp > 0.dp) {
+            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+        }
+        val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
+
+        var uncoveredSafeAreaSides: WindowInsetsSides = WindowInsetsSides.Horizontal
+        if (topOverlayInsetDp <= 0.dp) {
+            uncoveredSafeAreaSides += WindowInsetsSides.Top
+        }
+        if (bottomOverlayInsetDp <= 0.dp) {
+            uncoveredSafeAreaSides += WindowInsetsSides.Bottom
+        }
+        val uncoveredSafeAreaInsets = safeAreaChromeInsets().only(uncoveredSafeAreaSides)
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("desktop_workspace_frosted_shell"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (!isWorldDestination) {
+                            Modifier
+                                .background(cs.background)
+                                .windowInsetsPadding(uncoveredSafeAreaInsets)
+                                .consumeWindowInsets(uncoveredSafeAreaInsets)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .imePadding()
+                    .then(
+                        if (coveredSafeAreaInsets != null) {
+                            Modifier.consumeWindowInsets(coveredSafeAreaInsets)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+                    content()
+                }
+            }
+
+            val snackbarWindowInsets = safeSnackbarInsets()
+                .only(WindowInsetsSides.Bottom)
+                .union(WindowInsets(bottom = bottomOverlayInsetDp))
+                .union(safeAreaChromeInsets().only(WindowInsetsSides.Horizontal))
+            LinkpointSnackbarHost(
+                hostState = state.snack,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                windowInsets = snackbarWindowInsets,
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { topBarHeightPx = it.height },
+            ) {
+                DesktopMenuBar(state = state)
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { bottomBarHeightPx = it.height },
+            ) {
+                DesktopTaskbar(state = state)
+            }
+        }
+        return
+    }
+
     ShellScaffoldFrame(
         state = state,
         hideBottomBarOnWide = false,
@@ -181,15 +325,16 @@ internal fun DesktopWorkspaceShell(
 /**
  * Resolves the bar border for [DesktopMenuBar] and [DesktopTaskbar].
  * Omits the flat border under sharp retro [SurfaceTreatment.BEVEL] packs (`WIN95_CLASSIC`,
- * `WINAMP_CLASSIC`) so the 0dp 3D bevel frame remains unobstructed; otherwise prefers the
- * contrast-verified [ResolvedLook.panelBorder] and falls back to [ResolvedLook.borderStroke]
- * when a layout pack defines no panel border.
+ * `WINAMP_CLASSIC`) so the 0dp 3D bevel frame remains unobstructed, and under borderless
+ * [CardStyle.TONAL] packs (`M3_EXPRESSIVE`) whose [ResolvedLook.panelBorder] is `null`;
+ * otherwise prefers the contrast-verified [ResolvedLook.panelBorder] and falls back to
+ * [ResolvedLook.borderStroke] when a non-tonal layout pack defines no panel border.
  */
 internal fun resolveDesktopBarBorder(
     look: ResolvedLook,
     fallbackColor: Color,
     isSharpBevel: Boolean = LookResolver.isSharpBevel(LayoutPacks.byKey(look.layoutKey)),
-): BorderStroke? = if (isSharpBevel) {
+): BorderStroke? = if (isSharpBevel || (look.look.card == CardStyle.TONAL && look.panelBorder == null)) {
     null
 } else {
     look.panelBorder ?: look.borderStroke(fallbackColor)
@@ -262,13 +407,15 @@ internal fun DesktopMenuBar(
     )
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
+    val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val useFrostedGlass = isFrosted && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val triggerMinHeight = if (isGlossTreatment) {
         (menuBarChrome.height - 4.dp).coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
     } else {
         28.dp
     }
-    val barContainerColor = if (isGlossTreatment) {
+    val barContainerColor = if (isGlossTreatment || useFrostedGlass) {
         cs.surfaceContainerHigh
     } else {
         cs.surfaceContainer
@@ -278,6 +425,9 @@ internal fun DesktopMenuBar(
     } else {
         null
     }
+    val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
     val baseBarColors = resolveDesktopBarForegroundColors(
         surfaceTreatment = state.look.surfaceTreatment,
         barContainerColor = barContainerColor,
@@ -285,6 +435,11 @@ internal fun DesktopMenuBar(
         specularHighlight = lp.specularHighlight,
         isLight = lp.isLight,
         glassEnabled = glassEnabled,
+        frostedAlpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
+        frostedRefractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+        paletteOverlayColor = overlayColor,
+        paletteOverlayOpacity = overlayOpacity,
+        paletteOverlayBlendMode = overlayBlendMode,
     )
     val barColors = if (aquaMenuColors != null) {
         baseBarColors.copy(
@@ -295,32 +450,58 @@ internal fun DesktopMenuBar(
     } else {
         baseBarColors
     }
-    val barBorder = if (isGloss) {
+    val barBorder = if (isGloss || useFrostedGlass) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
     }
-    ThemedSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = menuBarChrome.height)
-            .then(if (isAquaPorcelain) Modifier.macAquaPinstripe() else Modifier)
-            .testTag("desktop_menu_bar"),
-        shape = RectangleShape,
-        containerColor = if (isAquaPorcelain) Color.Transparent else barContainerColor,
-        contentColor = barColors.primaryText,
-        border = barBorder,
-        useDefaultBorder = false,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        applySurfaceTreatment = !isAquaPorcelain,
-    ) {
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeElevation = resolveShellChromeElevation(
+        shadowPolicy = state.look.shadowPolicy,
+        cardElevation = state.look.cardElevation,
+        surfaceTreatment = state.look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
+    val barShape = if (isFrosted) RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS) else RectangleShape
+    val frostedMargin = state.layout.spacingUnit
+    val menuBarSurfaceModifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = menuBarChrome.height)
+        .then(
+            when {
+                useFrostedGlass ->
+                    Modifier
+                        .shadow(chromeElevation, barShape)
+                        .themedLiquidGlass(
+                            cornerRadius = DESKTOP_FROSTED_CAPSULE_RADIUS,
+                            alpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                            tintOverride = barContainerColor,
+                            rimWidth = chromeRuleWidth,
+                        )
+                        .clip(barShape)
+                        .consumeDesktopOverlayPointers()
+
+                isFrosted ->
+                    Modifier
+                        .clip(barShape)
+                        .consumeDesktopOverlayPointers()
+
+                isAquaPorcelain -> Modifier.macAquaPinstripe()
+
+                else -> Modifier
+            },
+        )
+        .testTag("desktop_menu_bar")
+    val menuBarContentColor = barColors.primaryText
+    val menuBarContainerColor = if (isAquaPorcelain || useFrostedGlass) Color.Transparent else barContainerColor
+    val menuBarContent: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .safeTopBarPadding()
+                .then(if (isFrosted) Modifier else Modifier.safeTopBarPadding())
                 .heightIn(min = menuBarChrome.height)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = if (isFrosted) 10.dp else 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -337,6 +518,40 @@ internal fun DesktopMenuBar(
                 barColors = barColors,
             )
         }
+    }
+    if (isFrosted) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .safeTopBarPadding()
+                .padding(start = frostedMargin, end = frostedMargin, top = 4.dp, bottom = 2.dp),
+        ) {
+            ThemedSurface(
+                modifier = menuBarSurfaceModifier,
+                shape = barShape,
+                containerColor = menuBarContainerColor,
+                contentColor = menuBarContentColor,
+                border = barBorder,
+                useDefaultBorder = false,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                applySurfaceTreatment = false,
+                content = menuBarContent,
+            )
+        }
+    } else {
+        ThemedSurface(
+            modifier = modifier.then(menuBarSurfaceModifier),
+            shape = barShape,
+            containerColor = menuBarContainerColor,
+            contentColor = menuBarContentColor,
+            border = barBorder,
+            useDefaultBorder = false,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            applySurfaceTreatment = !isAquaPorcelain,
+            content = menuBarContent,
+        )
     }
 }
 
@@ -502,7 +717,7 @@ internal fun DesktopMenuButtonsRow(
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
                         .then(
                             if (isSharpBevel) {
-                                Modifier.bevel3DFrame(sunken = false)
+                                Modifier
                             } else {
                                 Modifier.desktopShadow(
                                     spec = menuBarChrome.dropdownShadow,
@@ -559,6 +774,11 @@ internal fun DesktopMenuButtonsRow(
                                             navState,
                                             restoreFocus = false,
                                         )
+                                        resolveDesktopMenuActionSound(
+                                            action = shortcut,
+                                            floaters = desktopChrome.floaters,
+                                            isDesktopFloatersMode = isDesktopFloatersMode,
+                                        )?.let(performUiAudio)
                                         dispatchAction(shortcut)
                                         true
                                     } else {
@@ -593,19 +813,10 @@ internal fun DesktopMenuButtonsRow(
 
                                 else -> UiInteractionSound.BUTTON_TAP
                             }
-                            val itemToggleSound: ((Boolean) -> UiInteractionSound?)? =
-                                when (val action = item.action) {
-                                    is DesktopMenuAction.ToggleFloater ->
-                                        if (isDestinationBackedDesktopFloater(action.floaterId)) {
-                                            { nextValue ->
-                                                if (nextValue) null else UiInteractionSound.TOGGLE_OFF
-                                            }
-                                        } else {
-                                            null
-                                        }
-
-                                    else -> null
-                                }
+                            val itemToggleSound = resolveDesktopMenuItemToggleSound(
+                                action = item.action,
+                                isDesktopFloatersMode = isDesktopFloatersMode,
+                            )
                             DesktopDropdownMenuItemRow(
                                 id = item.id,
                                 label = item.labelRes?.let { stringResource(it) }.orEmpty(),
@@ -784,7 +995,10 @@ internal fun DesktopTaskbar(
     }
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
+    val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val useFrostedGlass = isFrosted && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+    val isFloatingDock = isAquaPorcelain || isFrosted
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
     val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
     val taskbarMinHeight = if (isWin95Classic) {
@@ -794,9 +1008,12 @@ internal fun DesktopTaskbar(
     }
     val barContainerColor = when {
         isSharpBevel -> cs.surface
-        isGlossTreatment || isAquaPorcelain -> cs.surfaceContainerHigh
+        isGlossTreatment || isAquaPorcelain || useFrostedGlass -> cs.surfaceContainerHigh
         else -> cs.surfaceContainer
     }
+    val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
     val barColors = resolveDesktopBarForegroundColors(
         surfaceTreatment = state.look.surfaceTreatment,
         barContainerColor = barContainerColor,
@@ -804,29 +1021,45 @@ internal fun DesktopTaskbar(
         specularHighlight = lp.specularHighlight,
         isLight = lp.isLight,
         glassEnabled = glassEnabled,
+        frostedAlpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+        frostedRefractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+        paletteOverlayColor = overlayColor,
+        paletteOverlayOpacity = overlayOpacity,
+        paletteOverlayBlendMode = overlayBlendMode,
     )
-    val barBorder = if (isGloss) {
+    val barBorder = if (isGloss || useFrostedGlass) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
     }
-    val dockShape = if (isAquaPorcelain) RoundedCornerShape(state.layout.cornerLarge) else RectangleShape
-    val aquaDockHorizontalMargin = state.layout.spacingUnit
-    val aquaDockBottomMargin = (state.layout.spacingUnit * 0.67f).coerceAtLeast(6.dp)
-    val outerDockModifier = if (isAquaPorcelain) {
+    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeElevation = resolveShellChromeElevation(
+        shadowPolicy = state.look.shadowPolicy,
+        cardElevation = state.look.cardElevation,
+        surfaceTreatment = state.look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
+    val dockShape = when {
+        isFrosted -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
+        isAquaPorcelain -> RoundedCornerShape(state.layout.cornerLarge)
+        else -> RectangleShape
+    }
+    val floatingDockHorizontalMargin = state.layout.spacingUnit
+    val floatingDockBottomMargin = (state.layout.spacingUnit * 0.67f).coerceAtLeast(6.dp)
+    val outerDockModifier = if (isFloatingDock) {
         modifier
             .fillMaxWidth()
             .safeBottomBarOrImePadding()
             .padding(
-                start = aquaDockHorizontalMargin,
-                end = aquaDockHorizontalMargin,
+                start = floatingDockHorizontalMargin,
+                end = floatingDockHorizontalMargin,
                 top = 2.dp,
-                bottom = aquaDockBottomMargin,
+                bottom = floatingDockBottomMargin,
             )
     } else {
         modifier.fillMaxWidth()
     }
-    val innerContentModifier = if (isAquaPorcelain) {
+    val innerContentModifier = if (isFloatingDock) {
         Modifier.fillMaxWidth()
     } else {
         Modifier
@@ -834,24 +1067,47 @@ internal fun DesktopTaskbar(
             .safeBottomBarOrImePadding()
     }
     val taskbarShadowElevation = if (isAquaPorcelain) state.look.cardElevation else 0.dp
-    val controlShape = if (isAquaPorcelain) LookResolver.buttonShapeFor(state.layout) else taskbarChrome.buttonShape
-    val quickChatShape = if (isAquaPorcelain) LookResolver.buttonShapeFor(state.layout) else taskbarChrome.quickChatShape
+    val controlShape = when {
+        isFrosted -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
+        isAquaPorcelain -> LookResolver.buttonShapeFor(state.layout)
+        else -> taskbarChrome.buttonShape
+    }
+    val quickChatShape = when {
+        isFrosted -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
+        isAquaPorcelain -> LookResolver.buttonShapeFor(state.layout)
+        else -> taskbarChrome.quickChatShape
+    }
     val taskbarSurfaceModifier = Modifier
         .fillMaxWidth()
         .heightIn(min = taskbarMinHeight)
         .then(
-            if (isAquaPorcelain) {
-                Modifier.macAquaPorcelainSurface(cornerRadius = state.layout.cornerLarge)
-            } else {
-                Modifier
+            when {
+                useFrostedGlass ->
+                    Modifier
+                        .shadow(chromeElevation, dockShape)
+                        .themedLiquidGlass(
+                            cornerRadius = DESKTOP_FROSTED_CAPSULE_RADIUS,
+                            alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+                            tintOverride = barContainerColor,
+                            rimWidth = chromeRuleWidth,
+                        )
+                        .clip(dockShape)
+                        .consumeDesktopOverlayPointers()
+
+                isFrosted -> Modifier.clip(dockShape).consumeDesktopOverlayPointers()
+
+                isAquaPorcelain -> Modifier.macAquaPorcelainSurface(cornerRadius = state.layout.cornerLarge)
+
+                else -> Modifier
             },
         )
         .testTag("desktop_taskbar")
 
     DesktopTaskbarFrame(
-        isAquaPorcelain = isAquaPorcelain,
+        isFloatingDock = isFloatingDock,
         dockShape = dockShape,
-        containerColor = barContainerColor,
+        containerColor = if (useFrostedGlass) Color.Transparent else barContainerColor,
         contentColor = barColors.primaryText,
         border = barBorder,
         shadowElevation = taskbarShadowElevation,
@@ -1036,18 +1292,12 @@ internal fun DesktopTaskbar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = dockHorizontalArrangement,
                 ) {
+                    val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     desktop.dockButtons.forEach { btn ->
-                        val dockSound: ((Boolean) -> UiInteractionSound?)? = when (btn.id) {
-                            DesktopDockButtonId.INV,
-                            DesktopDockButtonId.RADAR,
-                            -> { nextValue ->
-                                if (nextValue) null else UiInteractionSound.TOGGLE_OFF
-                            }
-
-                            DesktopDockButtonId.MAP -> { _ -> null }
-
-                            else -> null
-                        }
+                        val dockSound = resolveDesktopDockButtonSound(
+                            buttonId = btn.id,
+                            isDesktopFloatersMode = isDesktopFloatersMode,
+                        )
                         DesktopTaskbarToggleButton(
                             accessibleLabel = stringResource(btn.id.contentDescriptionRes),
                             active = btn.active,
@@ -1083,7 +1333,7 @@ internal fun DesktopTaskbar(
 
 @Composable
 private fun DesktopTaskbarFrame(
-    isAquaPorcelain: Boolean,
+    isFloatingDock: Boolean,
     dockShape: Shape,
     containerColor: Color,
     contentColor: Color,
@@ -1093,7 +1343,7 @@ private fun DesktopTaskbarFrame(
     surfaceModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    if (isAquaPorcelain) {
+    if (isFloatingDock) {
         Box(modifier = modifier) {
             ThemedSurface(
                 modifier = surfaceModifier,
@@ -1140,6 +1390,57 @@ private fun isDestinationBackedDesktopFloater(floaterId: String): Boolean = when
     else -> false
 }
 
+internal fun shouldSuppressDesktopFloaterOpenSound(
+    floaterId: String,
+    isDesktopFloatersMode: Boolean,
+): Boolean = !isDesktopFloatersMode && isDestinationBackedDesktopFloater(floaterId)
+
+/**
+ * Resolves the [Modifier.audioToggleable] sound lambda for a View menu item in
+ * [DesktopMenuButtonsRow]. Returns `null` when default `TOGGLE_ON` / `TOGGLE_OFF` cues should
+ * play, and suppresses only the open cue when [shouldSuppressDesktopFloaterOpenSound] applies so
+ * destination routing emits a single [UiInteractionSound.TAB_SWITCH].
+ */
+internal fun resolveDesktopMenuItemToggleSound(
+    action: DesktopMenuAction?,
+    isDesktopFloatersMode: Boolean,
+): ((Boolean) -> UiInteractionSound?)? = when (action) {
+    is DesktopMenuAction.ToggleFloater ->
+        if (shouldSuppressDesktopFloaterOpenSound(action.floaterId, isDesktopFloatersMode)) {
+            { nextValue ->
+                if (nextValue) null else UiInteractionSound.TOGGLE_OFF
+            }
+        } else {
+            null
+        }
+
+    else -> null
+}
+
+/**
+ * Resolves the [Modifier.audioToggleable] sound lambda for a taskbar dock button in
+ * [DesktopTaskbar] from [resolveDesktopDockAction]. Direct destination actions (such as
+ * [DesktopDockButtonId.MAP]) remain suppressed in all modes, while destination-backed floater
+ * toggles (`INV`, `RADAR`) suppress their open cue only outside desktop floaters mode.
+ */
+internal fun resolveDesktopDockButtonSound(
+    buttonId: DesktopDockButtonId,
+    isDesktopFloatersMode: Boolean,
+): ((Boolean) -> UiInteractionSound?)? = when (val action = resolveDesktopDockAction(buttonId)) {
+    DesktopMenuAction.OpenOutfits,
+    DesktopMenuAction.ToggleWorldMap,
+    DesktopMenuAction.OpenParcel,
+    -> { _ -> null }
+
+    is DesktopMenuAction.ToggleFloater ->
+        resolveDesktopMenuItemToggleSound(
+            action = action,
+            isDesktopFloatersMode = isDesktopFloatersMode,
+        )
+
+    else -> null
+}
+
 /**
  * Resolves the semantic [UiInteractionSound] for a keyboard-invoked [DesktopMenuAction],
  * staying aligned with pointer deduplication rules so destination-backed actions routed through
@@ -1162,7 +1463,7 @@ internal fun resolveDesktopMenuActionSound(
             ?: false
         if (isCurrentlyOpen) {
             UiInteractionSound.TOGGLE_OFF
-        } else if (!isDesktopFloatersMode && isDestinationBackedDesktopFloater(action.floaterId)) {
+        } else if (shouldSuppressDesktopFloaterOpenSound(action.floaterId, isDesktopFloatersMode)) {
             null
         } else {
             UiInteractionSound.TOGGLE_ON
@@ -1338,12 +1639,22 @@ internal fun executeDesktopMenuAction(
             onPinWorldDestination = {},
         )
     },
+    onOpenMoreModal: ((String?) -> Unit)? = null,
 ) {
     val isConnected = session.state.value == ConnectionState.CONNECTED
-    when (action) {
-        DesktopMenuAction.UploadAsset -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+    fun openMoreSubscreen(moreScreen: String) {
+        if (isDesktopFloatersMode && onOpenMoreModal != null) {
+            onOpenMoreModal(moreScreen)
+        } else {
+            val _ = host.requestAppNavigation(
+                tab = "MORE",
+                moreScreen = moreScreen,
+                preserveReturnDestination = true,
+            )
         }
+    }
+    when (action) {
+        DesktopMenuAction.UploadAsset -> openMoreSubscreen("ASSET_UPLOAD")
 
         DesktopMenuAction.TakeSnapshot -> {
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "PHOTOTOOLS")
@@ -1353,7 +1664,11 @@ internal fun executeDesktopMenuAction(
             if (isDesktopFloatersMode) {
                 onOpenFloater("settings")
             } else {
-                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "SETTINGS")
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "SETTINGS",
+                    preserveReturnDestination = true,
+                )
             }
         }
 
@@ -1361,9 +1676,7 @@ internal fun executeDesktopMenuAction(
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "COMMAND_PALETTE")
         }
 
-        DesktopMenuAction.OpenAbout -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "HELP_GRID_STATUS")
-        }
+        DesktopMenuAction.OpenAbout -> openMoreSubscreen("HELP_GRID_STATUS")
 
         DesktopMenuAction.OpenAppearance -> onOpenAppearance()
 
@@ -1397,9 +1710,7 @@ internal fun executeDesktopMenuAction(
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "AO")
         }
 
-        DesktopMenuAction.OpenGestures -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "GESTURES")
-        }
+        DesktopMenuAction.OpenGestures -> openMoreSubscreen("GESTURES")
 
         is DesktopMenuAction.ToggleFloater -> onToggleFloater(action.floaterId)
 
@@ -1456,18 +1767,28 @@ internal fun executeDesktopMenuAction(
         }
 
         DesktopMenuAction.OpenAreaSearch -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "AREA_SEARCH")
+            if (isDesktopFloatersMode) {
+                onOpenFloater("objects")
+            } else {
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "AREA_SEARCH",
+                    preserveReturnDestination = true,
+                )
+            }
         }
 
-        DesktopMenuAction.ShowKeyboardShortcuts -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "CONTROLS")
-        }
+        DesktopMenuAction.ShowKeyboardShortcuts -> openMoreSubscreen("CONTROLS")
 
         DesktopMenuAction.OpenDiagnostics -> {
             if (isDesktopFloatersMode) {
                 onOpenFloater("diagnostics")
             } else {
-                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "DIAGNOSTICS")
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "DIAGNOSTICS",
+                    preserveReturnDestination = true,
+                )
             }
         }
 
@@ -1479,7 +1800,11 @@ internal fun executeDesktopMenuAction(
             if (isDesktopFloatersMode) {
                 onOpenFloater("cache")
             } else {
-                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "CACHE")
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "CACHE",
+                    preserveReturnDestination = true,
+                )
             }
         }
 

@@ -243,6 +243,11 @@
     <string name="commerce_linden_payment_error_object_not_payable">Questo oggetto ha disattivato tutte le opzioni di pagamento in L$.</string>
     <string name="commerce_linden_payment_error_rejected_locally">Pagamento rifiutato localmente.</string>
     <string name="commerce_linden_payment_error_self_transfer">Non puoi inviare L$ a te stesso.</string>
+    <string name="commerce_linden_payment_keypad_balance_subtitle">Saldo disponibile: %1$s</string>
+    <string name="commerce_linden_payment_keypad_subtitle">Inserisci un importo in Linden Dollar</string>
+    <string name="commerce_linden_payment_keypad_tap_hint">Tocca per aprire il tastierino L$</string>
+    <string name="commerce_linden_payment_keypad_title">Importo L$ personalizzato</string>
+    <string name="commerce_linden_payment_keypad_trigger_cd">Apri tastierino importo L$</string>
     <string name="commerce_linden_payment_modal_asset">Risorsa</string>
     <string name="commerce_linden_payment_modal_asset_type">Tipo risorsa</string>
     <string name="commerce_linden_payment_modal_asset_types">Tipi di risorsa</string>
@@ -554,6 +559,15 @@
     <string name="transactions_all_outflow">Spese totali</string>
     <string name="transactions_approx_usd_format">≈ $%1$s USD (circa)</string>
     <string name="transactions_budget_over_pill">Limite superato +%1$s</string>
+    <string name="transactions_buy_linden_custom_caption">Apri il tastierino per inserire qualsiasi importo L$</string>
+    <string name="transactions_buy_linden_custom_option">Importo L$ personalizzato</string>
+    <string name="transactions_buy_linden_handoff_note">Il checkout si apre nel browser sulla pagina ufficiale LindeX di Second Life.</string>
+    <string name="transactions_buy_linden_keypad_subtitle">Inserisci un importo L$ personalizzato per il checkout LindeX</string>
+    <string name="transactions_buy_linden_open_lindex">Apri LindeX</string>
+    <string name="transactions_buy_linden_package_caption">Pacchetto rapido LindeX</string>
+    <string name="transactions_buy_linden_subtitle">Scegli un pacchetto LindeX o inserisci un importo L$ personalizzato prima del checkout web.</string>
+    <string name="transactions_buy_linden_title">Acquista Linden Dollar</string>
+    <string name="transactions_buy_lindex_launched">Apertura del checkout LindeX per %1$s</string>
     <string name="transactions_clear_history">Cancella cronologia</string>
     <string name="transactions_clear_history_confirm">Cancella</string>
     <string name="transactions_clear_history_done">Registro L$ locale cancellato.</string>
@@ -701,6 +715,11 @@
         <item quantity="one">Caricato \"%1$s\" e aggiornato %2$d prim con l’UUID della texture del server.</item>
         <item quantity="many">Caricato \"%1$s\" e aggiornati %2$d prim con l’UUID della texture del server.</item>
         <item quantity="other">Caricato \"%1$s\" e aggiornati %2$d prim con l’UUID della texture del server.</item>
+    </plurals>
+    <plurals name="upload_local_texture_promotion_shortfall_status">
+        <item quantity="one">Caricato \"%1$s\", ma l’UUID della texture del server è stato inviato solo a %2$d dei %3$d prim collegati — gli altri non sono stati aggiornati nella griglia.</item>
+        <item quantity="many">Caricato \"%1$s\", ma l’UUID della texture del server è stato inviato solo a %2$d dei %3$d prim collegati — gli altri non sono stati aggiornati nella griglia.</item>
+        <item quantity="other">Caricato \"%1$s\", ma l’UUID della texture del server è stato inviato solo a %2$d dei %3$d prim collegati — gli altri non sono stati aggiornati nella griglia.</item>
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Registra clip audio</string>
