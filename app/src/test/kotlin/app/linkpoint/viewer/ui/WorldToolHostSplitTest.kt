@@ -68,9 +68,11 @@ class WorldToolHostSplitTest {
         )
         val modalTools = setOf(
             ActiveWorldTool.TOOLS_MENU,
+            ActiveWorldTool.COMMAND_PALETTE,
             ActiveWorldTool.VOICE_MIXER,
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
+            ActiveWorldTool.LSL_BRIDGE,
             ActiveWorldTool.AVATAR_HEALTH,
             ActiveWorldTool.GRIEF_GUARD_TRAY,
             ActiveWorldTool.GESTURES,
@@ -247,7 +249,11 @@ class WorldToolHostSplitTest {
             "TOOLS_MENU must delegate titled chrome to ThemedBottomSheet with closeTestTag",
             modalBlock.contains("world_tools_close_button") && modalBlock.contains("headerFocusRequester = activeDrawerFocusRequester"),
         )
-        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "GESTURES", "TARGET_PICKER")) {
+        val commandPaletteGate = "if (!showSnapshotPreview && activeTool == ActiveWorldTool.COMMAND_PALETTE)"
+        assertTrue("Command Palette must have its own modal branch", worldSrc.contains(commandPaletteGate))
+        val commandPaletteBlock = worldSrc.substringAfter(commandPaletteGate).substringBefore(modalGate)
+        assertTrue("Command Palette must mount its dedicated sheet", commandPaletteBlock.contains("WorldCommandPaletteSheet("))
+        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "LSL_BRIDGE", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY", "GESTURES", "TARGET_PICKER")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
         }
         for (dockedTool in listOf("QUICK_PREFS", "AO")) {
