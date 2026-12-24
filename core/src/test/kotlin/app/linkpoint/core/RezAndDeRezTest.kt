@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -2022,6 +2024,191 @@ class RezAndDeRezTest {
             assertTrue("Expected Lost and Found (type 16) to be fetched", lostAndFoundId in fetchedFolders)
             assertFalse("Objects (type 6) must not be fetched", objectsId in fetchedFolders)
         } finally {
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun restoreToWorldBlocksNoCopyOnSecondLifeByDefaultAndAllowsOnOpenSimWithReconcile() = runBlocking {
+        val sim = FakeSim()
+        val copyableId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000001")
+        val noCopyId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000002")
+        val trashedId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000003")
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch")).toByteArray(),
+                )
+
+                "https://sim.test/fetch" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to objectsId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to copyableId,
+                                            "parent_id" to objectsId,
+                                            "name" to "Skybridge Courtyard Gazebo",
+                                            "desc" to "Copyable build",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "asset_id" to UUID.fromString("bbbbbbbb-1111-4000-8000-000000000001"),
+                                            "permissions" to mapOf(
+                                                "base_mask" to 0x7FFFFFFF,
+                                                "owner_mask" to 0x0008E000, // copy + mod + transfer
+                                                "group_mask" to 0,
+                                                "everyone_mask" to 0,
+                                                "next_owner_mask" to 0x00082000,
+                                            ),
+                                        ),
+                                        mapOf(
+                                            "item_id" to noCopyId,
+                                            "parent_id" to objectsId,
+                                            "name" to "Artisan Sculpted Fountain",
+                                            "desc" to "No-copy build",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "asset_id" to UUID.fromString("bbbbbbbb-1111-4000-8000-000000000002"),
+                                            "permissions" to mapOf(
+                                                "base_mask" to 0x00084000,
+                                                "owner_mask" to 0x00084000, // no-copy (bit 0x8000 unset)
+                                                "group_mask" to 0,
+                                                "everyone_mask" to 0,
+                                                "next_owner_mask" to 0x00002000,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                                mapOf(
+                                    "folder_id" to trashId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to trashedId,
+                                            "parent_id" to trashId,
+                                            "name" to "Trashed Crate",
+                                            "desc" to "",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "asset_id" to UUID.fromString("bbbbbbbb-1111-4000-8000-000000000003"),
+                                            "permissions" to mapOf(
+                                                "base_mask" to 0x7FFFFFFF,
+                                                "owner_mask" to 0x0008E000,
+                                                "group_mask" to 0,
+                                                "everyone_mask" to 0,
+                                                "next_owner_mask" to 0x00082000,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val collectedNotices = CopyOnWriteArrayList<ViewerNotice>()
+        val noticeCollector = launch(start = CoroutineStart.UNDISPATCHED) {
+            session.notices.collect { collectedNotices.add(it) }
+        }
+        try {
+            session.setActiveGrid(Grid.AGNI)
+            val login = buildLogin(sim, "https://sim.test/seed")
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+            session.fetchInventoryFolder(objectsId)
+            session.fetchInventoryFolder(trashId)
+
+            val copyableItem = session.inventory.value.findItem(copyableId)!!
+            val noCopyItem = session.inventory.value.findItem(noCopyId)!!
+            val trashedItem = session.inventory.value.findItem(trashedId)!!
+
+            // 1. Second Life blocks no-copy restore by default and emits RestoreToWorldNoCopyBlocked
+            val slNoCopyRes = session.restoreInventoryItemToWorldResult(noCopyItem)
+            assertTrue("Expected Second Life no-copy restore to be blocked, got $slNoCopyRes", slNoCopyRes is OutfitActionResult.Failed)
+            yield()
+            assertTrue(
+                "Expected RestoreToWorldNoCopyBlocked notice",
+                collectedNotices.filterIsInstance<ViewerNotice.Error>().any {
+                    it.typedReason is SessionNoticeReason.RestoreToWorldNoCopyBlocked
+                },
+            )
+            assertEquals(0, sim.receivedPackets.count { it.first == Msg.RezRestoreToWorld })
+
+            // 2. Trashed items are never restored to world
+            val trashedRes = session.restoreInventoryItemToWorldResult(trashedItem)
+            assertTrue("Expected trashed item restore to fail, got $trashedRes", trashedRes is OutfitActionResult.Failed)
+            assertEquals(0, sim.receivedPackets.count { it.first == Msg.RezRestoreToWorld })
+
+            // 3. Copyable item restores cleanly on Second Life via RezRestoreToWorld (Low 425)
+            val slCopyRes = session.restoreInventoryItemToWorldResult(copyableItem)
+            assertTrue("Expected copyable restore to succeed, got $slCopyRes", slCopyRes is OutfitActionResult.Success)
+            val firstPacket = sim.awaitState(what = "1 RezRestoreToWorld packet") { f ->
+                f.receivedPackets.firstOrNull { it.first == Msg.RezRestoreToWorld }
+            }
+            val r = WireReader(firstPacket.second)
+            assertEquals(sim.agent, r.uuid())
+            assertEquals(UUID.fromString(login.sessionId), r.uuid())
+            assertEquals(copyableId, r.uuid())
+
+            // 4. Bulk restore on Second Life restores copyable and skips no-copy, reporting progress
+            sim.receivedPackets.clear()
+            val progressEvents = mutableListOf<Pair<Int, Int>>()
+            val bulkResult = session.restoreInventoryItemsToWorldResult(
+                items = listOf(copyableItem, noCopyItem),
+                onProgress = { done, total -> progressEvents.add(done to total) },
+            )
+            assertEquals(1, bulkResult.succeeded)
+            assertEquals(1, bulkResult.failed)
+            assertTrue(noCopyId in bulkResult.failedIds)
+            assertEquals(listOf(1 to 2, 2 to 2), progressEvents)
+            val _ = sim.awaitState(what = "1 bulk RezRestoreToWorld packet") { f ->
+                f.receivedPackets.firstOrNull { it.first == Msg.RezRestoreToWorld }
+            }
+            assertEquals(1, sim.receivedPackets.count { it.first == Msg.RezRestoreToWorld })
+
+            // 5. OpenSim allows no-copy restore, sends RezRestoreToWorld, and schedules no-copy reconcile
+            sim.receivedPackets.clear()
+            session.setActiveGrid(Grid.OSGRID)
+            val osNoCopyRes = session.restoreInventoryItemToWorldResult(noCopyItem)
+            assertTrue("Expected OpenSim no-copy restore to succeed, got $osNoCopyRes", osNoCopyRes is OutfitActionResult.Success)
+            val _ = sim.awaitState(what = "OpenSim no-copy RezRestoreToWorld packet") { f ->
+                f.receivedPackets.firstOrNull { it.first == Msg.RezRestoreToWorld }
+            }
+            assertTrue(
+                "Parent folder must be marked stale by scheduleNoCopyRezReconcile",
+                objectsId !in session.inventory.value.loaded,
+            )
+            // Duplicate in-flight no-copy restore is rejected while reconcile is pending
+            val dupRes = session.restoreInventoryItemToWorldResult(noCopyItem)
+            assertTrue("Expected duplicate in-flight no-copy restore to fail, got $dupRes", dupRes is OutfitActionResult.Failed)
+
+            // 6. Simulator AlertMessage (region mismatch / parcel permission) surfaces clearly
+            val alertText = "Unable to restore object to last position: you are not in the original region."
+            session.onAlertMessage(message = alertText, modal = false)
+            assertTrue(
+                "Expected simulator AlertMessage to surface in notifications",
+                session.notifications.value.any { it.body.contains("original region") },
+            )
+        } finally {
+            noticeCollector.cancel()
             try {
                 session.logout()
             } catch (_: Throwable) {

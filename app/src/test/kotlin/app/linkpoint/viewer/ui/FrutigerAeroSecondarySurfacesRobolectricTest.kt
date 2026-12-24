@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +26,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedTab
+import app.linkpoint.viewer.ui.components.ThemedTabRow
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -167,6 +174,169 @@ class FrutigerAeroSecondarySurfacesRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_map_sim_info_card").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("sim_info_region_name").assertIsDisplayed()
+    }
+
+    @Test
+    fun sharedControlsAttachAeroGlossOnlyForFrutigerAeroAndSurviveGlassDisabledFallback() {
+        var layout by mutableStateOf(LayoutPacks.FRUTIGER_AERO)
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.key == "aero" },
+                layout = layout,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Column {
+                        ThemedTabRow(
+                            selectedTabIndex = 0,
+                            modifier = Modifier.testTag("aero_tab_row"),
+                        ) {
+                            ThemedTab(
+                                selected = true,
+                                onClick = {},
+                                modifier = Modifier.testTag("aero_tab_selected"),
+                                text = { Text("Objects") },
+                            )
+                            ThemedTab(
+                                selected = false,
+                                onClick = {},
+                                modifier = Modifier.testTag("aero_tab_unselected"),
+                                text = { Text("Scripts") },
+                            )
+                        }
+                        ThemedTabRow(
+                            selectedTabIndex = 0,
+                            containerColor = Color.Transparent,
+                            modifier = Modifier.testTag("aero_tab_row_transparent"),
+                        ) {
+                            ThemedTab(
+                                selected = true,
+                                onClick = {},
+                                text = { Text("Transparent") },
+                            )
+                        }
+                        ThemedChip(
+                            onClick = {},
+                            selected = true,
+                            label = { Text("All") },
+                            modifier = Modifier.testTag("aero_chip_selected"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            selected = false,
+                            label = { Text("Scripted") },
+                            modifier = Modifier.testTag("aero_chip_unselected"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Assist") },
+                            modifier = Modifier.testTag("aero_chip_assist"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            selected = false,
+                            enabled = false,
+                            label = { Text("Disabled") },
+                            modifier = Modifier.testTag("aero_chip_disabled"),
+                        )
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            modifier = Modifier.testTag("aero_tonal_icon_enabled"),
+                        ) {
+                            Text("O")
+                        }
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.testTag("aero_tonal_icon_disabled"),
+                        ) {
+                            Text("X")
+                        }
+                    }
+                }
+            }
+        }
+
+        fun modifierNames(tag: String): List<String> = composeRule
+            .onNodeWithTag(tag, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier.javaClass.simpleName }
+
+        // Under FRUTIGER_AERO: enabled glossy controls attach ThemedFrutigerAeroGlossElement
+        for (tag in listOf(
+            "aero_tab_row",
+            "aero_tab_selected",
+            "aero_chip_selected",
+            "aero_chip_unselected",
+            "aero_chip_assist",
+            "aero_tonal_icon_enabled",
+        )) {
+            assertTrue(
+                "$tag must attach ThemedFrutigerAeroGlossElement under FRUTIGER_AERO (got ${modifierNames(tag)})",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
+
+        // Transparent tab row, unselected tab, and disabled controls must NOT attach gloss
+        for (tag in listOf(
+            "aero_tab_row_transparent",
+            "aero_tab_unselected",
+            "aero_chip_disabled",
+            "aero_tonal_icon_disabled",
+        )) {
+            assertFalse(
+                "$tag must not attach ThemedFrutigerAeroGlossElement (got ${modifierNames(tag)})",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
+
+        // Touch targets remain >= 48.dp
+        val _ = composeRule.onNodeWithTag("aero_tab_selected").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("aero_chip_selected").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("aero_tonal_icon_enabled")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // LocalGlassEffectsEnabled = false fallback renders cleanly with opaque fallback via ThemedFrutigerAeroGlossElement
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        for (tag in listOf(
+            "aero_tab_row",
+            "aero_tab_selected",
+            "aero_chip_selected",
+            "aero_chip_unselected",
+            "aero_chip_assist",
+            "aero_tonal_icon_enabled",
+        )) {
+            val _ = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
+            assertTrue(
+                "$tag must keep ThemedFrutigerAeroGlossElement for opaque resolveFrutigerAeroGlossBase fallback when glass is disabled",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
+
+        // Switching to LayoutPacks.DEFAULT removes ThemedFrutigerAeroGlossElement from all four controls
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            layout = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        for (tag in listOf(
+            "aero_tab_row",
+            "aero_tab_selected",
+            "aero_chip_selected",
+            "aero_chip_unselected",
+            "aero_chip_assist",
+            "aero_tonal_icon_enabled",
+        )) {
+            assertFalse(
+                "$tag must not attach ThemedFrutigerAeroGlossElement under LayoutPacks.DEFAULT",
+                "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
+            )
+        }
     }
 
     @Test
