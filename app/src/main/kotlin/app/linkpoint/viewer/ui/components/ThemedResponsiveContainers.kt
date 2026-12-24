@@ -170,7 +170,7 @@ fun ResponsiveLazyColumn(
     } else {
         baseContentPadding
     }
-    val resolvedVerticalArrangement = verticalArrangement ?: Arrangement.spacedBy(densityTokens.listSpacing)
+    val resolvedVerticalArrangement = verticalArrangement ?: Arrangement.spacedBy(look.cardStackSpacing)
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
         maxWidth = maxWidth,
         lookMeasure = look.measure,

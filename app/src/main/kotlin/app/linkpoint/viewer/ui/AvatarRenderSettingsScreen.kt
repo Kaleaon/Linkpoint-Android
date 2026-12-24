@@ -534,7 +534,7 @@ private fun AvatarRenderSegmentButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val containerColor = if (selected) accentColor.copy(alpha = 0.16f) else cs.surfaceContainerLow
-    val borderColor = if (selected) accentColor else cs.outlineVariant.copy(alpha = 0.6f)
+    val borderColor = if (selected) accentColor else cs.outlineVariant
     val textColor = if (selected) accentColor else cs.onSurfaceVariant
 
     val shape = MaterialTheme.shapes.small
