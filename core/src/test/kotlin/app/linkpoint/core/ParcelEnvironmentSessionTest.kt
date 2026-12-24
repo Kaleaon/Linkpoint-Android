@@ -8,6 +8,8 @@ import app.linkpoint.core.net.UrlConnectionHttp
 import kotlinx.coroutines.*
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Parcel environment, session level (design §6, W-4; session 215, split out
@@ -23,22 +25,32 @@ import org.junit.Test
 class ParcelEnvironmentSessionTest {
 
     @Test fun sessionFetchesRegionThenParcelEnvironment() = runBlocking {
-        MockGrid().start().use { grid ->
+        val releaseRegion = CountDownLatch(1)
+        MockGrid().apply {
+            parcelEnvironmentUsesRegion = true
+            beforeRegionEnvironmentReply = { check(releaseRegion.await(10, TimeUnit.SECONDS)) }
+        }.start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val result = LoginClient.login(http, LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "t"))
             val s = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            s.connect(result)
-            // The region environment arrives (the grid's day cycle replaces the estimate)…
-            val _ = s.environment.awaitStateValue(what = "region environment") { it.takeIf { e -> !e.estimated } }
-            // …and the ParcelProperties for the mock parcel (LocalID 3) re-fetches it for that parcel.
-            val _ = grid.awaitState(what = "parcel environment request") {
-                it.envQueries.takeIf { q -> q.contains(null) && q.contains("parcelid=3") }
+            try {
+                s.connect(result)
+                // The first ParcelProperties arrives while the region response is deliberately held.
+                val _ = s.parcel.awaitStateValue(what = "initial parcel properties") { it?.takeIf { parcel -> parcel.localId == 3 } }
+                releaseRegion.countDown()
+                // The region environment arrives (the grid's day cycle replaces the estimate)…
+                val _ = s.environment.awaitStateValue(what = "region environment") { it.takeIf { e -> !e.estimated } }
+                // …and the parcel stub cannot erase the successful region bootstrap.
+                val _ = grid.awaitState(what = "parcel environment request") {
+                    it.envQueries.takeIf { q -> q.contains(null) && q.contains("parcelid=3") }
+                }
+                assertEquals(listOf(null, "parcelid=3"), grid.envQueries.toList())
+            } finally {
+                releaseRegion.countDown()
+                s.logout()
+                scope.cancel()
             }
-            assertEquals(1, grid.envQueries.count { it == null })
-            assertEquals(1, grid.envQueries.count { it == "parcelid=3" })
-            s.logout()
-            scope.cancel()
         }
     }
 }

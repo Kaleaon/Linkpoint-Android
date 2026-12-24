@@ -4099,13 +4099,19 @@ class ViewerSession(
     /** One ExtEnvironment fetch per parcel id (plus one region fetch); reset on region change. */
     private val environmentTracker = ParcelEnvironmentTracker()
 
-    /** In-flight ExtEnvironment fetch; cancelled when a newer request supersedes it. */
+    /** Bootstrap region environment; a parcel with no override needs this fallback. */
+    private var regionEnvironmentJob: Job? = null
+
+    /** In-flight parcel fetch; cancelled when a newer parcel request supersedes it. */
     private var environmentJob: Job? = null
 
     /** Region generation for ExtEnvironment fetches; a fetch applies only to the region it was requested from. */
     private var environmentGeneration = 0
+    private var environmentParcelRequest = 0L
 
     private fun resetEnvironmentState() {
+        regionEnvironmentJob?.cancel()
+        regionEnvironmentJob = null
         environmentJob?.cancel()
         environmentJob = null
         environmentTracker.reset()
@@ -4236,12 +4242,21 @@ class ViewerSession(
         val _ = endpointPolicy.validateUrl(uploaderUrl, allowUnresolvedHost = true)
     }
 
-    private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
+    private suspend fun fetchEnvironmentOnce(
+        base: String,
+        parcelLocalId: Int?,
+        generation: Int,
+        parcelRequest: Long?,
+        retry: Boolean = false,
+    ) {
         val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(base)
         val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
         if (!r.ok) throw HttpStatusException(r.status, "ExtEnvironment answered HTTP ${r.status}")
-        if (generation == environmentGeneration) {
+        if (generation == environmentGeneration &&
+            (parcelRequest == null || parcelRequest == environmentParcelRequest) &&
+            (!retry || parcelLocalId != null || regionEnvironment === RegionEnvironment.FALLBACK)
+        ) {
             RegionEnvironment.fromLlsd(Llsd.parseXml(r.body).asLlsdMap())?.let {
                 regionEnvironment = it
                 // A fixed sky sticks: region/parcel fetches update the REGION slot
@@ -4255,11 +4270,18 @@ class ViewerSession(
     private fun requestEnvironment(parcelLocalId: Int?, envVersion: Int? = null) {
         val base = environmentBaseUrl ?: return
         if (!environmentTracker.shouldFetch(parcelLocalId, envVersion)) return
-        environmentJob?.cancel()
+        if (parcelLocalId == null) regionEnvironmentJob?.cancel() else environmentJob?.cancel()
         val generation = environmentGeneration
-        environmentJob = scope.launch {
+        val parcelRequest = if (parcelLocalId != null) ++environmentParcelRequest else null
+        val regionBootstrap = if (parcelLocalId != null) regionEnvironmentJob else null
+        val job = scope.launch {
+            // Preserve region initialization even if ParcelProperties arrives before
+            // the region GET starts. A parcel may only return an is_default stub.
+            regionBootstrap?.join()
+            if (generation != environmentGeneration) return@launch
+            if (parcelRequest != null && parcelRequest != environmentParcelRequest) return@launch
             try {
-                fetchEnvironmentOnce(base, parcelLocalId, generation)
+                fetchEnvironmentOnce(base, parcelLocalId, generation, parcelRequest)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: CapabilityGoneException) {
@@ -4267,7 +4289,7 @@ class ViewerSession(
                 // dead URL only files noise. Forget it (a later caps refresh installs
                 // a fresh one) and keep the fallback/fixed environment. Environment
                 // is optional — never disconnect over it alone.
-                if (environmentBaseUrl == base) environmentBaseUrl = null
+                if (generation == environmentGeneration && environmentBaseUrl == base) environmentBaseUrl = null
                 errorRecoveryManager?.logTelemetry(
                     "environment",
                     "ENV_FETCH_GONE",
@@ -4275,50 +4297,53 @@ class ViewerSession(
                 )
             } catch (e: HttpStatusException) {
                 if (e.isPermanentClientError) {
-                    if (environmentBaseUrl == base) environmentBaseUrl = null
+                    if (generation == environmentGeneration && environmentBaseUrl == base) environmentBaseUrl = null
                     errorRecoveryManager?.logTelemetry(
                         "environment",
                         "ENV_FETCH_GONE",
                         "ExtEnvironment unavailable (HTTP ${e.status}); keeping the current environment",
                     )
                 } else {
-                    enqueueEnvironmentRetry(base, parcelLocalId, generation)
+                    enqueueEnvironmentRetry(base, parcelLocalId, generation, parcelRequest)
                 }
             } catch (e: IllegalArgumentException) {
-                if (environmentBaseUrl == base) environmentBaseUrl = null
+                if (generation == environmentGeneration && environmentBaseUrl == base) environmentBaseUrl = null
                 errorRecoveryManager?.logTelemetry(
                     "environment",
                     "ENV_FETCH_BLOCKED",
                     "ExtEnvironment blocked by transport policy: ${e.message}",
                 )
             } catch (e: EndpointBlockedException) {
-                if (environmentBaseUrl == base) environmentBaseUrl = null
+                if (generation == environmentGeneration && environmentBaseUrl == base) environmentBaseUrl = null
                 errorRecoveryManager?.logTelemetry(
                     "environment",
                     "ENV_FETCH_BLOCKED",
                     "ExtEnvironment blocked by endpoint policy: ${e.message}",
                 )
             } catch (_: Exception) {
-                enqueueEnvironmentRetry(base, parcelLocalId, generation)
+                enqueueEnvironmentRetry(base, parcelLocalId, generation, parcelRequest)
             }
         }
+        if (parcelLocalId == null) regionEnvironmentJob = job else environmentJob = job
     }
 
-    private fun enqueueEnvironmentRetry(base: String, parcelLocalId: Int?, generation: Int) {
+    private fun enqueueEnvironmentRetry(base: String, parcelLocalId: Int?, generation: Int, parcelRequest: Long?) {
         errorRecoveryManager?.enqueueRetryAsync(
             category = "environment",
             code = "ENV_FETCH",
             description = "Refresh region environment",
             reportErrorOnFailure = false,
         ) {
-            if (generation == environmentGeneration && _state.value != ConnectionState.DISCONNECTED) {
+            if (generation == environmentGeneration && _state.value != ConnectionState.DISCONNECTED &&
+                (parcelRequest == null || parcelRequest == environmentParcelRequest)
+            ) {
                 try {
-                    fetchEnvironmentOnce(base, parcelLocalId, generation)
+                    fetchEnvironmentOnce(base, parcelLocalId, generation, parcelRequest, retry = true)
                 } catch (e: CapabilityGoneException) {
-                    if (environmentBaseUrl == base) environmentBaseUrl = null
+                    if (generation == environmentGeneration && environmentBaseUrl == base) environmentBaseUrl = null
                     throw e
                 } catch (e: HttpStatusException) {
-                    if (e.isPermanentClientError && environmentBaseUrl == base) {
+                    if (e.isPermanentClientError && generation == environmentGeneration && environmentBaseUrl == base) {
                         environmentBaseUrl = null
                     }
                     throw e
@@ -7705,7 +7730,10 @@ class ViewerSession(
             // the old region cannot overwrite the new one. The REGION slot resets
             // to the fallback; a fixed (LOCAL) environment is untouched — the
             // viewer's fixed sky sticks across region changes.
+            regionEnvironmentJob?.cancel()
+            regionEnvironmentJob = null
             environmentJob?.cancel()
+            environmentJob = null
             environmentTracker.reset()
             environmentGeneration++
             regionEnvironment = RegionEnvironment.FALLBACK
