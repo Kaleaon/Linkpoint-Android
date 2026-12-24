@@ -301,7 +301,7 @@
     <string name="experiences_refresh_cd">تحديث قائمة التجارب</string>
     <string name="experiences_retry">إعادة المحاولة</string>
     <string name="experiences_search_label">البحث بالاسم أو المالك أو UUID</string>
-    <string name="experiences_unsupported_body">لا تعلن هذه الشبكة عن AgentExperiences أو UpdateAgentExperiences. تجارب Second Life غير متوفرة في شبكات OpenSim والشبكات المحلية.</string>
+    <string name="experiences_unsupported_body">لا تعلن هذه الشبكة عن GetExperiences أو ExperiencePreferences. تجارب Second Life غير متوفرة في شبكات OpenSim والشبكات المحلية.</string>
     <string name="experiences_unsupported_title">التجارب غير مدعومة في هذه الشبكة</string>
     <string name="experiences_view_allowed">عرض المسموح بها</string>
     <string name="experiences_view_blocked">عرض المحظورة</string>

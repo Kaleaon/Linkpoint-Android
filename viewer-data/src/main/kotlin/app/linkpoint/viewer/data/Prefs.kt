@@ -629,6 +629,11 @@ class Prefs(
         get() = sp.getBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
         set(v) = sp.edit { putBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, v) }
 
+    /** Persisted toggle for Pocket 3D-Off mode (unmounts 3D viewport and pauses scene downloads). */
+    var pocketModeEnabled: Boolean
+        get() = sp.getBoolean(KEY_POCKET_MODE_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_POCKET_MODE_ENABLED, v) }
+
     /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
     var hideLookAtFromOthers: Boolean
         get() = sp.getBoolean(KEY_LOOKAT_HIDE_FROM_OTHERS, false)
@@ -872,6 +877,7 @@ class Prefs(
         private const val MIN_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 0
         private const val MAX_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 100_000
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
+        const val KEY_POCKET_MODE_ENABLED = "pocket_mode_enabled"
         const val KEY_LOOKAT_HIDE_FROM_OTHERS = "lookat_hide_from_others"
         const val KEY_LOOKAT_DONT_SEND_ANY = "lookat_dont_send_any"
         const val KEY_LOOKAT_SHOW_CROSSHAIRS = "lookat_show_crosshairs"
@@ -972,6 +978,10 @@ class Prefs(
         const val KEY_BUILD_GRID_DECIMAL_PRECISION = "build_grid_decimal_precision"
         const val KEY_BUILD_STRETCH_BOTH_SIDES = "build_stretch_both_sides"
         const val KEY_BUILD_STRETCH_TEXTURES = "build_stretch_textures"
+        const val KEY_BUILD_SELECT_OWNED_ONLY = "build_select_owned_only"
+        const val KEY_BUILD_SELECT_MOVABLE_ONLY = "build_select_movable_only"
+        const val KEY_BUILD_LIMIT_SELECT_DISTANCE = "build_limit_select_distance"
+        const val KEY_BUILD_MAX_SELECT_DISTANCE_METERS = "build_max_select_distance_meters"
         const val KEY_LSL_PREPROCESSOR_ENABLED = "lsl_preprocessor_enabled"
         const val KEY_LSL_PREPROC_OPTIMIZER = "lsl_preproc_optimizer"
         const val KEY_LSL_PREPROC_SWITCH = "lsl_preproc_switch"
