@@ -24,6 +24,7 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.PromotionDispatchStatus
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
@@ -31978,11 +31979,11 @@ class ViewerSession(
     fun promoteLocalTextureToServerAsset(
         localTextureId: UUID,
         serverAssetId: UUID,
-    ): Int {
+    ): PromotionDispatchStatus {
         val promotions = localTextures.promoteTexture(localTextureId, serverAssetId)
-        if (promotions.isEmpty()) return 0
+        if (promotions.isEmpty()) return PromotionDispatchStatus.of(boundPrims = 0, dispatchedPrims = 0)
         val byObject = promotions.groupBy { it.localId }
-        var updatedObjects = 0
+        var dispatchedObjects = 0
         for ((objLocalId, facePromotions) in byObject) {
             val obj = scene.get(objLocalId) ?: continue
             val te = obj.textures ?: TextureEntry(
@@ -32004,12 +32005,17 @@ class ViewerSession(
             val updatedTe = TextureEntry(default = nextDefault, faces = updatedFaces)
             if (_state.value == ConnectionState.CONNECTED && circuit != null) {
                 updateObjectTextureEntry(objLocalId, updatedTe)
+                dispatchedObjects += 1
             } else {
+                // Local-only preview update: not dispatched to the simulator, so it
+                // must not count toward a promoted-on-the-grid claim.
                 scene.updateObjectLocal(objLocalId) { it.copy(textures = updatedTe) }
             }
-            updatedObjects += 1
         }
-        return updatedObjects
+        return PromotionDispatchStatus.of(
+            boundPrims = byObject.size,
+            dispatchedPrims = dispatchedObjects,
+        )
     }
 
     /**
