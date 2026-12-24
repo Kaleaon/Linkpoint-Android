@@ -203,9 +203,13 @@ class DesktopCameraHudComposeRobolectricTest {
             assertEquals("Close button must remain clickable for ${pack.key}", index + 1, closeCount)
 
             if (pack == LayoutPacks.MAC_AQUA) {
-                val _ = composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true)
+                val _ = composeRule.onNodeWithTag("desktop_camera_hud_close_orb", useUnmergedTree = true)
                     .assertIsDisplayed()
+                composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true)
+                    .assertDoesNotExist()
             } else {
+                composeRule.onNodeWithTag("desktop_camera_hud_close_orb", useUnmergedTree = true)
+                    .assertDoesNotExist()
                 composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true)
                     .assertDoesNotExist()
             }

@@ -27,8 +27,9 @@
     <string name="auto_media_commute_briefing_reading_im">未読IM要約を読み上げ中</string>
     <string name="auto_media_commute_briefing_reading_local">未読ローカルチャット要約を読み上げ中</string>
     <string name="auto_media_commute_briefing_reading_redacted">プライバシー保護中 · 伏せ字ブリーフィング</string>
-    <string name="auto_media_commute_briefing_ready_many">未読の要約 %1$d 件</string>
-    <string name="auto_media_commute_briefing_ready_one">未読の要約 1 件</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="other">未読の要約 %1$d 件</item>
+    </plurals>
     <string name="auto_media_current_parcel">現在の区画</string>
     <string name="auto_media_custom_stream">カスタムストリーム</string>
     <string name="auto_media_custom_stream_empty">カスタムストリーム未設定</string>
