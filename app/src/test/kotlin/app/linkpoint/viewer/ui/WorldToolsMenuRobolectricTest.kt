@@ -97,6 +97,8 @@ class WorldToolsMenuRobolectricTest {
             "world_minimap_chip",
             "world_quick_touch_chip",
             "world_tools_target_picker_chip",
+            "world_tools_command_palette_chip",
+            "world_tools_complexity_xray_chip",
         )) {
             assertInCategory("world_tools_category_navigation_world", tag)
         }
@@ -407,6 +409,32 @@ class WorldToolsMenuRobolectricTest {
         }
     }
 
+    @Test
+    fun oneHandedOverflowCommandsTargetsAndArcXRayRouteFromToolsMenu() {
+        var selectedTool = ActiveWorldTool.TOOLS_MENU
+        var complexityXRayToggles = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(
+                        onSelectTool = { tool -> selectedTool = tool },
+                        onToggleComplexityXRay = { complexityXRayToggles++ },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_tools_command_palette_chip").performClick()
+        assertEquals(ActiveWorldTool.COMMAND_PALETTE, selectedTool)
+
+        val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip").performClick()
+        assertEquals(ActiveWorldTool.TARGET_PICKER, selectedTool)
+
+        val _ = composeRule.onNodeWithTag("world_tools_complexity_xray_chip").performClick()
+        assertEquals(1, complexityXRayToggles)
+    }
+
     @Composable
     private fun RenderDefaultToolsMenu(
         developerMode: Boolean = false,
@@ -415,6 +443,8 @@ class WorldToolsMenuRobolectricTest {
         onOpenCameraPresets: () -> Unit = {},
         onOpenWorldMap: () -> Unit = {},
         onOpenMoreDestination: (String) -> Unit = {},
+        complexityXRayEnabled: Boolean = false,
+        onToggleComplexityXRay: () -> Unit = {},
     ) {
         WorldToolsMenuSheetContent(
             avatarPoseEnabled = false,
@@ -454,6 +484,8 @@ class WorldToolsMenuRobolectricTest {
             onOpenFullTeleportHistory = {},
             onClose = {},
             onHapticChipTap = {},
+            complexityXRayEnabled = complexityXRayEnabled,
+            onToggleComplexityXRay = onToggleComplexityXRay,
         )
     }
 }
