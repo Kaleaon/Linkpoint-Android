@@ -1680,6 +1680,9 @@ class ViewerHost(
     private var studioLocalAssetStoreRef: StudioLocalAssetStore? = null
 
     @Volatile
+    private var studioBuildSyncManifestStoreRef: FileStudioBuildSyncManifestStore? = null
+
+    @Volatile
     private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
     @Volatile
@@ -1959,6 +1962,13 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     studioLocalAssetStoreRef?.reclaimOrphanTempBytes(bytesToFree) ?: PurgeResult()
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC,
+                purgePriority = 17,
+                bytesUsedProvider = { studioBuildSyncManifestStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { studioBuildSyncManifestStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -3341,7 +3351,7 @@ class ViewerHost(
         }
     val studioBuildSyncManifestStore = FileStudioBuildSyncManifestStore(
         rootDir = File(app.filesDir, "studio_build_sync"),
-    )
+    ).also { studioBuildSyncManifestStoreRef = it }
     internal var offlineOutboxGatewayOverride: OfflineOutboxSyncGateway? = null
     val pendingOutboxItems = MutableStateFlow<List<OfflineOutboxItem>>(emptyList())
     val outboxReviewBannerVisible = MutableStateFlow(false)
@@ -15041,6 +15051,7 @@ class ViewerHost(
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
                                     hopItineraryController.clearAccount(accountScope)
+                                    studioBuildSyncManifestStore.clearAccount(accountScope)
                                     cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                     offlineInventorySnapshotStore.clearAccount(accountScope)
                                 }
@@ -15085,6 +15096,10 @@ class ViewerHost(
                                 lindenLedger.clearGrid(removedCacheKey)
                                 landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
+                                studioBuildSyncManifestStore.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    studioBuildSyncManifestStore.clearAccount(accountScope)
+                                }
                                 hopItineraryController.clearGrid(removedCacheKey)
                                 for (accountScope in exclusiveScopesToPurge) {
                                     if (!HopItineraryStore.matchesGrid(accountScope, removedCacheKey)) {
@@ -17584,6 +17599,7 @@ class ViewerHost(
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
         hopItineraryController.clearAccount(removedScope)
+        studioBuildSyncManifestStore.clearAccount(removedScope)
         cancelPendingInventorySnapshotWritesForAccount(removedScope)
         offlineInventorySnapshotStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
