@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import java.nio.ByteBuffer
@@ -116,7 +117,9 @@ internal class GlesLegacyBumpCache(
             return uploaded
         }
         val usage = LegacySurfaceMaterial.luminanceBumpUsage(masked)
-        if (usage != null && diffuseTextureId != null && textures != null) {
+        if (usage != null && diffuseTextureId != null &&
+            !isDisallowedLuminanceBumpDiffuseId(diffuseTextureId) && textures != null
+        ) {
             val glesTex = textures.get(
                 id = diffuseTextureId,
                 highPriority = false,
@@ -252,6 +255,11 @@ internal class GlesLegacyBumpCache(
     }
 
     companion object {
+        internal fun isDisallowedLuminanceBumpDiffuseId(diffuseTextureId: UUID): Boolean =
+            (diffuseTextureId.mostSignificantBits == 0L && diffuseTextureId.leastSignificantBits == 0L) ||
+            AvatarTextureSlots.isBomSentinel(diffuseTextureId) ||
+            AvatarTextureSlots.isInvisibleTexture(diffuseTextureId)
+
         private fun sanitizeMaxAnisotropy(maxHardwareAnisotropy: Float): Float = if (maxHardwareAnisotropy.isFinite() &&
             maxHardwareAnisotropy >= GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         ) {
