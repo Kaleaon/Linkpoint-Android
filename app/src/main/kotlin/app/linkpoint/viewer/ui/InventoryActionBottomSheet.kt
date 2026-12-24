@@ -42,6 +42,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
@@ -96,6 +97,8 @@ internal fun InventoryActionBottomSheet(
     onRename: (InventoryTarget) -> Unit,
     onMove: (InventoryTarget) -> Unit,
     onCopy: (InventoryItem) -> Unit,
+    onCopyToSuitcase: (InventoryItem, UUID) -> Unit = { _, _ -> },
+    onMoveToSuitcase: (InventoryItem, UUID) -> Unit = { _, _ -> },
     onCopyToClipboard: (InventoryItem) -> Unit = {},
     onPasteIntoFolder: (InventoryFolder) -> Unit = {},
     onPasteLinkIntoFolder: (InventoryFolder) -> Unit = {},
@@ -122,6 +125,12 @@ internal fun InventoryActionBottomSheet(
 ) {
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
+    val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+    val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
+        gridCapabilityProfile.platform == GridPlatform.LOCAL
+    val suitcaseFolderId = remember(inv, isOpenSimGrid) {
+        if (isOpenSimGrid) inv.suitcaseFolderId() else null
+    }
     val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
@@ -1093,6 +1102,34 @@ internal fun InventoryActionBottomSheet(
                         isLibraryItem = inv.isLibraryItem(target.item),
                         onClick = { onCopy(target.item) },
                     )
+                }
+
+                if (
+                    isOpenSimGrid &&
+                    suitcaseFolderId != null &&
+                    target is InventoryTarget.Item &&
+                    !inv.isLibraryItem(target.item) &&
+                    !inv.isItemInSuitcase(target.item) &&
+                    target.item.hasExportPermission
+                ) {
+                    if (caps.canCopy) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_copy_to_suitcase)) },
+                            leadingContent = { Icon(LinkpointIcons.Inventory.Package, contentDescription = null) },
+                            modifier = Modifier
+                                .audioClickable(role = Role.Button) { onCopyToSuitcase(target.item, suitcaseFolderId) }
+                                .testTag("inventory_sheet_copy_to_suitcase"),
+                        )
+                    }
+                    if (caps.canMove) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.inventory_move_to_suitcase)) },
+                            leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
+                            modifier = Modifier
+                                .audioClickable(role = Role.Button) { onMoveToSuitcase(target.item, suitcaseFolderId) }
+                                .testTag("inventory_sheet_move_to_suitcase"),
+                        )
+                    }
                 }
 
                 if (caps.canCreateLink && target is InventoryTarget.Item) {
