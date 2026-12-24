@@ -468,7 +468,7 @@ fun QuickPrefsDrawer(
                 Modifier
                     .clip(constraintsShape)
                     .background(cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f), constraintsShape)
-                    .themedBorder(color = cs.primary.copy(alpha = 0.35f), shape = constraintsShape)
+                    .themedBorder(color = cs.primary, shape = constraintsShape)
             } else {
                 Modifier
             }.padding(horizontal = 10.dp, vertical = 2.dp)

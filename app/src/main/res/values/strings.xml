@@ -1472,6 +1472,39 @@
     </plurals>
     <string name="login_reconnect_generic">Reconnect</string>
     <string name="login_reconnect_region">Reconnect to %1$s</string>
+    <string name="lsl_bridge_channel_label">Bridge channel: %1$s</string>
+    <string name="lsl_bridge_copy_script">Copy LSL Bridge Script</string>
+    <string name="lsl_bridge_copy_script_copied">LSL bridge script copied to clipboard</string>
+    <string name="lsl_bridge_enable_summary_off">Disabled — Firestorm/Linkpoint bridge attachments will not auto-connect</string>
+    <string name="lsl_bridge_enable_summary_on">Auto-connects to worn Firestorm or Linkpoint LSL Bridge attachments on login</string>
+    <string name="lsl_bridge_enable_title">Enable LSL Client Bridge</string>
+    <string name="lsl_bridge_flight_assist_active_summary">Boost active above 200m (up to 4096m)</string>
+    <string name="lsl_bridge_flight_assist_rlva_blocked">Flight is restricted by RLVa (@fly=n)</string>
+    <string name="lsl_bridge_flight_assist_summary">Sustains flight above the 200m simulator ceiling up to 4096m</string>
+    <string name="lsl_bridge_flight_assist_title">Flight Assist (up to 4096m)</string>
+    <string name="lsl_bridge_hide_setup_guide">Hide Setup Guide</string>
+    <string name="lsl_bridge_movelock_active_summary">Avatar anchored against physical pushes</string>
+    <string name="lsl_bridge_movelock_autorelease_summary">Temporarily unlock while moving and re-lock when you stop</string>
+    <string name="lsl_bridge_movelock_autorelease_title">Auto-release on movement</string>
+    <string name="lsl_bridge_movelock_paused_summary">Temporarily released while moving</string>
+    <string name="lsl_bridge_movelock_summary">Anchors your avatar against physical griefing pushes</string>
+    <string name="lsl_bridge_movelock_title">MoveLock</string>
+    <string name="lsl_bridge_no_bridge_hint">No LSL bridge attachment responded. Wear an existing Firestorm LSL Bridge or follow the setup guide below.</string>
+    <string name="lsl_bridge_no_script_parcel_warning">Scripts are disabled on this parcel. Flight Assist and MoveLock are paused; standard flight still works.</string>
+    <string name="lsl_bridge_object_version_label">Attachment: %1$s (v%2$s)</string>
+    <string name="lsl_bridge_reconnect_button">Reconnect Bridge</string>
+    <string name="lsl_bridge_section_title">LSL Client Bridge (Firestorm-Compatible)</string>
+    <string name="lsl_bridge_setup_guide_body">1. If you already wear a Firestorm LSL Bridge, Linkpoint connects automatically on login.\n2. Otherwise, rez a small prim, create a New Script, paste the Linkpoint LSL Bridge script below, name the prim \"#Linkpoint LSL Bridge v1.0\", and wear it on any HUD or body point.\n3. Tap Reconnect Bridge to verify the handshake.</string>
+    <string name="lsl_bridge_setup_guide_title">Setup Guide &amp; Provisioning Script</string>
+    <string name="lsl_bridge_sheet_title">LSL Client Bridge</string>
+    <string name="lsl_bridge_show_setup_guide">Setup Guide &amp; LSL Script</string>
+    <string name="lsl_bridge_status_connected">Connected</string>
+    <string name="lsl_bridge_status_connecting">Connecting…</string>
+    <string name="lsl_bridge_status_disconnected">Disconnected</string>
+    <string name="lsl_bridge_status_unavailable">Unavailable</string>
+    <string name="lsl_bridge_status_unavailable_no_bridge">Unavailable — No bridge detected</string>
+    <string name="lsl_bridge_status_unavailable_no_script">Unavailable — No-script parcel</string>
+    <string name="lsl_bridge_status_unavailable_timeout">Unavailable — Handshake timed out</string>
     <string name="media_action_pause">Pause</string>
     <string name="media_action_play">Play</string>
     <string name="media_action_stop">Stop</string>
@@ -2566,5 +2599,7 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Read incoming chat, IMs, and prompts aloud</string>
     <string name="world_release_keys_cd">Release script-captured controls</string>
     <string name="world_release_keys_chip">Release Keys</string>
+    <string name="world_tools_lsl_bridge">LSL Bridge</string>
+    <string name="world_tools_lsl_bridge_active">Bridge On</string>
     <string name="world_traveller_fallback_name">Traveller</string>
 </resources>

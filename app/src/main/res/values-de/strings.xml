@@ -1884,7 +1884,7 @@
     <string name="pocket_mode_voice_ready">Sprache bereit</string>
     <string name="pocket_mode_voice_route_bluetooth">Bluetooth</string>
     <string name="pocket_mode_voice_route_earpiece">Hörer</string>
-    <string name="pocket_mode_voice_route_headset">Headset</string>
+    <string name="pocket_mode_voice_route_headset">Kopfhörer</string>
     <string name="pocket_mode_voice_route_hearing_aid">Hörgerät</string>
     <string name="pocket_mode_voice_route_speaker">Lautsprecher</string>
     <string name="pocket_mode_voice_standby">Sprache bereit</string>
