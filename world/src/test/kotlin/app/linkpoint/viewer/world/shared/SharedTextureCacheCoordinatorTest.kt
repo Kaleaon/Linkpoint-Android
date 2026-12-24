@@ -244,6 +244,10 @@ class SharedTextureCacheCoordinatorTest {
                     highPriority = false,
                 )
                 assertFalse(coordinator.hasQueuedHints(bomId))
+                // Unbind touch must not resurrect/protect a sentinel asset entry.
+                coordinator.touch(bomId)
+                assertNull(coordinator.peekResident(bomId))
+                assertFalse(coordinator.isResidentFull(bomId))
                 coordinator.markResidentFullForTest(bomId, resident = false)
             }
             assertEquals(0, coordinator.queuedHintCount)
@@ -256,6 +260,10 @@ class SharedTextureCacheCoordinatorTest {
             assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
             assertNotNull(coordinator.peekResident(mediaId))
             assertNotNull(coordinator.getResidentMedia(mediaId))
+            assertTrue(coordinator.isResidentFull(mediaId))
+            // Touching a sentinel-keyed media surface keeps the media resident.
+            coordinator.touch(mediaId)
+            assertNotNull(coordinator.peekResident(mediaId))
             assertTrue(coordinator.isResidentFull(mediaId))
         } finally {
             scope.cancel()
