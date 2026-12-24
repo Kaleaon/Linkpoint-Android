@@ -290,7 +290,11 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                             .themedBorder(
                                 color = if (isStrafe) {
-                                    cs.hudOverlayBorderColor(look, cs.primary)
+                                    cs.hudOverlayBorderColor(
+                                        look = look,
+                                        baseColor = cs.primary,
+                                        surfaceBackground = cs.primaryContainer,
+                                    )
                                 } else {
                                     cs.hudOverlayBorderColor(look)
                                 },
@@ -573,7 +577,13 @@ internal fun AlwaysRunToggleButton(
                 .themedBorder(
                     color = when {
                         !enabled -> stateTokens.hudDisabledBorderColor
-                        alwaysRun -> cs.hudOverlayBorderColor(look, cs.primary)
+
+                        alwaysRun -> cs.hudOverlayBorderColor(
+                            look = look,
+                            baseColor = cs.primary,
+                            surfaceBackground = cs.primaryContainer,
+                        )
+
                         else -> cs.hudOverlayBorderColor(look)
                     },
                     width = layout.borderWidth.coerceAtLeast(1.dp),
@@ -600,7 +610,10 @@ internal fun AlwaysRunToggleButton(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.hudOverlayBorderColor(look),
+                borderColor = cs.hudOverlayBorderColor(
+                    look = look,
+                    surfaceBackground = cs.surfaceContainerHigh,
+                ),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(16.dp)

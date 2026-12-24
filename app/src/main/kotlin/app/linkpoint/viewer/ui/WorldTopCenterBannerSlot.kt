@@ -94,6 +94,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .padding(
+                top = hudTopClearance,
                 bottom = thumbDockBottomPadding,
                 start = 12.dp,
                 end = 12.dp,

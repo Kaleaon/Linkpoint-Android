@@ -378,4 +378,56 @@ class LayoutPackStateControllerTest {
         assertEquals(LpDockSlot.FLOATING, restarted.layoutState.value.panels["radar"]?.slot)
         assertEquals(LpRect(120, 80, 360, 320), restarted.layoutState.value.panels["radar"]?.floatRectDp)
     }
+
+    @Test
+    fun openNewInventoryFloaterSpawnsUpToCapCleansUpOnCloseAndIsNotPersisted() {
+        val sp = LayoutTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { prefs.layoutPackOverrides },
+            saveOverrides = { prefs.layoutPackOverrides = it },
+            initialViewport = LpViewport(1280, 800),
+        )
+
+        // Ensure primary inventory starts closed.
+        controller.closePanel(LpLayoutModel.INVENTORY_PANEL_ID)
+        assertFalse(controller.layoutState.value.panels[LpLayoutModel.INVENTORY_PANEL_ID]?.open == true)
+
+        // First call floats primary "inventory".
+        assertEquals(LpLayoutModel.INVENTORY_PANEL_ID, controller.openNewInventoryFloater())
+        assertEquals(LpLayoutModel.secondaryInventoryPanelId(2), controller.openNewInventoryFloater())
+        assertEquals(LpLayoutModel.secondaryInventoryPanelId(3), controller.openNewInventoryFloater())
+        assertEquals(LpLayoutModel.secondaryInventoryPanelId(4), controller.openNewInventoryFloater())
+        // 5th call hits MAX_INVENTORY_FLOATERS = 4 cap and returns null.
+        assertEquals(null, controller.openNewInventoryFloater())
+
+        val openIds = LpLayoutModel.openInventoryFloaterIds(controller.layoutState.value)
+        assertEquals(
+            listOf("inventory", "inventory#2", "inventory#3", "inventory#4"),
+            openIds,
+        )
+
+        // Secondary inventory#2 is placed side-by-side without exact overlap with primary.
+        val primaryRect = controller.layoutState.value.panels["inventory"]?.floatRectDp
+        val secondRect = controller.layoutState.value.panels["inventory#2"]?.floatRectDp
+        assertTrue(primaryRect != null && secondRect != null)
+        assertTrue("Secondary floater should not sit on top of primary X", secondRect!!.xDp != primaryRect!!.xDp)
+
+        // Secondary panels must never be serialized into layout properties or persisted overrides.
+        val props = LpLayoutModel.toProperties(controller.layoutState.value)
+        assertFalse(props.keys.any { it.contains("inventory#") })
+        assertFalse(prefs.layoutPackOverrides.contains("inventory#"))
+
+        // Closing a secondary floater removes it completely from panels, leaving primary intact.
+        controller.closePanel("inventory#2")
+        assertFalse(controller.layoutState.value.panels.containsKey("inventory#2"))
+        assertTrue(controller.layoutState.value.panels["inventory"]?.open == true)
+
+        // Closing all inventory floaters closes primary and removes all secondaries.
+        controller.closeAllInventoryFloaters()
+        assertFalse(controller.layoutState.value.panels["inventory"]?.open == true)
+        assertTrue(controller.layoutState.value.panels.keys.none { LpLayoutModel.isSecondaryInventoryPanelId(it) })
+    }
 }
