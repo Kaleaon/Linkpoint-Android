@@ -4209,6 +4209,127 @@ class DesktopChromeComposeRobolectricTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun desktopMenuDropdownFallbackRespectsLiveShortcutGatingState() {
+        val dispatched = mutableListOf<DesktopMenuAction>()
+        var gating by mutableStateOf(
+            DesktopShortcutGatingState(
+                textInputFocused = false,
+                hasOpenShellModal = false,
+                hasOpenWorldOverlay = true,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                onMenuAction = { dispatched += it },
+                                shortcutGating = gating,
+                                onPreviewShortcutKeyEvent = null,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val dropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_file")
+        val _ = dropdown.assertIsDisplayed()
+
+        // 1. World overlay open -> fallback must suppress Ctrl+Q, Ctrl+Shift+H, and Ctrl+M.
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+            withKeyDown(Key.CtrlLeft) {
+                withKeyDown(Key.ShiftLeft) { pressKey(Key.H) }
+            }
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.M) }
+        }
+        composeRule.waitForIdle()
+        assertTrue("World overlay must suppress fallback shortcuts", dispatched.isEmpty())
+        val _ = dropdown.assertIsDisplayed()
+
+        // 2. Shell modal open -> fallback must suppress shortcuts.
+        gating = DesktopShortcutGatingState(
+            textInputFocused = false,
+            hasOpenShellModal = true,
+            hasOpenWorldOverlay = false,
+        )
+        composeRule.waitForIdle()
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.M) }
+        }
+        composeRule.waitForIdle()
+        assertTrue("Shell modal must suppress fallback shortcuts", dispatched.isEmpty())
+        val _ = dropdown.assertIsDisplayed()
+
+        // 3. Text input focused -> fallback must suppress shortcuts.
+        gating = DesktopShortcutGatingState(
+            textInputFocused = true,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = false,
+        )
+        composeRule.waitForIdle()
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+            withKeyDown(Key.CtrlLeft) {
+                withKeyDown(Key.ShiftLeft) { pressKey(Key.H) }
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue("Focused text input must suppress fallback shortcuts", dispatched.isEmpty())
+        val _ = dropdown.assertIsDisplayed()
+
+        // 4. Clearing all gates restores fallback shortcut dispatch and closes the dropdown.
+        gating = DesktopShortcutGatingState()
+        composeRule.waitForIdle()
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.Q) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.Logout), dispatched)
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            withKeyDown(Key.CtrlLeft) {
+                withKeyDown(Key.ShiftLeft) { pressKey(Key.H) }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(DesktopMenuAction.Logout, DesktopMenuAction.TeleportHome),
+            dispatched,
+        )
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.M) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                DesktopMenuAction.Logout,
+                DesktopMenuAction.TeleportHome,
+                DesktopMenuAction.ToggleWorldMap,
+            ),
+            dispatched,
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun desktopMenuBarFallbackDropdown_suppressesShortcutsWhenLiveGatesActiveAndRestoresWhenCleared() {
         var textFocused = false
         var shellModalOpen = false
@@ -4371,6 +4492,143 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun desktopTaskbarCamHudToggle_bindsToViewerHostAndSuppressesDuplicateFloatingToggle() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        val previousCamHudVisible = host.desktopCameraHudVisible.value
+        host.setDesktopFloatersEnabled(true)
+        host.setDesktopCameraHudVisible(false)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "WORLD")
+        try {
+            composeRule.setContent {
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            worldViewportOverride = { isWorldVisible, isZen, toggleZen, focusChat ->
+                                WorldScreenHudTestHost(
+                                    host = host,
+                                    selection = selection,
+                                    isActive = isWorldVisible,
+                                    zenMode = isZen,
+                                    onToggleZen = toggleZen,
+                                    onFocusChat = focusChat,
+                                    hasDesktopTaskbar = !isZen,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Exactly one CAM HUD toggle exists in desktop mode (inside DesktopTaskbar).
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(1)
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+
+            // Clicking the taskbar CAM HUD toggle enables ViewerHost.desktopCameraHudVisible and shows DesktopCameraHud.
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.desktopCameraHudVisible.value)
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(1)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertExists()
+
+            // Closing DesktopCameraHud via its own close button clears ViewerHost state and taskbar active indicator.
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_close").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.desktopCameraHudVisible.value)
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            host.setDesktopCameraHudVisible(previousCamHudVisible)
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
+    }
+
+    @Test
+    fun desktopTaskbarCamHudToggle_fromNonWorldDestinationNavigatesToWorldWhenEnabling() {
+        val host = testHost()
+        val previousLayout = host.layoutState.value
+        val previousFloatersEnabled = host.desktopFloatersEnabled.value
+        val previousCamHudVisible = host.desktopCameraHudVisible.value
+        host.setDesktopFloatersEnabled(true)
+        host.setDesktopCameraHudVisible(false)
+        host.layoutPackController.updateState { current ->
+            current.copy(
+                panels = current.panels.mapValues { (id, panel) ->
+                    if (id == "world_3d") panel else panel.copy(open = false, minimised = false)
+                },
+            )
+        }
+        val _ = host.requestAppNavigation(tab = "CHAT")
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = 0.5f, fontScale = 1f),
+                    LocalWindowPosture provides WindowPostureState.FLAT,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        Main(
+                            host = host,
+                            state = ConnectionState.CONNECTED,
+                            worldViewportOverride = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("stub_world_viewport"))
+                            },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            assertEquals("CHAT", host.activeAppTab.value)
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+
+            // Enabling CAM HUD from CHAT toggles ViewerHost state and navigates to WORLD.
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.desktopCameraHudVisible.value)
+            assertEquals("WORLD", host.activeAppTab.value)
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertExists()
+
+            // Disabling CAM HUD from CHAT does not force navigation back to WORLD.
+            val _ = host.requestAppNavigation(tab = "CHAT")
+            composeRule.waitForIdle()
+            assertEquals("CHAT", host.activeAppTab.value)
+
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            composeRule.waitForIdle()
+            assertFalse(host.desktopCameraHudVisible.value)
+            assertEquals("CHAT", host.activeAppTab.value)
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            host.setDesktopCameraHudVisible(previousCamHudVisible)
+            host.setDesktopFloatersEnabled(previousFloatersEnabled)
+            host.layoutPackController.updateState { previousLayout }
+        }
+    }
+
+    @Test
     fun desktopWorkspaceShell_liquidGlassRendersFloatingCapsulesAndControlsInGlassAndOpaqueFallbackModes() {
         var glassEnabled by mutableStateOf(true)
         var capturedOverlayInsetsTop = 0.dp
@@ -4493,7 +4751,6 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(2, camHudClicks)
     }
-
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,

@@ -4,17 +4,19 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
-import threading
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import parallel_unittest  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -1453,6 +1455,27 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_msg, result.stderr)
+
+    def test_fails_when_ci_cancels_main_push_runs_or_publish_drops_verified_target_sha(self) -> None:
+        fixture_ci = self._create_repo_fixture(writable_dirs=(".github",))
+        ci_path = fixture_ci / ".github/workflows/ci.yml"
+        ci_content = ci_path.read_text(encoding="utf-8")
+        target_ci = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
+        self.assertIn(target_ci, ci_content)
+        ci_path.write_text(ci_content.replace(target_ci, "cancel-in-progress: true", 1), encoding="utf-8")
+        res_ci = self._run_guardrails(fixture_ci)
+        self.assertNotEqual(res_ci.returncode, 0)
+        self.assertIn("ci.yml: concurrency.cancel-in-progress", res_ci.stderr)
+
+        fixture_pub = self._create_repo_fixture(writable_dirs=(".github",))
+        pub_path = fixture_pub / ".github/workflows/publish.yml"
+        pub_content = pub_path.read_text(encoding="utf-8")
+        target_ref = "          ref: ${{ needs.verify.outputs.target_sha }}\n"
+        self.assertIn(target_ref, pub_content)
+        pub_path.write_text(pub_content.replace(target_ref, "          ref: main\n", 1), encoding="utf-8")
+        res_pub = self._run_guardrails(fixture_pub)
+        self.assertNotEqual(res_pub.returncode, 0)
+        self.assertIn("actions/checkout must check out ref: ${{ needs.verify.outputs.target_sha }}", res_pub.stderr)
 
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -5945,96 +5968,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("unprivileged job must not reference secrets.*", result.stderr)
 
 
-class _SynchronizedTestResult:
-    """Thread-safe proxy around a unittest.TestResult."""
-
-    _LOCKED_METHODS = frozenset(
-        {
-            "startTest",
-            "stopTest",
-            "addSuccess",
-            "addError",
-            "addFailure",
-            "addSkip",
-            "addExpectedFailure",
-            "addUnexpectedSuccess",
-            "addSubTest",
-        }
-    )
-
-    def __init__(self, result: unittest.TestResult, lock: threading.RLock) -> None:
-        self._result = result
-        self._lock = lock
-
-    def __getattr__(self, name: str):
-        attr = getattr(self._result, name)
-        if name in self._LOCKED_METHODS and callable(attr):
-            def _wrapped(*args, **kwargs):
-                with self._lock:
-                    return attr(*args, **kwargs)
-            return _wrapped
-        return attr
-
-
-def _resolve_parallel_test_workers(case_count: int) -> int:
-    default_workers = min(os.cpu_count() or 4, 8)
-    raw = os.environ.get("LINKPOINT_HELPER_TEST_INNER_WORKERS", "").strip()
-    if raw:
-        try:
-            parsed = int(raw)
-        except ValueError:
-            parsed = default_workers
-        else:
-            if parsed < 1:
-                parsed = 1
-    else:
-        parsed = default_workers
-    return max(1, min(parsed, case_count))
-
-
-class _ParallelTestSuite(unittest.TestSuite):
-    """Run independent CheckRepoGuardrailsTest cases concurrently."""
-
-    def run(self, result: unittest.TestResult, debug: bool = False) -> unittest.TestResult:
-        cases = list(self)
-        if debug or len(cases) <= 1:
-            return super().run(result, debug=debug)
-
-        test_cls = type(cases[0])
-        if not all(type(case) is test_cls for case in cases):
-            return super().run(result, debug=debug)
-
-        try:
-            test_cls.setUpClass()
-        except Exception as exc:
-            self._addClassOrModuleLevelException(result, exc, f"setUpClass ({test_cls.__qualname__})")
-            return result
-
-        lock = threading.RLock()
-        sync_result = _SynchronizedTestResult(result, lock)
-        max_workers = _resolve_parallel_test_workers(len(cases))
-        try:
-            if max_workers <= 1:
-                for case in cases:
-                    case.run(sync_result)
-            else:
-                with ThreadPoolExecutor(max_workers=max_workers) as executor:
-                    futures = [executor.submit(case.run, sync_result) for case in cases]
-                    for future in futures:
-                        future.result()
-        finally:
-            test_cls.tearDownClass()
-        return result
-
-
 def load_tests(
     loader: unittest.TestLoader,
     tests: unittest.TestSuite,
     pattern: str | None,
 ) -> unittest.TestSuite:
     del tests, pattern
-    suite = loader.loadTestsFromTestCase(CheckRepoGuardrailsTest)
-    return _ParallelTestSuite(suite)
+    return parallel_unittest.load_parallel_tests(loader, CheckRepoGuardrailsTest)
 
 
 if __name__ == "__main__":

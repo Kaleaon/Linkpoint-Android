@@ -436,4 +436,116 @@ class SoundRadarOverlayComposeRobolectricTest {
         assertEquals("Outer radar footprint width must match across packs", defaultBounds.width, artDecoBounds.width)
         assertEquals("Outer radar footprint height must match across packs", defaultBounds.height, artDecoBounds.height)
     }
+
+    @Test
+    fun radarOverlaySuppressesRingAndPillsInEditArImeAndModalModesWhileKeepingActiveObstacleStatePassthrough() {
+        var viewportClicks = 0
+        var hud2dEditLayoutMode by mutableStateOf(false)
+        var showArPassthroughHud by mutableStateOf(false)
+        var imeVisible by mutableStateOf(false)
+        var anyOverlayOpen by mutableStateOf(false)
+        val speakerId = java.util.UUID.randomUUID()
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:$speakerId",
+                    kind = SoundRadarBlipKind.VOICE,
+                    azimuthRad = (-PI / 2.0).toFloat(),
+                    elevationRad = 0f,
+                    distanceMeters = 9f,
+                    intensity = 0.9f,
+                    label = "Morgan",
+                    sourceId = speakerId,
+                    captionText = "Meet by the fountain!",
+                    captionTimestampMs = 10_000L,
+                    captionIsLive = true,
+                ),
+            ),
+        )
+        val activeObstacles = listOf(
+            HudRect(left = 12f, top = 210f, right = 152f, bottom = 340f), // Movement Pad
+            HudRect(left = 630f, top = 70f, right = 790f, bottom = 210f), // Minimap
+        )
+
+        composeRule.setContent {
+            val suppressed = resolveSoundRadarOverlaySuppressed(
+                zenMode = false,
+                capturing360 = false,
+                dockedViewportHostActive = false,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                showArPassthroughHud = showArPassthroughHud,
+                imeVisible = imeVisible,
+                anyOverlayOpen = anyOverlayOpen,
+            )
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(800.dp, 360.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("obstacle_radar_viewport")
+                            .clickable { viewportClicks++ },
+                    )
+                    if (!showArPassthroughHud) {
+                        SoundRadarOverlay(
+                            blipsFlow = blipsFlow,
+                            visible = !suppressed,
+                            hudTopClearance = 66.dp,
+                            hudBottomClearance = 70.dp,
+                            showRadarRing = true,
+                            showEdgeVoiceCaptionPills = true,
+                            obstacleRects = activeObstacles,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Active state renders both ring and pills canvas and remains touch-passthrough.
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("obstacle_radar_viewport").performClick()
+        assertEquals(1, viewportClicks)
+
+        // 2D HUD edit mode suppresses both canvases.
+        composeRule.runOnIdle { hud2dEditLayoutMode = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertDoesNotExist()
+
+        // AR passthrough suppresses both canvases.
+        composeRule.runOnIdle {
+            hud2dEditLayoutMode = false
+            showArPassthroughHud = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertDoesNotExist()
+
+        // IME visible suppresses both canvases.
+        composeRule.runOnIdle {
+            showArPassthroughHud = false
+            imeVisible = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertDoesNotExist()
+
+        // Open modal overlay suppresses both canvases.
+        composeRule.runOnIdle {
+            imeVisible = false
+            anyOverlayOpen = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertDoesNotExist()
+
+        // Returning to 3D viewport restores both canvases and touch-passthrough.
+        composeRule.runOnIdle { anyOverlayOpen = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("obstacle_radar_viewport").performClick()
+        assertEquals(2, viewportClicks)
+    }
 }

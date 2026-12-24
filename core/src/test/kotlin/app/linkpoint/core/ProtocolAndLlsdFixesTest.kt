@@ -19,11 +19,10 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -36,8 +35,6 @@ import java.net.InetAddress
 import java.net.SocketAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -170,7 +167,7 @@ class ProtocolAndLlsdFixesTest {
     // ---- 4. EventQueue held HTTP 504 idle timeout ----
 
     @Test
-    fun eventQueueTreatsHeld504AsIdleTimeoutAndFast504AsTransientFailure() = runTest {
+    fun eventQueueTreatsHeld504AsIdleTimeoutAndFast504AsTransientFailure() = runBlocking {
         val nowMs = AtomicLong(1_000L)
         val callCount = AtomicInteger(0)
         val idleStatuses = CopyOnWriteArrayList<Int>()
@@ -190,26 +187,33 @@ class ProtocolAndLlsdFixesTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val eq = EventQueue(
-            http = http,
-            url = "https://caps.test/eq",
-            maxTransientFailures = 5,
-            baseBackoffMs = 5L,
-            clock = { nowMs.get() },
-            minHeldPollMs = 5_000L,
-        )
-        val exit = eq.run(
-            scope = backgroundScope,
-            onEvent = {},
-            onIdleTimeout = { _, status -> idleStatuses += status },
-            onTransientFailure = { count, _ -> transientFailures += count },
-        )
-        assertEquals(EventQueueExit.GONE_404, exit)
-        assertEquals(listOf(504), idleStatuses.toList())
-        assertEquals(listOf(1), transientFailures.toList())
-        assertEquals(1L, eq.pollLatencySnapshot().idleTimeoutCount)
-        // Fast 504 transient failure + terminating HTTP 404 exit are both counted as error polls.
-        assertEquals(2L, eq.pollLatencySnapshot().errorPollCount)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val eq = EventQueue(
+                http = http,
+                url = "https://caps.test/eq",
+                maxTransientFailures = 5,
+                baseBackoffMs = 5L,
+                clock = { nowMs.get() },
+                minHeldPollMs = 5_000L,
+            )
+            val exit = withTimeout(5_000L) {
+                eq.run(
+                    scope = scope,
+                    onEvent = {},
+                    onIdleTimeout = { _, status -> idleStatuses += status },
+                    onTransientFailure = { count, _ -> transientFailures += count },
+                )
+            }
+            assertEquals(EventQueueExit.GONE_404, exit)
+            assertEquals(listOf(504), idleStatuses.toList())
+            assertEquals(listOf(1), transientFailures.toList())
+            assertEquals(1L, eq.pollLatencySnapshot().idleTimeoutCount)
+            // Fast 504 transient failure + terminating HTTP 404 exit are both counted as error polls.
+            assertEquals(2L, eq.pollLatencySnapshot().errorPollCount)
+        } finally {
+            scope.cancel()
+        }
     }
 
     // ---- 5. CloseCircuit (Fixed 0xFFFFFFFD) encoding and delivery on logout & region handoff ----
@@ -234,7 +238,7 @@ class ProtocolAndLlsdFixesTest {
         val agentId: UUID = UUID.randomUUID()
         val sessionId: UUID = UUID.randomUUID()
         val receivedMessageIds = CopyOnWriteArrayList<Int>()
-        val closeCircuitReceived = CountDownLatch(1)
+        val messageSignal = TestSignal()
 
         @Volatile private var running = true
 
@@ -257,9 +261,7 @@ class ProtocolAndLlsdFixesTest {
                     continue
                 }
                 receivedMessageIds += decoded.messageId
-                if (decoded.messageId == Msg.CloseCircuit) {
-                    closeCircuitReceived.countDown()
-                }
+                messageSignal.signal()
                 when (decoded.messageId) {
                     Msg.CompleteAgentMovement -> send(
                         Outgoing(
@@ -330,7 +332,7 @@ class ProtocolAndLlsdFixesTest {
     fun viewerSessionSendsCloseCircuitOnLogoutAndRegionHandoff() = runBlocking {
         CloseCircuitRecordingSim().use { sim1 ->
             CloseCircuitRecordingSim().use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
                 try {
                     val session = createTestViewerSession(
                         UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
@@ -345,18 +347,16 @@ class ProtocolAndLlsdFixesTest {
                         seedCapability = "",
                         startCapabilities = false,
                     )
-                    assertTrue(
-                        "Departed simulator must receive CloseCircuit",
-                        sim1.closeCircuitReceived.await(2, TimeUnit.SECONDS),
-                    )
+                    sim1.messageSignal.awaitCondition(timeoutMs = 2_000L, what = "CloseCircuit to sim1") {
+                        Msg.CloseCircuit in sim1.receivedMessageIds
+                    }
                     assertTrue("Departed simulator must receive CloseCircuit", Msg.CloseCircuit in sim1.receivedMessageIds)
 
                     // Logout must send CloseCircuit to active simulator sim2.
                     session.logout()
-                    assertTrue(
-                        "Active simulator must receive CloseCircuit on logout",
-                        sim2.closeCircuitReceived.await(2, TimeUnit.SECONDS),
-                    )
+                    sim2.messageSignal.awaitCondition(timeoutMs = 2_000L, what = "CloseCircuit to sim2") {
+                        Msg.CloseCircuit in sim2.receivedMessageIds
+                    }
                     assertTrue("Active simulator must receive CloseCircuit on logout", Msg.CloseCircuit in sim2.receivedMessageIds)
                 } finally {
                     scope.cancel()

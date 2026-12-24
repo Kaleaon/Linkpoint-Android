@@ -78,6 +78,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -1146,6 +1149,8 @@ class DesktopFloatersHostTest {
         var currentDestination by mutableStateOf(NavDestination.WORLD)
         var moreModalOpen by mutableStateOf(false)
         val dismissedPendingIds = mutableListOf<Long>()
+        val recordedAudio = mutableListOf<UiInteractionSound>()
+        val recordedHaptics = mutableListOf<HapticEffect>()
 
         val dismissMoreModal: () -> Unit = {
             moreModalOpen = false
@@ -1177,9 +1182,10 @@ class DesktopFloatersHostTest {
         val selectDestination: (NavDestination) -> Unit = { tapped ->
             handleDesktopFloatersDestinationSelection(
                 tapped = tapped,
+                currentDestination = currentDestination,
                 isMoreModalOpen = moreModalOpen,
-                performUiAudio = {},
-                performHaptic = {},
+                performUiAudio = { recordedAudio += it },
+                performHaptic = { recordedHaptics += it },
                 onPinWorldDestination = { currentDestination = NavDestination.WORLD },
                 onOpenFloater = openFloater,
                 onOpenMoreHubModal = { openMoreModal(null) },
@@ -1192,43 +1198,60 @@ class DesktopFloatersHostTest {
                 palette = Palettes.byKey("ink"),
                 layout = LayoutPacks.byKey("polished"),
             ) {
-                if (currentDestination == NavDestination.WORLD) {
-                    DesktopFloatersHost(
-                        host = host,
-                        mountWorldViewport = true,
-                        toggleZen = {},
-                        worldViewport = { _, _, _, _ ->
-                            Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
-                        },
-                        activeModalTitle = if (moreModalOpen) "More" else null,
-                        onDismissModal = if (moreModalOpen) dismissMoreModal else null,
-                        modalContent = if (moreModalOpen) {
-                            {
-                                MoreScreen(
-                                    host = host,
-                                    returnDestination = NavDestination.WORLD,
-                                    onReturnToDestination = { dismissMoreModal() },
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        panelContentOverride = { panelId ->
-                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
-                        },
-                    )
+                CompositionLocalProvider(LocalUiAudioFeedback provides { recordedAudio += it }) {
+                    if (currentDestination == NavDestination.WORLD) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                            },
+                            activeModalTitle = if (moreModalOpen) "More" else null,
+                            onDismissModal = if (moreModalOpen) dismissMoreModal else null,
+                            modalContent = if (moreModalOpen) {
+                                {
+                                    MoreScreen(
+                                        host = host,
+                                        returnDestination = NavDestination.WORLD,
+                                        onReturnToDestination = { dismissMoreModal() },
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            panelContentOverride = { panelId ->
+                                Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                            },
+                        )
+                    }
                 }
             }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
 
-        // 1. Start button (NavDestination.MORE) opens the More hub modal while keeping WORLD active.
+        // 0. Tapping WORLD while already on WORLD with no modal open is a silent no-op.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.WORLD) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertFalse(moreModalOpen)
+        assertEquals(emptyList<UiInteractionSound>(), recordedAudio)
+        assertEquals(emptyList<HapticEffect>(), recordedHaptics)
+
+        // 1. Start button (NavDestination.MORE) opens the More hub modal while keeping WORLD active,
+        //    emitting SELECTION_TICK from Root and DRAWER_OPEN once from ThemedDialog (no TAB_SWITCH).
+        recordedAudio.clear()
+        recordedHaptics.clear()
         composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
         composeRule.waitForIdle()
         assertEquals(NavDestination.WORLD, currentDestination)
         assertTrue(moreModalOpen)
         assertNull(host.pendingTabNavigation.value)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
         composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
         composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
         assertNull(host.activeMoreSubscreen.value)
@@ -1305,23 +1328,76 @@ class DesktopFloatersHostTest {
         assertNull(host.pendingMoreNavigation.value)
         assertTrue(dismissedPendingIds.isNotEmpty())
 
-        // 4. Start button toggles the modal closed when clicked a second time.
+        // 4. Start button toggles the modal closed when clicked a second time with DRAWER_CLOSE.
+        recordedAudio.clear()
+        recordedHaptics.clear()
         composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
         composeRule.waitForIdle()
         assertTrue(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        recordedAudio.clear()
+        recordedHaptics.clear()
         composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
         composeRule.waitForIdle()
         assertFalse(moreModalOpen)
         assertEquals(NavDestination.WORLD, currentDestination)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        // 4b. Tapping WORLD while More modal is open closes the modal with DRAWER_CLOSE + SELECTION_TICK.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
+        composeRule.waitForIdle()
+        assertTrue(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.WORLD) }
+        composeRule.waitForIdle()
+        assertFalse(moreModalOpen)
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        // 4c. Tapping WORLD from a non-WORLD destination with no modal open recovers WORLD with TAB_SWITCH.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle {
+            currentDestination = NavDestination.MAP
+            selectDestination(NavDestination.WORLD)
+        }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertFalse(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+
+        // 4d. Tapping a floater destination with no modal open emits TAB_SWITCH + SELECTION_TICK once.
+        recordedAudio.clear()
+        recordedHaptics.clear()
+        composeRule.runOnIdle { selectDestination(NavDestination.CHAT) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertFalse(moreModalOpen)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), recordedAudio)
+        assertEquals(listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
 
         // 5. handleDesktopFloatersDestinationSelection recovers to WORLD from non-WORLD destinations
-        //    and dismisses any open More modal when opening a floater.
+        //    and dismisses any open More modal when opening a floater, emitting TAB_SWITCH + SELECTION_TICK.
         val recoveryCases = listOf(
             Triple(NavDestination.MORE, NavDestination.OUTFITS, "outfits"),
             Triple(NavDestination.MAP, NavDestination.MAP, "map"),
             Triple(NavDestination.PARCEL, NavDestination.PARCEL, "parcel"),
         )
         for ((strandedFrom, tapped, expectedFloaterId) in recoveryCases) {
+            recordedAudio.clear()
+            recordedHaptics.clear()
             composeRule.runOnIdle {
                 currentDestination = strandedFrom
                 moreModalOpen = true
@@ -1330,6 +1406,8 @@ class DesktopFloatersHostTest {
             composeRule.waitForIdle()
             assertEquals("Selecting $tapped from $strandedFrom must recover WORLD", NavDestination.WORLD, currentDestination)
             assertFalse("Selecting $tapped must close desktop More modal", moreModalOpen)
+            assertEquals("Selecting $tapped must emit TAB_SWITCH once", listOf(UiInteractionSound.TAB_SWITCH), recordedAudio)
+            assertEquals("Selecting $tapped must emit SELECTION_TICK once", listOf(HapticEffect.SELECTION_TICK), recordedHaptics)
             composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
             composeRule.onNodeWithTag("desktop_floater_$expectedFloaterId").assertIsDisplayed()
         }
@@ -1995,5 +2073,66 @@ class DesktopFloatersHostTest {
             "$message: expected=$expected actual=$actual (dr=$dr dg=$dg db=$db)",
             dr <= tolerance && dg <= tolerance && db <= tolerance,
         )
+    }
+
+    @Test
+    fun lcarsCompactFloaterAt216dpUsesOverflowMenuEndToEnd() {
+        host.floatLayoutPanel("friends", LpRect(40, 40, 216, 260))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleBounds = composeRule.onNodeWithTag("floater_title_friends")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected LCARS title width >= 52dp at 216dp, got ${titleBounds.width}",
+            titleBounds.width >= 52.dp,
+        )
+        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_overflow_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_close_friends").assertIsDisplayed()
+
+        // Open overflow menu -> Geometry popover -> Done restores focus
+        composeRule.onNodeWithTag("floater_overflow_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_geometry_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_geometry_done_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_overflow_friends").assertIsFocused()
+
+        // Open overflow menu -> Shade collapses body
+        composeRule.onNodeWithTag("floater_overflow_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_shade_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
+
+        // Open overflow menu -> Minimise hides floater and exposes restore chip
+        composeRule.onNodeWithTag("floater_overflow_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_minimise_friends").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.layoutState.value.panels["friends"]?.minimised == true)
+        composeRule.onNodeWithTag("desktop_floater_friends").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_restore_friends").assertIsDisplayed()
     }
 }
