@@ -1072,8 +1072,20 @@ jobs:
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
+      - name: Check local ccache (app-build)
+        id: check-ccache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.app-build-gradle.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
+          if [ -d "$CCACHE_DIR_PATH" ] && [ -n "$(find "$CCACHE_DIR_PATH" -type f ! -name 'ccache.conf' ! -name 'CACHEDIR.TAG' ! -name 'stats' ! -name '*.lock' ! -path "${CCACHE_DIR_PATH}/tmp/*" -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save ccache (app-build)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -1852,8 +1864,9 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           base_dir: ${{ runner.temp }}/import-build-verify/import-build
-          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ccache-v2-${{ runner.os }}-import-build-compile-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
           restore_keys: |
+            ccache-v2-${{ runner.os }}-import-build-compile-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
 
@@ -1931,12 +1944,24 @@ jobs:
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
+      - name: Check local ccache (import-build-compile)
+        id: check-ccache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.import-build-gradle.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
+          if [ -d "$CCACHE_DIR_PATH" ] && [ -n "$(find "$CCACHE_DIR_PATH" -type f ! -name 'ccache.conf' ! -name 'CACHEDIR.TAG' ! -name 'stats' ! -name '*.lock' ! -path "${CCACHE_DIR_PATH}/tmp/*" -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save ccache (import-build-compile)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ccache-v2-${{ runner.os }}-import-build-compile-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
 
   benchmarks:
     name: JVM Benchmarks
