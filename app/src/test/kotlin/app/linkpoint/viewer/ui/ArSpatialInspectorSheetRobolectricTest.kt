@@ -30,7 +30,9 @@ import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
 import app.linkpoint.viewer.world.ArSpatialInspectorReducer
@@ -438,5 +440,76 @@ class ArSpatialInspectorSheetRobolectricTest {
         } finally {
             RuntimeEnvironment.setFontScale(1.0f)
         }
+    }
+
+    @Test
+    fun windows95LayoutPackRendersInspectorControlsSelectionAnd48dpTargets() {
+        var dismissed = false
+        val win95Layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WIN95_CLASSIC }
+        val subject = ArSpatialInspectorSubject.MeshUpload(
+            title = "Retro Console",
+            llMeshBytes = byteArrayOf(1, 2, 3),
+            boundsSizeMeters = Vec3(1.2f, 0.9f, 1.5f),
+            lodTriangleCounts = mapOf(
+                ArSpatialMeshLod.HIGH to 1600,
+                ArSpatialMeshLod.MEDIUM to 800,
+                ArSpatialMeshLod.LOW to 320,
+                ArSpatialMeshLod.LOWEST to 96,
+            ),
+            landImpact = 4,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = win95Layout) {
+                ArSpatialInspectorSheet(
+                    subject = subject,
+                    onDismiss = { dismissed = true },
+                    availabilityProber = { ArCoreAvailabilityStatus.SUPPORTED_INSTALLED },
+                    initialPermissionGranted = true,
+                    enableNativeRenderer = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_top_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_title").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_ar_status_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_metric_callouts").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_bottom_dock").assertIsDisplayed()
+
+        val closeBtn = composeRule.onNodeWithTag("ar_spatial_inspector_close_btn")
+        val _ = closeBtn.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithContentDescription("Close Spatial Inspector").assertIsDisplayed()
+
+        val tabletopBtn = composeRule.onNodeWithTag("ar_spatial_inspector_scale_tabletop")
+        val trueScaleBtn = composeRule.onNodeWithTag("ar_spatial_inspector_scale_true")
+        val _ = tabletopBtn.assertIsSelected().assertHeightIsAtLeast(48.dp)
+        val _ = trueScaleBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = trueScaleBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = trueScaleBtn.assertIsSelected()
+
+        val highChip = composeRule.onNodeWithTag("ar_spatial_inspector_lod_high")
+        val medChip = composeRule.onNodeWithTag("ar_spatial_inspector_lod_medium")
+        val _ = highChip.assertIsSelected().assertHeightIsAtLeast(48.dp)
+        val _ = medChip.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = medChip.performClick()
+        composeRule.waitForIdle()
+        val _ = medChip.assertIsSelected()
+
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_live_light_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_bounds_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_reanchor_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        val _ = closeBtn.performClick()
+        composeRule.waitForIdle()
+        assertTrue(dismissed)
     }
 }

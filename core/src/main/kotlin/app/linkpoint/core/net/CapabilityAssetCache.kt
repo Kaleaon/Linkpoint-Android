@@ -62,6 +62,8 @@ internal class AssetTelemetryCounters(
 ) {
     private val ramHits = AtomicLong(0L)
     private val diskHits = AtomicLong(0L)
+    private val rawRamHits = AtomicLong(0L)
+    private val rawDiskHits = AtomicLong(0L)
     private val misses = AtomicLong(0L)
     private val coalescedJoins = AtomicLong(0L)
     private val httpErrors = AtomicLong(0L)
@@ -74,18 +76,24 @@ internal class AssetTelemetryCounters(
     private val httpFetchTotalMicros = AtomicLong(0L)
     private val httpFetchMaxMicros = AtomicLong(0L)
     private val httpFetchLastMicros = AtomicLong(0L)
+    private val httpBytesIn = AtomicLong(0L)
 
-    /** Fixed-size circular bucket ring buffer (zero per-request allocations) for sliding-window HTTP error rate. */
+    /** Fixed-size circular bucket ring buffer (zero per-request allocations) for sliding-window HTTP error rate and bandwidth. */
     private val windowLock = Any()
     private val bucketEpochSec = LongArray(HTTP_ERROR_WINDOW_BUCKETS) { Long.MIN_VALUE }
     private val bucketHttpAttempts = LongArray(HTTP_ERROR_WINDOW_BUCKETS)
     private val bucketHttpErrors = LongArray(HTTP_ERROR_WINDOW_BUCKETS)
+    private val bucketHttpBytesIn = LongArray(HTTP_ERROR_WINDOW_BUCKETS)
+    private var firstHttpBytesAtMs: Long = Long.MIN_VALUE
 
     val ramHitCount: Long get() = ramHits.get()
     val diskHitCount: Long get() = diskHits.get()
+    val rawRamHitCount: Long get() = rawRamHits.get()
+    val rawDiskHitCount: Long get() = rawDiskHits.get()
     val totalCacheHits: Long get() = ramHits.get() + diskHits.get()
     val missCount: Long get() = misses.get()
     val coalescedJoinCount: Long get() = coalescedJoins.get()
+    val httpBytesInCount: Long get() = httpBytesIn.get()
 
     val overallCacheHitRate: Float?
         get() {
@@ -100,6 +108,14 @@ internal class AssetTelemetryCounters(
 
     fun recordDiskHit() {
         val _ = diskHits.incrementAndGet()
+    }
+
+    fun recordRawRamHit() {
+        val _ = rawRamHits.incrementAndGet()
+    }
+
+    fun recordRawDiskHit() {
+        val _ = rawDiskHits.incrementAndGet()
     }
 
     fun recordMiss() {
@@ -134,8 +150,13 @@ internal class AssetTelemetryCounters(
         }
     }
 
-    fun recordHttpFetchNanos(elapsedNanos: Long, nowMs: Long = clockMs()) {
+    fun recordHttpFetchNanos(
+        elapsedNanos: Long,
+        responseBytes: Long = 0L,
+        nowMs: Long = clockMs(),
+    ) {
         val micros = (elapsedNanos.coerceAtLeast(0L) / 1_000L)
+        val clampedBytes = responseBytes.coerceAtLeast(0L)
         val _ = httpFetchCount.incrementAndGet()
         val _ = httpFetchTotalMicros.addAndGet(micros)
         httpFetchLastMicros.set(micros)
@@ -143,12 +164,17 @@ internal class AssetTelemetryCounters(
         while (micros > prev && !httpFetchMaxMicros.compareAndSet(prev, micros)) {
             prev = httpFetchMaxMicros.get()
         }
-        recordWindowSample(nowMs, attempts = 1L)
+        if (clampedBytes > 0L) {
+            val _ = httpBytesIn.addAndGet(clampedBytes)
+        }
+        recordWindowSample(nowMs, attempts = 1L, bytesIn = clampedBytes)
     }
 
     fun reset() {
         ramHits.set(0L)
         diskHits.set(0L)
+        rawRamHits.set(0L)
+        rawDiskHits.set(0L)
         misses.set(0L)
         coalescedJoins.set(0L)
         httpErrors.set(0L)
@@ -161,26 +187,39 @@ internal class AssetTelemetryCounters(
         httpFetchTotalMicros.set(0L)
         httpFetchMaxMicros.set(0L)
         httpFetchLastMicros.set(0L)
+        httpBytesIn.set(0L)
         synchronized(windowLock) {
+            firstHttpBytesAtMs = Long.MIN_VALUE
             for (i in 0 until HTTP_ERROR_WINDOW_BUCKETS) {
                 bucketEpochSec[i] = Long.MIN_VALUE
                 bucketHttpAttempts[i] = 0L
                 bucketHttpErrors[i] = 0L
+                bucketHttpBytesIn[i] = 0L
             }
         }
     }
 
-    private fun recordWindowSample(nowMs: Long, attempts: Long = 0L, errors: Long = 0L) {
+    private fun recordWindowSample(
+        nowMs: Long,
+        attempts: Long = 0L,
+        errors: Long = 0L,
+        bytesIn: Long = 0L,
+    ) {
         val sec = Math.floorDiv(nowMs, HTTP_ERROR_BUCKET_MS)
         val idx = Math.floorMod(sec, HTTP_ERROR_WINDOW_BUCKETS)
         synchronized(windowLock) {
+            if (bytesIn > 0L && firstHttpBytesAtMs == Long.MIN_VALUE) {
+                firstHttpBytesAtMs = nowMs
+            }
             if (bucketEpochSec[idx] != sec) {
                 bucketEpochSec[idx] = sec
                 bucketHttpAttempts[idx] = 0L
                 bucketHttpErrors[idx] = 0L
+                bucketHttpBytesIn[idx] = 0L
             }
             if (attempts > 0L) bucketHttpAttempts[idx] += attempts
             if (errors > 0L) bucketHttpErrors[idx] += errors
+            if (bytesIn > 0L) bucketHttpBytesIn[idx] += bytesIn
         }
     }
 
@@ -192,6 +231,8 @@ internal class AssetTelemetryCounters(
         val currentSec = Math.floorDiv(nowMs, HTTP_ERROR_BUCKET_MS)
         var winAttempts = 0L
         var winErrors = 0L
+        var winBytesIn = 0L
+        val windowDurationSec: Float
         synchronized(windowLock) {
             for (i in 0 until HTTP_ERROR_WINDOW_BUCKETS) {
                 val epoch = bucketEpochSec[i]
@@ -200,8 +241,17 @@ internal class AssetTelemetryCounters(
                     if (age in 0L until HTTP_ERROR_WINDOW_BUCKETS.toLong()) {
                         winAttempts += bucketHttpAttempts[i]
                         winErrors += bucketHttpErrors[i]
+                        winBytesIn += bucketHttpBytesIn[i]
                     }
                 }
+            }
+            windowDurationSec = if (firstHttpBytesAtMs == Long.MIN_VALUE) {
+                0f
+            } else {
+                val elapsedMs = (nowMs - firstHttpBytesAtMs)
+                    .coerceAtLeast(HTTP_ERROR_BUCKET_MS)
+                    .coerceAtMost(HTTP_ERROR_WINDOW_BUCKETS.toLong() * HTTP_ERROR_BUCKET_MS)
+                elapsedMs / 1_000f
             }
         }
         val winErrRate = when {
@@ -209,9 +259,16 @@ internal class AssetTelemetryCounters(
             winErrors > 0L -> 1f
             else -> 0f
         }
+        val httpInKbps = if (windowDurationSec > 0f && winBytesIn > 0L) {
+            ((winBytesIn * 8.0) / 1_000.0 / windowDurationSec.toDouble()).toFloat()
+        } else {
+            0f
+        }
         return AssetFetcherTelemetry(
             ramHits = ramHits.get(),
             diskHits = diskHits.get(),
+            rawRamHits = rawRamHits.get(),
+            rawDiskHits = rawDiskHits.get(),
             misses = misses.get(),
             coalescedJoins = coalescedJoins.get(),
             httpErrors = httpErrors.get(),
@@ -228,6 +285,8 @@ internal class AssetTelemetryCounters(
             httpFetchAvgMs = fetchAvgMs,
             httpFetchMaxMs = httpFetchMaxMicros.get() / 1_000f,
             httpFetchLastMs = httpFetchLastMicros.get() / 1_000f,
+            httpBytesIn = httpBytesIn.get(),
+            httpInKbps = httpInKbps,
         )
     }
 
@@ -612,8 +671,11 @@ internal class CapabilityAssetCache<T>(
                                 headers,
                                 timeoutMs,
                                 maxResponseBytes = responseLimit,
-                            ).also {
-                                telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+                            ).also { response ->
+                                telemetry.recordHttpFetchNanos(
+                                    elapsedNanos = System.nanoTime() - httpStartNs,
+                                    responseBytes = response.body.size.toLong(),
+                                )
                             }
                         } catch (e: CancellationException) {
                             throw e

@@ -5,6 +5,7 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureTransform
@@ -34,6 +35,22 @@ data class SplitSpecularKey(
     val specularColorTextureTransform: TextureTransform,
     val targetMaxDimension: Int,
 )
+
+/**
+ * True for texture ids that must never be fetched or packed as a split-specular source: the null
+ * UUID, a Bakes on Mesh sentinel, or a built-in invisible texture. A `SPLIT` key carrying one of
+ * these in either slot has no real source texture for that channel, so packing is refused and
+ * callers keep the progressive single-channel fallback instead of fetching a sentinel.
+ */
+fun isDisallowedSplitSpecularTextureId(id: UUID): Boolean =
+    (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
+        AvatarTextureSlots.isBomSentinel(id) ||
+        AvatarTextureSlots.isInvisibleTexture(id)
+
+/** True when either source id in this key is disallowed; see [isDisallowedSplitSpecularTextureId]. */
+fun SplitSpecularKey.hasDisallowedTextureId(): Boolean =
+    isDisallowedSplitSpecularTextureId(specularTextureId) ||
+        isDisallowedSplitSpecularTextureId(specularColorTextureId)
 
 /**
  * Output of [packSplitSpecularRgba]: a bottom-up `RGBA8` [TextureData] whose RGB channels come from
@@ -458,8 +475,9 @@ class SplitSpecularPackCache(
     fun get(key: SplitSpecularKey): PackedSpecularResult? = synchronized(lock) { lru[key] }
 
     /** Directly insert a pre-packed result (used by tests and synchronous helpers). */
-    fun put(key: SplitSpecularKey, result: PackedSpecularResult): List<SplitSpecularKey> = synchronized(lock) {
-        putLocked(key, result)
+    fun put(key: SplitSpecularKey, result: PackedSpecularResult): List<SplitSpecularKey> {
+        if (key.hasDisallowedTextureId()) return emptyList()
+        return synchronized(lock) { putLocked(key, result) }
     }
 
     /**
@@ -472,6 +490,7 @@ class SplitSpecularPackCache(
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
         onReady: ((SplitSpecularKey) -> Unit)? = null,
     ): PackedSpecularResult? {
+        if (key.hasDisallowedTextureId()) return null
         var jobGeneration = 0L
         val shouldDispatch = synchronized(lock) {
             lru[key]?.let { return it }
