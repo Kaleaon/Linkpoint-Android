@@ -697,10 +697,11 @@ class AnimFetcher(
     // null UUID alone): an animation slot carrying one (corrupt or
     // hand-edited data) has no asset to fetch, so never download, cache, or
     // record a failure for it, and never serve a poisoned entry.
-    private fun isSentinelAnimId(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
-        id == FaceAppearance.BLANK_ID ||
-        AvatarTextureSlots.isInvisibleTexture(id) ||
-        AvatarTextureSlots.isBomSentinel(id)
+    private fun isSentinelAnimId(id: UUID): Boolean =
+        (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
+            id == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            AvatarTextureSlots.isBomSentinel(id)
 
     fun peek(id: UUID): KeyframeAnim? = if (isSentinelAnimId(id)) null else resolveBundled(id) ?: cache.peek(id)
 
@@ -716,7 +717,8 @@ class AnimFetcher(
         return cache.request(id, forceRetry = forceRetry)
     }
 
-    fun failure(id: UUID): Throwable? = if (isSentinelAnimId(id) || BundledAnims.contains(id)) null else cache.failure(id)
+    fun failure(id: UUID): Throwable? =
+        if (isSentinelAnimId(id) || BundledAnims.contains(id)) null else cache.failure(id)
 
     /**
      * Update download concurrency and HTTP response byte limits live after runtime device-tier
