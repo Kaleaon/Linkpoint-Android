@@ -854,7 +854,7 @@ data class MapItemInfo(
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
 
-    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no display texture (snapshot/insignia/profile/map/dialog): mask like the null UUID. Blank/invisible stay real. */
+    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no display texture (snapshot/insignia/profile/map/dialog/parcel media): mask like the null UUID. Blank/invisible stay real. */
     private fun textureIdOrNull(id: UUID): UUID =
         if (AvatarTextureSlots.isBomSentinel(id)) NULL_UUID else id
 
@@ -2846,7 +2846,7 @@ object Messages {
             .str1(description.take(254))
             .str1(musicUrl.take(254))
             .str1(mediaUrl.take(254))
-            .uuid(mediaId)
+            .uuid(textureIdOrNull(mediaId)) // MediaID
             .u8(if (mediaAutoScale) 1 else 0)
             .uuid(groupId)
             .s32(passPrice)
@@ -5004,7 +5004,7 @@ object Messages {
 
             Msg.ParcelMediaUpdate -> {
                 val url = r.str1()
-                val id = r.uuid()
+                val id = textureIdOrNull(r.uuid())
                 val auto = r.u8() != 0
                 // The extended block is missing from older simulators.
                 if (r.remaining >= 2) {
