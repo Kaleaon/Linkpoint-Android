@@ -1333,6 +1333,46 @@
     <plurals name="commerce_upload_materials_count">
         <item quantity="other">%1$d マテリアル</item>
     </plurals>
+    <string name="commerce_upload_mesh_custom_file_loaded">%2$s用に%1$sを読み込みました</string>
+    <string name="commerce_upload_mesh_decrease_tris">%1$sの三角形数を減らす</string>
+    <string name="commerce_upload_mesh_include_joints_summary">カスタムボーンのジョイント位置を含める</string>
+    <string name="commerce_upload_mesh_include_joints_title">ジョイント位置を含める</string>
+    <string name="commerce_upload_mesh_include_skin_summary">リグ付きメッシュ用にLLMeshスキンブロックを出力</string>
+    <string name="commerce_upload_mesh_include_skin_title">スキンウェイトを含める</string>
+    <string name="commerce_upload_mesh_include_textures_summary">埋め込みテクスチャをメッシュ面と共にアップロード</string>
+    <string name="commerce_upload_mesh_include_textures_title">テクスチャを含める</string>
+    <string name="commerce_upload_mesh_increase_tris">%1$sの三角形数を増やす</string>
+    <string name="commerce_upload_mesh_lod_auto_generate">自動生成</string>
+    <string name="commerce_upload_mesh_lod_high">高</string>
+    <string name="commerce_upload_mesh_lod_load_file">ファイル読込</string>
+    <string name="commerce_upload_mesh_lod_low">低</string>
+    <string name="commerce_upload_mesh_lod_lowest">最低</string>
+    <string name="commerce_upload_mesh_lod_medium">中</string>
+    <string name="commerce_upload_mesh_lod_source_file">ソースファイル</string>
+    <string name="commerce_upload_mesh_lod_use_above">上位LODを使用</string>
+    <string name="commerce_upload_mesh_physics_bounding_box">バウンディングボックス</string>
+    <string name="commerce_upload_mesh_physics_decompose_label">解析 / 単純化</string>
+    <string name="commerce_upload_mesh_physics_mode_convex">凸包ハル</string>
+    <string name="commerce_upload_mesh_physics_mode_label">シェイプモード</string>
+    <string name="commerce_upload_mesh_physics_mode_triangle">三角形メッシュ</string>
+    <string name="commerce_upload_mesh_physics_multi_hull">マルチハル</string>
+    <string name="commerce_upload_mesh_physics_single_hull">単一ハル</string>
+    <string name="commerce_upload_mesh_physics_source_custom">カスタムファイル</string>
+    <string name="commerce_upload_mesh_physics_source_label">物理ソース</string>
+    <string name="commerce_upload_mesh_physics_telemetry_label">物理テレメトリ</string>
+    <string name="commerce_upload_mesh_pick_file">ファイル選択</string>
+    <string name="commerce_upload_mesh_scale_decrease">スケールを縮小</string>
+    <string name="commerce_upload_mesh_scale_increase">スケールを拡大</string>
+    <string name="commerce_upload_mesh_scale_title">スケール倍率</string>
+    <string name="commerce_upload_mesh_summary_options">オプション: 倍率 %1$sx · %2$s · %3$s</string>
+    <string name="commerce_upload_mesh_summary_physics">物理: %1$s</string>
+    <string name="commerce_upload_mesh_summary_rigged">リグ有効</string>
+    <string name="commerce_upload_mesh_summary_static">静的</string>
+    <string name="commerce_upload_mesh_summary_textures_off">テクスチャなし</string>
+    <string name="commerce_upload_mesh_summary_textures_on">テクスチャあり</string>
+    <string name="commerce_upload_mesh_tab_lod">詳細度</string>
+    <string name="commerce_upload_mesh_tab_options">オプション</string>
+    <string name="commerce_upload_mesh_tab_physics">物理</string>
     <string name="commerce_upload_multi_lod_physics_hull">マルチLODと物理ハル</string>
     <string name="commerce_upload_notecard_preflight_title">ノートカード事前チェック</string>
     <string name="commerce_upload_notice_cancelled">アップロードをキャンセルしました（L$は課金されていません）。</string>
@@ -4232,11 +4272,13 @@
     <plurals name="offline_build_collada_exported_lod_zip">
         <item quantity="other">%1$d 個のプリムを LOD + 物理 .zip にエクスポートしました · ファイル: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">COLLADA をエクスポート中…</string>
     <string name="offline_build_collada_face_limit_error">%1$s は %3$d 面の上限を超えています（面数: %2$d）。エクスポートするにはメッシュ分割または超過面の再割り当てを選択してください。</string>
     <string name="offline_build_collada_face_policy_title">8 面制限ポリシー</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + 物理 .zip</string>
     <string name="offline_build_collada_format_single_dae">単一 .dae</string>
     <string name="offline_build_collada_format_title">形式</string>
+    <string name="offline_build_collada_inspecting_faces">プリムの面数制限を確認中…</string>
     <string name="offline_build_collada_policy_fail">失敗（8 面超）</string>
     <string name="offline_build_collada_policy_remap">超過面を再割り当て</string>
     <string name="offline_build_collada_policy_split">メッシュを分割</string>
@@ -4411,9 +4453,16 @@
     <string name="offline_grid_oar_working">OARアーカイブを処理中…</string>
     <string name="offline_grid_password">パスワード</string>
     <string name="offline_grid_pfs_open_btn">.pfsを開く</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">開いて置き換え</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">復元して置き換え</string>
+    <string name="offline_grid_pfs_overwrite_open_message">.pfs プロジェクトを開くと現在のシーンが置き換えられ、元に戻す履歴が消去され、自動保存が上書きされます。</string>
+    <string name="offline_grid_pfs_overwrite_open_title">現在のシーンを置き換えますか？</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">自動保存から復元すると現在のシーンが置き換えられ、元に戻す履歴が消去され、未確定の編集が上書きされます。</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">保存済みプロジェクトを復元しますか？</string>
     <string name="offline_grid_pfs_recover_btn">自動保存を復元</string>
     <string name="offline_grid_pfs_recovery_available">未確定の自動保存または履歴ジャーナルが検出されました。</string>
     <string name="offline_grid_pfs_save_btn">.pfsを保存</string>
+    <string name="offline_grid_pfs_working_status">.pfs プロジェクトを処理中…</string>
     <string name="offline_grid_recovery_attempt_badge">試行 %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">再接続を試行中（%1$d / %2$d）…</string>
     <string name="offline_grid_recovery_cancel_btn">キャンセル</string>
@@ -11367,6 +11416,7 @@
     <string name="world_build_axis_step_group_cd">ステップ幅</string>
     <string name="world_build_copy_to_inventory_cd">アイテムをインベントリへコピー</string>
     <string name="world_build_edit_kind_features">機能</string>
+    <string name="world_build_edit_kind_legacy_material">マテリアル</string>
     <string name="world_build_edit_kind_object_flags">オブジェクトフラグ</string>
     <string name="world_build_edit_kind_object_sale">販売設定</string>
     <string name="world_build_edit_kind_shape">形状</string>
@@ -11411,6 +11461,9 @@
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="other">%1$d 個のプリムにテクスチャアニメーションがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="other">削除されたプリム %1$d 個をインワールドから削除しました。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">%1$d 個のプリムをRezしてリンクしました。</item>
     </plurals>
@@ -11420,12 +11473,17 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">%1$d 個のプリムをRezしました。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="other">削除されたプリム %1$d 個を同期マニフェストから除外しました。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">リモートを上書き</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">競合をスキップ</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="other">前回の同期以降に %1$d 個のプリムがインワールドで編集されました。続行方法を選択してください。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">参考推定値 (~%1$d LI) が区画の残り容量 (%2$d) を超えています。レズ後に GetObjectCost を確認してください。</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">削除されたプリムをインワールドで削除</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">削除されたプリムのリンクを解除してリージョンから削除します。オフの場合は同期マニフェストから追跡を解除するだけです。</string>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
     <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
     <string name="world_build_rez_studio_plan_error_too_large">スタジオプランファイルが上限の %1$d MB を超えています。</string>
@@ -11491,9 +11549,13 @@
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="other">%1$d 個のプリムを同期しました（更新 %2$d、スキップ %3$d）。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="other">前回の同期以降、このプランから %1$d 個のプリムが削除されました。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">プランをRez</string>
     <string name="world_build_rez_studio_plan_section_plan">選択中のプラン</string>
     <string name="world_build_rez_studio_plan_section_preflight">区画の事前確認</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">削除されたプリム</string>
     <string name="world_build_rez_studio_plan_section_textures">ローカルテクスチャ</string>
     <string name="world_build_rez_studio_plan_subtitle">ローカルの.pfsプランをこの区画へ直接ストリーミング</string>
     <string name="world_build_rez_studio_plan_title">スタジオプランをここにRez</string>
@@ -11521,8 +11583,15 @@
         <item quantity="other">すべての面（%1$d面）</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">全顔(%1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">マスクカットオフ</string>
+    <string name="world_build_studio_alpha_mode">アルファモード</string>
+    <string name="world_build_studio_alpha_mode_blend">アルファブレンド</string>
+    <string name="world_build_studio_alpha_mode_emissive">発光マスク</string>
+    <string name="world_build_studio_alpha_mode_mask">アルファマスキング</string>
+    <string name="world_build_studio_alpha_mode_none">なし</string>
     <string name="world_build_studio_apply_shape_parameters">形状パラメータを適用します。</string>
     <string name="world_build_studio_apply_texture_color">テクスチャと色を適用する</string>
+    <string name="world_build_studio_apply_texture_material">テクスチャとマテリアルを適用</string>
     <string name="world_build_studio_apply_transform">トランスフォームを適用</string>
     <string name="world_build_studio_base_material_load_failed">ベースマテリアルアセットを読み込めませんでした。</string>
     <string name="world_build_studio_blank">パンフレット</string>
@@ -11598,6 +11667,7 @@
     <string name="world_build_studio_edit">編集する</string>
     <string name="world_build_studio_edit_linked">リンク部分を編集</string>
     <string name="world_build_studio_edit_permissions">権限の編集</string>
+    <string name="world_build_studio_environment">環境反射</string>
     <string name="world_build_studio_eyedropper_apply_color">色を適用</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">取得色 %1$s、赤 %2$d、緑 %3$d、青 %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">カラースウォッチ %1$s を適用</string>
@@ -11691,6 +11761,7 @@
     <string name="world_build_studio_flag_shadows">影</string>
     <string name="world_build_studio_flag_temporary">一時的</string>
     <string name="world_build_studio_fullbright">明るさ最大</string>
+    <string name="world_build_studio_glossiness">光沢度</string>
     <string name="world_build_studio_glow">グロー</string>
     <string name="world_build_studio_grid_decimal_precision_label">小数点以下の桁数</string>
     <string name="world_build_studio_grid_frame_cd">座標系</string>
@@ -11718,6 +11789,12 @@
     <string name="world_build_studio_inspect">調査</string>
     <string name="world_build_studio_invalid_number_error">無効な数値</string>
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">凹凸</string>
+    <string name="world_build_studio_legacy_channel_diffuse">ディフューズ</string>
+    <string name="world_build_studio_legacy_channel_shininess">光沢</string>
+    <string name="world_build_studio_legacy_map_clear">クリア</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">このリージョンは RenderMaterials をサポートしていません。ディフューズテクスチャの編集は利用できますが、Blinn-Phong マテリアルの書き込みは無効です。</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">ローカルプレビューテクスチャはシミュレーターのマテリアルに保存できません。先にアップロードしてください。</string>
     <string name="world_build_studio_legacy_tint_color">ティントカラー</string>
     <string name="world_build_studio_limit_select_distance_label">選択距離を制限</string>
     <string name="world_build_studio_link">リンク集</string>
@@ -11815,6 +11892,8 @@
     <string name="world_build_studio_next_part">次のパーツ</string>
     <string name="world_build_studio_no_asset_selected">選択なし</string>
     <string name="world_build_studio_no_copy_badge">コピー不可（インベントリから移動）</string>
+    <string name="world_build_studio_normal_map">法線マップ</string>
+    <string name="world_build_studio_normal_uv">法線 UV</string>
     <string name="world_build_studio_notecard_load_failed">ノートカードを読み込めませんでした。</string>
     <string name="world_build_studio_notecard_object_id_unavailable">オブジェクトIDが利用できません。</string>
     <string name="world_build_studio_object_contains_no_items">オブジェクトにはアイテムが含まれていません。</string>
@@ -12029,6 +12108,9 @@
     <string name="world_build_studio_size_x">サイズ X</string>
     <string name="world_build_studio_size_y">サイズ Y</string>
     <string name="world_build_studio_size_z">サイズ Z</string>
+    <string name="world_build_studio_specular_color">スペキュラーカラー</string>
+    <string name="world_build_studio_specular_map">スペキュラーマップ</string>
+    <string name="world_build_studio_specular_uv">スペキュラー UV</string>
     <string name="world_build_studio_status_added_item">%1$sを追加しました</string>
     <string name="world_build_studio_status_applied_base_material">%1$sにベースマテリアルを適用しました</string>
     <string name="world_build_studio_status_applied_transform">変形と回転を適用しました</string>
@@ -12063,6 +12145,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">次の所有者の権限を更新しました</string>
     <string name="world_build_studio_status_updated_sale_settings">販売設定を更新しました</string>
     <string name="world_build_studio_status_updated_texture">テクスチャと外観を更新しました</string>
+    <string name="world_build_studio_surface_reflectance">表面反射率</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">ディフューズ UV と同期</string>
     <string name="world_build_studio_tab_align">整列</string>
     <string name="world_build_studio_tab_contents">コンテンツ</string>
     <string name="world_build_studio_tab_create">作成する</string>

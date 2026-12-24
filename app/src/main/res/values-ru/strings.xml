@@ -1444,6 +1444,46 @@
         <item quantity="many">%1$d материалов</item>
         <item quantity="other">%1$d материалов</item>
     </plurals>
+    <string name="commerce_upload_mesh_custom_file_loaded">Загружен %1$s для %2$s</string>
+    <string name="commerce_upload_mesh_decrease_tris">Уменьшить треугольники %1$s</string>
+    <string name="commerce_upload_mesh_include_joints_summary">Включить пользовательские позиции суставов скелета</string>
+    <string name="commerce_upload_mesh_include_joints_title">Включить позиции суставов</string>
+    <string name="commerce_upload_mesh_include_skin_summary">Создать блок skin LLMesh для риг-моделей</string>
+    <string name="commerce_upload_mesh_include_skin_title">Включить веса кожи</string>
+    <string name="commerce_upload_mesh_include_textures_summary">Загружать встроенные текстуры вместе с мешем</string>
+    <string name="commerce_upload_mesh_include_textures_title">Включить текстуры</string>
+    <string name="commerce_upload_mesh_increase_tris">Увеличить треугольники %1$s</string>
+    <string name="commerce_upload_mesh_lod_auto_generate">Автогенерация</string>
+    <string name="commerce_upload_mesh_lod_high">Высокий</string>
+    <string name="commerce_upload_mesh_lod_load_file">Загрузить файл</string>
+    <string name="commerce_upload_mesh_lod_low">Низкий</string>
+    <string name="commerce_upload_mesh_lod_lowest">Минимальный</string>
+    <string name="commerce_upload_mesh_lod_medium">Средний</string>
+    <string name="commerce_upload_mesh_lod_source_file">Исходный файл</string>
+    <string name="commerce_upload_mesh_lod_use_above">Как уровень выше</string>
+    <string name="commerce_upload_mesh_physics_bounding_box">Ограничивающий куб</string>
+    <string name="commerce_upload_mesh_physics_decompose_label">Анализ / Упрощение</string>
+    <string name="commerce_upload_mesh_physics_mode_convex">Выпуклая оболочка</string>
+    <string name="commerce_upload_mesh_physics_mode_label">Режим формы</string>
+    <string name="commerce_upload_mesh_physics_mode_triangle">Сетка треугольников</string>
+    <string name="commerce_upload_mesh_physics_multi_hull">Мультиоболочка</string>
+    <string name="commerce_upload_mesh_physics_single_hull">Одна оболочка</string>
+    <string name="commerce_upload_mesh_physics_source_custom">Свой файл</string>
+    <string name="commerce_upload_mesh_physics_source_label">Источник физики</string>
+    <string name="commerce_upload_mesh_physics_telemetry_label">Телеметрия физики</string>
+    <string name="commerce_upload_mesh_pick_file">Выбрать файл</string>
+    <string name="commerce_upload_mesh_scale_decrease">Уменьшить масштаб</string>
+    <string name="commerce_upload_mesh_scale_increase">Увеличить масштаб</string>
+    <string name="commerce_upload_mesh_scale_title">Множитель масштаба</string>
+    <string name="commerce_upload_mesh_summary_options">Параметры: Масштаб %1$sx · %2$s · %3$s</string>
+    <string name="commerce_upload_mesh_summary_physics">Физика: %1$s</string>
+    <string name="commerce_upload_mesh_summary_rigged">С ригом</string>
+    <string name="commerce_upload_mesh_summary_static">Статичный</string>
+    <string name="commerce_upload_mesh_summary_textures_off">Текстуры Выкл.</string>
+    <string name="commerce_upload_mesh_summary_textures_on">Текстуры Вкл.</string>
+    <string name="commerce_upload_mesh_tab_lod">Уровни</string>
+    <string name="commerce_upload_mesh_tab_options">Параметры</string>
+    <string name="commerce_upload_mesh_tab_physics">Физика</string>
     <string name="commerce_upload_multi_lod_physics_hull">МУЛЬТИ-LOD И ФИЗИЧЕСКАЯ ОБОЛОЧКА</string>
     <string name="commerce_upload_notecard_preflight_title">Проверка заметки</string>
     <string name="commerce_upload_notice_cancelled">Загрузка отменена — L$ не списаны.</string>
@@ -4604,11 +4644,13 @@
         <item quantity="many">Экспортировано %1$d примов в .zip LOD + физика · файлы: %2$d</item>
         <item quantity="other">Экспортировано %1$d прима в .zip LOD + физика · файлы: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">Экспорт COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s превышает лимит в %3$d граней (число граней: %2$d). Выберите разделение мешей или переназначение избыточных граней для экспорта.</string>
     <string name="offline_build_collada_face_policy_title">Политика лимита 8 граней</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + физика .zip</string>
     <string name="offline_build_collada_format_single_dae">Один файл .dae</string>
     <string name="offline_build_collada_format_title">Формат</string>
+    <string name="offline_build_collada_inspecting_faces">Проверка лимитов граней примов…</string>
     <string name="offline_build_collada_policy_fail">Ошибка (&gt;8 граней)</string>
     <string name="offline_build_collada_policy_remap">Переназначить избыток</string>
     <string name="offline_build_collada_policy_split">Разделить меши</string>
@@ -4804,9 +4846,16 @@
     <string name="offline_grid_oar_working">Обработка архива OAR…</string>
     <string name="offline_grid_password">Пароль</string>
     <string name="offline_grid_pfs_open_btn">Открыть .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">Открыть и заменить</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">Восстановить и заменить</string>
+    <string name="offline_grid_pfs_overwrite_open_message">Открытие проекта .pfs заменит текущую сцену, очистит историю отмен и перезапишет автосохранение.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">Заменить текущую сцену?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">Восстановление из автосохранения заменит текущую сцену, очистит историю отмен и перезапишет несохранённые правки.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">Восстановить сохранённый проект?</string>
     <string name="offline_grid_pfs_recover_btn">Восстановить автосохранение</string>
     <string name="offline_grid_pfs_recovery_available">Обнаружено несохранённое автосохранение или журнал отмен.</string>
     <string name="offline_grid_pfs_save_btn">Сохранить .pfs</string>
+    <string name="offline_grid_pfs_working_status">Обработка проекта .pfs…</string>
     <string name="offline_grid_recovery_attempt_badge">Попытка %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Попытка переподключения (%1$d из %2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">ОТМЕНА</string>
@@ -12429,6 +12478,7 @@
     <string name="world_build_axis_step_group_cd">Размер шага</string>
     <string name="world_build_copy_to_inventory_cd">Скопировать предмет в инвентарь</string>
     <string name="world_build_edit_kind_features">Функции</string>
+    <string name="world_build_edit_kind_legacy_material">Материал</string>
     <string name="world_build_edit_kind_object_flags">Флаги объекта</string>
     <string name="world_build_edit_kind_object_sale">Параметры продажи</string>
     <string name="world_build_edit_kind_shape">Форма</string>
@@ -12488,6 +12538,12 @@
         <item quantity="many">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="one">Удалён %1$d убранный прим в мире.</item>
+        <item quantity="few">Удалены %1$d убранных прима в мире.</item>
+        <item quantity="many">Удалены %1$d убранных примов в мире.</item>
+        <item quantity="other">Удалены %1$d убранных примов в мире.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Создан и связан %1$d прим.</item>
         <item quantity="few">Создано и связано %1$d прима.</item>
@@ -12506,6 +12562,12 @@
         <item quantity="many">Создано %1$d примов.</item>
         <item quantity="other">Создано %1$d примов.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="one">Снято отслеживание %1$d убранного прима из манифеста синхронизации.</item>
+        <item quantity="few">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
+        <item quantity="many">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
+        <item quantity="other">Снято отслеживание %1$d убранных примов из манифеста синхронизации.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Перезаписать удалённые</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Пропустить конфликты</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -12515,6 +12577,8 @@
         <item quantity="other">После последней синхронизации в мире изменено примов: %1$d. Выберите действие.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">Справочная оценка (~%1$d LI) превышает свободную ёмкость участка (%2$d). Проверьте GetObjectCost после создания.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">Удалять убранные примы в мире</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Отвязать и удалить убранные примы из региона; если выключено, они только удаляются из манифеста синхронизации.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Выберите сохранённый файл PrimForge Studio (.pfs), чтобы проверить права участка и стоимость загрузки.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Не удалось открыть выбранный файл.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Файл плана студии превышает лимит в %1$d МБ.</string>
@@ -12607,9 +12671,16 @@
         <item quantity="many">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
         <item quantity="other">Синхронизировано примов: %1$d (обновлено: %2$d, пропущено: %3$d).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="one">%1$d прим был удалён из этого плана с момента последней синхронизации.</item>
+        <item quantity="few">%1$d прима были удалены из этого плана с момента последней синхронизации.</item>
+        <item quantity="many">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
+        <item quantity="other">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
     <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>
     <string name="world_build_rez_studio_plan_section_preflight">Проверка участка</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">Удалённые примы</string>
     <string name="world_build_rez_studio_plan_section_textures">Локальные текстуры</string>
     <string name="world_build_rez_studio_plan_subtitle">Передача локального плана .pfs напрямую на этот участок</string>
     <string name="world_build_rez_studio_plan_title">Создать план студии здесь</string>
@@ -12643,8 +12714,15 @@
         <item quantity="other">Все грани (%1$d грани)</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">Все грани (%1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">Порог маски</string>
+    <string name="world_build_studio_alpha_mode">Режим альфы</string>
+    <string name="world_build_studio_alpha_mode_blend">Альфа-смешивание</string>
+    <string name="world_build_studio_alpha_mode_emissive">Маска свечения</string>
+    <string name="world_build_studio_alpha_mode_mask">Альфа-маска</string>
+    <string name="world_build_studio_alpha_mode_none">Нет</string>
     <string name="world_build_studio_apply_shape_parameters">Применить параметры формы</string>
     <string name="world_build_studio_apply_texture_color">Применить текстуру и цвет</string>
+    <string name="world_build_studio_apply_texture_material">Применить текстуру и материал</string>
     <string name="world_build_studio_apply_transform">Применить трансформацию</string>
     <string name="world_build_studio_base_material_load_failed">Не удалось загрузить ресурс базового материала.</string>
     <string name="world_build_studio_blank">Пусто</string>
@@ -12726,6 +12804,7 @@
     <string name="world_build_studio_edit">Изменить</string>
     <string name="world_build_studio_edit_linked">Редактировать части</string>
     <string name="world_build_studio_edit_permissions">Изменить права</string>
+    <string name="world_build_studio_environment">Окружение</string>
     <string name="world_build_studio_eyedropper_apply_color">Применить цвет</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">Выбранный цвет %1$s, красный %2$d, зелёный %3$d, синий %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">Применить образец цвета %1$s</string>
@@ -12819,6 +12898,7 @@
     <string name="world_build_studio_flag_shadows">Тени</string>
     <string name="world_build_studio_flag_temporary">Временный</string>
     <string name="world_build_studio_fullbright">Полная яркость</string>
+    <string name="world_build_studio_glossiness">Глянец</string>
     <string name="world_build_studio_glow">Свечение</string>
     <string name="world_build_studio_grid_decimal_precision_label">Знаков после запятой</string>
     <string name="world_build_studio_grid_frame_cd">Система координат</string>
@@ -12846,6 +12926,12 @@
     <string name="world_build_studio_inspect">Осмотреть</string>
     <string name="world_build_studio_invalid_number_error">Недопустимое число</string>
     <string name="world_build_studio_invalid_uuid_error">Введите корректный 36-символьный UUID или выберите из Инвентаря.</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">Рельеф</string>
+    <string name="world_build_studio_legacy_channel_diffuse">Диффуз</string>
+    <string name="world_build_studio_legacy_channel_shininess">Блеск</string>
+    <string name="world_build_studio_legacy_map_clear">Очистить</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">Этот регион не поддерживает RenderMaterials. Редактирование диффузных текстур доступно, а запись материалов Blinn-Phong отключена.</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">Локальные текстуры предпросмотра нельзя сохранить в материалы симулятора. Сначала загрузите текстуру.</string>
     <string name="world_build_studio_legacy_tint_color">Цвет оттенка</string>
     <string name="world_build_studio_limit_select_distance_label">Ограничить дистанцию выбора</string>
     <string name="world_build_studio_link">Связать</string>
@@ -12946,6 +13032,8 @@
     <string name="world_build_studio_next_part">Следующая часть</string>
     <string name="world_build_studio_no_asset_selected">Не выбрано</string>
     <string name="world_build_studio_no_copy_badge">Без копирования (переместится из инвентаря)</string>
+    <string name="world_build_studio_normal_map">Карта нормалей</string>
+    <string name="world_build_studio_normal_uv">UV нормалей</string>
     <string name="world_build_studio_notecard_load_failed">Не удалось загрузить заметку.</string>
     <string name="world_build_studio_notecard_object_id_unavailable">Идентификатор объекта недоступен.</string>
     <string name="world_build_studio_object_contains_no_items">Объект не содержит предметов.</string>
@@ -13187,6 +13275,9 @@
     <string name="world_build_studio_size_x">Размер X</string>
     <string name="world_build_studio_size_y">Размер Y</string>
     <string name="world_build_studio_size_z">Размер Z</string>
+    <string name="world_build_studio_specular_color">Цвет блика</string>
+    <string name="world_build_studio_specular_map">Карта бликов</string>
+    <string name="world_build_studio_specular_uv">UV бликов</string>
     <string name="world_build_studio_status_added_item">Добавлено: %1$s</string>
     <string name="world_build_studio_status_applied_base_material">Базовый материал применён к %1$s</string>
     <string name="world_build_studio_status_applied_transform">Трансформация и поворот применены</string>
@@ -13221,6 +13312,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">Права следующего владельца обновлены</string>
     <string name="world_build_studio_status_updated_sale_settings">Настройки продажи обновлены</string>
     <string name="world_build_studio_status_updated_texture">Текстура и внешний вид обновлены</string>
+    <string name="world_build_studio_surface_reflectance">Отражение поверхности</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">Синхр. с диффузным UV</string>
     <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
     <string name="world_build_studio_tab_create">Создать</string>

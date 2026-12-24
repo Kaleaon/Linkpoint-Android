@@ -1407,6 +1407,46 @@
         <item quantity="many">%1$d matériaux</item>
         <item quantity="other">%1$d matériaux</item>
     </plurals>
+    <string name="commerce_upload_mesh_custom_file_loaded">%1$s chargé pour %2$s</string>
+    <string name="commerce_upload_mesh_decrease_tris">Réduire les triangles de %1$s</string>
+    <string name="commerce_upload_mesh_include_joints_summary">Inclure les positions personnalisées des articulations</string>
+    <string name="commerce_upload_mesh_include_joints_title">Inclure positions d\'articulations</string>
+    <string name="commerce_upload_mesh_include_skin_summary">Générer le bloc skin LLMesh pour les objets riggés</string>
+    <string name="commerce_upload_mesh_include_skin_title">Inclure les poids de peau</string>
+    <string name="commerce_upload_mesh_include_textures_summary">Téléverser les textures intégrées avec les faces</string>
+    <string name="commerce_upload_mesh_include_textures_title">Inclure les textures</string>
+    <string name="commerce_upload_mesh_increase_tris">Augmenter les triangles de %1$s</string>
+    <string name="commerce_upload_mesh_lod_auto_generate">Générer auto</string>
+    <string name="commerce_upload_mesh_lod_high">Élevé</string>
+    <string name="commerce_upload_mesh_lod_load_file">Charger fichier</string>
+    <string name="commerce_upload_mesh_lod_low">Bas</string>
+    <string name="commerce_upload_mesh_lod_lowest">Minimal</string>
+    <string name="commerce_upload_mesh_lod_medium">Moyen</string>
+    <string name="commerce_upload_mesh_lod_source_file">Fichier source</string>
+    <string name="commerce_upload_mesh_lod_use_above">LOD supérieur</string>
+    <string name="commerce_upload_mesh_physics_bounding_box">Boîte englobante</string>
+    <string name="commerce_upload_mesh_physics_decompose_label">Analyser / Simplifier</string>
+    <string name="commerce_upload_mesh_physics_mode_convex">Enveloppe convexe</string>
+    <string name="commerce_upload_mesh_physics_mode_label">Mode de forme</string>
+    <string name="commerce_upload_mesh_physics_mode_triangle">Maillage triangulaire</string>
+    <string name="commerce_upload_mesh_physics_multi_hull">Multi-enveloppe</string>
+    <string name="commerce_upload_mesh_physics_single_hull">Enveloppe unique</string>
+    <string name="commerce_upload_mesh_physics_source_custom">Fichier personnalisé</string>
+    <string name="commerce_upload_mesh_physics_source_label">Source physique</string>
+    <string name="commerce_upload_mesh_physics_telemetry_label">Télémétrie physique</string>
+    <string name="commerce_upload_mesh_pick_file">Choisir fichier</string>
+    <string name="commerce_upload_mesh_scale_decrease">Réduire l\'échelle</string>
+    <string name="commerce_upload_mesh_scale_increase">Augmenter l\'échelle</string>
+    <string name="commerce_upload_mesh_scale_title">Facteur d\'échelle</string>
+    <string name="commerce_upload_mesh_summary_options">Options : Échelle %1$sx · %2$s · %3$s</string>
+    <string name="commerce_upload_mesh_summary_physics">Physique : %1$s</string>
+    <string name="commerce_upload_mesh_summary_rigged">Riggé</string>
+    <string name="commerce_upload_mesh_summary_static">Statique</string>
+    <string name="commerce_upload_mesh_summary_textures_off">Textures Non</string>
+    <string name="commerce_upload_mesh_summary_textures_on">Textures Oui</string>
+    <string name="commerce_upload_mesh_tab_lod">Détails</string>
+    <string name="commerce_upload_mesh_tab_options">Paramètres</string>
+    <string name="commerce_upload_mesh_tab_physics">Physique</string>
     <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSIQUE HULL</string>
     <string name="commerce_upload_notecard_preflight_title">Vérification préalable de la note</string>
     <string name="commerce_upload_notice_cancelled">Envoi annulé — aucun L$ débité.</string>
@@ -4480,11 +4520,13 @@
         <item quantity="many">%1$d prims exportés vers .zip LOD + physique · fichiers : %2$d</item>
         <item quantity="other">%1$d prims exportés vers .zip LOD + physique · fichiers : %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">Exportation COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s dépasse la limite de %3$d faces (nombre de faces : %2$d). Choisissez Diviser les maillages ou Réaffecter le surplus pour exporter.</string>
     <string name="offline_build_collada_face_policy_title">Politique de limite de 8 faces</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + Physique .zip</string>
     <string name="offline_build_collada_format_single_dae">Fichier .dae unique</string>
     <string name="offline_build_collada_format_title">Format</string>
+    <string name="offline_build_collada_inspecting_faces">Vérification des limites de faces des prims…</string>
     <string name="offline_build_collada_policy_fail">Échouer (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Réaffecter le surplus</string>
     <string name="offline_build_collada_policy_split">Diviser les maillages</string>
@@ -4673,9 +4715,16 @@
     <string name="offline_grid_oar_working">Traitement de l\'archive OAR…</string>
     <string name="offline_grid_password">Mot de passe</string>
     <string name="offline_grid_pfs_open_btn">Ouvrir .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">Ouvrir et remplacer</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">Restaurer et remplacer</string>
+    <string name="offline_grid_pfs_overwrite_open_message">L\'ouverture d\'un projet .pfs remplace la scène actuelle, efface l\'historique d\'annulation et écrase la sauvegarde automatique.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">Remplacer la scène actuelle ?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">La restauration de la sauvegarde automatique remplace la scène actuelle, efface l\'historique d\'annulation et écrase les modifications non enregistrées.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">Restaurer le projet enregistré ?</string>
     <string name="offline_grid_pfs_recover_btn">Restaurer la sauvegarde</string>
     <string name="offline_grid_pfs_recovery_available">Sauvegarde automatique ou journal d\'annulation détecté.</string>
     <string name="offline_grid_pfs_save_btn">Enregistrer .pfs</string>
+    <string name="offline_grid_pfs_working_status">Traitement du projet .pfs…</string>
     <string name="offline_grid_recovery_attempt_badge">Tentative %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Tentative de reconnexion (%1$d sur %2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">ANNULER</string>
@@ -12075,6 +12124,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_axis_step_group_cd">Taille du pas</string>
     <string name="world_build_copy_to_inventory_cd">Copier l\'élément dans l\'inventaire</string>
     <string name="world_build_edit_kind_features">Fonctions</string>
+    <string name="world_build_edit_kind_legacy_material">Matériau</string>
     <string name="world_build_edit_kind_object_flags">Options d’objet</string>
     <string name="world_build_edit_kind_object_sale">Paramètres de vente</string>
     <string name="world_build_edit_kind_shape">Forme</string>
@@ -12129,6 +12179,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d prims possèdent des animations de texture qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
         <item quantity="other">%1$d prims possèdent des animations de texture qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="one">%1$d prim supprimé effacé dans le monde.</item>
+        <item quantity="many">%1$d prims supprimés effacés dans le monde.</item>
+        <item quantity="other">%1$d prims supprimés effacés dans le monde.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d prim rezzé et lié.</item>
         <item quantity="many">%1$d prims rezzés et liés.</item>
@@ -12144,6 +12199,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d prims rezzés.</item>
         <item quantity="other">%1$d prims rezzés.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="one">%1$d prim supprimé retiré du manifeste de synchronisation.</item>
+        <item quantity="many">%1$d prims supprimés retirés du manifeste de synchronisation.</item>
+        <item quantity="other">%1$d prims supprimés retirés du manifeste de synchronisation.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Écraser à distance</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Ignorer les conflits</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
@@ -12152,6 +12212,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">%1$d prims ont été modifiées en monde depuis la dernière synchronisation. Choisissez comment continuer.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">L\'estimation indicative (~%1$d LI) dépasse la capacité restante de la parcelle (%2$d). Vérifiez GetObjectCost après le rez.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">Supprimer les prims retirés dans le monde</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Délier et supprimer les prims retirés de la région ; désactivé, ils sont uniquement retirés du manifeste de synchronisation.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Sélectionnez un fichier PrimForge Studio (.pfs) enregistré pour vérifier la parcelle et les frais d\'importation.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Impossible d\'ouvrir le fichier sélectionné.</string>
     <string name="world_build_rez_studio_plan_error_too_large">Le fichier de plan Studio dépasse la limite de %1$d Mo.</string>
@@ -12235,9 +12297,15 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d prims synchronisées (%2$d mises à jour, %3$d ignorées).</item>
         <item quantity="other">%1$d prims synchronisées (%2$d mises à jour, %3$d ignorées).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="one">%1$d prim a été retiré de ce plan depuis la dernière synchronisation.</item>
+        <item quantity="many">%1$d prims ont été retirés de ce plan depuis la dernière synchronisation.</item>
+        <item quantity="other">%1$d prims ont été retirés de ce plan depuis la dernière synchronisation.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezzer le plan</string>
     <string name="world_build_rez_studio_plan_section_plan">Plan sélectionné</string>
     <string name="world_build_rez_studio_plan_section_preflight">Vérification de la parcelle</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">Prims retirés</string>
     <string name="world_build_rez_studio_plan_section_textures">Textures locales</string>
     <string name="world_build_rez_studio_plan_subtitle">Diffuser un plan .pfs local directement sur cette parcelle</string>
     <string name="world_build_rez_studio_plan_title">Rezzer le plan studio ici</string>
@@ -12269,8 +12337,15 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">Toutes les faces (%1$d faces)</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">Tous les visages (%1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">Seuil du masque</string>
+    <string name="world_build_studio_alpha_mode">Mode alpha</string>
+    <string name="world_build_studio_alpha_mode_blend">Fusion alpha</string>
+    <string name="world_build_studio_alpha_mode_emissive">Masque émissif</string>
+    <string name="world_build_studio_alpha_mode_mask">Masquage alpha</string>
+    <string name="world_build_studio_alpha_mode_none">Aucun</string>
     <string name="world_build_studio_apply_shape_parameters">Appliquer les paramètres de forme</string>
     <string name="world_build_studio_apply_texture_color">Appliquer la texture et la couleur</string>
+    <string name="world_build_studio_apply_texture_material">Appliquer texture et matériau</string>
     <string name="world_build_studio_apply_transform">Appliquer Transformer</string>
     <string name="world_build_studio_base_material_load_failed">Échec du chargement de la ressource de matériau de base.</string>
     <string name="world_build_studio_blank">En blanc</string>
@@ -12350,6 +12425,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_edit">Modifier</string>
     <string name="world_build_studio_edit_linked">Modifier les parties liées</string>
     <string name="world_build_studio_edit_permissions">Modifier les autorisations</string>
+    <string name="world_build_studio_environment">Environnement</string>
     <string name="world_build_studio_eyedropper_apply_color">Appliquer la couleur</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">Couleur prélevée %1$s, rouge %2$d, vert %3$d, bleu %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">Appliquer l\'échantillon %1$s</string>
@@ -12443,6 +12519,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_flag_shadows">Ombres</string>
     <string name="world_build_studio_flag_temporary">Temporaire</string>
     <string name="world_build_studio_fullbright">Pleine lumière</string>
+    <string name="world_build_studio_glossiness">Lustre</string>
     <string name="world_build_studio_glow">Lueur</string>
     <string name="world_build_studio_grid_decimal_precision_label">Précision décimale</string>
     <string name="world_build_studio_grid_frame_cd">Repère de coordonnées</string>
@@ -12470,6 +12547,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_inspect">Inspecter</string>
     <string name="world_build_studio_invalid_number_error">Nombre non valide</string>
     <string name="world_build_studio_invalid_uuid_error">Entrez un UUID valide de 36 caractères ou choisissez parmi l\'inventaire.</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">Relief</string>
+    <string name="world_build_studio_legacy_channel_diffuse">Diffus</string>
+    <string name="world_build_studio_legacy_channel_shininess">Brillance</string>
+    <string name="world_build_studio_legacy_map_clear">Effacer</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">Cette région ne propose pas RenderMaterials. Les modifications de texture diffuse restent disponibles, tandis que les matériaux Blinn-Phong sont désactivés.</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">Les textures locales ne peuvent pas être enregistrées dans les matériaux du simulateur. Téléversez d\'abord la texture.</string>
     <string name="world_build_studio_legacy_tint_color">Couleur de teinte</string>
     <string name="world_build_studio_limit_select_distance_label">Limiter la distance de sélection</string>
     <string name="world_build_studio_link">Lien</string>
@@ -12569,6 +12652,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_next_part">Partie suivante</string>
     <string name="world_build_studio_no_asset_selected">Aucune sélection</string>
     <string name="world_build_studio_no_copy_badge">Sans copie (déplacé hors de l\'inventaire)</string>
+    <string name="world_build_studio_normal_map">Carte normale</string>
+    <string name="world_build_studio_normal_uv">UV normal</string>
     <string name="world_build_studio_notecard_load_failed">Impossible de charger la note.</string>
     <string name="world_build_studio_notecard_object_id_unavailable">L\'identifiant de l\'objet est indisponible.</string>
     <string name="world_build_studio_object_contains_no_items">L\'objet ne contient aucun élément.</string>
@@ -12801,6 +12886,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_size_x">Taille X</string>
     <string name="world_build_studio_size_y">Taille Y</string>
     <string name="world_build_studio_size_z">Taille Z</string>
+    <string name="world_build_studio_specular_color">Couleur spéculaire</string>
+    <string name="world_build_studio_specular_map">Carte spéculaire</string>
+    <string name="world_build_studio_specular_uv">UV spéculaire</string>
     <string name="world_build_studio_status_added_item">%1$s ajouté</string>
     <string name="world_build_studio_status_applied_base_material">Matériau de base appliqué à %1$s</string>
     <string name="world_build_studio_status_applied_transform">Transformation et rotation appliquées</string>
@@ -12835,6 +12923,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_status_updated_next_owner_perms">Permissions du propriétaire suivant mises à jour</string>
     <string name="world_build_studio_status_updated_sale_settings">Paramètres de vente mis à jour</string>
     <string name="world_build_studio_status_updated_texture">Texture et apparence mises à jour</string>
+    <string name="world_build_studio_surface_reflectance">Réflectance de surface</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">Synchroniser avec UV diffus</string>
     <string name="world_build_studio_tab_align">Aligner</string>
     <string name="world_build_studio_tab_contents">Table des matières</string>
     <string name="world_build_studio_tab_create">Créer</string>

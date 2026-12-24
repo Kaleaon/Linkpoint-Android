@@ -1333,6 +1333,46 @@
     <plurals name="commerce_upload_materials_count">
         <item quantity="other">%1$d 个材质</item>
     </plurals>
+    <string name="commerce_upload_mesh_custom_file_loaded">已为%2$s加载 %1$s</string>
+    <string name="commerce_upload_mesh_decrease_tris">减少%1$s三角形数</string>
+    <string name="commerce_upload_mesh_include_joints_summary">包含自定义骨骼关节位置覆盖</string>
+    <string name="commerce_upload_mesh_include_joints_title">包含关节位置</string>
+    <string name="commerce_upload_mesh_include_skin_summary">为绑定模型输出 LLMesh 蒙皮数据块</string>
+    <string name="commerce_upload_mesh_include_skin_title">包含蒙皮权重</string>
+    <string name="commerce_upload_mesh_include_textures_summary">随网格面一同上传内嵌纹理</string>
+    <string name="commerce_upload_mesh_include_textures_title">包含纹理</string>
+    <string name="commerce_upload_mesh_increase_tris">增加%1$s三角形数</string>
+    <string name="commerce_upload_mesh_lod_auto_generate">自动生成</string>
+    <string name="commerce_upload_mesh_lod_high">高</string>
+    <string name="commerce_upload_mesh_lod_load_file">加载文件</string>
+    <string name="commerce_upload_mesh_lod_low">低</string>
+    <string name="commerce_upload_mesh_lod_lowest">最低</string>
+    <string name="commerce_upload_mesh_lod_medium">中</string>
+    <string name="commerce_upload_mesh_lod_source_file">源文件</string>
+    <string name="commerce_upload_mesh_lod_use_above">使用上级 LOD</string>
+    <string name="commerce_upload_mesh_physics_bounding_box">包围盒</string>
+    <string name="commerce_upload_mesh_physics_decompose_label">分析 / 简化</string>
+    <string name="commerce_upload_mesh_physics_mode_convex">凸包</string>
+    <string name="commerce_upload_mesh_physics_mode_label">形状模式</string>
+    <string name="commerce_upload_mesh_physics_mode_triangle">三角网格</string>
+    <string name="commerce_upload_mesh_physics_multi_hull">多凸包</string>
+    <string name="commerce_upload_mesh_physics_single_hull">单凸包</string>
+    <string name="commerce_upload_mesh_physics_source_custom">自定义文件</string>
+    <string name="commerce_upload_mesh_physics_source_label">物理来源</string>
+    <string name="commerce_upload_mesh_physics_telemetry_label">物理统计</string>
+    <string name="commerce_upload_mesh_pick_file">选择文件</string>
+    <string name="commerce_upload_mesh_scale_decrease">减小缩放</string>
+    <string name="commerce_upload_mesh_scale_increase">增大缩放</string>
+    <string name="commerce_upload_mesh_scale_title">缩放倍率</string>
+    <string name="commerce_upload_mesh_summary_options">选项：缩放 %1$sx · %2$s · %3$s</string>
+    <string name="commerce_upload_mesh_summary_physics">物理：%1$s</string>
+    <string name="commerce_upload_mesh_summary_rigged">已绑定</string>
+    <string name="commerce_upload_mesh_summary_static">静态</string>
+    <string name="commerce_upload_mesh_summary_textures_off">纹理关</string>
+    <string name="commerce_upload_mesh_summary_textures_on">纹理开</string>
+    <string name="commerce_upload_mesh_tab_lod">细节层次</string>
+    <string name="commerce_upload_mesh_tab_options">选项</string>
+    <string name="commerce_upload_mesh_tab_physics">物理</string>
     <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD 和 PHYSICS HULLLL</string>
     <string name="commerce_upload_notecard_preflight_title">记事卡预检</string>
     <string name="commerce_upload_notice_cancelled">上传已取消，未扣除任何 L$。</string>
@@ -4232,11 +4272,13 @@
     <plurals name="offline_build_collada_exported_lod_zip">
         <item quantity="other">已将 %1$d 个图元导出为 LOD + 物理 .zip · 文件数：%2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">正在导出 COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s 超过 %3$d 面限制（面数：%2$d）。请选择拆分网格或重映射多余面后再导出。</string>
     <string name="offline_build_collada_face_policy_title">8 面限制策略</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + 物理 .zip</string>
     <string name="offline_build_collada_format_single_dae">单个 .dae</string>
     <string name="offline_build_collada_format_title">格式</string>
+    <string name="offline_build_collada_inspecting_faces">正在检查图元面数限制…</string>
     <string name="offline_build_collada_policy_fail">失败（&gt;8 面）</string>
     <string name="offline_build_collada_policy_remap">重映射多余面</string>
     <string name="offline_build_collada_policy_split">拆分网格</string>
@@ -4411,9 +4453,16 @@
     <string name="offline_grid_oar_working">正在处理 OAR 存档…</string>
     <string name="offline_grid_password">密码</string>
     <string name="offline_grid_pfs_open_btn">打开 .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">打开并替换</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">恢复并替换</string>
+    <string name="offline_grid_pfs_overwrite_open_message">打开 .pfs 项目将替换当前场景、清空撤销历史，并覆盖自动保存。</string>
+    <string name="offline_grid_pfs_overwrite_open_title">替换当前场景？</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">从自动保存恢复将替换当前场景、清空撤销历史，并覆盖未提交的编辑。</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">恢复已保存的项目？</string>
     <string name="offline_grid_pfs_recover_btn">恢复自动保存</string>
     <string name="offline_grid_pfs_recovery_available">检测到未提交的自动保存或撤销日志。</string>
     <string name="offline_grid_pfs_save_btn">保存 .pfs</string>
+    <string name="offline_grid_pfs_working_status">正在处理 .pfs 项目…</string>
     <string name="offline_grid_recovery_attempt_badge">第 %1$d/%2$d 次</string>
     <string name="offline_grid_recovery_attempting">正在尝试重新连接（第 %1$d/%2$d 次）…</string>
     <string name="offline_grid_recovery_cancel_btn">取消</string>
@@ -11367,6 +11416,7 @@
     <string name="world_build_axis_step_group_cd">步长</string>
     <string name="world_build_copy_to_inventory_cd">复制物品至库存</string>
     <string name="world_build_edit_kind_features">特性</string>
+    <string name="world_build_edit_kind_legacy_material">材质</string>
     <string name="world_build_edit_kind_object_flags">物体标志</string>
     <string name="world_build_edit_kind_object_sale">出售设置</string>
     <string name="world_build_edit_kind_shape">形状</string>
@@ -11411,6 +11461,9 @@
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="other">%1$d 个图元包含无法通过协议同步的纹理动画，将被忽略。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="other">已在世界中删除 %1$d 个已移除的图元。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">已生成并链接 %1$d 个图元。</item>
     </plurals>
@@ -11420,12 +11473,17 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">已生成 %1$d 个图元。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="other">已从同步清单中取消跟踪 %1$d 个已移除的图元。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">覆盖远程更改</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">跳过冲突</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="other">自上次同步以来，有 %1$d 个图元在世界内被修改。请选择处理方式。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">参考估算（~%1$d LI）超出地块剩余容量（%2$d）。释放后请以模拟器 GetObjectCost 为准。</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">在世界中删除已移除的图元</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">取消链接并从区域中删除已移除的图元；关闭时仅从同步清单中取消跟踪。</string>
     <string name="world_build_rez_studio_plan_empty_hint">选择已保存的 PrimForge Studio（.pfs）文件，在生成前检查地块权限和上传费用。</string>
     <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
     <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>
@@ -11491,9 +11549,13 @@
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="other">已同步 %1$d 个图元（更新 %2$d，跳过 %3$d）。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="other">自上次同步以来，已从此计划中移除 %1$d 个图元。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
     <string name="world_build_rez_studio_plan_section_plan">已选方案</string>
     <string name="world_build_rez_studio_plan_section_preflight">地块预检</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">已移除的图元</string>
     <string name="world_build_rez_studio_plan_section_textures">本地纹理</string>
     <string name="world_build_rez_studio_plan_subtitle">将本地 .pfs 方案直接流式生成到此地块</string>
     <string name="world_build_rez_studio_plan_title">在此生成工作室方案</string>
@@ -11521,8 +11583,15 @@
         <item quantity="other">所有面（%1$d 个面）</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">所有面相( %1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">遮罩阈值</string>
+    <string name="world_build_studio_alpha_mode">Alpha 模式</string>
+    <string name="world_build_studio_alpha_mode_blend">Alpha 混合</string>
+    <string name="world_build_studio_alpha_mode_emissive">自发光遮罩</string>
+    <string name="world_build_studio_alpha_mode_mask">Alpha 遮罩</string>
+    <string name="world_build_studio_alpha_mode_none">无</string>
     <string name="world_build_studio_apply_shape_parameters">应用形状参数</string>
     <string name="world_build_studio_apply_texture_color">应用纹理颜色( C)</string>
+    <string name="world_build_studio_apply_texture_material">应用纹理和材质</string>
     <string name="world_build_studio_apply_transform">应用变形</string>
     <string name="world_build_studio_base_material_load_failed">无法加载基础材质资产。</string>
     <string name="world_build_studio_blank">空白</string>
@@ -11598,6 +11667,7 @@
     <string name="world_build_studio_edit">编辑</string>
     <string name="world_build_studio_edit_linked">编辑链接部件</string>
     <string name="world_build_studio_edit_permissions">编辑权限</string>
+    <string name="world_build_studio_environment">环境反射</string>
     <string name="world_build_studio_eyedropper_apply_color">应用颜色</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">已采样颜色 %1$s，红 %2$d，绿 %3$d，蓝 %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">应用色板 %1$s</string>
@@ -11691,6 +11761,7 @@
     <string name="world_build_studio_flag_shadows">阴影</string>
     <string name="world_build_studio_flag_temporary">临时</string>
     <string name="world_build_studio_fullbright">全亮</string>
+    <string name="world_build_studio_glossiness">光泽度</string>
     <string name="world_build_studio_glow">发光</string>
     <string name="world_build_studio_grid_decimal_precision_label">小数位数</string>
     <string name="world_build_studio_grid_frame_cd">坐标系</string>
@@ -11718,6 +11789,12 @@
     <string name="world_build_studio_inspect">检查</string>
     <string name="world_build_studio_invalid_number_error">无效数字</string>
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">凹凸</string>
+    <string name="world_build_studio_legacy_channel_diffuse">漫反射</string>
+    <string name="world_build_studio_legacy_channel_shininess">高光</string>
+    <string name="world_build_studio_legacy_map_clear">清除</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">此区域未提供 RenderMaterials 能力。漫反射纹理编辑仍可用，但 Blinn-Phong 法线、高光和 Alpha 模式写入已禁用。</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">本地预览纹理无法保存到模拟器材质中。请先上传该纹理。</string>
     <string name="world_build_studio_legacy_tint_color">着色颜色</string>
     <string name="world_build_studio_limit_select_distance_label">限制选择距离</string>
     <string name="world_build_studio_link">链接</string>
@@ -11815,6 +11892,8 @@
     <string name="world_build_studio_next_part">下一个部件</string>
     <string name="world_build_studio_no_asset_selected">无选中</string>
     <string name="world_build_studio_no_copy_badge">不可复制（将移出库存）</string>
+    <string name="world_build_studio_normal_map">法线贴图</string>
+    <string name="world_build_studio_normal_uv">法线 UV</string>
     <string name="world_build_studio_notecard_load_failed">无法加载记事卡。</string>
     <string name="world_build_studio_notecard_object_id_unavailable">物体 ID 不可用。</string>
     <string name="world_build_studio_object_contains_no_items">对象没有项目 。</string>
@@ -12029,6 +12108,9 @@
     <string name="world_build_studio_size_x">大小 X</string>
     <string name="world_build_studio_size_y">大小 Y</string>
     <string name="world_build_studio_size_z">大小 Z</string>
+    <string name="world_build_studio_specular_color">高光颜色</string>
+    <string name="world_build_studio_specular_map">高光贴图</string>
+    <string name="world_build_studio_specular_uv">高光 UV</string>
     <string name="world_build_studio_status_added_item">已添加 %1$s</string>
     <string name="world_build_studio_status_applied_base_material">已将基础材质应用于 %1$s</string>
     <string name="world_build_studio_status_applied_transform">已应用变换和旋转</string>
@@ -12063,6 +12145,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">已更新下一位所有者权限</string>
     <string name="world_build_studio_status_updated_sale_settings">已更新出售设置</string>
     <string name="world_build_studio_status_updated_texture">已更新纹理和外观</string>
+    <string name="world_build_studio_surface_reflectance">表面反射</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">同步漫反射 UV</string>
     <string name="world_build_studio_tab_align">对齐</string>
     <string name="world_build_studio_tab_contents">目录</string>
     <string name="world_build_studio_tab_create">创建</string>

@@ -1333,6 +1333,46 @@
     <plurals name="commerce_upload_materials_count">
         <item quantity="other">재질 %1$d개</item>
     </plurals>
+    <string name="commerce_upload_mesh_custom_file_loaded">%2$s에 %1$s 불러옴</string>
+    <string name="commerce_upload_mesh_decrease_tris">%1$s 삼각형 수 줄이기</string>
+    <string name="commerce_upload_mesh_include_joints_summary">사용자 지정 스켈레톤 관절 위치 포함</string>
+    <string name="commerce_upload_mesh_include_joints_title">관절 위치 포함</string>
+    <string name="commerce_upload_mesh_include_skin_summary">리깅된 부착물용 LLMesh 스킨 블록 생성</string>
+    <string name="commerce_upload_mesh_include_skin_title">스킨 가중치 포함</string>
+    <string name="commerce_upload_mesh_include_textures_summary">메시 면과 함께 포함된 텍스처 업로드</string>
+    <string name="commerce_upload_mesh_include_textures_title">텍스처 포함</string>
+    <string name="commerce_upload_mesh_increase_tris">%1$s 삼각형 수 늘리기</string>
+    <string name="commerce_upload_mesh_lod_auto_generate">자동 생성</string>
+    <string name="commerce_upload_mesh_lod_high">높음</string>
+    <string name="commerce_upload_mesh_lod_load_file">파일 불러오기</string>
+    <string name="commerce_upload_mesh_lod_low">낮음</string>
+    <string name="commerce_upload_mesh_lod_lowest">최저</string>
+    <string name="commerce_upload_mesh_lod_medium">중간</string>
+    <string name="commerce_upload_mesh_lod_source_file">원본 파일</string>
+    <string name="commerce_upload_mesh_lod_use_above">상위 LOD 사용</string>
+    <string name="commerce_upload_mesh_physics_bounding_box">경계 상자</string>
+    <string name="commerce_upload_mesh_physics_decompose_label">분석 / 단순화</string>
+    <string name="commerce_upload_mesh_physics_mode_convex">볼록 껍질</string>
+    <string name="commerce_upload_mesh_physics_mode_label">모양 모드</string>
+    <string name="commerce_upload_mesh_physics_mode_triangle">삼각형 메시</string>
+    <string name="commerce_upload_mesh_physics_multi_hull">다중 헐</string>
+    <string name="commerce_upload_mesh_physics_single_hull">단일 헐</string>
+    <string name="commerce_upload_mesh_physics_source_custom">사용자 파일</string>
+    <string name="commerce_upload_mesh_physics_source_label">물리 원본</string>
+    <string name="commerce_upload_mesh_physics_telemetry_label">물리 원격 측정</string>
+    <string name="commerce_upload_mesh_pick_file">파일 선택</string>
+    <string name="commerce_upload_mesh_scale_decrease">배율 축소</string>
+    <string name="commerce_upload_mesh_scale_increase">배율 확대</string>
+    <string name="commerce_upload_mesh_scale_title">크기 배율</string>
+    <string name="commerce_upload_mesh_summary_options">옵션: 배율 %1$sx · %2$s · %3$s</string>
+    <string name="commerce_upload_mesh_summary_physics">물리: %1$s</string>
+    <string name="commerce_upload_mesh_summary_rigged">리깅됨</string>
+    <string name="commerce_upload_mesh_summary_static">정적</string>
+    <string name="commerce_upload_mesh_summary_textures_off">텍스처 끔</string>
+    <string name="commerce_upload_mesh_summary_textures_on">텍스처 켬</string>
+    <string name="commerce_upload_mesh_tab_lod">세부 수준</string>
+    <string name="commerce_upload_mesh_tab_options">옵션</string>
+    <string name="commerce_upload_mesh_tab_physics">물리</string>
     <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSICS 허브</string>
     <string name="commerce_upload_notecard_preflight_title">노트카드 사전 검사</string>
     <string name="commerce_upload_notice_cancelled">업로드 취소됨 — L$가 청구되지 않았습니다.</string>
@@ -4232,11 +4272,13 @@
     <plurals name="offline_build_collada_exported_lod_zip">
         <item quantity="other">프림 %1$d개를 LOD + 물리 .zip으로 내보냈습니다 · 파일: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">COLLADA 내보내는 중…</string>
     <string name="offline_build_collada_face_limit_error">%1$s 항목이 %3$d면 제한을 초과했습니다(면 수: %2$d). 내보내려면 메시 분할 또는 초과 면 재매핑을 선택하세요.</string>
     <string name="offline_build_collada_face_policy_title">8면 제한 정책</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + 물리 .zip</string>
     <string name="offline_build_collada_format_single_dae">단일 .dae</string>
     <string name="offline_build_collada_format_title">형식</string>
+    <string name="offline_build_collada_inspecting_faces">프림 면 수 제한 확인 중…</string>
     <string name="offline_build_collada_policy_fail">실패 (8면 초과)</string>
     <string name="offline_build_collada_policy_remap">초과 면 재매핑</string>
     <string name="offline_build_collada_policy_split">메시 분할</string>
@@ -4411,9 +4453,16 @@
     <string name="offline_grid_oar_working">OAR 아카이브 처리 중…</string>
     <string name="offline_grid_password">비밀번호</string>
     <string name="offline_grid_pfs_open_btn">.pfs 열기</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">열고 바꾸기</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">복구하고 바꾸기</string>
+    <string name="offline_grid_pfs_overwrite_open_message">.pfs 프로젝트를 열면 현재 장면이 바뀌고 실행 취소 기록이 지워지며 자동 저장을 덮어씁니다.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">현재 장면을 바꿀까요?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">자동 저장에서 복구하면 현재 장면이 바뀌고 실행 취소 기록이 지워지며 커밋되지 않은 편집 내용을 덮어씁니다.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">저장된 프로젝트를 복구할까요?</string>
     <string name="offline_grid_pfs_recover_btn">자동 저장 복구</string>
     <string name="offline_grid_pfs_recovery_available">커밋되지 않은 자동 저장 또는 실행 취소 저널이 감지되었습니다.</string>
     <string name="offline_grid_pfs_save_btn">.pfs 저장</string>
+    <string name="offline_grid_pfs_working_status">.pfs 프로젝트 처리 중…</string>
     <string name="offline_grid_recovery_attempt_badge">시도 %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">재연결 시도 중(%1$d/%2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">취소</string>
@@ -11367,6 +11416,7 @@
     <string name="world_build_axis_step_group_cd">단계 크기</string>
     <string name="world_build_copy_to_inventory_cd">아이템을 인벤토리로 복사</string>
     <string name="world_build_edit_kind_features">기능</string>
+    <string name="world_build_edit_kind_legacy_material">재질</string>
     <string name="world_build_edit_kind_object_flags">오브젝트 플래그</string>
     <string name="world_build_edit_kind_object_sale">판매 설정</string>
     <string name="world_build_edit_kind_shape">모양</string>
@@ -11411,6 +11461,9 @@
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 텍스처 애니메이션이 있어 생략됩니다.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_deleted">
+        <item quantity="other">제거된 프림 %1$d개를 인월드에서 삭제했습니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="other">프림 %1$d개를 레즈하고 연결했습니다.</item>
     </plurals>
@@ -11420,12 +11473,17 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="other">프림 %1$d개를 레즈했습니다.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_completed_untracked">
+        <item quantity="other">제거된 프림 %1$d개를 동기화 매니페스트에서 추적 해제했습니다.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">원격 덮어쓰기</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">충돌 건너뛰기</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="other">마지막 동기화 이후 인월드에서 프림 %1$d개가 편집되었습니다. 진행 방법을 선택하세요.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">참고 추정치(~%1$d LI)가 남은 구획 용량(%2$d)을 초과합니다. 레즈 후 공식 GetObjectCost를 확인하세요.</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle">제거된 프림을 인월드에서 삭제</string>
+    <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">제거된 프림의 링크를 해제하고 리전에서 삭제합니다. 끄면 동기화 매니페스트에서만 추적 해제됩니다.</string>
     <string name="world_build_rez_studio_plan_empty_hint">저장된 PrimForge Studio(.pfs) 파일을 선택해 레즈 전에 구획 권한과 업로드 비용을 확인하세요.</string>
     <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>
@@ -11491,9 +11549,13 @@
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="other">프림 %1$d개 동기화됨 (업데이트 %2$d, 건너뜀 %3$d).</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_removed_prims_count">
+        <item quantity="other">마지막 동기화 이후 이 계획에서 프림 %1$d개가 제거되었습니다.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">플랜 레즈</string>
     <string name="world_build_rez_studio_plan_section_plan">선택한 플랜</string>
     <string name="world_build_rez_studio_plan_section_preflight">구획 사전 점검</string>
+    <string name="world_build_rez_studio_plan_section_removed_prims">제거된 프림</string>
     <string name="world_build_rez_studio_plan_section_textures">로컬 텍스처</string>
     <string name="world_build_rez_studio_plan_subtitle">로컬 .pfs 플랜을 이 구획으로 직접 스트리밍</string>
     <string name="world_build_rez_studio_plan_title">여기에 스튜디오 플랜 레즈</string>
@@ -11521,8 +11583,15 @@
         <item quantity="other">모든 면(%1$d개 면)</item>
     </plurals>
     <string name="world_build_studio_all_faces_count">모든 얼굴 (%1$d)</string>
+    <string name="world_build_studio_alpha_mask_cutoff">마스크 컷오프</string>
+    <string name="world_build_studio_alpha_mode">알파 모드</string>
+    <string name="world_build_studio_alpha_mode_blend">알파 블렌딩</string>
+    <string name="world_build_studio_alpha_mode_emissive">발광 마스크</string>
+    <string name="world_build_studio_alpha_mode_mask">알파 마스킹</string>
+    <string name="world_build_studio_alpha_mode_none">없음</string>
     <string name="world_build_studio_apply_shape_parameters">모양 모수를 적용하십시오</string>
     <string name="world_build_studio_apply_texture_color">텍스처 및 색상 적용</string>
+    <string name="world_build_studio_apply_texture_material">텍스처 및 재질 적용</string>
     <string name="world_build_studio_apply_transform">Transform 적용</string>
     <string name="world_build_studio_base_material_load_failed">기본 머티리얼 애셋을 불러오지 못했습니다.</string>
     <string name="world_build_studio_blank">퀵메뉴</string>
@@ -11598,6 +11667,7 @@
     <string name="world_build_studio_edit">편집</string>
     <string name="world_build_studio_edit_linked">링크된 파트 편집</string>
     <string name="world_build_studio_edit_permissions">편집 권한</string>
+    <string name="world_build_studio_environment">환경 반사</string>
     <string name="world_build_studio_eyedropper_apply_color">색상 적용</string>
     <string name="world_build_studio_eyedropper_live_readout_desc">추출된 색상 %1$s, 빨강 %2$d, 초록 %3$d, 파랑 %4$d</string>
     <string name="world_build_studio_eyedropper_swatch_cd">색상 견본 %1$s 적용</string>
@@ -11691,6 +11761,7 @@
     <string name="world_build_studio_flag_shadows">그림자</string>
     <string name="world_build_studio_flag_temporary">임시</string>
     <string name="world_build_studio_fullbright">최대 밝기</string>
+    <string name="world_build_studio_glossiness">광택도</string>
     <string name="world_build_studio_glow">발광</string>
     <string name="world_build_studio_grid_decimal_precision_label">소수 자릿수</string>
     <string name="world_build_studio_grid_frame_cd">좌표계</string>
@@ -11718,6 +11789,12 @@
     <string name="world_build_studio_inspect">검사</string>
     <string name="world_build_studio_invalid_number_error">잘못된 숫자</string>
     <string name="world_build_studio_invalid_uuid_error">유효한 36-character UUID를 입력하거나 Inventory에서 선택하십시오.</string>
+    <string name="world_build_studio_legacy_channel_bumpiness">요철</string>
+    <string name="world_build_studio_legacy_channel_diffuse">디퓨즈</string>
+    <string name="world_build_studio_legacy_channel_shininess">광택</string>
+    <string name="world_build_studio_legacy_map_clear">지우기</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">이 지역은 RenderMaterials를 지원하지 않습니다. 디퓨즈 텍스처 편집은 가능하지만 Blinn-Phong 재질 저장은 비활성화됩니다.</string>
+    <string name="world_build_studio_legacy_material_local_texture_error">로컬 미리보기 텍스처는 시뮬레이터 재질에 저장할 수 없습니다. 먼저 텍스처를 업로드하세요.</string>
     <string name="world_build_studio_legacy_tint_color">틴트 색상</string>
     <string name="world_build_studio_limit_select_distance_label">선택 거리 제한</string>
     <string name="world_build_studio_link">팟캐스트</string>
@@ -11815,6 +11892,8 @@
     <string name="world_build_studio_next_part">다음 파트</string>
     <string name="world_build_studio_no_asset_selected">선택 없음</string>
     <string name="world_build_studio_no_copy_badge">복사 불가 (인벤토리에서 이동됨)</string>
+    <string name="world_build_studio_normal_map">노멀 맵</string>
+    <string name="world_build_studio_normal_uv">노멀 UV</string>
     <string name="world_build_studio_notecard_load_failed">노트카드를 불러올 수 없습니다.</string>
     <string name="world_build_studio_notecard_object_id_unavailable">오브젝트 ID를 사용할 수 없습니다.</string>
     <string name="world_build_studio_object_contains_no_items">개체는 항목이 없습니다.</string>
@@ -12029,6 +12108,9 @@
     <string name="world_build_studio_size_x">크기 X</string>
     <string name="world_build_studio_size_y">크기 Y</string>
     <string name="world_build_studio_size_z">크기 Z</string>
+    <string name="world_build_studio_specular_color">스페큘러 색상</string>
+    <string name="world_build_studio_specular_map">스페큘러 맵</string>
+    <string name="world_build_studio_specular_uv">스페큘러 UV</string>
     <string name="world_build_studio_status_added_item">%1$s 추가됨</string>
     <string name="world_build_studio_status_applied_base_material">%1$s에 기본 재질 적용됨</string>
     <string name="world_build_studio_status_applied_transform">변형 및 회전 적용됨</string>
@@ -12063,6 +12145,8 @@
     <string name="world_build_studio_status_updated_next_owner_perms">다음 소유자 권한 업데이트됨</string>
     <string name="world_build_studio_status_updated_sale_settings">판매 설정 업데이트됨</string>
     <string name="world_build_studio_status_updated_texture">텍스처 및 외형 업데이트됨</string>
+    <string name="world_build_studio_surface_reflectance">표면 반사율</string>
+    <string name="world_build_studio_sync_with_diffuse_uv">디퓨즈 UV와 동기화</string>
     <string name="world_build_studio_tab_align">정렬</string>
     <string name="world_build_studio_tab_contents">의논하기</string>
     <string name="world_build_studio_tab_create">만들기</string>

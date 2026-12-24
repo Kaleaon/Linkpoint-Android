@@ -123,16 +123,18 @@ import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
 
-internal val DESKTOP_MENU_BAR_HEIGHT = 32.dp
-internal val DESKTOP_CHROME_TASKBAR_HEIGHT = 40.dp
+internal val DESKTOP_MENU_BAR_HEIGHT = 48.dp
+internal val DESKTOP_CHROME_TASKBAR_HEIGHT = 48.dp
 internal val DESKTOP_DROPDOWN_MIN_WIDTH = 216.dp
 internal val DESKTOP_DROPDOWN_ITEM_MIN_HEIGHT = 32.dp
 internal val DESKTOP_CHAT_INPUT_MIN_WIDTH = 260.dp
 internal val DESKTOP_CHAT_INPUT_MAX_WIDTH = 340.dp
-internal val DESKTOP_CHAT_INPUT_HEIGHT = 26.dp
+internal val DESKTOP_CHAT_INPUT_HEIGHT = 48.dp
 internal val DESKTOP_FLOATER_PILLS_MIN_WIDTH = 120.dp
+private val DESKTOP_FLOATER_PILLS_WIDE_RESERVE = 230.dp
+private val DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT = 960.dp
 private val DESKTOP_TASKBAR_CAM_HUD_RESERVE = 120.dp
-private val DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD = 40.dp
+private val DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD = 48.dp
 private val DESKTOP_TASKBAR_WIDE_BREAKPOINT = 1024.dp
 
 internal data class DesktopTaskbarWidthCaps(
@@ -159,12 +161,17 @@ internal fun resolveDesktopTaskbarWidthCaps(
     } else {
         (taskbarWidth * 0.28f).coerceIn(160.dp, DESKTOP_CHAT_INPUT_MAX_WIDTH)
     }
+    val floaterPillsReserve = if (taskbarWidth >= DESKTOP_TASKBAR_PILLS_WIDE_BREAKPOINT) {
+        DESKTOP_FLOATER_PILLS_WIDE_RESERVE
+    } else {
+        DESKTOP_FLOATER_PILLS_MIN_WIDTH
+    }
     val camHudReserve = DESKTOP_TASKBAR_CAM_HUD_RESERVE +
         ((fontScale - 1f).coerceAtLeast(0f) * 60f).dp
     val dockMaxWidth = (
         taskbarWidth -
             chatMaxWidth -
-            DESKTOP_FLOATER_PILLS_MIN_WIDTH -
+            floaterPillsReserve -
             camHudReserve -
             DESKTOP_TASKBAR_HORIZONTAL_OVERHEAD
         ).coerceAtLeast(160.dp)
@@ -425,11 +432,7 @@ internal fun DesktopMenuBar(
     val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED
     val useFrostedGlass = isFrosted && glassEnabled
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-    val triggerMinHeight = if (isGlossTreatment) {
-        (menuBarChrome.height - 4.dp).coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
-    } else {
-        28.dp
-    }
+    val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
     val barContainerColor = if (isGlossTreatment || useFrostedGlass) {
         cs.surfaceContainerHigh
     } else {
@@ -516,7 +519,7 @@ internal fun DesktopMenuBar(
                 .fillMaxWidth()
                 .then(if (isFrosted) Modifier else Modifier.safeTopBarPadding())
                 .heightIn(min = menuBarChrome.height)
-                .padding(horizontal = if (isFrosted) 10.dp else 6.dp, vertical = 2.dp),
+                .padding(horizontal = if (isFrosted) 10.dp else 6.dp, vertical = 0.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -582,7 +585,7 @@ internal fun DesktopMenuButtonsRow(
     isDesktopFloatersMode: Boolean = false,
     barContentColor: Color? = null,
     barExpandedContentColor: Color? = null,
-    triggerMinHeight: Dp = 28.dp,
+    triggerMinHeight: Dp = DESKTOP_MIN_TARGET_SIZE,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1013,11 +1016,7 @@ internal fun DesktopTaskbar(
     val isFloatingDock = isAquaPorcelain || isFrosted
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
     val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
-    val taskbarMinHeight = if (isWin95Classic) {
-        maxOf(48.dp, taskbarChrome.height)
-    } else {
-        taskbarChrome.height
-    }
+    val taskbarMinHeight = maxOf(DESKTOP_MIN_TARGET_SIZE, taskbarChrome.height)
     val barContainerColor = when {
         isSharpBevel -> cs.surface
         isGlossTreatment || isAquaPorcelain || useFrostedGlass -> cs.surfaceContainerHigh
@@ -1131,7 +1130,7 @@ internal fun DesktopTaskbar(
         ) {
             val fontScale = currentEffectiveFontScale()
             val widthCaps = resolveDesktopTaskbarWidthCaps(maxWidth, fontScale = fontScale)
-            val taskbarVerticalPadding = if (isFrutigerAero || isGlossTreatment) 4.dp else 6.dp
+            val taskbarVerticalPadding = 2.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
