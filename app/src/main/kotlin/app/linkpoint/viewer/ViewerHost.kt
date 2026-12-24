@@ -2,7 +2,6 @@ package app.linkpoint.viewer
 
 import android.app.AlarmManager
 import android.app.Application
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -2115,6 +2114,7 @@ class ViewerHost(
         bypassSystemDnd: Boolean = false,
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
+        allowWhenBubbleOnly: Boolean = false,
     ) {
         dispatchUiSound(
             effect = effect,
@@ -2123,6 +2123,7 @@ class ViewerHost(
             bypassSystemDnd = bypassSystemDnd,
             channel = channel,
             cooldownBucket = cooldownBucket,
+            allowWhenBubbleOnly = allowWhenBubbleOnly,
             play = { resolvedEffect, resolvedChannel, resolvedBucket, bypassDnd ->
                 uiSounds.play(
                     effect = resolvedEffect,
@@ -2141,8 +2142,12 @@ class ViewerHost(
         bypassSystemDnd: Boolean = false,
         channel: BackgroundNotificationChannel? = null,
         cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
+        allowWhenBubbleOnly: Boolean = false,
         play: (UiSoundEffect, BackgroundNotificationChannel?, UiSoundCooldownBucket, Boolean) -> Boolean,
     ) {
+        if (!allowWhenBubbleOnly && !appInForeground.value) {
+            return
+        }
         val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
             return
@@ -2254,6 +2259,7 @@ class ViewerHost(
                 bypassSystemDnd = bypassSystemDnd,
                 channel = channel?.toNotificationChannel(),
                 cooldownBucket = cooldownBucket,
+                allowWhenBubbleOnly = true,
             )
         },
         radarPresenceEvents = session.radarPresenceEvents,

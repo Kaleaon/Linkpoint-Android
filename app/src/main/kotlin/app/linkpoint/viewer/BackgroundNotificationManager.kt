@@ -243,7 +243,11 @@ internal interface BackgroundNotificationPoster {
         expectedToneUri: String?,
     ): Boolean = true
     fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean = false
-    fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean = false)
+    fun postConversation(
+        snapshot: UnreadConversationSnapshot,
+        onlyAlertOnce: Boolean = false,
+        silent: Boolean = false,
+    )
     fun postSummary(snapshot: UnreadSummarySnapshot)
     fun cancel(notificationId: Int)
     fun activeBubbleNotificationIds(): Set<Int> = emptySet()
@@ -504,7 +508,11 @@ internal class AndroidBackgroundNotificationPoster(
         )
     }
 
-    override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+    override fun postConversation(
+        snapshot: UnreadConversationSnapshot,
+        onlyAlertOnce: Boolean,
+        silent: Boolean,
+    ) {
         if (!canPostNotifications()) return
         ensureChannelsRegistered()
         val localized = LocalizedContextProvider.wrap(context)
@@ -663,6 +671,9 @@ internal class AndroidBackgroundNotificationPoster(
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+        if (silent || effectiveSnapshot.suppressBubbleNotification) {
+            builder.setSilent(true)
+        }
         if (queuedStatus != null) {
             builder.setSubText(queuedStatus)
         }
@@ -2651,7 +2662,11 @@ class BackgroundNotificationManager internal constructor(
             )
         }
         notificationIpcQueue.enqueue {
-            poster.postConversation(snapshot, onlyAlertOnce = onlyAlertOnce)
+            poster.postConversation(
+                snapshot,
+                onlyAlertOnce = onlyAlertOnce,
+                silent = suppressForOpenBubble,
+            )
         }
     }
 
