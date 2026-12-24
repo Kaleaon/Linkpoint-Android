@@ -3690,6 +3690,7 @@ internal fun ShellScaffoldFrame(
     hideBottomBarOnWide: Boolean = true,
     hideBottomBarOnIme: Boolean = true,
     hideTopBarWhenHeaderMerged: Boolean = true,
+    consumeStartInsetForRail: Boolean? = null,
     topBar: @Composable () -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     showSnackbarHost: Boolean = true,
@@ -3701,8 +3702,14 @@ internal fun ShellScaffoldFrame(
     val imeVisible = rememberImeVisible()
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val mergeHeaderIntoRail = hideTopBarWhenHeaderMerged && compactPolicy.mergeHeaderIntoRail
+    val shouldConsumeStartInset = consumeStartInsetForRail ?: compactPolicy.useStartRail
+    val scaffoldModifier = if (shouldConsumeStartInset) {
+        modifier.consumeWindowInsets(safeAreaChromeInsets().only(WindowInsetsSides.Start))
+    } else {
+        modifier
+    }
     Scaffold(
-        modifier = modifier,
+        modifier = scaffoldModifier,
         containerColor = containerColor,
         contentWindowInsets = safeAreaChromeInsets(),
         snackbarHost = {
@@ -4095,17 +4102,7 @@ private fun PolishedGlassShell(
         }
         ShellScaffoldFrame(
             state = state,
-            modifier = Modifier
-                .weight(1f)
-                .then(
-                    if (compactPolicy.useStartRail) {
-                        Modifier.consumeWindowInsets(
-                            safeAreaChromeInsets().only(WindowInsetsSides.Start),
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+            modifier = Modifier.weight(1f),
             containerColor = cs.background,
             showSnackbarHost = false,
             topBar = {

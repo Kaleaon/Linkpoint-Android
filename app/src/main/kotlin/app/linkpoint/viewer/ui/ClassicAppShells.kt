@@ -242,6 +242,7 @@ internal fun WinampClassicShell(
             hideBottomBarOnWide = !state.isDesktopMode,
             hideBottomBarOnIme = !state.isDesktopMode,
             hideTopBarWhenHeaderMerged = !state.isDesktopMode,
+            consumeStartInsetForRail = showStartRail,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -663,6 +664,7 @@ internal fun Win95ClassicShell(
             hideBottomBarOnWide = false,
             hideBottomBarOnIme = !state.isDesktopMode,
             hideTopBarWhenHeaderMerged = !state.isDesktopMode,
+            consumeStartInsetForRail = showCompactRail,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -1492,17 +1494,7 @@ internal fun FrutigerAeroShell(
 
         ShellScaffoldFrame(
             state = state,
-            modifier = Modifier
-                .weight(1f)
-                .then(
-                    if (compactPolicy.useStartRail) {
-                        Modifier.consumeWindowInsets(
-                            safeAreaChromeInsets().only(WindowInsetsSides.Start),
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+            modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
                 ShellTopBarFrame(

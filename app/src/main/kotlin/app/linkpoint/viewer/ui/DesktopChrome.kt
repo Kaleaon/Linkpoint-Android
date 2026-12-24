@@ -333,6 +333,7 @@ internal fun DesktopWorkspaceShell(
         hideBottomBarOnWide = false,
         hideBottomBarOnIme = false,
         hideTopBarWhenHeaderMerged = false,
+        consumeStartInsetForRail = false,
         topBar = {
             DesktopMenuBar(state = state)
         },
