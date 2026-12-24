@@ -291,7 +291,39 @@ class OutfitLookbookStore(
     maxTotalBytes: Long = DeviceTierDefaults.DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
     maxFilesPerAccount: Int = DeviceTierDefaults.DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
 ) {
+    /**
+     * Snapshot of clear-epoch counters captured before an asynchronous write is dispatched.
+     * Passing this token back to [saveAppearanceSnapshot] or [syncOutfitMetadataPreservingTags]
+     * ensures a queued write never recreates directories or metadata deleted by [clearAccount],
+     * [clearGrid], or [clearAllGrids].
+     */
+    data class WriteEpoch(
+        val globalEpoch: Long,
+        val gridEpoch: Long,
+        val accountEpoch: Long,
+    )
+
+    private data class ScopeKey(
+        val accountKey: String,
+        val gridKey: String,
+    )
+
     private val lock = Any()
+    private var globalClearEpoch: Long = 0L
+    private val gridClearEpochs = HashMap<String, Long>()
+    private val accountClearEpochs = HashMap<String, Long>()
+
+    /** Capture the current clear-epoch token for [accountScope] before dispatching async IO. */
+    fun currentWriteEpoch(accountScope: String): WriteEpoch {
+        val key = resolveScopeKey(accountScope)
+        return synchronized(lock) {
+            WriteEpoch(
+                globalEpoch = globalClearEpoch,
+                gridEpoch = gridClearEpochs[key.gridKey] ?: 0L,
+                accountEpoch = accountClearEpochs[key.accountKey] ?: 0L,
+            )
+        }
+    }
 
     @Volatile
     private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
@@ -391,16 +423,20 @@ class OutfitLookbookStore(
 
     /**
      * Atomically persists [snapshot] under [accountScope] and enforces per-account and global
-     * lookbook storage caps.
+     * lookbook storage caps. Rejects stale writes whose [expectedEpoch] predates a
+     * [clearAccount], [clearGrid], or [clearAllGrids] call.
      */
     fun saveAppearanceSnapshot(
         accountScope: String,
         snapshot: OutfitAppearanceSnapshot,
+        expectedEpoch: WriteEpoch? = null,
     ): Boolean {
         val encoded = OutfitAppearanceSnapshotCodec.encode(snapshot).toByteArray(Charsets.UTF_8)
         if (encoded.isEmpty()) return false
+        val key = resolveScopeKey(accountScope)
         return synchronized(lock) {
-            val dir = accountDirectory(accountScope)
+            if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return@synchronized false
+            val dir = File(rootDir, key.accountKey)
             if (!dir.exists() && !dir.mkdirs()) return@synchronized false
             val target = File(dir, "${snapshot.folderId}$APPEARANCE_SNAPSHOT_SUFFIX")
             val tmp = File(dir, "${snapshot.folderId}$APPEARANCE_SNAPSHOT_SUFFIX.tmp")
@@ -682,24 +718,48 @@ class OutfitLookbookStore(
     /**
      * Synchronizes live inventory outfit [entries] into [Prefs] while preserving any existing
      * user-authored [OutfitTag]s stored for matching outfit folder IDs.
+     *
+     * Rejects stale writes whose [expectedEpoch] predates a [clearAccount], [clearGrid], or
+     * [clearAllGrids] call without mutating [Prefs].
      */
     fun syncOutfitMetadataPreservingTags(
         accountScope: String,
         entries: List<CachedOutfitMetadata>,
-    ): List<CachedOutfitMetadata> {
-        val scope = sanitizeScope(accountScope)
-        val existingTagsById = prefs.loadCachedOutfitMetadata(scope)
-            .associate { it.folderId to it.tags }
-        val merged = entries.map { entry ->
-            val tags = if (entry.tags.isNotEmpty()) {
-                OutfitTag.normalizeList(entry.tags)
-            } else {
-                existingTagsById[entry.folderId].orEmpty()
+        expectedEpoch: WriteEpoch? = null,
+    ): List<CachedOutfitMetadata> = syncOutfitMetadataPreservingTagsOrNull(
+        accountScope = accountScope,
+        entries = entries,
+        expectedEpoch = expectedEpoch,
+    ).orEmpty()
+
+    /**
+     * Synchronizes live inventory outfit [entries] into [Prefs] while preserving any existing
+     * user-authored [OutfitTag]s stored for matching outfit folder IDs.
+     *
+     * Returns `null` without mutating [Prefs] when [expectedEpoch] predates a [clearAccount],
+     * [clearGrid], or [clearAllGrids] call.
+     */
+    fun syncOutfitMetadataPreservingTagsOrNull(
+        accountScope: String,
+        entries: List<CachedOutfitMetadata>,
+        expectedEpoch: WriteEpoch? = null,
+    ): List<CachedOutfitMetadata>? {
+        val key = resolveScopeKey(accountScope)
+        return synchronized(lock) {
+            if (!isWriteEpochCurrentLocked(key, expectedEpoch)) return@synchronized null
+            val existingTagsById = prefs.loadCachedOutfitMetadata(key.accountKey)
+                .associate { it.folderId to it.tags }
+            val merged = entries.map { entry ->
+                val tags = if (entry.tags.isNotEmpty()) {
+                    OutfitTag.normalizeList(entry.tags)
+                } else {
+                    existingTagsById[entry.folderId].orEmpty()
+                }
+                entry.copy(tags = tags)
             }
-            entry.copy(tags = tags)
+            prefs.saveCachedOutfitMetadata(key.accountKey, merged)
+            merged
         }
-        prefs.saveCachedOutfitMetadata(scope, merged)
-        return merged
     }
 
     /** Loads all persisted outfit tags keyed by outfit folder UUID for [accountScope]. */
@@ -827,11 +887,14 @@ class OutfitLookbookStore(
 
     /** Deletes all thumbnail files, pinned favorite keys, and cached metadata for [accountScope]. */
     fun clearAccount(accountScope: String): Boolean {
-        val scope = sanitizeScope(accountScope)
-        prefs.clearPinnedOutfitIds(scope)
-        prefs.clearCachedOutfitMetadata(scope)
-        val dir = File(rootDir, scope)
-        return if (dir.exists()) dir.deleteRecursively() else false
+        val key = resolveScopeKey(accountScope)
+        return synchronized(lock) {
+            accountClearEpochs[key.accountKey] = (accountClearEpochs[key.accountKey] ?: 0L) + 1L
+            prefs.clearPinnedOutfitIds(key.accountKey)
+            prefs.clearCachedOutfitMetadata(key.accountKey)
+            val dir = File(rootDir, key.accountKey)
+            if (dir.exists()) dir.deleteRecursively() else false
+        }
     }
 
     /**
@@ -840,21 +903,14 @@ class OutfitLookbookStore(
      */
     fun clearGrid(gridScope: String): Int {
         if (gridScope.isBlank()) return 0
+        val canonicalGrid = GridCacheKey.sanitize(gridScope)
         return synchronized(lock) {
+            gridClearEpochs[canonicalGrid] = (gridClearEpochs[canonicalGrid] ?: 0L) + 1L
             if (!rootDir.isDirectory) return@synchronized 0
-            val safeGrid = sanitizeScope(gridScope)
-            val canonicalGrid = GridCacheKey.sanitize(gridScope)
-            val prefix = "${safeGrid}_"
             var deleted = 0
             rootDir.listFiles()?.forEach { child ->
                 if (!child.isDirectory) return@forEach
-                val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(child.name)
-                val matches = if (parsedCanonical != null) {
-                    parsedCanonical.first == canonicalGrid
-                } else {
-                    child.name == safeGrid || child.name.startsWith(prefix) || GridCacheKey.sanitize(child.name) == canonicalGrid
-                }
-                if (matches && child.deleteRecursively()) {
+                if (matchesGrid(child.name, gridScope) && child.deleteRecursively()) {
                     deleted++
                 }
             }
@@ -867,6 +923,7 @@ class OutfitLookbookStore(
      * Returns the number of account directories removed.
      */
     fun clearAllGrids(): Int = synchronized(lock) {
+        globalClearEpoch += 1L
         if (!rootDir.isDirectory) return@synchronized 0
         var deleted = 0
         rootDir.listFiles()?.forEach { child ->
@@ -875,6 +932,25 @@ class OutfitLookbookStore(
             }
         }
         deleted
+    }
+
+    private fun resolveScopeKey(accountScope: String): ScopeKey {
+        val scope = sanitizeScope(accountScope)
+        val gridKey = ChatLogStore.parseCanonicalAccountScope(accountScope.trim())?.first
+            ?: gridKeyForAccountDirName(scope)
+        return ScopeKey(accountKey = scope, gridKey = gridKey)
+    }
+
+    private fun isWriteEpochCurrentLocked(
+        key: ScopeKey,
+        expectedEpoch: WriteEpoch?,
+    ): Boolean {
+        if (expectedEpoch == null) return true
+        if (expectedEpoch.globalEpoch != globalClearEpoch) return false
+        val currentGridEpoch = gridClearEpochs[key.gridKey] ?: 0L
+        if (expectedEpoch.gridEpoch != currentGridEpoch) return false
+        val currentAccountEpoch = accountClearEpochs[key.accountKey] ?: 0L
+        return expectedEpoch.accountEpoch == currentAccountEpoch
     }
 
     private fun gridKeyForAccountDirName(dirName: String): String = ChatLogStore.parseCanonicalAccountScope(dirName)?.first
@@ -1048,6 +1124,21 @@ class OutfitLookbookStore(
             .thenBy { it.file.absolutePath }
 
         fun sanitizeScope(accountScope: String): String = ChatLogStore.sanitizeKey(accountScope)
+
+        /** True when [accountScope] belongs to [gridCacheKey]. */
+        fun matchesGrid(accountScope: String, gridCacheKey: String): Boolean {
+            if (accountScope.isBlank() || gridCacheKey.isBlank()) return false
+            val scope = sanitizeScope(accountScope)
+            val safeGrid = sanitizeScope(gridCacheKey)
+            val canonicalGrid = GridCacheKey.sanitize(gridCacheKey)
+            val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(accountScope.trim())
+                ?: ChatLogStore.parseCanonicalAccountScope(scope)
+            return if (parsedCanonical != null) {
+                parsedCanonical.first == canonicalGrid
+            } else {
+                scope == safeGrid || scope.startsWith("${safeGrid}_") || GridCacheKey.sanitize(scope) == canonicalGrid
+            }
+        }
 
         /**
          * Sorts [folders] so that pinned outfits appear first while preserving relative order
