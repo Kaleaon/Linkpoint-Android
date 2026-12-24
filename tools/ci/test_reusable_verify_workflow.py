@@ -1148,7 +1148,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":world:testDebugUnitTest",
             ":viewer-data:testDebugUnitTest",
             ":media-audio:testDebugUnitTest",
-            ":app:verifyRoborazziDebug",
             ":app:compileDebugAndroidTestKotlin",
             ":app:checkDebugAarMetadata",
         ):
@@ -1156,6 +1155,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--dependency-verification=strict", checks_run)
         self.assertIn("--continue", checks_run)
         self.assertNotIn(":app:testDebugUnitTest", checks_run)
+        self.assertNotIn(":app:verifyRoborazziDebug", checks_run)
         self.assertNotIn(":app:lintDebug", checks_run)
 
         checks_junit_steps = [
@@ -1176,6 +1176,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         _, unit_step = unit_by_id["app-unit-tests"]
         unit_run = str(unit_step.get("run") or "")
         self.assertIn(":app:testDebugUnitTest", unit_run)
+        self.assertIn(":app:verifyRoborazziDebug", unit_run)
+        diffs = [s for s in unit_steps if s.get("name") == "Upload Roborazzi visual diff reports"]
+        self.assertEqual(len(diffs), 1)
+        self.assertIn("app/build/outputs/roborazzi/**", diffs[0]["with"]["path"])
+        self.assertIn("app/build/reports/roborazzi/**", diffs[0]["with"]["path"])
+        self.assertFalse(any(s.get("name") == "Upload Roborazzi visual diff reports" for s in checks_steps))
+        for downstream in ("app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile", "benchmarks"):
+            job = self._jobs[downstream]
+            self.assertIn("app-unit-tests", job["needs"])
+            self.assertIn("(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped')", job["if"])
         self.assertIn("--dependency-verification=strict", unit_run)
         self.assertIn("--continue", unit_run)
         self.assertNotIn(":app:lintDebug", unit_run)
@@ -1679,11 +1689,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         benchmarks_job = self._jobs["benchmarks"]
         self.assertEqual(
             benchmarks_job.get("needs"),
-            ["detect-changes", "core-and-mockgrid", "app-checks"],
+            ["detect-changes", "core-and-mockgrid", "app-checks", "app-unit-tests"],
         )
         self.assertEqual(
             benchmarks_job.get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}",
         )
 
         bench_steps = benchmarks_job["steps"]
@@ -1756,7 +1766,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         self.assertIn("app-macrobenchmark", self._jobs)
         macro_job = self._jobs["app-macrobenchmark"]
-        self.assertEqual(macro_job.get("needs"), ["detect-changes", "app-checks"])
+        self.assertEqual(macro_job.get("needs"), ["detect-changes", "app-checks", "app-unit-tests"])
         self.assertEqual(macro_job.get("if"), self._jobs["app-instrumentation"].get("if"))
         self.assertGreaterEqual(int(macro_job.get("timeout-minutes", 0)), 60)
 
