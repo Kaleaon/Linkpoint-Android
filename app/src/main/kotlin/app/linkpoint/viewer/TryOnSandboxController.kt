@@ -34,9 +34,10 @@ internal interface TryOnSandboxGateway {
     suspend fun revertToSnapshot(snapshot: TryOnOutfitSnapshot): TryOnRevertResult
     suspend fun restoreWearableSlotOrder(snapshot: TryOnOutfitSnapshot, slot: WearableType): OutfitActionResult
     fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult
-    fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult
+    suspend fun validateRestoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = OutfitActionResult.Success()
+    suspend fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult
     fun takeOffWearable(itemId: UUID): OutfitActionResult
-    fun restoreWearable(itemId: UUID, slot: WearableType): OutfitActionResult
+    suspend fun restoreWearable(itemId: UUID, slot: WearableType): OutfitActionResult
 }
 
 /**
@@ -181,12 +182,20 @@ internal class TryOnSandboxController(
                     )
                 }
 
-                result.blockedSlots.isNotEmpty() -> {
-                    val blockedNames = result.blockedSlots.map { it.slotLabel }.distinct().joinToString(", ")
+                result.blockedSlots.isNotEmpty() || result.unresolvedItems.isNotEmpty() -> {
+                    val noticeParts = ArrayList<String>(2)
+                    if (result.blockedSlots.isNotEmpty()) {
+                        val blockedNames = result.blockedSlots.map { it.slotLabel }.distinct().joinToString(", ")
+                        val _ = noticeParts.add("RLVa blocked revert for: $blockedNames")
+                    }
+                    if (result.unresolvedItems.isNotEmpty()) {
+                        val unresolvedNames = result.unresolvedItems.map { it.label }.distinct().joinToString(", ")
+                        val _ = noticeParts.add("Could not restore missing baseline items: $unresolvedNames")
+                    }
                     _session.value = current.copy(
                         isReverting = false,
                         diff = gateway.computeDiff(current.baseline),
-                        lastNotice = "RLVa blocked revert for: $blockedNames",
+                        lastNotice = noticeParts.joinToString(". "),
                         lastNoticeIsError = true,
                     )
                 }
@@ -221,17 +230,26 @@ internal class TryOnSandboxController(
             TryOnAttachmentDiffKind.DISPLACED -> {
                 val addedId = entry.addedItemId
                 val displacedId = entry.displacedItemId
-                val detachRes = if (addedId != null) {
-                    gateway.detachAttachment(addedId, entry.pointLabel.lowercase())
+                val validateRes = if (displacedId != null) {
+                    gateway.validateRestoreAttachment(displacedId, entry.pointId)
                 } else {
                     OutfitActionResult.Success()
                 }
-                if (!detachRes.isSuccess) {
-                    detachRes
-                } else if (displacedId != null) {
-                    gateway.restoreAttachment(displacedId, entry.pointId)
+                if (!validateRes.isSuccess) {
+                    validateRes
                 } else {
-                    detachRes
+                    val detachRes = if (addedId != null) {
+                        gateway.detachAttachment(addedId, entry.pointLabel.lowercase())
+                    } else {
+                        OutfitActionResult.Success()
+                    }
+                    if (!detachRes.isSuccess) {
+                        detachRes
+                    } else if (displacedId != null) {
+                        gateway.restoreAttachment(displacedId, entry.pointId)
+                    } else {
+                        detachRes
+                    }
                 }
             }
 

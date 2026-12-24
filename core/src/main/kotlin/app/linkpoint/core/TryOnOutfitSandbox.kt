@@ -108,19 +108,26 @@ data class TryOnBlockedSlot(
     val reason: String,
 )
 
+/** Describes a single baseline attachment or wearable item that could not be resolved from inventory during revert. */
+data class TryOnUnresolvedItem(
+    val itemId: UUID,
+    val label: String,
+)
+
 /** Outcome of reverting appearance back to a [TryOnOutfitSnapshot] baseline. */
 data class TryOnRevertResult(
     val restoredAttachmentCount: Int = 0,
     val detachedAttachmentCount: Int = 0,
     val restoredWearableSlotCount: Int = 0,
     val blockedSlots: List<TryOnBlockedSlot> = emptyList(),
+    val unresolvedItems: List<TryOnUnresolvedItem> = emptyList(),
     val failureMessage: String? = null,
 ) {
     val isFullRevert: Boolean
-        get() = failureMessage == null && blockedSlots.isEmpty()
+        get() = failureMessage == null && blockedSlots.isEmpty() && unresolvedItems.isEmpty()
 
     val isPartialRevert: Boolean
-        get() = failureMessage == null && blockedSlots.isNotEmpty()
+        get() = failureMessage == null && (blockedSlots.isNotEmpty() || unresolvedItems.isNotEmpty())
 }
 
 /**

@@ -7,6 +7,7 @@ import app.linkpoint.core.TryOnComplexitySummary
 import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
 import app.linkpoint.core.TryOnRevertResult
+import app.linkpoint.core.TryOnUnresolvedItem
 import app.linkpoint.core.TryOnWearableDiffEntry
 import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.model.OutfitActionResult
@@ -27,12 +28,15 @@ class TryOnSandboxControllerTest {
         var revertSnapshots = mutableListOf<TryOnOutfitSnapshot>()
         var restoreWearableSlotOrderCalls = mutableListOf<Pair<TryOnOutfitSnapshot, WearableType>>()
         var detachCalls = mutableListOf<Pair<UUID, String>>()
+        var validateRestoreAttachmentCalls = mutableListOf<Pair<UUID, Int>>()
         var restoreAttachmentCalls = mutableListOf<Pair<UUID, Int>>()
         var takeOffWearableCalls = mutableListOf<UUID>()
         var restoreWearableCalls = mutableListOf<Pair<UUID, WearableType>>()
+        val callLog = mutableListOf<String>()
 
         var revertAction: (suspend (TryOnOutfitSnapshot) -> TryOnRevertResult)? = null
         var nextRestoreSlotOrderResult: OutfitActionResult = OutfitActionResult.Success(itemCount = 1)
+        var nextValidateRestoreAttachmentResult: OutfitActionResult = OutfitActionResult.Success(itemCount = 1)
         var nextRevertResult: TryOnRevertResult = TryOnRevertResult(
             restoredAttachmentCount = 1,
             detachedAttachmentCount = 1,
@@ -90,11 +94,19 @@ class TryOnSandboxControllerTest {
 
         override fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult {
             detachCalls += itemId to pointName
+            callLog += "detach:$itemId"
             return OutfitActionResult.Success(itemCount = 1)
         }
 
-        override fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult {
+        override suspend fun validateRestoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult {
+            validateRestoreAttachmentCalls += itemId to pointId
+            callLog += "validate:$itemId"
+            return nextValidateRestoreAttachmentResult
+        }
+
+        override suspend fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult {
             restoreAttachmentCalls += itemId to pointId
+            callLog += "restore:$itemId"
             return OutfitActionResult.Success(itemCount = 1)
         }
 
@@ -103,7 +115,7 @@ class TryOnSandboxControllerTest {
             return OutfitActionResult.Success(itemCount = 1)
         }
 
-        override fun restoreWearable(itemId: UUID, slot: WearableType): OutfitActionResult {
+        override suspend fun restoreWearable(itemId: UUID, slot: WearableType): OutfitActionResult {
             restoreWearableCalls += itemId to slot
             return OutfitActionResult.Success(itemCount = 1)
         }
@@ -344,5 +356,88 @@ class TryOnSandboxControllerTest {
         assertEquals(1, gateway.restoreWearableSlotOrderCalls.size)
         assertEquals(WearableType.ALPHA, gateway.restoreWearableSlotOrderCalls.single().second)
         assertEquals(1_000L, gateway.restoreWearableSlotOrderCalls.single().first.capturedAtMs)
+    }
+
+    @Test
+    fun partialUnresolvedRevertKeepsSessionOpenWithErrorNoticeNamingMissingItems() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val missingId = UUID.randomUUID()
+        gateway.nextRevertResult = TryOnRevertResult(
+            restoredAttachmentCount = 1,
+            detachedAttachmentCount = 1,
+            unresolvedItems = listOf(
+                TryOnUnresolvedItem(itemId = missingId, label = "Default Hair"),
+            ),
+        )
+        val controller = TryOnSandboxController(gateway)
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Demo Hair") {
+            OutfitActionResult.Success(itemCount = 1)
+        }
+
+        val result = controller.revert()
+        assertFalse("Unresolved baseline items must not report full revert", result.isFullRevert)
+        assertEquals(1, result.unresolvedItems.size)
+
+        val remaining = controller.session.value
+        assertNotNull("Session must remain active when baseline items fail to resolve", remaining)
+        assertFalse(remaining!!.isReverting)
+        assertTrue(remaining.lastNoticeIsError)
+        assertTrue(
+            "Error notice must name unresolved baseline item, got ${remaining.lastNotice}",
+            remaining.lastNotice?.contains("Default Hair") == true,
+        )
+    }
+
+    @Test
+    fun toggleDisplacedAttachmentDiffValidatesBeforeDetachingAndKeepsTryOnItemOnMissingBaseline() = runTest {
+        val addedId = UUID.randomUUID()
+        val displacedId = UUID.randomUUID()
+        val displacedEntry = TryOnAttachmentDiffEntry(
+            pointId = 2,
+            pointLabel = "Skull",
+            kind = TryOnAttachmentDiffKind.DISPLACED,
+            addedItemId = addedId,
+            addedName = "Demo Hair",
+            displacedItemId = displacedId,
+            displacedName = "Deleted Default Hair",
+            arcDelta = 1_500,
+        )
+
+        // 1. When displaced baseline item is missing/deleted, do NOT detach the try-on attachment.
+        run {
+            val gateway = FakeTryOnSandboxGateway().apply {
+                nextValidateRestoreAttachmentResult = OutfitActionResult.Failed("Item is no longer available in Inventory.")
+            }
+            val controller = TryOnSandboxController(gateway)
+            val _ = controller.tryOnFolder(UUID.randomUUID(), "Demo Hair") {
+                OutfitActionResult.Success(itemCount = 1)
+            }
+
+            val res = controller.toggleAttachmentDiff(displacedEntry)
+            assertFalse("Restore of deleted baseline attachment must fail", res.isSuccess)
+            assertEquals(listOf(displacedId to 2), gateway.validateRestoreAttachmentCalls)
+            assertTrue("Try-on attachment must NOT be detached when baseline validation fails", gateway.detachCalls.isEmpty())
+            assertTrue("restoreAttachment must NOT be invoked when validation fails", gateway.restoreAttachmentCalls.isEmpty())
+            val session = controller.session.value
+            assertNotNull(session)
+            assertTrue(session!!.lastNoticeIsError)
+            assertEquals("Item is no longer available in Inventory.", session.lastNotice)
+        }
+
+        // 2. When displaced baseline item validates (e.g. resolved on demand), validate -> detach -> restore in order.
+        run {
+            val gateway = FakeTryOnSandboxGateway()
+            val controller = TryOnSandboxController(gateway)
+            val _ = controller.tryOnFolder(UUID.randomUUID(), "Demo Hair") {
+                OutfitActionResult.Success(itemCount = 1)
+            }
+
+            val res = controller.toggleAttachmentDiff(displacedEntry)
+            assertTrue("Restore of valid displaced baseline attachment must succeed", res.isSuccess)
+            assertEquals(
+                listOf("validate:$displacedId", "detach:$addedId", "restore:$displacedId"),
+                gateway.callLog,
+            )
+        }
     }
 }
