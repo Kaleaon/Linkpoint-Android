@@ -144,11 +144,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            raw_icons_allowlist_path = root / "tools/ci/raw_material_icons_allowlist.txt"
-            raw_icons_allowlist_path.write_text(
-                "# Stub raw Material icons allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
+            raw_icons_allowlist_dir = root / "tools/ci/raw_material_icons_allowlist"
+            if raw_icons_allowlist_dir.exists():
+                shutil.rmtree(raw_icons_allowlist_dir)
+            raw_icons_allowlist_dir.mkdir(parents=True, exist_ok=True)
 
             _set_tree_writable(root, writable=False)
             cls._snapshot_root = root
@@ -2362,6 +2361,49 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("check_kotlin_source_invariants error:", result.stderr)
         self.assertIn("SyntheticBadModal.kt", result.stderr)
+
+    def test_sharded_raw_material_icons_allowlist_enforces_budget_and_stale_shard_deletion(
+        self,
+    ) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin", "tools/ci"))
+        shard = fixture / "tools/ci/raw_material_icons_allowlist/syntheticlegacyicons.txt"
+        shard.write_text(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticLegacyIcons.kt 1\n",
+            encoding="utf-8",
+        )
+        ui_file = fixture / "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticLegacyIcons.kt"
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon = Icons.Filled.Folder\n",
+            encoding="utf-8",
+        )
+
+        ok_result = self._run_guardrails(fixture)
+        self.assertEqual(ok_result.returncode, 0, msg=ok_result.stderr)
+
+        # Exceeding budget fails.
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon1 = Icons.Filled.Folder\n"
+            "val icon2 = Icons.Filled.Star\n",
+            encoding="utf-8",
+        )
+        over_result = self._run_guardrails(fixture)
+        self.assertNotEqual(over_result.returncode, 0)
+        self.assertIn("exceeds allowlist budget (1)", over_result.stderr)
+
+        # Migrating to 0 raw icons without deleting the shard fails with delete guidance.
+        ui_file.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "val icon = LinkpointIcons.Nav.ChevronRight\n",
+            encoding="utf-8",
+        )
+        stale_result = self._run_guardrails(fixture)
+        self.assertNotEqual(stale_result.returncode, 0)
+        self.assertIn(
+            "delete tools/ci/raw_material_icons_allowlist/syntheticlegacyicons.txt",
+            stale_result.stderr,
+        )
 
     def test_fails_when_unused_kotlin_import_is_present(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
