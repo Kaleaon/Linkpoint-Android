@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ActiveForegroundAlphaScanner
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
 import app.linkpoint.viewer.ui.components.resolveMacAquaHudChipGel
 import app.linkpoint.viewer.ui.components.resolveMacAquaSegmentedTabGel
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
@@ -830,6 +831,178 @@ class BannerAndForegroundContrastGuardrailTest {
         } finally {
             val _ = tempRoot.deleteRecursively()
         }
+    }
+
+    @Test
+    fun polishedFrostedChromeAndInactiveChipsMeetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.POLISHED))
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+
+        val failures = mutableListOf<String>()
+
+        fun frostedSurfaceEnvelope(
+            baseSurface: Color,
+            alpha: Float,
+            refractionStrength: Float,
+            look: ResolvedLook,
+            extra: LinkpointColors,
+        ): List<Color> {
+            val overlaidBase = if (look.paletteOverlayEnabled) {
+                ColorContrast.applyLiquidGlassOverlayTint(
+                    tint = baseSurface,
+                    overlayColor = look.paletteOverlayColor,
+                    overlayOpacity = look.paletteOverlayOpacity,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                )
+            } else {
+                baseSurface
+            }
+            val resolvedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = overlaidBase,
+                alpha = alpha,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = refractionStrength,
+            )
+            return listOf(baseSurface.copy(alpha = 1f)) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = resolvedTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = refractionStrength,
+            )
+        }
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, cs)
+            val look = LookResolver.resolve(
+                layout = LayoutPacks.POLISHED,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            val tag = "${palette.key}+polished"
+
+            // 1. PolishedGlassShell rail, top bar, and bottom dock (alpha 0.82f, refraction 0.95f)
+            val shellEnvelope = frostedSurfaceEnvelope(
+                baseSurface = cs.surfaceContainerHigh,
+                alpha = 0.82f,
+                refractionStrength = 0.95f,
+                look = look,
+                extra = extra,
+            )
+            for ((idx, bg) in shellEnvelope.withIndex()) {
+                checkContrast(
+                    failures,
+                    "$tag PolishedGlassShell liquidGlassForeground env[$idx]",
+                    look.liquidGlassForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag PolishedGlassShell liquidGlassSecondaryForeground env[$idx]",
+                    look.liquidGlassSecondaryForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
+            // 2. MoreHubTile (ColorContrast.LIQUID_GLASS_CARD_ALPHA = 0.82f, LIQUID_GLASS_CARD_REFRACTION = 0.85f)
+            val tileEnvelope = frostedSurfaceEnvelope(
+                baseSurface = cs.surfaceContainerHigh,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                look = look,
+                extra = extra,
+            )
+            for ((idx, bg) in tileEnvelope.withIndex()) {
+                checkContrast(
+                    failures,
+                    "$tag MoreHubTile title (liquidGlassForeground) env[$idx]",
+                    look.liquidGlassForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag MoreHubTile subtitle (liquidGlassSecondaryForeground) env[$idx]",
+                    look.liquidGlassSecondaryForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
+            // 3. MoreProfileCard (alpha 0.80f, refraction 0.9f)
+            val profileEnvelope = frostedSurfaceEnvelope(
+                baseSurface = cs.surfaceContainerHigh,
+                alpha = 0.80f,
+                refractionStrength = 0.9f,
+                look = look,
+                extra = extra,
+            )
+            for ((idx, bg) in profileEnvelope.withIndex()) {
+                checkContrast(
+                    failures,
+                    "$tag MoreProfileCard title (liquidGlassForeground) env[$idx]",
+                    look.liquidGlassForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag MoreProfileCard secondary (liquidGlassSecondaryForeground) env[$idx]",
+                    look.liquidGlassSecondaryForeground,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
+            // 4. Inactive ThemedChip via resolveFrostedControlSurface (overlay-first order)
+            val chipSpec = resolveFrostedControlSurface(
+                baseContainer = look.chipInactiveContainer,
+                alpha = 0.76f,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                rawBorderColor = look.chipBorderColor,
+                look = look,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+            )
+            assertEquals("$tag chip tint must already include palette overlay", chipSpec.tint, chipSpec.effectiveTint)
+            for ((idx, bg) in chipSpec.compositeEnvelope.withIndex()) {
+                checkContrast(
+                    failures,
+                    "$tag ThemedChip inactive foreground env[$idx]",
+                    look.chipInactiveContent,
+                    bg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
+            // 5. MAC_AQUA must stay excluded from SurfaceTreatment.FROSTED gating
+            val macAquaCs = buildLinkpointColorScheme(palette, LayoutPacks.MAC_AQUA)
+            val macAquaExtra = buildLinkpointExtraColors(palette, LayoutPacks.MAC_AQUA, macAquaCs)
+            val macAquaLook = LookResolver.resolve(
+                layout = LayoutPacks.MAC_AQUA,
+                colorScheme = macAquaCs,
+                extra = macAquaExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            assertEquals(
+                "${palette.key}+mac_aqua must stay AQUA_PORCELAIN",
+                SurfaceTreatment.AQUA_PORCELAIN,
+                macAquaLook.surfaceTreatment,
+            )
+        }
+
+        assertTrue(
+            "Polished frosted chrome or inactive chips failed WCAG AA (4.5:1) across 64 canonical palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 
     @Test
