@@ -3600,6 +3600,9 @@ class ViewerHost(
     /** Live in-memory Try-On Sandbox session state, or null when no try-on session is active. */
     val tryOnSession: StateFlow<TryOnSessionState?> = tryOnSandboxController.session
 
+    /** Post-session filing or trash-demo handoff state emitted after Keep & File or full Revert. */
+    val tryOnHandoff: StateFlow<TryOnPostSessionHandoff?> = tryOnSandboxController.handoff
+
     private val boxUnpackCoordinator = BoxUnpackCoordinator(
         scope = scope,
         gateway = object : BoxUnpackGateway {
@@ -19168,6 +19171,31 @@ class ViewerHost(
     /** Keep the currently worn demo items and clear the in-memory try-on baseline. */
     fun keepTryOnSession() {
         tryOnSandboxController.keep()
+    }
+
+    /** Keep the currently worn demo items and open the wardrobe filing handoff for tried folders. */
+    fun keepAndFileTryOnSession() {
+        tryOnSandboxController.keepAndFile()
+    }
+
+    /** Surface a reversible completion notice after filing or trashing try-on folders. */
+    fun reportTryOnHandoffResult(
+        demoName: String,
+        folderIds: List<UUID>,
+        summary: UiText,
+        canUndo: Boolean = true,
+    ) {
+        tryOnSandboxController.showHandoffResult(
+            demoName = demoName,
+            folderIds = folderIds,
+            summary = summary,
+            canUndo = canUndo,
+        )
+    }
+
+    /** Dismiss any post-session filing or trash-demo handoff prompt. */
+    fun dismissTryOnHandoff() {
+        tryOnSandboxController.dismissHandoff()
     }
 
     /** Revert the avatar back to the original pre-try-on baseline snapshot (RLVa-gated per slot). */
