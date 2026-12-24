@@ -267,6 +267,32 @@ class EnvTest {
         assertEquals(Env.DEFAULT_HALO, blended.haloId)
     }
 
+    @Test fun bomSentinelEnvironmentTextureIdsMaskLikeNil() {
+        // A BoM sentinel (IMG_USE_BAKED_*) names no sky/water texture: masked
+        // like nil — fallback ids take the viewer default, sun takes null.
+        // Blank/invisible stay real.
+        val bomUpper = "ae2de45c-d252-50b8-5c6e-19f39ce79317"
+        val sky = Env.normalizeSky(
+            mapOf(
+                "cloud_id" to bomUpper, "bloom_id" to bomUpper, "sun_id" to bomUpper,
+                "moon_id" to bomUpper, "rainbow_id" to bomUpper, "halo_id" to bomUpper,
+            ),
+        )
+        assertEquals(Env.DEFAULT_SKY.cloudId, sky.cloudId)
+        assertEquals(Env.DEFAULT_BLOOM, sky.bloomId)
+        assertNull(sky.sunId)
+        assertEquals(Env.DEFAULT_MOON, sky.moonId)
+        assertEquals(Env.DEFAULT_RAINBOW, sky.rainbowId)
+        assertEquals(Env.DEFAULT_HALO, sky.haloId)
+        val water = Env.normalizeWater(mapOf("normal_map" to bomUpper, "transparent_texture" to bomUpper))
+        assertEquals(Env.DEFAULT_WATER.normalMap, water.normalMap)
+        assertEquals(Env.DEFAULT_WATER_TRANSPARENT, water.transparentTexture)
+        val invisible = "38b86f85-2575-52a9-a531-23108d8da837"
+        val kept = Env.normalizeSky(mapOf("sun_id" to invisible, "moon_id" to invisible))
+        assertEquals(UUID.fromString(invisible), kept.sunId)
+        assertEquals(UUID.fromString(invisible), kept.moonId)
+    }
+
     @Test fun defaultSkyMatchesViewerDefaultsAtPositionZero() {
         // LLSettingsSky::defaults(0) (indra/llinventory/llsettingssky.cpp:882-948, cf58687):
         // sun = convert(azimuth 0, altitude 80°), moon = convert(azimuth 22.5°, altitude 102.5°)
