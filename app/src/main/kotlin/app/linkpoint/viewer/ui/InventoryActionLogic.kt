@@ -3171,9 +3171,10 @@ object InventoryActionLogic {
     ): UUID? = state.activeBaseOutfitFolderId(cofId)
 
     /**
-     * Filter saved outfit [folders] by optional [selectedTag] and case-insensitive substring
-     * [query] against the folder name, saved semantic [tagsByFolderId], or any already-loaded
-     * child item name (without crawling unloaded folders).
+     * Filter saved outfit [folders] by optional [selectedTag], optional [targetColorArgb] (ranked
+     * by ascending perceptual CIE-Lab distance against [dominantColorsByFolderId]), and
+     * case-insensitive substring [query] against the folder name, saved semantic [tagsByFolderId],
+     * or any already-loaded child item name (without crawling unloaded folders).
      */
     fun filterSavedOutfits(
         folders: List<InventoryFolder>,
@@ -3181,10 +3182,13 @@ object InventoryActionLogic {
         query: String,
         tagsByFolderId: Map<UUID, List<OutfitTag>> = emptyMap(),
         selectedTag: OutfitTag? = null,
+        dominantColorsByFolderId: Map<UUID, List<Int>> = emptyMap(),
+        targetColorArgb: Int? = null,
+        maxColorDeltaE: Double = app.linkpoint.viewer.data.OutfitColorPalette.DEFAULT_MAX_DELTA_E,
     ): List<InventoryFolder> {
         val needle = query.trim()
-        if (needle.isEmpty() && selectedTag == null) return folders
-        return folders.filter { folder ->
+        if (needle.isEmpty() && selectedTag == null && targetColorArgb == null) return folders
+        val filtered = folders.filter { folder ->
             val tags = tagsByFolderId[folder.id].orEmpty()
             if (selectedTag != null && tags.none { it.matchesTag(selectedTag) }) {
                 return@filter false
@@ -3205,6 +3209,16 @@ object InventoryActionLogic {
                 }
             }
         }
+        if (targetColorArgb == null) return filtered
+        return filtered
+            .mapIndexedNotNull { index, folder ->
+                val palette = dominantColorsByFolderId[folder.id].orEmpty()
+                val distance = app.linkpoint.viewer.data.OutfitColorPalette.minCieLabDistance(targetColorArgb, palette)
+                    ?: return@mapIndexedNotNull null
+                if (distance <= maxColorDeltaE) Triple(folder, distance, index) else null
+            }
+            .sortedWith(compareBy<Triple<InventoryFolder, Double, Int>> { it.second }.thenBy { it.third })
+            .map { it.first }
     }
 
     /**
