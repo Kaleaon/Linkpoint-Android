@@ -23,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -410,10 +409,6 @@ fun ParcelAudioBarContent(
 
     val volumePercent = ParcelAudioBarLogic.volumePercent(audioSettings.musicVolume)
     val volumeLabel = stringResource(R.string.parcel_audio_volume_label)
-    val hapticTracker = remember { SliderHapticTracker(initialValue = audioSettings.musicVolume, valueRange = 0f..1f, steps = 0) }
-    SideEffect {
-        hapticTracker.sync(audioSettings.musicVolume, 0f..1f, 0)
-    }
 
     val baseContainerColor = cs.surfaceContainerLow
     val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
@@ -663,15 +658,9 @@ fun ParcelAudioBarContent(
                             modifier = Modifier.testTag("parcel_audio_bar_mute_button"),
                         )
                     }
-                    SkinSlider(
+                    ThemedSlider(
                         value = audioSettings.musicVolume.coerceIn(0f, 1f),
-                        onValueChange = { next ->
-                            if (hapticTracker.onUserValueChange(next, 0f..1f, 0)) {
-                                performHaptic(HapticEffect.SLIDER_STEP)
-                                performUiAudio(UiInteractionSound.SLIDER_DETENT)
-                            }
-                            onVolumeChange(next)
-                        },
+                        onValueChange = onVolumeChange,
                         valueRange = 0f..1f,
                         modifier = Modifier
                             .weight(1f)

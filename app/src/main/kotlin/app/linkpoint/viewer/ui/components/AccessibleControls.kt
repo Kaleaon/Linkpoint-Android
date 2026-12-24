@@ -45,7 +45,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -136,7 +135,6 @@ import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
@@ -145,7 +143,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.subtleContainerTint
 import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -2757,6 +2754,57 @@ fun ThemedExpandableRow(
 }
 
 /**
+ * Unlabeled, look-adapted slider wrapping [SkinSlider] with centralized [SliderHapticTracker],
+ * [HapticEffect.SLIDER_STEP], and [UiInteractionSound.SLIDER_DETENT] detent feedback.
+ *
+ * Use this for inline bars, scrubbers, and custom-labeled rows where [ThemedLabeledSlider]'s
+ * built-in header chrome is provided by the surrounding layout.
+ */
+@Composable
+fun ThemedSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    playInteractionSound: Boolean = true,
+    playHapticFeedback: Boolean = true,
+) {
+    val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
+    val hapticTracker = remember(valueRange, steps) {
+        SliderHapticTracker(initialValue = value, valueRange = valueRange, steps = steps)
+    }
+    SideEffect {
+        hapticTracker.sync(value, valueRange, steps)
+    }
+    SkinSlider(
+        value = value,
+        onValueChange = { next ->
+            if (!enabled) return@SkinSlider
+            if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
+                if (playHapticFeedback) {
+                    performHaptic(HapticEffect.SLIDER_STEP)
+                }
+                if (playInteractionSound) {
+                    performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                }
+            }
+            onValueChange(next)
+        },
+        modifier = modifier,
+        valueRange = valueRange,
+        steps = steps,
+        enabled = enabled,
+        onValueChangeFinished = onValueChangeFinished,
+        interactionSource = interactionSource,
+    )
+}
+
+/**
  * Accessible labeled [Slider] exposing `contentDescription = label` and domain-formatted
  * `stateDescription` (`%`, `°`, `MB`, `mm`, `m`, `x`) so TalkBack announces both the control's
  * name and real-world value instead of raw normalized floats (WCAG 2.2 SC 4.1.2, ARIA6).
@@ -3875,100 +3923,6 @@ fun ThemedStatusCard(
     ) {
         content(colors)
     }
-}
-
-/**
- * Pure, JVM-testable accessibility and keyboard-hold helper for [ThemedHoldActionButton]
- * (WCAG 2.2 SC 2.1.1 Keyboard, SC 2.4.7 Focus Visible, SC 4.1.2 Name, Role, Value).
- */
-object HoldActionAccessibility {
-    val ACTIVATION_KEYS: Set<Key> = setOf(
-        Key.Enter,
-        Key.NumPadEnter,
-        Key.Spacebar,
-        Key.DirectionCenter,
-    )
-
-    fun isActivationKey(key: Key): Boolean = key in ACTIVATION_KEYS
-
-    /**
-     * Handles press-and-hold key events on a focused hold-action control.
-     * - Consumes `KeyDown` for activation keys, invoking [onHoldStart] on the initial press (ignoring repeats).
-     * - Consumes `KeyUp` for activation keys, invoking [onHoldEnd] when [active] is `true`.
-     * - Returns `false` for non-activation keys so focus navigation (Tab, arrows, Escape) works normally.
-     */
-    fun handleHoldKeyEvent(
-        key: Key,
-        type: KeyEventType,
-        active: Boolean,
-        onHoldStart: () -> Unit,
-        onHoldEnd: () -> Unit,
-    ): Boolean {
-        if (!isActivationKey(key)) return false
-        return when (type) {
-            KeyEventType.KeyDown -> {
-                if (!active) {
-                    onHoldStart()
-                }
-                true
-            }
-
-            KeyEventType.KeyUp -> {
-                if (active) {
-                    onHoldEnd()
-                }
-                true
-            }
-
-            else -> false
-        }
-    }
-
-    /**
-     * Releases any keyboard-held action immediately when the control loses focus so active states
-     * never stick across focus transfers or dialog openings.
-     */
-    fun handleFocusChanged(
-        isFocused: Boolean,
-        keyboardHeld: Boolean,
-        onRelease: () -> Unit,
-    ) {
-        if (!isFocused && keyboardHeld) {
-            onRelease()
-        }
-    }
-
-    /**
-     * Builds programmatic button semantics (`Role.Button`, `contentDescription`, `stateDescription`,
-     * and TalkBack/Switch `onClick` fallback) for [ThemedHoldActionButton].
-     */
-    fun buildHoldActionSemantics(
-        contentDescription: String,
-        stateDescription: String,
-        onAccessibleActivate: () -> Unit,
-        clickLabel: String = contentDescription,
-    ): SemanticsPropertyReceiver.() -> Unit = {
-        role = Role.Button
-        this.contentDescription = contentDescription
-        this.stateDescription = stateDescription
-        onClick(label = clickLabel) {
-            onAccessibleActivate()
-            true
-        }
-    }
-
-    /**
-     * Resolves a WCAG 2.2 AA (`>= 3.0:1`) contrast-verified focus indicator color against the
-     * surrounding [surface] (paired with a surface-colored separation halo per WCAG 2.2 G195).
-     */
-    fun resolveFocusIndicatorColor(
-        preferredFocusColor: Color,
-        surface: Color,
-    ): Color = ColorContrast.ensureMinContrast(
-        fg = preferredFocusColor.copy(alpha = 1f),
-        bg = surface.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
 }
 
 /**

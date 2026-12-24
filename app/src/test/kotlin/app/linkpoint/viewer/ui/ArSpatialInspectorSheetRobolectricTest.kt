@@ -1,0 +1,297 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
+import app.linkpoint.core.diagnostics.MeshAssetSourceKind
+import app.linkpoint.core.scene.ColladaToGltfOptions
+import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
+import app.linkpoint.viewer.world.ArSpatialInspectorSubject
+import app.linkpoint.viewer.world.ArSpatialMeshLod
+import app.linkpoint.viewer.world.DressingRoomLightingPreset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class ArSpatialInspectorSheetRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun arModeShowsSurfaceControlsScalePresetsAndHidesLodForBuilds() {
+        var dismissed = false
+        val subject = ArSpatialInspectorSubject.OfflineBuild(
+            title = "Gazebo Arch",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(4.0f, 4.0f, 2.5f),
+            landImpact = 12,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ArSpatialInspectorSheet(
+                    subject = subject,
+                    onDismiss = { dismissed = true },
+                    availabilityProber = { ArCoreAvailabilityStatus.SUPPORTED_INSTALLED },
+                    initialPermissionGranted = true,
+                    enableNativeRenderer = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Top bar title, dimensions + LI subtitle, and 48dp close button
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_title").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Gazebo Arch").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_subtitle").assertIsDisplayed()
+        val closeBtn = composeRule.onNodeWithTag("ar_spatial_inspector_close_btn")
+        val _ = closeBtn.assertIsDisplayed()
+        val _ = closeBtn.assertWidthIsAtLeast(48.dp)
+        val _ = closeBtn.assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithContentDescription("Close Spatial Inspector").assertIsDisplayed()
+
+        // Scale presets: Tabletop (1:8) selected by default, 1:1 True Scale selectable
+        val tabletopBtn = composeRule.onNodeWithTag("ar_spatial_inspector_scale_tabletop")
+        val trueScaleBtn = composeRule.onNodeWithTag("ar_spatial_inspector_scale_true")
+        val _ = tabletopBtn.assertIsSelected()
+        val _ = tabletopBtn.assertHeightIsAtLeast(48.dp)
+        val _ = trueScaleBtn.assertHeightIsAtLeast(48.dp)
+        val _ = trueScaleBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = trueScaleBtn.assertIsSelected()
+
+        // AR mode shows Live Light Match, Bounds, and Re-anchor; hides 3D fallback badge and Reset View
+        val liveLightBtn = composeRule.onNodeWithTag("ar_spatial_inspector_live_light_btn")
+        val boundsBtn = composeRule.onNodeWithTag("ar_spatial_inspector_bounds_btn")
+        val reanchorBtn = composeRule.onNodeWithTag("ar_spatial_inspector_reanchor_btn")
+        val _ = liveLightBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = boundsBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = reanchorBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("ar_spatial_inspector_fallback_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("ar_spatial_inspector_reset_view_btn").assertDoesNotExist()
+
+        // LOD row is hidden for OfflineBuild subjects
+        composeRule.onNodeWithTag("ar_spatial_inspector_lod_row").assertDoesNotExist()
+
+        // Toggling Bounds hides then restores metric callout pills
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_metric_callouts").assertIsDisplayed()
+        val _ = boundsBtn.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ar_spatial_inspector_metric_callouts").assertDoesNotExist()
+        val _ = boundsBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_metric_callouts").assertIsDisplayed()
+
+        // Close dismisses cleanly
+        val _ = closeBtn.performClick()
+        composeRule.waitForIdle()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun meshUploadSubjectExposesAllFourLodChipsWith48dpTargets() {
+        val subject = ArSpatialInspectorSubject.MeshUpload(
+            title = "Sculpted Vase",
+            llMeshBytes = byteArrayOf(1, 2, 3),
+            boundsSizeMeters = Vec3(0.8f, 0.8f, 1.2f),
+            lodTriangleCounts = mapOf(
+                ArSpatialMeshLod.HIGH to 1200,
+                ArSpatialMeshLod.MEDIUM to 600,
+                ArSpatialMeshLod.LOW to 250,
+                ArSpatialMeshLod.LOWEST to 80,
+            ),
+            landImpact = 2,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ArSpatialInspectorSheet(
+                    subject = subject,
+                    onDismiss = {},
+                    availabilityProber = { ArCoreAvailabilityStatus.SUPPORTED_INSTALLED },
+                    initialPermissionGranted = true,
+                    enableNativeRenderer = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_lod_row").assertIsDisplayed()
+        val highChip = composeRule.onNodeWithTag("ar_spatial_inspector_lod_high")
+        val medChip = composeRule.onNodeWithTag("ar_spatial_inspector_lod_medium")
+        val lowChip = composeRule.onNodeWithTag("ar_spatial_inspector_lod_low")
+        val lowestChip = composeRule.onNodeWithTag("ar_spatial_inspector_lod_lowest")
+
+        val _ = highChip.assertIsSelected().assertHeightIsAtLeast(48.dp)
+        val _ = medChip.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = lowChip.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = lowestChip.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        val _ = lowChip.performClick()
+        composeRule.waitForIdle()
+        val _ = lowChip.assertIsSelected()
+    }
+
+    @Test
+    fun unsupportedArCoreFallsBackTo3dStudioViewAndHidesArSurfaceControls() {
+        val subject = ArSpatialInspectorSubject.WorldObject(
+            title = "Marketplace Stall",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(3.0f, 2.0f, 2.8f),
+            landImpact = 6,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ArSpatialInspectorSheet(
+                    subject = subject,
+                    onDismiss = {},
+                    availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                    initialPermissionGranted = true,
+                    enableNativeRenderer = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_fallback_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_reset_view_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("ar_spatial_inspector_bounds_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        // AR-only surface & HDR controls must be hidden in 3D studio fallback
+        composeRule.onNodeWithTag("ar_spatial_inspector_live_light_btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("ar_spatial_inspector_reanchor_btn").assertDoesNotExist()
+    }
+
+    @Test
+    fun launchEntryPointsInvokeArInspectorCallbacksWithAccessible48dpTargets() {
+        var buildClicks = 0
+        var meshClicks = 0
+        var objectClicks = 0
+
+        val meshInspection = AssetInspection.Mesh(
+            isColladaSource = true,
+            conversionResult = null,
+            parsedModel = MeshUploadEncoder.ParsedModel(name = "Crate", submeshes = emptyList()),
+            glbBytes = null,
+            llMeshBytes = byteArrayOf(1, 2, 3, 4),
+            lodPackage = MeshUploadEncoder.EncodedMeshPackage(
+                llMeshBytes = byteArrayOf(1, 2, 3, 4),
+                highTriangles = 120,
+                mediumTriangles = 60,
+                lowTriangles = 24,
+                lowestTriangles = 12,
+                physicsHullVertices = 8,
+                boundsSize = floatArrayOf(1f, 1f, 1f),
+            ),
+            diagnostics = MeshAssetDiagnosticReport(
+                assetId = "test:crate",
+                name = "Crate",
+                sourceKind = MeshAssetSourceKind.PRIM_VOLUME,
+                lod = "high_lod",
+                totalVertices = 8,
+                totalTriangles = 12,
+                faceReports = emptyList(),
+                anomalies = emptyList(),
+                summaryMessage = "OK",
+            ),
+        )
+        val objId = UUID.randomUUID()
+        val hit = PickHit(
+            obj = SimObject(localId = 42L, fullId = objId, scale = Vec3(1f, 2f, 3f)),
+            distance = 4.2f,
+            worldPoint = Vec3(128f, 128f, 25f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3(0.5f, 0.5f, 0f),
+            isAvatar = false,
+            fullId = objId,
+            st = Vec3(0.5f, 0.5f, 0f),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                ) {
+                    OfflineBuildViewportControlBar(
+                        hasSelection = true,
+                        canInspectInAr = true,
+                        lightingPreset = DressingRoomLightingPreset.SOFT_STUDIO,
+                        is2DMode = false,
+                        onResetCamera = {},
+                        onFocusSelection = {},
+                        onSelectLightingPreset = {},
+                        onToggle2DMode = {},
+                        onInspectInAr = { buildClicks++ },
+                    )
+                    ColladaToGltfPipelineCard(
+                        fileName = "crate.dae",
+                        rawByteSize = 1024,
+                        stage = MeshConversionStage.GLTF_READY,
+                        options = ColladaToGltfOptions(),
+                        meshInspection = meshInspection,
+                        onOptionsChanged = {},
+                        onRunConversion = {},
+                        onExportGlb = {},
+                        onPreviewInAr = { meshClicks++ },
+                    )
+                    ObjectInspectorGeometryCard(
+                        hit = hit,
+                        kind = "Prim",
+                        traits = "Root",
+                        primCount = 1,
+                        effectiveCostState = null,
+                        showWeightsBreakdown = false,
+                        onToggleWeightsBreakdown = {},
+                        onRefreshCost = null,
+                        mediaDetailsContent = null,
+                        onViewInAr = { objectClicks++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val buildChip = composeRule.onNodeWithTag("offline_build_viewport_inspect_ar")
+        val _ = buildChip.performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+
+        val meshBtn = composeRule.onNodeWithTag("collada_preview_ar_btn")
+        val _ = meshBtn.performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+
+        val objBtn = composeRule.onNodeWithTag("object_inspector_view_in_ar")
+        val _ = objBtn.performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+
+        assertEquals(1, buildClicks)
+        assertEquals(1, meshClicks)
+        assertEquals(1, objectClicks)
+    }
+}

@@ -55,6 +55,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -685,8 +686,20 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
         val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
+        val scrollWholePanel = LocalDensity.current.fontScale > 1.3f
         ResponsiveScreenContainer(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (scrollWholePanel) {
+                        Modifier
+                            .verticalScroll(rememberScrollState())
+                            .then(if (hasShellOverlayBottom) Modifier.padding(bottom = screenPadding) else Modifier)
+                            .shellOverlayBottomPadding()
+                    } else {
+                        Modifier
+                    },
+                ),
             maxWidth = 760.dp,
             contentPadding = if (hasShellOverlayBottom) {
                 PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
@@ -713,7 +726,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         )
                     }
                 },
-                modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
+                modifier = (if (scrollWholePanel) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                    .testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
                     if (!isConnected) {
@@ -790,11 +804,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     )
                 }
 
-                ThemedFlowActionRow(
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
-                    modifier = Modifier.testTag("parcel_hero_actions_row"),
-                ) {
+                val heroActionButtons: @Composable () -> Unit = {
                     ThemedButton(
                         onClick = {
                             val target = p.userLocation.takeIf { it.x != 0f || it.y != 0f || it.z != 0f }
@@ -853,6 +863,24 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             .testTag("parcel_action_about_region"),
                     ) {
                         Text(stringResource(R.string.parcel_action_about_region))
+                    }
+                }
+                if (LocalDensity.current.fontScale > 1.3f) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("parcel_hero_actions_row"),
+                    ) {
+                        heroActionButtons()
+                    }
+                } else {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        modifier = Modifier.testTag("parcel_hero_actions_row"),
+                    ) {
+                        heroActionButtons()
                     }
                 }
 
@@ -1004,11 +1032,15 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 )
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .then(if (hasShellOverlayBottom) Modifier.padding(bottom = screenPadding) else Modifier)
-                        .shellOverlayBottomPadding(),
+                    modifier = if (scrollWholePanel) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .then(if (hasShellOverlayBottom) Modifier.padding(bottom = screenPadding) else Modifier)
+                            .shellOverlayBottomPadding()
+                    },
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     when (activeTab) {
@@ -2443,11 +2475,12 @@ private fun ParcelAdminScreenState.TerraformTabContent(
     canManage: Boolean,
     isConnected: Boolean,
 ) {
-    Row(
+    ThemedFlowActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
     ) {
         ThemedChip(
             selected = landToolMode == ParcelLandToolMode.PARCEL_BOUNDS,
@@ -2544,6 +2577,39 @@ private fun ParcelAdminScreenState.TerraformTabContent(
                 ).testTag("parcel_terraform_apply"),
         ) {
             Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformActionLabel))
+        }
+        ThemedButton(
+            onClick = {
+                retryAction = null
+                actionFeedback = runCatching {
+                    host.session.undoTerraform()
+                }.fold(
+                    onSuccess = {
+                        AsyncActionFeedback.Success(
+                            ctx.getString(R.string.settings_parcel_admin_undo_terrain_requested),
+                        )
+                    },
+                    onFailure = {
+                        AsyncActionFeedback.Error(
+                            ctx.getString(R.string.shell_reconnecting_action_unavailable),
+                        )
+                    },
+                )
+            },
+            variant = ThemedButtonVariant.OUTLINED,
+            enabled = canManage && isConnected,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_terraform_undo"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Undo,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.settings_parcel_admin_undo_terrain))
         }
     }
 }
@@ -2922,9 +2988,11 @@ internal fun ParcelBoundsSelectorSection(
             verticalSpacing = zoomBarSpacing,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(zoomBarSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = zoomBarSpacing,
+                verticalSpacing = zoomBarSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
             ) {
                 ThemedButton(
                     onClick = { zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM) },
@@ -3767,7 +3835,11 @@ internal fun ParcelTextureSelectorRow(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                fillMaxWidth = false,
+            ) {
                 ThemedButton(
                     onClick = onChoose,
                     enabled = canManage,
