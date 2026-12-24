@@ -4106,8 +4106,8 @@ class ViewerSession(
     private var environmentJob: Job? = null
 
     /** Region generation for ExtEnvironment fetches; a fetch applies only to the region it was requested from. */
-    private var environmentGeneration = 0
-    private var environmentParcelRequest = 0L
+    @Volatile private var environmentGeneration = 0
+    @Volatile private var environmentParcelRequest = 0L
 
     private fun resetEnvironmentState() {
         regionEnvironmentJob?.cancel()
@@ -4242,6 +4242,9 @@ class ViewerSession(
         val _ = endpointPolicy.validateUrl(uploaderUrl, allowUnresolvedHost = true)
     }
 
+    private fun isCurrentEnvironmentRequest(generation: Int, parcelRequest: Long?): Boolean =
+        generation == environmentGeneration && (parcelRequest == null || parcelRequest == environmentParcelRequest)
+
     private suspend fun fetchEnvironmentOnce(
         base: String,
         parcelLocalId: Int?,
@@ -4253,8 +4256,7 @@ class ViewerSession(
         val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
         if (!r.ok) throw HttpStatusException(r.status, "ExtEnvironment answered HTTP ${r.status}")
-        if (generation == environmentGeneration &&
-            (parcelRequest == null || parcelRequest == environmentParcelRequest) &&
+        if (isCurrentEnvironmentRequest(generation, parcelRequest) &&
             (!retry || parcelLocalId != null || regionEnvironment === RegionEnvironment.FALLBACK)
         ) {
             RegionEnvironment.fromLlsd(Llsd.parseXml(r.body).asLlsdMap())?.let {
@@ -4278,8 +4280,7 @@ class ViewerSession(
             // Preserve region initialization even if ParcelProperties arrives before
             // the region GET starts. A parcel may only return an is_default stub.
             regionBootstrap?.join()
-            if (generation != environmentGeneration) return@launch
-            if (parcelRequest != null && parcelRequest != environmentParcelRequest) return@launch
+            if (!isCurrentEnvironmentRequest(generation, parcelRequest)) return@launch
             try {
                 fetchEnvironmentOnce(base, parcelLocalId, generation, parcelRequest)
             } catch (e: CancellationException) {
@@ -4289,7 +4290,7 @@ class ViewerSession(
                 // dead URL only files noise. Forget it (a later caps refresh installs
                 // a fresh one) and keep the fallback/fixed environment. Environment
                 // is optional — never disconnect over it alone.
-                if (generation == environmentGeneration && environmentBaseUrl == base) environmentBaseUrl = null
+                if (isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base) environmentBaseUrl = null
                 errorRecoveryManager?.logTelemetry(
                     "environment",
                     "ENV_FETCH_GONE",
@@ -4297,7 +4298,7 @@ class ViewerSession(
                 )
             } catch (e: HttpStatusException) {
                 if (e.isPermanentClientError) {
-                    if (generation == environmentGeneration && environmentBaseUrl == base) environmentBaseUrl = null
+                    if (isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base) environmentBaseUrl = null
                     errorRecoveryManager?.logTelemetry(
                         "environment",
                         "ENV_FETCH_GONE",
@@ -4307,14 +4308,14 @@ class ViewerSession(
                     enqueueEnvironmentRetry(base, parcelLocalId, generation, parcelRequest)
                 }
             } catch (e: IllegalArgumentException) {
-                if (generation == environmentGeneration && environmentBaseUrl == base) environmentBaseUrl = null
+                if (isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base) environmentBaseUrl = null
                 errorRecoveryManager?.logTelemetry(
                     "environment",
                     "ENV_FETCH_BLOCKED",
                     "ExtEnvironment blocked by transport policy: ${e.message}",
                 )
             } catch (e: EndpointBlockedException) {
-                if (generation == environmentGeneration && environmentBaseUrl == base) environmentBaseUrl = null
+                if (isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base) environmentBaseUrl = null
                 errorRecoveryManager?.logTelemetry(
                     "environment",
                     "ENV_FETCH_BLOCKED",
@@ -4334,16 +4335,22 @@ class ViewerSession(
             description = "Refresh region environment",
             reportErrorOnFailure = false,
         ) {
-            if (generation == environmentGeneration && _state.value != ConnectionState.DISCONNECTED &&
-                (parcelRequest == null || parcelRequest == environmentParcelRequest)
+            if (isCurrentEnvironmentRequest(generation, parcelRequest) && _state.value != ConnectionState.DISCONNECTED &&
+                (parcelLocalId != null || regionEnvironment === RegionEnvironment.FALLBACK)
             ) {
                 try {
                     fetchEnvironmentOnce(base, parcelLocalId, generation, parcelRequest, retry = true)
                 } catch (e: CapabilityGoneException) {
-                    if (generation == environmentGeneration && environmentBaseUrl == base) environmentBaseUrl = null
+                    if (isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base &&
+                        (parcelLocalId != null || regionEnvironment === RegionEnvironment.FALLBACK)
+                    ) {
+                        environmentBaseUrl = null
+                    }
                     throw e
                 } catch (e: HttpStatusException) {
-                    if (e.isPermanentClientError && generation == environmentGeneration && environmentBaseUrl == base) {
+                    if (e.isPermanentClientError && isCurrentEnvironmentRequest(generation, parcelRequest) && environmentBaseUrl == base &&
+                        (parcelLocalId != null || regionEnvironment === RegionEnvironment.FALLBACK)
+                    ) {
                         environmentBaseUrl = null
                     }
                     throw e

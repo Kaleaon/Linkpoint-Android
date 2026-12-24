@@ -122,6 +122,7 @@ class MockGrid(
 
     /** OpenSim may return a default stub for parcels without an override. */
     @Volatile var parcelEnvironmentUsesRegion: Boolean = false
+
     val touchesReceived = java.util.concurrent.CopyOnWriteArrayList<RecordedTouch>()
     val sitRequestsReceived = java.util.concurrent.CopyOnWriteArrayList<Pair<UUID, Vec3>>()
     val agentSitCount = java.util.concurrent.atomic.AtomicInteger()
