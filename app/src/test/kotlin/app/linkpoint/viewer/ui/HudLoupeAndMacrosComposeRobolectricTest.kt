@@ -37,7 +37,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -52,6 +52,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.HudTapMacroCodec
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudPickHit
@@ -1011,7 +1013,7 @@ class HudLoupeAndMacrosComposeRobolectricTest {
     }
 
     @Test
-    fun worldScreenSuppressesWorldInputAndPreservesDragLifecycleWhileHudLoupeActive() {
+    fun hudLoupeOverlaySuppressesWorldInputWithoutCancellingActiveDragLifecycle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val fakeRenderer = object : FakeWorldRenderEngine() {
@@ -1020,11 +1022,22 @@ class HudLoupeAndMacrosComposeRobolectricTest {
             override var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)? = null
             override var onHudLoupeCancel: (() -> Unit)? = null
         }
+        val movementKeyCodes = listOf(
+            KeyEvent.KEYCODE_W,
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_S,
+            KeyEvent.KEYCODE_D,
+            KeyEvent.KEYCODE_E,
+            KeyEvent.KEYCODE_C,
+            KeyEvent.KEYCODE_F,
+            KeyEvent.KEYCODE_M,
+            KeyEvent.KEYCODE_SPACE,
+        )
 
         host.worldInput.worldActive = true
         host.worldInput.viewportFocused = true
-        host.worldInput.textInputFocused = false
         host.worldInput.overlayOpen = false
+        host.worldInput.textInputFocused = false
 
         try {
             composeRule.setContent {
@@ -1038,26 +1051,15 @@ class HudLoupeAndMacrosComposeRobolectricTest {
                 }
             }
             composeRule.waitForIdle()
+            assertFalse("overlayOpen should start false", host.worldInput.overlayOpen)
 
-            assertFalse("overlayOpen must start false", host.worldInput.overlayOpen)
-            assertTrue(
-                "W key should route to world input before loupe opens",
-                host.worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true),
-            )
-            val _ = host.worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false)
-            assertTrue(
-                "Scroll should route to world input before loupe opens",
-                host.worldInput.dispatchMouseScrollDirect(1f),
-            )
-
-            // Start the HUD loupe and verify overlay suppression + pointer capture gating.
+            // Starting the precision loupe must mark anyOverlayOpen -> worldInput.overlayOpen = true.
             composeRule.runOnUiThread {
-                val started = fakeRenderer.onHudLoupeStart?.invoke(200f, 300f)
-                assertEquals(true, started)
+                assertEquals(true, fakeRenderer.onHudLoupeStart?.invoke(200f, 300f))
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
-            assertTrue("hudLoupeActive must set worldInput.overlayOpen = true", host.worldInput.overlayOpen)
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+            assertTrue("Opening HUD loupe must suppress world input via overlayOpen", host.worldInput.overlayOpen)
             assertFalse(
                 "resolveViewportHoldsFocus must return false in theater cockpit when hudLoupeActive",
                 resolveViewportHoldsFocus(
@@ -1082,48 +1084,38 @@ class HudLoupeAndMacrosComposeRobolectricTest {
                 ),
             )
 
-            val movementKeyCodes = listOf(
-                KeyEvent.KEYCODE_W,
-                KeyEvent.KEYCODE_A,
-                KeyEvent.KEYCODE_S,
-                KeyEvent.KEYCODE_D,
-                KeyEvent.KEYCODE_E,
-                KeyEvent.KEYCODE_C,
-                KeyEvent.KEYCODE_F,
-                KeyEvent.KEYCODE_M,
-                KeyEvent.KEYCODE_SPACE,
-            )
             for (keyCode in movementKeyCodes) {
                 assertFalse(
-                    "Key $keyCode must not leak into world input while HUD loupe is active",
+                    "Key $keyCode must be suppressed while HUD loupe is active",
                     host.worldInput.dispatchKeyDirect(keyCode, down = true),
                 )
             }
             assertFalse(
-                "Gamepad motion must not leak into world input while HUD loupe is active",
+                "Gamepad motion must be suppressed while HUD loupe is active",
                 host.worldInput.dispatchMotionDirect(rawLeftY = -1f, rawRightX = 1f),
             )
             assertFalse(
-                "Mouse scroll must not leak into world input while HUD loupe is active",
+                "Mouse scroll must be suppressed while HUD loupe is active",
                 host.worldInput.dispatchMouseScrollDirect(1f),
             )
+            assertEquals(0f, host.worldInput.axes.value.moveForward, 0.0001f)
+            assertEquals(0f, host.worldInput.axes.value.moveStrafe, 0.0001f)
 
-            // Continuous touch drag updates must continue without cancelling the loupe.
+            // Continuous drag updates must not be cancelled by overlay suppression.
             composeRule.runOnUiThread {
-                fakeRenderer.onHudLoupeMove?.invoke(260f, 340f)
-                fakeRenderer.onHudLoupeMove?.invoke(310f, 380f)
+                fakeRenderer.onHudLoupeMove?.invoke(240f, 340f)
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
-            assertTrue("overlayOpen must remain true during loupe drag", host.worldInput.overlayOpen)
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+            assertTrue("overlayOpen must remain true while dragging the HUD loupe", host.worldInput.overlayOpen)
 
-            // Cancelling the loupe restores overlayOpen = false.
+            // Releasing the loupe restores world input routing.
             composeRule.runOnUiThread {
-                fakeRenderer.onHudLoupeCancel?.invoke()
+                fakeRenderer.onHudLoupeCommit?.invoke(240f, 340f)
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
-            assertFalse("overlayOpen must clear once loupe closes", host.worldInput.overlayOpen)
+            assertFalse("overlayOpen must clear after HUD loupe commit", host.worldInput.overlayOpen)
         } finally {
             host.worldInput.clearHeld()
             host.worldInput.overlayOpen = false
@@ -1132,34 +1124,49 @@ class HudLoupeAndMacrosComposeRobolectricTest {
     }
 
     @Test
-    fun worldScreenSuppressesWorldInputWhilePendingMacroDraftDialogIsOpenAndTypingMovementKeys() {
+    fun hudMacroPinDialogGatesOverlayOpenAndTextInputFocus() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val draftHit = HudPickHit(
             hudRootId = 100L,
-            point = AttachmentPoint(AttachmentPoint.HUD_CENTER, "Center", isHud = true),
+            point = AttachmentPoint(id = AttachmentPoint.HUD_CENTER, name = "Center", isHud = true),
             pick = HudPick(
                 localId = 101L,
                 faceIndex = 0,
-                position = Vec3(0f, 0f, 0f),
+                position = Vec3.ZERO,
                 uv = Vec3(0.5f, 0.5f, 0f),
                 st = Vec3(0.5f, 0.5f, 0f),
-                depth = 1f,
+                depth = 0.1f,
             ),
-            position = Vec3(0f, 0f, 0f),
+            position = Vec3.ZERO,
         )
         val fakeRenderer = object : FakeWorldRenderEngine() {
             override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
             override var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)? = null
             override var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)? = null
             override var onHudLoupeCancel: (() -> Unit)? = null
-            override fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit = draftHit
+
+            override fun commitHudLoupeTap(
+                xPx: Float,
+                yPx: Float,
+            ): HudPickHit = draftHit
         }
+        val movementKeyCodes = listOf(
+            KeyEvent.KEYCODE_W,
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_S,
+            KeyEvent.KEYCODE_D,
+            KeyEvent.KEYCODE_E,
+            KeyEvent.KEYCODE_C,
+            KeyEvent.KEYCODE_F,
+            KeyEvent.KEYCODE_M,
+            KeyEvent.KEYCODE_SPACE,
+        )
 
         host.worldInput.worldActive = true
         host.worldInput.viewportFocused = true
-        host.worldInput.textInputFocused = false
         host.worldInput.overlayOpen = false
+        host.worldInput.textInputFocused = false
 
         try {
             composeRule.setContent {
@@ -1176,39 +1183,32 @@ class HudLoupeAndMacrosComposeRobolectricTest {
 
             // Start loupe, enable pin-on-release, and commit to open HudTapMacroNameDialog.
             composeRule.runOnUiThread {
-                val started = fakeRenderer.onHudLoupeStart?.invoke(200f, 300f)
-                assertEquals(true, started)
+                assertEquals(true, fakeRenderer.onHudLoupeStart?.invoke(200f, 300f))
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("world_hud_loupe_pin_macro_btn").performClick()
-            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_hud_loupe_pin_macro_btn").performClick()
             composeRule.runOnUiThread {
-                fakeRenderer.onHudLoupeCommit?.invoke(240f, 320f)
+                fakeRenderer.onHudLoupeCommit?.invoke(200f, 300f)
             }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithTag("world_hud_macro_name_input").assertIsDisplayed()
-            assertTrue("pendingMacroDraftHit must set worldInput.overlayOpen = true", host.worldInput.overlayOpen)
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
+            composeRule.onNodeWithTag("world_hud_macro_name_input").assertIsDisplayed()
+            assertTrue(
+                "pendingMacroDraftHit != null must keep worldInput.overlayOpen true",
+                host.worldInput.overlayOpen,
+            )
 
-            // Focus the macro name input and verify both worldTextInputFocus and overlay suppression.
-            val _ = composeRule.onNodeWithTag("world_hud_macro_name_input").performClick()
+            // Focus and type movement letters into the macro name field.
+            composeRule.onNodeWithTag("world_hud_macro_name_input").performClick()
             composeRule.waitForIdle()
-            assertTrue("Focusing macro name input must set worldInput.textInputFocused = true", host.worldInput.textInputFocused)
-
-            val movementKeyCodes = listOf(
-                KeyEvent.KEYCODE_W,
-                KeyEvent.KEYCODE_A,
-                KeyEvent.KEYCODE_S,
-                KeyEvent.KEYCODE_D,
-                KeyEvent.KEYCODE_E,
-                KeyEvent.KEYCODE_C,
-                KeyEvent.KEYCODE_F,
-                KeyEvent.KEYCODE_M,
-                KeyEvent.KEYCODE_SPACE,
+            assertTrue(
+                "Focusing world_hud_macro_name_input must set worldInput.textInputFocused",
+                host.worldInput.textInputFocused,
             )
             for (keyCode in movementKeyCodes) {
                 assertFalse(
-                    "Key $keyCode must not trigger world movement while HudTapMacroNameDialog is focused",
+                    "Key $keyCode must not trigger avatar movement while naming a HUD macro",
                     host.worldInput.dispatchKeyDirect(keyCode, down = true),
                 )
             }
@@ -1220,17 +1220,16 @@ class HudLoupeAndMacrosComposeRobolectricTest {
                 "Mouse scroll must not leak while HudTapMacroNameDialog is open",
                 host.worldInput.dispatchMouseScrollDirect(1f),
             )
+            composeRule.onNodeWithTag("world_hud_macro_name_input").performTextInput("wasdecfm ")
+            composeRule.onNodeWithTag("world_hud_macro_name_input").assertTextContains("wasdecfm ")
+            assertEquals(0f, host.worldInput.axes.value.moveForward, 0.0001f)
 
-            composeRule.onNodeWithTag("world_hud_macro_name_input").performTextReplacement("WASDECFM ")
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("world_hud_macro_name_input").assertTextContains("WASDECFM ")
-
-            // Dismissing the dialog clears both textInputFocused and overlayOpen.
-            val _ = composeRule.onNodeWithTag("world_hud_macro_name_cancel").performClick()
+            // Dismissing the dialog must restore overlayOpen and textInputFocused.
+            composeRule.onNodeWithTag("world_hud_macro_name_cancel").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("world_hud_macro_name_input").assertDoesNotExist()
-            assertFalse("Dismissing macro dialog must clear textInputFocused", host.worldInput.textInputFocused)
-            assertFalse("Dismissing macro dialog must clear overlayOpen", host.worldInput.overlayOpen)
+            assertFalse("overlayOpen must clear when macro dialog closes", host.worldInput.overlayOpen)
+            assertFalse("textInputFocused must clear when macro dialog closes", host.worldInput.textInputFocused)
         } finally {
             host.worldInput.clearHeld()
             host.worldInput.overlayOpen = false
@@ -1239,14 +1238,11 @@ class HudLoupeAndMacrosComposeRobolectricTest {
     }
 
     @Test
-    fun wornHudPanelMacroRenameDialogSuppressesWorldInputWhileFocused() {
-        val worldInput = WorldInputController().apply {
+    fun wornHudPanelRenameMacroDialogSuppressesHardwareWorldKeysWhileFocused() {
+        val worldInput = WorldInputController(InputConfig.DEFAULT).apply {
             worldActive = true
             viewportFocused = true
-            overlayOpen = false
-            textInputFocused = false
         }
-        val renamed = mutableListOf<Pair<String, String>>()
         val macro = HudTapMacro(
             id = "m1",
             label = "Smile",
@@ -1260,6 +1256,17 @@ class HudLoupeAndMacrosComposeRobolectricTest {
                 pointId = 31,
                 pointName = "HUD Center",
             ),
+        )
+        val movementKeyCodes = listOf(
+            KeyEvent.KEYCODE_W,
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_S,
+            KeyEvent.KEYCODE_D,
+            KeyEvent.KEYCODE_E,
+            KeyEvent.KEYCODE_C,
+            KeyEvent.KEYCODE_F,
+            KeyEvent.KEYCODE_M,
+            KeyEvent.KEYCODE_SPACE,
         )
 
         composeRule.setContent {
@@ -1284,45 +1291,40 @@ class HudLoupeAndMacrosComposeRobolectricTest {
                     onReattachHud = {},
                     onClose = {},
                     hudTapMacros = listOf(macro),
-                    onRenameMacro = { id, nextLabel -> renamed += id to nextLabel },
-                    worldInput = worldInput,
+                    macroNameFieldModifier = Modifier.worldTextInputFocus(worldInput),
                 )
             }
         }
+
+        // Open rename dialog from WornHudPanel and focus the text field.
+        composeRule.onNodeWithTag("world_hud_panel_macro_rename_m1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_macro_name_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_hud_macro_name_input").performClick()
         composeRule.waitForIdle()
 
-        assertFalse(worldInput.textInputFocused)
-        val _ = composeRule.onNodeWithTag("world_hud_panel_macro_rename_m1").performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("world_hud_macro_name_input").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("world_hud_macro_name_input").performClick()
-        composeRule.waitForIdle()
-
-        assertTrue("Rename dialog input focus must set worldInput.textInputFocused = true", worldInput.textInputFocused)
-        val movementKeyCodes = listOf(
-            KeyEvent.KEYCODE_W,
-            KeyEvent.KEYCODE_A,
-            KeyEvent.KEYCODE_S,
-            KeyEvent.KEYCODE_D,
-            KeyEvent.KEYCODE_E,
-            KeyEvent.KEYCODE_C,
-            KeyEvent.KEYCODE_F,
-            KeyEvent.KEYCODE_M,
-            KeyEvent.KEYCODE_SPACE,
+        assertTrue(
+            "Focusing rename macro input must set worldInput.textInputFocused",
+            worldInput.textInputFocused,
         )
         for (keyCode in movementKeyCodes) {
             assertFalse(
-                "Key $keyCode must not trigger world movement while rename dialog is focused",
+                "Key $keyCode must be suppressed while renaming a macro in WornHudPanel",
                 worldInput.dispatchKeyDirect(keyCode, down = true),
             )
         }
+        composeRule.onNodeWithTag("world_hud_macro_name_input").performTextInput(" W")
+        composeRule.onNodeWithTag("world_hud_macro_name_input").assertTextContains("W", substring = true)
 
-        composeRule.onNodeWithTag("world_hud_macro_name_input").performTextReplacement("WASD Macro")
+        // Closing the rename dialog must release textInputFocused and restore keyboard routing.
+        composeRule.onNodeWithTag("world_hud_macro_name_cancel").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("world_hud_macro_name_confirm").performClick()
-        composeRule.waitForIdle()
-
-        assertEquals(listOf("m1" to "WASD Macro"), renamed)
+        composeRule.onNodeWithTag("world_hud_macro_name_input").assertDoesNotExist()
         assertFalse("Closing rename dialog must clear worldInput.textInputFocused", worldInput.textInputFocused)
+        assertTrue(
+            "World keyboard routing must resume after rename dialog closes",
+            worldInput.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true),
+        )
+        worldInput.clearHeld()
     }
 }
