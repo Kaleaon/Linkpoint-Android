@@ -12719,6 +12719,51 @@ class ViewerHost(
         return cleared
     }
 
+    /**
+     * Re-adds a previously removed temporary or permanent [entry] (for example from an Undo
+     * snackbar), persisting permanent blacklist updates and revoking any session exemption.
+     */
+    fun restoreBlacklistEntry(
+        entry: AssetBlacklistEntry,
+        isPermanent: Boolean,
+    ): Boolean {
+        val selfId = session.selfId
+        if (!AssetBlacklistStore.isValidTarget(entry.id, selfId)) return false
+        val added = if (isPermanent) {
+            assetBlacklistStore.addPermanent(entry = entry, selfAvatarId = selfId)
+        } else {
+            assetBlacklistStore.addTemporary(entry = entry, selfAvatarId = selfId)
+        }
+        if (added) {
+            val _ = griefGuard.revokeSessionExempt(entry.id)
+            if (isPermanent) {
+                prefs.saveAssetBlacklist(
+                    activeAccountKey(),
+                    assetBlacklistStore.state.value.permanentEntries,
+                    legacyActiveAccountKey(),
+                )
+            }
+        }
+        return added
+    }
+
+    /**
+     * Re-inserts previously cleared temporary derenders preserving original timestamps and region
+     * names without overwriting newer permanent entries or derendering the local avatar.
+     */
+    fun restoreTemporaryDerenders(entries: List<AssetBlacklistEntry>): Int {
+        val restored = assetBlacklistStore.restoreTemporary(
+            entries = entries,
+            selfAvatarId = session.selfId,
+        )
+        if (restored > 0) {
+            for (entry in entries) {
+                val _ = griefGuard.revokeSessionExempt(entry.id)
+            }
+        }
+        return restored
+    }
+
     /** Record the resident's decision for a pending media domain prompt, persisting permanent choices. */
     fun respondToMediaFilterPrompt(domain: String, decision: MediaDomainDecision) {
         val updatedRules = mediaDomainFilterStore.resolvePrompt(domain, decision)
