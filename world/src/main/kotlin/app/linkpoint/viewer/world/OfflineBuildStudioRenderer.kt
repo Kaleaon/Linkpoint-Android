@@ -28,12 +28,14 @@ import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
+import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -371,6 +373,11 @@ internal data class BuildStudioRenderProfile(
     val antiAliasingEnabled: Boolean,
     val resolutionProfile: WorldRenderOptimization.RenderResolutionProfile,
     val anisotropyLevel: Float = 0f,
+    val shadowsEnabled: Boolean = false,
+    val shadowMapSize: Int = 0,
+    val ssaoEnabled: Boolean = false,
+    val ssaoResolution: Float = 0.5f,
+    val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
 )
 
 internal fun resolveBuildStudioRenderProfile(
@@ -410,12 +417,36 @@ internal fun resolveBuildStudioRenderProfile(
             tierAnisotropy
         }
     }
+    val shadowsEnabled = postProcessingSupported && !reducedQuality
+    val shadowMapSize = if (!shadowsEnabled) {
+        0
+    } else if (deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE) {
+        HIGH_END_STUDIO_SHADOW_MAP_SIZE
+    } else {
+        DEFAULT_STUDIO_SHADOW_MAP_SIZE
+    }
+    val ssaoEnabled = postProcessingSupported && !reducedQuality
+    val ssaoResolution = if (ssaoEnabled && deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE) {
+        1.0f
+    } else {
+        0.5f
+    }
+    val ssaoQuality = when {
+        !ssaoEnabled -> FilamentQualityLevel.LOW
+        deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE -> FilamentQualityLevel.HIGH
+        else -> FilamentQualityLevel.MEDIUM
+    }
     return BuildStudioRenderProfile(
         deviceTier = deviceTier,
         capTo30Fps = reducedQuality,
         antiAliasingEnabled = postProcessingSupported && !reducedQuality,
         resolutionProfile = resolutionProfile,
         anisotropyLevel = anisotropyLevel,
+        shadowsEnabled = shadowsEnabled,
+        shadowMapSize = shadowMapSize,
+        ssaoEnabled = ssaoEnabled,
+        ssaoResolution = ssaoResolution,
+        ssaoQuality = ssaoQuality,
     )
 }
 
@@ -801,6 +832,8 @@ internal fun resolveBuildStudioFaceDecision(
     pbrAlphaMode: AlphaMode? = null,
     pbrAlphaCutoff: Float = BUILD_STUDIO_ALPHA_MASK_CUTOFF,
     pbrBaseColorAlpha: Float = 1f,
+    transmissionFactor: Float = 0f,
+    allowLitRefraction: Boolean = false,
 ): BuildStudioFaceDecision {
     val effectiveAlpha = (faceApp.color.getOrElse(3) { 1f } * pbrBaseColorAlpha).coerceIn(0f, 1f)
     val resolvedAlpha = AlphaResolver.resolve(
@@ -820,6 +853,8 @@ internal fun resolveBuildStudioFaceDecision(
         hud = false,
         allowLitBlend = true,
         allowLit = allowLit,
+        transmissionFactor = transmissionFactor,
+        allowLitRefraction = allowLitRefraction,
     )
     return BuildStudioFaceDecision(
         effectiveAlpha = effectiveAlpha,
@@ -1369,6 +1404,11 @@ class OfflineBuildStudioRenderer(
     private var materials: Materials? = null
     private var colorGrading: ColorGrading? = null
     private val lightingRig = OfflineStudioLightingRig()
+    private val shadowCatcherFloor = OfflineStudioShadowCatcherFloor(
+        context = context,
+        sizeMeters = OfflineStudioShadowCatcherFloor.BUILD_STUDIO_FLOOR_SIZE_METERS,
+        initialFloorZ = BUILD_STUDIO_SHADOW_FLOOR_Z,
+    )
 
     private val supportsSrgbTextureUpload: Boolean = runCatching {
         Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
@@ -1441,6 +1481,7 @@ class OfflineBuildStudioRenderer(
             this.scene = this@OfflineBuildStudioRenderer.scene
             this.camera = this@OfflineBuildStudioRenderer.camera
             isPostProcessingEnabled = postProcessingSupported
+            isScreenSpaceRefractionEnabled = postProcessingSupported
             if (postProcessingSupported) {
                 colorGrading = ColorGrading.Builder()
                     .toneMapper(ToneMapper.ACES())
@@ -1719,6 +1760,24 @@ class OfflineBuildStudioRenderer(
             maxScale = resProfile.maxScale
             quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
         }
+        applyStudioViewShadowAndSsao(
+            view = activeView,
+            shadowsEnabled = profile.shadowsEnabled,
+            ssaoEnabled = profile.ssaoEnabled,
+            ssaoResolution = profile.ssaoResolution,
+            ssaoQuality = profile.ssaoQuality,
+        )
+        lightingRig.setKeyLightShadows(
+            engine = engine,
+            enabled = profile.shadowsEnabled,
+            shadowMapSize = profile.shadowMapSize,
+            shadowFarMeters = BUILD_STUDIO_SHADOW_FAR_METERS,
+        )
+        shadowCatcherFloor.setVisible(
+            engine = engine,
+            scene = scene,
+            visible = profile.shadowsEnabled,
+        )
         val _ = materials?.setAnisotropy(profile.anisotropyLevel)
         framePacer.updateCapTo30Fps(profile.capTo30Fps)
     }
@@ -1904,11 +1963,15 @@ class OfflineBuildStudioRenderer(
     }
 
     private fun applyStudioLighting(preset: DressingRoomLightingPreset) {
+        val activeProfile = appliedRenderProfile ?: initialRenderProfile
         lightingRig.apply(
             engine = engine,
             scene = scene,
             materials = materials,
             preset = preset,
+            castKeyShadows = activeProfile.shadowsEnabled,
+            shadowMapSize = activeProfile.shadowMapSize,
+            shadowFarMeters = BUILD_STUDIO_SHADOW_FAR_METERS,
         )
     }
 
@@ -2066,6 +2129,10 @@ class OfflineBuildStudioRenderer(
                     pbrAlphaMode = pbr?.alphaMode,
                     pbrAlphaCutoff = pbr?.alphaCutoff ?: BUILD_STUDIO_ALPHA_MASK_CUTOFF,
                     pbrBaseColorAlpha = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
+                    transmissionFactor = pbr?.transmissionFactor ?: 0f,
+                    allowLitRefraction = postProcessingSupported &&
+                        RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
+                        mats.primLitRefract != null,
                 )
                 if (decision.isHidden) return@forEachIndexed
 
@@ -2110,12 +2177,15 @@ class OfflineBuildStudioRenderer(
                     occlusionTex = occlusionTex,
                     occlusionKhr = occlusionKhr,
                 )
+                val shadowFlags = resolveStudioFaceShadowFlags(decision.shader)
                 val entity = createRenderableEntity(
                     sc = sc,
                     gpuFace = gpuFace,
                     mi = mi,
                     transform = transform,
                     bounds = gpuFace.bounds,
+                    castShadows = shadowFlags.castShadows,
+                    receiveShadows = shadowFlags.receiveShadows,
                 )
                 val _ = entitiesForObj.add(entity)
                 val _ = primEntities.add(entity)
@@ -2220,6 +2290,24 @@ class OfflineBuildStudioRenderer(
                 occlusionKhr = occlusionKhr,
             )
 
+        WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
+            mats.faceLitRefract(
+                app = faceApp,
+                texture = baseTex,
+                pbr = pbr,
+                khr = khr,
+                normalTexture = normalTex,
+                normalKhr = normalKhr,
+                mrTexture = mrTex,
+                mrKhr = mrKhr,
+                emissiveTexture = emissiveTex,
+                emissiveKhr = emissiveKhr,
+                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                occlusionTexture = occlusionTex,
+                occlusionKhr = occlusionKhr,
+            )
+
         WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
             mats.faceLit(
                 app = faceApp,
@@ -2281,6 +2369,8 @@ class OfflineBuildStudioRenderer(
         mi: MaterialInstance,
         transform: FloatArray,
         bounds: Box,
+        castShadows: Boolean = false,
+        receiveShadows: Boolean = false,
     ): Int {
         val entity = EntityManager.get().create()
         RenderableManager.Builder(1)
@@ -2295,8 +2385,8 @@ class OfflineBuildStudioRenderer(
             )
             .material(0, mi)
             .culling(false)
-            .castShadows(false)
-            .receiveShadows(false)
+            .castShadows(castShadows)
+            .receiveShadows(receiveShadows)
             .build(engine, entity)
         val tm = engine.transformManager
         val ti = tm.getInstance(entity)
@@ -2520,6 +2610,7 @@ class OfflineBuildStudioRenderer(
             destroySceneResources = {
                 clearPrimScene()
                 clearFloorGrid()
+                shadowCatcherFloor.destroy(engine, scene)
                 lightingRig.destroy(engine, scene)
                 view?.colorGrading = null
                 colorGrading?.let { engine.destroyColorGrading(it) }
@@ -2582,6 +2673,7 @@ class OfflineBuildStudioRenderer(
         textureBudgetController.clearCpuOnly()
         cachedBaseMaterials.clear()
         activeRequiredColorSpaces = emptyMap()
+        shadowCatcherFloor.abandonCpuOnly()
         lightingRig.abandonCpuOnly()
         colorGrading = null
         materials = null

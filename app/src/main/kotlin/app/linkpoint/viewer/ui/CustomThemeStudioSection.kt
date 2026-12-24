@@ -51,7 +51,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
 import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -149,7 +148,6 @@ internal fun CustomThemeStudioTabContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
-    val adaptiveSpec = LocalAdaptiveSheetSpec.current
 
     val metadataColumn: @Composable (Modifier) -> Unit = { colModifier ->
         Column(
@@ -314,9 +312,9 @@ internal fun CustomThemeStudioTabContent(
     }
 
     val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val useTwoColumn = !windowLayoutClass.isCompactHeight &&
-            (adaptiveSpec.twoColumn || windowLayoutClass.supportsTwoPaneForContainer(maxWidth))
+        val useTwoColumn = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
         if (useTwoColumn) {
             Row(
                 modifier = Modifier

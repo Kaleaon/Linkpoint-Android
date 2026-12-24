@@ -76,7 +76,7 @@ private fun CatalogOverlayEntry.toConcreteEntry(relativeFilePath: String): Concr
 )
 
 /**
- * Registers all 94 concrete `*Dialog(s).kt`, `*Sheet(s).kt`, `*Modal(s).kt`, and `*Drawer(s).kt`
+ * Registers all concrete `*Dialog(s).kt`, `*Sheet(s).kt`, `*Modal(s).kt`, and `*Drawer(s).kt`
  * files under `app/src/main/kotlin/app/linkpoint/viewer/ui/` (excluding the 3 shared overlay shell
  * primitives under `components/`).
  */
@@ -1792,7 +1792,27 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 92. OfflineStudioOutboxQueueDialog.kt
+        // 92. InspectAvatarAttachmentsSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "inspect_avatar_attachments_sheet",
+            displayName = "Inspect Avatar Attachments",
+            relativeFilePath = "InspectAvatarAttachmentsSheet.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rendersAsDialog = true,
+            content = { host ->
+                InspectAvatarAttachmentsSheet(
+                    host = host,
+                    target = InspectAvatarAttachmentsTarget(
+                        avatarId = OverlayFixtureFactory.PARTNER_ID,
+                        avatarLocalId = 1L,
+                        fallbackDisplayName = "Alex Resident",
+                    ),
+                    avatarComplexity = null,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 93. OfflineStudioOutboxQueueDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "offline_studio_outbox_queue_dialog",
             displayName = "Offline Studio Outbox Queue Dialog",
@@ -1810,7 +1830,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 93. ParcelModerationDialogs.kt
+        // 94. ParcelModerationDialogs.kt
         ConcreteOverlayEntry(
             surfaceId = "parcel_moderation_dialogs",
             displayName = "Parcel Moderation Dialogs",
@@ -1829,7 +1849,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 94. WardrobeHygieneDrawer.kt
+        // 95. WardrobeHygieneDrawer.kt
         ConcreteOverlayEntry(
             surfaceId = "wardrobe_hygiene_drawer",
             displayName = "Wardrobe Hygiene Drawer",

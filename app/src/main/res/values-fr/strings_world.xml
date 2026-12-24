@@ -89,6 +89,7 @@
     <string name="automation_match_parcel_label">Filtre de parcelle (vide pour toutes)</string>
     <string name="automation_match_region_label">Filtre de région (vide pour toutes)</string>
     <string name="automation_maturity_adult">Adulte</string>
+    <string name="automation_maturity_any">Toute maturité</string>
     <string name="automation_maturity_general">Général</string>
     <string name="automation_maturity_moderate">Modéré</string>
     <string name="automation_maturity_tiers_label">Niveaux de classification</string>
@@ -955,6 +956,7 @@
     <string name="world_action_derender_temp">Débardeur (Temp)</string>
     <string name="world_action_drop_desc">Déposer sur le terrain dans le monde</string>
     <string name="world_action_error_request_failed">Échec de la requête</string>
+    <string name="world_action_inspect_attachments">Inspecter les objets attachés</string>
     <string name="world_action_object_blocked">Objet bloqué</string>
     <string name="world_action_object_unblocked">Objet débloqué</string>
     <string name="world_action_owner_fallback">Propriétaire</string>
@@ -1467,6 +1469,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnectez-vous à une région avant de rezzer un plan studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Ce plan studio ne contient aucun prim à rezzer.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Le nombre de prims du linkset (%1$d) dépasse le maximum autorisé (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">En attente de votre position dans la région avant de créer l\'objet.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">En attente des informations de la parcelle active du simulateur.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La création d\'objets est actuellement restreinte par RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Budget cible : %1$d LI (%2$d restants)</string>
@@ -2766,6 +2769,30 @@
     <string name="world_inline_gfx_shadows_sun">SOLEIL</string>
     <string name="world_inline_subview_cam_cd">Préréglages de caméra</string>
     <string name="world_inline_subview_gfx_cd">Commandes graphiques rapides</string>
+    <string name="world_inspect_attachments_blacklist">Liste noire</string>
+    <string name="world_inspect_attachments_clear_search_cd">Effacer la recherche</string>
+    <string name="world_inspect_attachments_close_cd">Fermer l\'inspection des objets attachés</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s triangles · par %4$s</string>
+    <string name="world_inspect_attachments_creator_label">Créateur : %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">Profil du créateur</string>
+    <string name="world_inspect_attachments_derender_cd">Masquer %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">Masquer temporairement</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="one">%1$s · %2$s ARC · %3$d objet attaché</item>
+        <item quantity="many">%1$s · %2$s ARC · %3$d objets attachés</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d objets attachés</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">Masqué</string>
+    <string name="world_inspect_attachments_loading">Chargement…</string>
+    <string name="world_inspect_attachments_mesh_badge">Maillage</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triangles</string>
+    <string name="world_inspect_attachments_no_matches">Aucun objet attaché correspondant.</string>
+    <string name="world_inspect_attachments_owner_profile">Profil du propriétaire</string>
+    <string name="world_inspect_attachments_search_placeholder">Rechercher des objets ou créateurs</string>
+    <string name="world_inspect_attachments_sort_attach_point">Point d\'attache</string>
+    <string name="world_inspect_attachments_sort_complexity">Complexité</string>
+    <string name="world_inspect_attachments_sort_name">Nom</string>
+    <string name="world_inspect_attachments_title">Inspecter les objets attachés</string>
     <string name="world_inspector_action_derender">Masquer</string>
     <string name="world_inspector_action_reset_scripts">Réinitialiser les scripts</string>
     <string name="world_inspector_card_geometry">Transformation et géométrie</string>
@@ -2788,6 +2815,24 @@
         <item quantity="other">%1$d scripts réinitialisés</item>
     </plurals>
     <string name="world_inspector_uuid_label">UUID de l\'objet</string>
+    <string name="world_inventory_restore_no_copy_blocked">La restauration de l\'objet sans copie \"%1$s\" à sa dernière position est bloquée sur Second Life pour éviter une perte permanente. Utilisez Rez dans le monde à la place.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$d élément sélectionné est sans copie (%2$s).</item>
+        <item quantity="many">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$d éléments sélectionnés sont sans copie (%2$s).</item>
+        <item quantity="other">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$d éléments sélectionnés sont sans copie (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Restaurer des objets sans copie à leur dernière position sur Second Life peut entraîner une perte définitive si la région refuse le placement. %1$s est sans copie.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Objet sans copie protégé sur Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">Restaurer %1$d élément copiable</item>
+        <item quantity="many">Restaurer %1$d éléments copiables</item>
+        <item quantity="other">Restaurer %1$d éléments copiables</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Rez dans le monde à la place</string>
+    <string name="world_inventory_restore_to_last_position">Restaurer à la dernière position</string>
+    <string name="world_inventory_restore_to_last_position_desc">Replacer l\'objet à ses coordonnées et rotation précédentes</string>
+    <string name="world_inventory_restore_to_world">Restaurer dans le monde</string>
+    <string name="world_inventory_restored_to_last_position">%1$s restauré à sa dernière position</string>
     <string name="world_inventory_rez_in_world">Rez dans le monde</string>
     <string name="world_inventory_rez_in_world_desc">Placez l\'objet devant votre avatar</string>
     <string name="world_joystick_mode_strafe">Fraise</string>
@@ -3629,6 +3674,8 @@
     <string name="world_phototools_panel_title">Studio Phototools</string>
     <string name="world_phototools_passthrough_camera_error">Impossible de démarrer l’aperçu de la caméra.</string>
     <string name="world_phototools_passthrough_hint">Inclinez pour cadrer, glissez pour tourner ou lever, pincez pour redimensionner, touchez pour recentrer.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Caméra transparente mise en pause pendant l’économiseur de batterie.</string>
+    <string name="world_phototools_passthrough_paused_memory">Caméra transparente mise en pause pour libérer de la mémoire.</string>
     <string name="world_phototools_passthrough_paused_thermal">Caméra transparente mise en pause en raison d’une température élevée.</string>
     <string name="world_phototools_passthrough_recenter">Recentrer</string>
     <string name="world_phototools_passthrough_switch_camera_front">Caméra frontale</string>

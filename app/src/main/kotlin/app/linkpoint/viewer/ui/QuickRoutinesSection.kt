@@ -629,7 +629,7 @@ private fun QuickRoutineCard(
     val borderColor = if (isRunning) {
         cs.primary
     } else {
-        cs.outlineVariant.copy(alpha = 0.5f)
+        cs.outlineVariant
     }
     val stepCountLabel = if (isRunning) {
         pluralStringResource(R.plurals.quick_routines_step_count_running, routine.steps.size, routine.steps.size)

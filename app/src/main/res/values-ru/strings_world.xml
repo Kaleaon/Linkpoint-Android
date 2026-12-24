@@ -90,6 +90,7 @@
     <string name="automation_match_parcel_label">Фильтр участка (пусто — любой)</string>
     <string name="automation_match_region_label">Фильтр региона (пусто — любой)</string>
     <string name="automation_maturity_adult">Для взрослых</string>
+    <string name="automation_maturity_any">Любой рейтинг</string>
     <string name="automation_maturity_general">Общий</string>
     <string name="automation_maturity_moderate">Умеренный</string>
     <string name="automation_maturity_tiers_label">Уровни рейтинга региона</string>
@@ -973,6 +974,7 @@
     <string name="world_action_derender_temp">Скрыть (врем.)</string>
     <string name="world_action_drop_desc">Бросить на землю в мире</string>
     <string name="world_action_error_request_failed">Ошибка запроса</string>
+    <string name="world_action_inspect_attachments">Осмотреть вложения</string>
     <string name="world_action_object_blocked">Объект заблокирован</string>
     <string name="world_action_object_unblocked">Объект разблокирован</string>
     <string name="world_action_owner_fallback">Владелец</string>
@@ -1522,6 +1524,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Переподключитесь к региону перед созданием плана студии.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">В этом плане студии нет примов для создания.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Количество примов в наборе (%1$d) превышает допустимый максимум (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">Ожидание вашей позиции в регионе перед созданием объекта.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Ожидание данных активного участка от симулятора.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Создание объектов сейчас ограничено правилами RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Целевой бюджет: %1$d LI (осталось %2$d)</string>
@@ -2867,6 +2870,31 @@
     <string name="world_inline_gfx_shadows_sun">СОЛНЦЕ</string>
     <string name="world_inline_subview_cam_cd">Пресеты камеры</string>
     <string name="world_inline_subview_gfx_cd">Быстрые настройки графики</string>
+    <string name="world_inspect_attachments_blacklist">Чёрный список</string>
+    <string name="world_inspect_attachments_clear_search_cd">Очистить поиск</string>
+    <string name="world_inspect_attachments_close_cd">Закрыть осмотр вложений</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s треуг. · автор: %4$s</string>
+    <string name="world_inspect_attachments_creator_label">Создатель: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">Профиль создателя</string>
+    <string name="world_inspect_attachments_derender_cd">Скрыть %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">Скрыть временно</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="one">%1$s · %2$s ARC · %3$d вложение</item>
+        <item quantity="few">%1$s · %2$s ARC · %3$d вложения</item>
+        <item quantity="many">%1$s · %2$s ARC · %3$d вложений</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d вложения</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">Скрыто</string>
+    <string name="world_inspect_attachments_loading">Загрузка…</string>
+    <string name="world_inspect_attachments_mesh_badge">Меш</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s треуг.</string>
+    <string name="world_inspect_attachments_no_matches">Подходящих вложений нет.</string>
+    <string name="world_inspect_attachments_owner_profile">Профиль владельца</string>
+    <string name="world_inspect_attachments_search_placeholder">Поиск вложений или создателей</string>
+    <string name="world_inspect_attachments_sort_attach_point">Точка крепления</string>
+    <string name="world_inspect_attachments_sort_complexity">Сложность</string>
+    <string name="world_inspect_attachments_sort_name">Название</string>
+    <string name="world_inspect_attachments_title">Осмотреть вложения</string>
     <string name="world_inspector_action_derender">Скрыть</string>
     <string name="world_inspector_action_reset_scripts">Сбросить скрипты</string>
     <string name="world_inspector_card_geometry">Трансформация и геометрия</string>
@@ -2890,6 +2918,26 @@
         <item quantity="other">Сброшено %1$d скрипта</item>
     </plurals>
     <string name="world_inspector_uuid_label">UUID объекта</string>
+    <string name="world_inventory_restore_no_copy_blocked">Восстановление некопируемого объекта \"%1$s\" на прежнее место заблокировано в Second Life для предотвращения безвозвратной потери. Используйте «Поставить в мире».</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранный объект без права копирования (%2$s).</item>
+        <item quantity="few">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранных объекта без права копирования (%2$s).</item>
+        <item quantity="many">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранных объектов без права копирования (%2$s).</item>
+        <item quantity="other">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. %1$d выбранного объекта без права копирования (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Восстановление некопируемых объектов на прежнее место в Second Life может привести к безвозвратной потере, если регион отклонит размещение. Объект %1$s без права копирования.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Некопируемый объект защищён в Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">Восстановить %1$d копируемый объект</item>
+        <item quantity="few">Восстановить %1$d копируемых объекта</item>
+        <item quantity="many">Восстановить %1$d копируемых объектов</item>
+        <item quantity="other">Восстановить %1$d копируемого объекта</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Поставить в мире вместо этого</string>
+    <string name="world_inventory_restore_to_last_position">Восстановить на прежнее место</string>
+    <string name="world_inventory_restore_to_last_position_desc">Вернуть объект к прежним координатам и повороту в регионе</string>
+    <string name="world_inventory_restore_to_world">Восстановить в мире</string>
+    <string name="world_inventory_restored_to_last_position">Объект %1$s восстановлен на прежнее место</string>
     <string name="world_inventory_rez_in_world">Поставить в мире</string>
     <string name="world_inventory_rez_in_world_desc">Разместить объект перед вашим аватаром</string>
     <string name="world_joystick_mode_strafe">Шаг вбок</string>
@@ -3755,6 +3803,8 @@
     <string name="world_phototools_panel_title">Фотостудия</string>
     <string name="world_phototools_passthrough_camera_error">Не удалось запустить предпросмотр камеры.</string>
     <string name="world_phototools_passthrough_hint">Наклоняйте для кадрирования, тяните для поворота или подъёма, сводите пальцы для масштаба, коснитесь для центрирования.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Сквозная камера приостановлена в режиме энергосбережения.</string>
+    <string name="world_phototools_passthrough_paused_memory">Сквозная камера приостановлена для освобождения памяти.</string>
     <string name="world_phototools_passthrough_paused_thermal">Сквозная камера приостановлена из-за перегрева устройства.</string>
     <string name="world_phototools_passthrough_recenter">По центру</string>
     <string name="world_phototools_passthrough_switch_camera_front">Фронтальная камера</string>
