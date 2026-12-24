@@ -7,6 +7,7 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.tools.ActiveGesture
@@ -491,6 +492,13 @@ class SplashGestureSearchParcelTest {
         assertEquals(Msg.ParcelPropertiesUpdate, Messages.parcelPropertiesUpdate(agentId, sessionId, 42, 0xFFFFL, ParcelFlags.ALLOW_FLY, 0, "Home", "Desc", "", "").id)
         assertEquals(Msg.ParcelAccessListUpdate, Messages.parcelAccessListUpdate(agentId, sessionId, 42, 1L, listOf(ParcelAccessEntry(targetAgent))).id)
         assertEquals(Msg.ModifyLand, Messages.modifyLand(agentId, sessionId, 42, 1, 1, 0.25f, 20f, 10f, 10f, 14f, 14f).id)
+        val undoLandPacket = Messages.undoLand(agentId, sessionId)
+        assertEquals(Msg.UndoLand, undoLandPacket.id)
+        assertTrue(undoLandPacket.reliable)
+        assertEquals(32, undoLandPacket.body.size)
+        val undoLandReader = WireReader(undoLandPacket.body)
+        assertEquals(agentId, undoLandReader.uuid())
+        assertEquals(sessionId, undoLandReader.uuid())
         assertEquals(Msg.CreateInventoryFolder, Messages.createInventoryFolder(agentId, sessionId, UUID.randomUUID(), UUID.randomUUID(), "Outfits").id)
         assertEquals(Msg.PurgeInventoryDescendents, Messages.purgeInventoryDescendents(agentId, sessionId, UUID.randomUUID()).id)
         assertEquals(Msg.TeleportLandmarkRequest, Messages.teleportLandmark(agentId, sessionId, UUID.randomUUID()).id)
