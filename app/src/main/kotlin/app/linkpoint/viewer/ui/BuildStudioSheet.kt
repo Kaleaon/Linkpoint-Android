@@ -1532,6 +1532,7 @@ fun BuildStudioSheet(
             onStatus = ::setStatus,
             manifestStore = host.studioBuildSyncManifestStore,
             accountScope = host.activeAccountKey(),
+            outboxStore = host.offlineOutboxStore,
             onQueueOfflineBuild = { project, pfsFilePath, uploadAssets, approvedFee ->
                 val region = session.region.value
                 val parcelName = session.parcel.value?.name

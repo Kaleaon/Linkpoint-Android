@@ -2280,7 +2280,7 @@ internal fun RadarScreenContent(
                 if (windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)) {
                     Row(Modifier.fillMaxSize().testTag("radar_two_pane_row")) {
                         val plotPaneWidth = (availW * 0.45f).coerceAtMost(420.dp)
-                        radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false, plotPaneWidth, false, null)
+                        radarPlot(Modifier.width(plotPaneWidth).fillMaxHeight(), false, 120.dp, false, null)
                         ThemedVerticalDivider()
                         nearbyList(Modifier.weight(1f).fillMaxHeight(), false, true, availH < 460.dp)
                     }
@@ -2607,11 +2607,11 @@ private fun RadarPlotPanel(
         }
 
         if (portraitLayout) {
-            val portraitGap = minOf(listSpacing, 1.dp)
+            val portraitGap = minOf(listSpacing, 2.dp)
             val horizontalGap = minOf(look.densityTokens.sectionSpacing, 8.dp)
             val isScaledText = LocalDensity.current.fontScale > 1.15f
             Column(
-                modifier = mod.padding(horizontal = 10.dp),
+                modifier = mod.padding(horizontal = 10.dp, vertical = 1.dp),
                 verticalArrangement = Arrangement.spacedBy(portraitGap),
             ) {
                 Row(
@@ -2641,7 +2641,7 @@ private fun RadarPlotPanel(
                                     borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                                 ) {
                                     FlowRow(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                         horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
                                         verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                                     ) {
@@ -2674,7 +2674,7 @@ private fun RadarPlotPanel(
                                 borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                             ) {
                                 FlowRow(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
                                     verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                                 ) {
@@ -2708,7 +2708,7 @@ private fun RadarPlotPanel(
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
                         if (!isObjectMode && !chipBelowScope) {
@@ -2781,11 +2781,13 @@ private fun RadarPlotPanel(
             }
         } else {
             BoxWithConstraints(modifier = mod) {
+                val fontScale = LocalDensity.current.fontScale
                 val hPad = 10.dp
                 val vPad = 6.dp
                 val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
                 val innerH = (maxHeight - vPad * 2).coerceAtLeast(0.dp)
-                val useSidecarRow = maxWidth >= maxHeight * 1.1f
+                val useSidecarRow = maxWidth >= maxHeight * 1.1f ||
+                    maxHeight < (220.dp * fontScale.coerceAtLeast(1f))
                 val panelGap = if (useSidecarRow) minOf(listSpacing, 6.dp) else listSpacing
                 val metadataGap = minOf(listSpacing, 4.dp)
 
@@ -3846,11 +3848,14 @@ private fun RadarNearbyFilterHeader(
                 pluralStringResource(R.plurals.radar_avatar_census, displayedNearby.size, displayedNearby.size, inChatCount)
             }
         }
+        val headerDensity = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                .padding(horizontal = horizontalPadding, vertical = if (isPortrait) 2.dp else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(
+                if (isPortrait) headerDensity.microSpacing else headerDensity.listSpacing,
+            ),
         ) {
             Text(
                 text = censusText,
@@ -4188,6 +4193,13 @@ internal fun resolveRadarCardBorderStyle(
             border = null,
             borderColor = colorScheme.outlineVariant,
             accentBarColor = if (isConferenceSelected || isSelected) colorScheme.primary else null,
+        )
+    }
+    if (look.look.card == CardStyle.FLAT) {
+        return RadarCardBorderStyle(
+            border = null,
+            borderColor = null,
+            accentBarColor = if (isConferenceSelected || isSelected) colorScheme.primary else Color.Transparent,
         )
     }
     return RadarCardBorderStyle(

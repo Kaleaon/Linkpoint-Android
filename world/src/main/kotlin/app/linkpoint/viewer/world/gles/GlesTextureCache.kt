@@ -523,7 +523,17 @@ class GlesTextureCache(
         }
 
         override fun maxMediaDimension(): Int = effectiveMediaMaxDimension
-        override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb)
+
+        override fun supportsSrgbMedia(): Boolean = isEs3
+
+        override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb, TextureColorSpace.LINEAR)
+
+        override fun createMediaTexture(
+            width: Int,
+            height: Int,
+            backgroundColorArgb: Int,
+            colorSpace: TextureColorSpace,
+        ): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb, colorSpace)
 
         override fun estimateMediaBytes(texture: GlesTexture, requestedWidth: Int, requestedHeight: Int): Long = texture.width.toLong() * texture.height.toLong() * 4L
 
@@ -886,10 +896,13 @@ class GlesTextureCache(
         width: Int,
         height: Int,
         backgroundColorArgb: Int,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
     ): GlesTexture {
         val cap = effectiveMediaMaxDimension
         val safeW = width.coerceIn(1, cap)
         val safeH = height.coerceIn(1, cap)
+        val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB
+        val internalFormat = if (useHardwareSrgb) GLES30.GL_SRGB8_ALPHA8 else GLES20.GL_RGBA
         val override = createMediaTextureIdOverride
         val texId = if (override != null) {
             override(safeW, safeH, backgroundColorArgb)
@@ -905,7 +918,7 @@ class GlesTextureCache(
                         glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
                         glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
                         glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-                        glOps.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, safeW, safeH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+                        glOps.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, internalFormat, safeW, safeH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
                     }
                 }
                 if (uploadError != GLES20.GL_NO_ERROR) {
@@ -919,7 +932,7 @@ class GlesTextureCache(
             }
         }
         if (texId == 0) return GlesTexture(0, true, safeW, safeH)
-        val created = GlesTexture(texId, hasAlpha = true, width = safeW, height = safeH, isTopDown = true)
+        val created = GlesTexture(texId, hasAlpha = true, width = safeW, height = safeH, isTopDown = true, isSrgb = useHardwareSrgb)
         trackUploadedTextureMetadata(created)
         return created
     }

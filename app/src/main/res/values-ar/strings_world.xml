@@ -3147,7 +3147,14 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">سلسلة نصية متعددة الأسطر غير منتهية</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">تعليق كتلي SLua غير منتهٍ</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">سلسلة نصية غير منتهية</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">تتوقع \'%1$s\' عدد %2$d من الوسائط، لكن تم تمرير %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="zero">تتوقع \'%1$s\' %2$d وسائط، لكن تم تمرير %3$d: %4$s</item>
+        <item quantity="one">تتوقع \'%1$s\' وسيطاً واحداً (%2$d)، لكن تم تمرير %3$d: %4$s</item>
+        <item quantity="two">تتوقع \'%1$s\' وسيطين (%2$d)، لكن تم تمرير %3$d: %4$s</item>
+        <item quantity="few">تتوقع \'%1$s\' %2$d وسائط، لكن تم تمرير %3$d: %4$s</item>
+        <item quantity="many">تتوقع \'%1$s\' %2$d وسيطاً، لكن تم تمرير %3$d: %4$s</item>
+        <item quantity="other">تتوقع \'%1$s\' %2$d وسيط، لكن تم تمرير %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. لم يتغير النص البرمجي النشط على الخادم.</string>
     <string name="world_lsl_script_editor_load_error_fallback">رسّخ تحميل الأصول</string>
     <string name="world_lsl_script_editor_load_error_title">لا يمكن تحميل مصدر السيناريو</string>
