@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.AvatarComplexitySummary
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.model.SimTelemetry
@@ -58,6 +59,7 @@ internal fun WorldStatsAndPerformanceOverlay(
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
+    avatarComplexityProvider: () -> AvatarComplexitySummary? = { null },
     perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxOverlayHeight: Dp = Dp.Unspecified,
 ) {
@@ -95,6 +97,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             assetTelemetryProvider = assetTelemetryProvider,
             streamerStatsProvider = streamerStatsProvider,
             networkTelemetryProvider = networkTelemetryProvider,
+            avatarComplexityProvider = avatarComplexityProvider,
             simTelemetryFlow = simTelemetryFlow,
             perfOverlayScale = perfOverlayScale,
             maxOverlayHeight = perOverlayMaxHeight,
@@ -209,6 +212,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
     assetTelemetryProvider: () -> AssetPipelineTelemetry? = { null },
     streamerStatsProvider: () -> TextureStreamerTelemetry? = { null },
     networkTelemetryProvider: () -> NetworkTelemetry? = { null },
+    avatarComplexityProvider: () -> AvatarComplexitySummary? = { null },
     simTelemetryFlow: StateFlow<SimTelemetry> = DefaultSimTelemetryFlow,
     perfOverlayScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxOverlayHeight: Dp = Dp.Unspecified,
@@ -218,6 +222,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
     val assetTelemetry = remember(stats) { assetTelemetryProvider() }
     val streamerStats = remember(stats) { streamerStatsProvider() }
     val networkTelemetry = remember(stats) { networkTelemetryProvider() }
+    val avatarComplexity = remember(stats) { avatarComplexityProvider() }
     WorldPerformanceMonitorOverlay(
         stats = stats,
         vramBudgetMb = vramBudgetMb,
@@ -229,6 +234,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
         assetTelemetry = assetTelemetry,
         streamerStats = streamerStats,
         networkTelemetry = networkTelemetry,
+        avatarComplexity = avatarComplexity,
         simTelemetry = simTelemetry,
         scale = perfOverlayScale,
         maxHeight = maxOverlayHeight,
