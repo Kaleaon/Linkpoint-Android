@@ -152,7 +152,7 @@ class SceneStore(
     /**
      * Monotonic revision counter incremented non-blockingly only when the local avatar object
      * or an object parented to the local avatar changes topology, attachment point, flags,
-     * or geometry.
+     * geometry, media, or PBR material overrides.
      */
     val selfAttachmentRevision: StateFlow<Long> = _selfAttachmentRevision.asStateFlow()
 
@@ -1271,7 +1271,7 @@ class SceneStore(
     }
 
     private fun applyMediaTo(obj: SimObject, entries: List<MediaEntry?>, versionString: String) {
-        objects.computeIfPresent(obj.localId) { _, o ->
+        val updated = objects.computeIfPresent(obj.localId) { _, o ->
             o.copy(
                 mediaTextureIds = ObjectMedia.mediaTextureIdsFor(entries, o.mediaTextureIds),
                 mediaEntries = entries,
@@ -1279,6 +1279,10 @@ class SceneStore(
             )
         }
         bumpStructuralVersion()
+        val selfId = currentSelfAvatarId()
+        if (isSelfAvatarOrDescendant(updated ?: obj, selfId, currentSelfLocalId(selfId))) {
+            bumpSelfAttachmentRevision()
+        }
         version++
     }
 
@@ -1300,8 +1304,13 @@ class SceneStore(
      * renderer re-syncs and rebuilds the affected instances.
      */
     fun applyOverride(payload: OverridePayload) {
-        overrides[payload.localId.toLong()] = payload.faces.toMap()
+        val localId = payload.localId.toLong()
+        overrides[localId] = payload.faces.toMap()
         bumpStructuralVersion()
+        val selfId = currentSelfAvatarId()
+        if (isSelfAvatarOrDescendant(objects[localId], selfId, currentSelfLocalId(selfId))) {
+            bumpSelfAttachmentRevision()
+        }
         version++
     }
 
@@ -1324,6 +1333,10 @@ class SceneStore(
             overrides[localId] = next
         }
         bumpStructuralVersion()
+        val selfId = currentSelfAvatarId()
+        if (isSelfAvatarOrDescendant(objects[localId], selfId, currentSelfLocalId(selfId))) {
+            bumpSelfAttachmentRevision()
+        }
         version++
     }
 
