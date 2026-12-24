@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -167,7 +168,9 @@ internal fun TryOnFloatingBar(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val numberFormat = remember(activeLocale) { NumberFormat.getIntegerInstance(activeLocale) }
+    val noticeText = state.lastNotice?.asString()
     val slotsLabel = pluralStringResource(
         R.plurals.try_on_slots_changed,
         state.diff.changedSlotCount,
@@ -277,7 +280,7 @@ internal fun TryOnFloatingBar(
                 }
             }
 
-            if (!state.lastNotice.isNullOrBlank()) {
+            if (!noticeText.isNullOrBlank()) {
                 val errorNoticeColors = if (state.lastNoticeIsError) {
                     cs.opaqueContainerColors(ContainerTone.ERROR)
                 } else {
@@ -300,7 +303,7 @@ internal fun TryOnFloatingBar(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = state.lastNotice.orEmpty(),
+                        text = noticeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = errorNoticeColors?.content ?: cs.onSurfaceVariant,
                         maxLines = 2,
@@ -331,7 +334,9 @@ internal fun TryOnDiffBottomSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.getDefault()) }
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val numberFormat = remember(activeLocale) { NumberFormat.getIntegerInstance(activeLocale) }
+    val noticeText = state.lastNotice?.asString()
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -384,7 +389,7 @@ internal fun TryOnDiffBottomSheet(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             ) {
-                if (!state.lastNotice.isNullOrBlank()) {
+                if (!noticeText.isNullOrBlank()) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         modifier = Modifier
@@ -406,7 +411,7 @@ internal fun TryOnDiffBottomSheet(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = state.lastNotice.orEmpty(),
+                                text = noticeText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurface,
                                 modifier = Modifier.weight(1f),
@@ -545,6 +550,7 @@ private fun TryOnAttachmentDiffRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val localizedPointLabel = attachmentPointLabelUiText(entry.pointId).asString()
     val descriptionText = when (entry.kind) {
         TryOnAttachmentDiffKind.DISPLACED -> stringResource(
             R.string.try_on_diff_attachment_replaced,
@@ -562,7 +568,7 @@ private fun TryOnAttachmentDiffRow(
             entry.displacedName ?: "—",
         )
     }
-    val actionTargetName = entry.addedName ?: entry.displacedName ?: entry.pointLabel
+    val actionTargetName = entry.addedName ?: entry.displacedName ?: localizedPointLabel
     val isRemoveAction = entry.kind == TryOnAttachmentDiffKind.ADDED
     val toggleCd = stringResource(
         if (isRemoveAction) R.string.try_on_action_remove_item_cd else R.string.try_on_action_restore_item_cd,
@@ -585,7 +591,7 @@ private fun TryOnAttachmentDiffRow(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
-                text = entry.pointLabel,
+                text = localizedPointLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,

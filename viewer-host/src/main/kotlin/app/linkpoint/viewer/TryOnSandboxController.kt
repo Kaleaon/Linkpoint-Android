@@ -2,13 +2,20 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.TryOnAttachmentDiffEntry
 import app.linkpoint.core.TryOnAttachmentDiffKind
+import app.linkpoint.core.TryOnBlockedSlot
 import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
+import app.linkpoint.core.TryOnRevertFailureReason
 import app.linkpoint.core.TryOnRevertResult
 import app.linkpoint.core.TryOnWearableDiffEntry
 import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.viewer.ui.InventoryActionLogic
+import app.linkpoint.viewer.ui.OutfitActionFeedback
+import app.linkpoint.viewer.ui.UiText
+import app.linkpoint.viewer.ui.attachmentPointLabelUiText
+import app.linkpoint.viewer.ui.labelRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +30,7 @@ data class TryOnSessionState(
     val baseline: TryOnOutfitSnapshot,
     val diff: TryOnOutfitDiff,
     val isReverting: Boolean = false,
-    val lastNotice: String? = null,
+    val lastNotice: UiText? = null,
     val lastNoticeIsError: Boolean = false,
 )
 
@@ -114,13 +121,13 @@ class TryOnSandboxController(
             if (existing != null) {
                 _session.value = existing.copy(
                     diff = diff,
-                    lastNotice = result.toUserMessage(),
+                    lastNotice = result.toTryOnNoticeUiText(),
                     lastNoticeIsError = true,
                 )
             } else if (diff.hasChanges) {
                 _session.value = initialSession.copy(
                     diff = diff,
-                    lastNotice = result.toUserMessage(),
+                    lastNotice = result.toTryOnNoticeUiText(),
                     lastNoticeIsError = true,
                 )
             } else if (_session.value?.baseline == baseline) {
@@ -172,21 +179,20 @@ class TryOnSandboxController(
             val result = gateway.revertToSnapshot(current.baseline)
             completed = true
             when {
-                result.failureMessage != null -> {
+                result.failureReason != null || !result.failureMessage.isNullOrBlank() -> {
                     _session.value = current.copy(
                         isReverting = false,
                         diff = gateway.computeDiff(current.baseline),
-                        lastNotice = result.failureMessage,
+                        lastNotice = result.toRevertFailureNoticeUiText(),
                         lastNoticeIsError = true,
                     )
                 }
 
                 result.blockedSlots.isNotEmpty() -> {
-                    val blockedNames = result.blockedSlots.map { it.slotLabel }.distinct().joinToString(", ")
                     _session.value = current.copy(
                         isReverting = false,
                         diff = gateway.computeDiff(current.baseline),
-                        lastNotice = "RLVa blocked revert for: $blockedNames",
+                        lastNotice = formatBlockedRevertNotice(result.blockedSlots),
                         lastNoticeIsError = true,
                     )
                 }
@@ -243,7 +249,7 @@ class TryOnSandboxController(
         val updatedDiff = gateway.computeDiff(current.baseline)
         _session.value = current.copy(
             diff = updatedDiff,
-            lastNotice = if (!result.isSuccess) result.toUserMessage() else null,
+            lastNotice = if (!result.isSuccess) result.toTryOnNoticeUiText() else null,
             lastNoticeIsError = !result.isSuccess,
         )
         result
@@ -267,9 +273,52 @@ class TryOnSandboxController(
         val updatedDiff = gateway.computeDiff(current.baseline)
         _session.value = current.copy(
             diff = updatedDiff,
-            lastNotice = if (!result.isSuccess) result.toUserMessage() else null,
+            lastNotice = if (!result.isSuccess) result.toTryOnNoticeUiText() else null,
             lastNoticeIsError = !result.isSuccess,
         )
         result
+    }
+
+    private fun OutfitActionResult.toTryOnNoticeUiText(): UiText = when (this) {
+        is OutfitActionResult.MandatoryBodyPart -> wearableType?.let { wt ->
+            UiText.StringResource(
+                R.string.outfits_action_mandatory_body_part,
+                UiText.StringResource(wt.labelRes()),
+            )
+        } ?: UiText.StringResource(R.string.outfits_action_mandatory_body_part_generic)
+
+        else -> when (
+            val feedback = InventoryActionLogic.resolveOutfitActionResult(this) { ok ->
+                OutfitActionFeedback.Text(ok.detail?.takeIf { it.isNotBlank() }.orEmpty())
+            }
+        ) {
+            is OutfitActionFeedback.Resource -> UiText.StringResource(feedback.resId, feedback.formatArgs)
+            is OutfitActionFeedback.Text -> UiText.DynamicString(feedback.message)
+        }
+    }
+
+    private fun TryOnRevertResult.toRevertFailureNoticeUiText(): UiText = when (failureReason) {
+        TryOnRevertFailureReason.NOT_CONNECTED -> UiText.StringResource(R.string.try_on_notice_revert_not_connected)
+
+        TryOnRevertFailureReason.COF_SYNC_FAILED -> UiText.StringResource(R.string.try_on_notice_revert_cof_sync_failed)
+
+        null -> failureMessage?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
+            ?: UiText.StringResource(R.string.outfits_action_failed)
+    }
+
+    private fun formatBlockedRevertNotice(blockedSlots: List<TryOnBlockedSlot>): UiText {
+        val slotLabels: List<UiText> = blockedSlots.map { slot ->
+            val wearableType = slot.wearableType
+            val pointId = slot.pointId
+            when {
+                wearableType != null -> UiText.StringResource(wearableType.labelRes())
+                pointId != null -> attachmentPointLabelUiText(pointId)
+                else -> UiText.DynamicString(slot.slotLabel)
+            }
+        }.distinct()
+        val joinedSlots = slotLabels.reduce { acc, item ->
+            UiText.StringResource(R.string.try_on_notice_slot_list_pair, acc, item)
+        }
+        return UiText.StringResource(R.string.try_on_notice_rlva_blocked_revert, joinedSlots)
     }
 }

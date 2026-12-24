@@ -78,10 +78,18 @@ data class PaymentDraftEvaluation(
 )
 
 object LindenPaymentModalDefaults {
+    val RESIDENT_KEYPAD_PRESETS: List<Int> = listOf(50, 100, 250, 500)
+
     fun visiblePresetAmounts(isResident: Boolean, payPrice: ObjectPayPrice?): List<Int> = if (isResident) {
         ObjectPayPrice.DEFAULT_BUTTONS
     } else {
         payPrice?.visiblePresetButtons ?: emptyList()
+    }
+
+    fun keypadPresets(isResident: Boolean, payPrice: ObjectPayPrice?): List<Int> = if (isResident) {
+        RESIDENT_KEYPAD_PRESETS
+    } else {
+        payPrice?.visiblePresetButtons?.takeIf { it.isNotEmpty() } ?: RESIDENT_KEYPAD_PRESETS
     }
 
     fun isCustomInputVisible(isResident: Boolean, payPrice: ObjectPayPrice?): Boolean = if (isResident) {

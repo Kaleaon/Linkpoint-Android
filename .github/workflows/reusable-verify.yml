@@ -27,8 +27,8 @@ permissions:
   contents: read
 
 jobs:
-  preflight:
-    name: Preflight & Repo Guardrails
+  detect-changes:
+    name: Detect Changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -114,6 +114,16 @@ jobs:
             --event "${GITHUB_EVENT_NAME}" \
             --merge-group-base-sha "${MERGE_GROUP_BASE_SHA}"
 
+  repo-guardrails:
+    name: Repo Guardrails
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
       - name: Verify repository guardrails
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -124,8 +134,8 @@ jobs:
 
   ci-helper-tests:
     name: CI & OpenSim Helper Unit Tests
-    needs: [preflight]
-    if: needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -159,8 +169,8 @@ jobs:
 
   core-and-mockgrid:
     name: Core & MockGrid JVM Tests
-    needs: [preflight]
-    if: needs.preflight.outputs.jvm_gradle == 'true'
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.jvm_gradle == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -194,10 +204,10 @@ jobs:
 
       - name: Restore Gradle configuration cache (core-and-mockgrid)
         id: restore-config-cache
-        if: github.event_name != 'pull_request' || needs.preflight.outputs.spotless != 'true' || needs.preflight.outputs.spotless_full == 'true'
+        if: github.event_name != 'pull_request' || needs.detect-changes.outputs.spotless != 'true' || needs.detect-changes.outputs.spotless_full == 'true'
         uses: ./.github/actions/setup-gradle-config-cache
         with:
-          scope: core-and-mockgrid-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}
+          scope: core-and-mockgrid-spotless-${{ needs.detect-changes.outputs.spotless }}-core-${{ needs.detect-changes.outputs.core }}-mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}
           key-version: v3
           key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           extra-restore-keys: gradle-config-cache-v3-${{ runner.os }}-core-and-mockgrid-
@@ -212,10 +222,10 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           VERIFY_MOCKGRID_OAR: ${{ inputs.verify_mockgrid_oar }}
-          RUN_SPOTLESS: ${{ needs.preflight.outputs.spotless }}
-          SPOTLESS_FULL: ${{ needs.preflight.outputs.spotless_full }}
-          RUN_CORE: ${{ needs.preflight.outputs.core }}
-          RUN_MOCKGRID: ${{ needs.preflight.outputs.mockgrid }}
+          RUN_SPOTLESS: ${{ needs.detect-changes.outputs.spotless }}
+          SPOTLESS_FULL: ${{ needs.detect-changes.outputs.spotless_full }}
+          RUN_CORE: ${{ needs.detect-changes.outputs.core }}
+          RUN_MOCKGRID: ${{ needs.detect-changes.outputs.mockgrid }}
         run: |
           GRADLE_ARGS=()
           if [ "${RUN_SPOTLESS}" = "true" ]; then
@@ -304,7 +314,7 @@ jobs:
           fi
 
       - name: Publish core & mockgrid JUnit test report
-        if: ${{ !cancelled() && needs.preflight.outputs.jvm_tests == 'true' && steps.core-mockgrid-tests.outcome != 'skipped' }}
+        if: ${{ !cancelled() && needs.detect-changes.outputs.jvm_tests == 'true' && steps.core-mockgrid-tests.outcome != 'skipped' }}
         env:
           STEP_OUTCOME: ${{ steps.core-mockgrid-tests.outcome }}
         run: |
@@ -316,7 +326,7 @@ jobs:
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload core and mockgrid JUnit XML test reports
-        if: (failure() || cancelled()) && needs.preflight.outputs.jvm_tests == 'true'
+        if: (failure() || cancelled()) && needs.detect-changes.outputs.jvm_tests == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: core-junit-reports-${{ github.run_attempt }}
@@ -351,8 +361,8 @@ jobs:
 
   app-checks:
     name: Android App Checks & Library Unit Tests
-    needs: [preflight]
-    if: needs.preflight.outputs.app == 'true' || needs.preflight.outputs.filament_matc == 'true'
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -364,14 +374,14 @@ jobs:
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Android SDK 37
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         uses: ./.github/actions/setup-android-sdk
         with:
           include-ndk: true
@@ -380,7 +390,7 @@ jobs:
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
@@ -388,7 +398,7 @@ jobs:
 
       - name: Restore shared Gradle build cache (app-debug)
         id: restore-build-cache
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -400,7 +410,7 @@ jobs:
 
       - name: Restore Gradle configuration cache (app-checks)
         id: restore-config-cache
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-checks
@@ -412,7 +422,7 @@ jobs:
 
       - name: Run design token parity check, native texcomp, J2K & Vorbis tests, library unit tests, Roborazzi visual snapshots, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.detect-changes.outputs.app == 'true'
         run: |
           set -euo pipefail
           snapshot_config_cache() {
@@ -450,7 +460,7 @@ jobs:
           exit "$GRADLE_RC"
 
       - name: Publish library JUnit test report
-        if: ${{ !cancelled() && needs.preflight.outputs.app == 'true' && steps.app-checks.outcome != 'skipped' }}
+        if: ${{ !cancelled() && needs.detect-changes.outputs.app == 'true' && steps.app-checks.outcome != 'skipped' }}
         env:
           STEP_OUTCOME: ${{ steps.app-checks.outcome }}
         run: |
@@ -464,7 +474,7 @@ jobs:
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload library JUnit XML reports
-        if: (failure() || cancelled()) && needs.preflight.outputs.app == 'true'
+        if: (failure() || cancelled()) && needs.detect-changes.outputs.app == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-checks-reports-${{ github.run_attempt }}
@@ -482,7 +492,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload Roborazzi visual diff reports
-        if: (failure() || cancelled()) && needs.preflight.outputs.app == 'true'
+        if: (failure() || cancelled()) && needs.detect-changes.outputs.app == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-roborazzi-diffs-${{ github.run_attempt }}
@@ -492,18 +502,18 @@ jobs:
           if-no-files-found: ignore
 
       - name: Prune local Gradle build cache (app-debug)
-        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 450
 
       - name: Save shared Gradle build cache (app-debug)
-        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (app-checks)
-        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-checks.outputs.save_config_cache == 'true'
+        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-checks.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -513,8 +523,8 @@ jobs:
 
   app-unit-tests:
     name: Android App Unit Tests
-    needs: [preflight]
-    if: needs.preflight.outputs.app == 'true'
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -624,8 +634,8 @@ jobs:
 
   lib-lint-debug:
     name: Android Library Debug Lint
-    needs: [preflight]
-    if: github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true'
+    needs: [detect-changes]
+    if: github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -728,8 +738,8 @@ jobs:
 
   app-lint-debug:
     name: Android App Debug Lint
-    needs: [preflight]
-    if: github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true'
+    needs: [detect-changes]
+    if: github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -824,8 +834,8 @@ jobs:
 
   app-lint-release:
     name: Android App Release Lint
-    needs: [preflight, app-checks]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}
+    needs: [detect-changes, app-checks]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -930,8 +940,8 @@ jobs:
 
   app-build:
     name: Android App Debug & Release APKs
-    needs: [preflight, app-checks]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}
+    needs: [detect-changes, app-checks]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -1079,8 +1089,8 @@ jobs:
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
-    needs: [preflight, app-checks]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}
+    needs: [detect-changes, app-checks]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -1295,8 +1305,8 @@ jobs:
 
   app-macrobenchmark:
     name: Android App Macrobenchmarks
-    needs: [preflight, app-checks]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}
+    needs: [detect-changes, app-checks]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
@@ -1523,8 +1533,8 @@ jobs:
 
   wear-test-and-lint:
     name: Wear OS Unit Tests & Lint
-    needs: [preflight]
-    if: needs.preflight.outputs.wear == 'true'
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.wear == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1671,8 +1681,8 @@ jobs:
 
   import-build-compile:
     name: Slim Import-Build Compile Check
-    needs: [preflight, app-checks]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.preflight.outputs.import_build == 'true' }}
+    needs: [detect-changes, app-checks]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.detect-changes.outputs.import_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1830,8 +1840,8 @@ jobs:
 
   benchmarks:
     name: JVM Benchmarks
-    needs: [preflight, core-and-mockgrid, app-checks]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.preflight.outputs.benchmarks == 'true' }}
+    needs: [detect-changes, core-and-mockgrid, app-checks]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && needs.detect-changes.outputs.benchmarks == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -2119,44 +2129,46 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, app-checks, app-unit-tests, lib-lint-debug, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Verify reusable-verify workflow outcome
         env:
-          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
-          RUN_CI_HELPER_TESTS: ${{ needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}
+          DETECT_CHANGES_RESULT: ${{ needs.detect-changes.result }}
+          REPO_GUARDRAILS_RESULT: ${{ needs.repo-guardrails.result }}
+          RUN_CI_HELPER_TESTS: ${{ needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}
           CI_HELPER_TESTS_RESULT: ${{ needs.ci-helper-tests.result }}
-          RUN_CORE_MOCKGRID: ${{ needs.preflight.outputs.jvm_gradle == 'true' }}
+          RUN_CORE_MOCKGRID: ${{ needs.detect-changes.outputs.jvm_gradle == 'true' }}
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
-          RUN_APP_CHECKS: ${{ needs.preflight.outputs.app == 'true' || needs.preflight.outputs.filament_matc == 'true' }}
+          RUN_APP_CHECKS: ${{ needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true' }}
           APP_CHECKS_RESULT: ${{ needs.app-checks.result }}
-          RUN_APP_UNIT_TESTS: ${{ needs.preflight.outputs.app == 'true' }}
+          RUN_APP_UNIT_TESTS: ${{ needs.detect-changes.outputs.app == 'true' }}
           APP_UNIT_TESTS_RESULT: ${{ needs.app-unit-tests.result }}
-          RUN_LIB_LINT_DEBUG: ${{ github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true' }}
+          RUN_LIB_LINT_DEBUG: ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
           LIB_LINT_DEBUG_RESULT: ${{ needs.lib-lint-debug.result }}
-          RUN_APP_LINT_DEBUG: ${{ github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true' }}
+          RUN_APP_LINT_DEBUG: ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
           APP_LINT_DEBUG_RESULT: ${{ needs.app-lint-debug.result }}
-          RUN_APP_LINT_RELEASE: ${{ github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}
+          RUN_APP_LINT_RELEASE: ${{ github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
           APP_LINT_RELEASE_RESULT: ${{ needs.app-lint-release.result }}
-          RUN_APP_BUILD: ${{ inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}
+          RUN_APP_BUILD: ${{ inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
           APP_BUILD_RESULT: ${{ needs.app-build.result }}
-          RUN_APP_INSTRUMENTATION: ${{ needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true') }}
+          RUN_APP_INSTRUMENTATION: ${{ needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true') }}
           APP_INSTRUMENTATION_RESULT: ${{ needs.app-instrumentation.result }}
-          RUN_APP_MACROBENCHMARK: ${{ needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true') }}
+          RUN_APP_MACROBENCHMARK: ${{ needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true') }}
           APP_MACROBENCHMARK_RESULT: ${{ needs.app-macrobenchmark.result }}
           INSTRUMENTATION_NON_BLOCKING: ${{ inputs.instrumentation_non_blocking }}
-          RUN_WEAR_TEST_LINT: ${{ needs.preflight.outputs.wear == 'true' }}
+          RUN_WEAR_TEST_LINT: ${{ needs.detect-changes.outputs.wear == 'true' }}
           WEAR_TEST_LINT_RESULT: ${{ needs.wear-test-and-lint.result }}
-          RUN_IMPORT_BUILD: ${{ needs.preflight.outputs.import_build == 'true' }}
+          RUN_IMPORT_BUILD: ${{ needs.detect-changes.outputs.import_build == 'true' }}
           IMPORT_BUILD_RESULT: ${{ needs.import-build-compile.result }}
-          RUN_BENCHMARKS: ${{ needs.preflight.outputs.benchmarks == 'true' }}
+          RUN_BENCHMARKS: ${{ needs.detect-changes.outputs.benchmarks == 'true' }}
           BENCHMARKS_RESULT: ${{ needs.benchmarks.result }}
         run: |
           set -euo pipefail
-          echo "preflight=${PREFLIGHT_RESULT}"
+          echo "detect-changes=${DETECT_CHANGES_RESULT}"
+          echo "repo-guardrails=${REPO_GUARDRAILS_RESULT}"
           echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
           echo "app-checks: expected=${RUN_APP_CHECKS} result=${APP_CHECKS_RESULT}"
@@ -2171,8 +2183,13 @@ jobs:
           echo "import-build-compile: expected=${RUN_IMPORT_BUILD} result=${IMPORT_BUILD_RESULT}"
           echo "benchmarks: expected=${RUN_BENCHMARKS} result=${BENCHMARKS_RESULT}"
 
-          if [ "${PREFLIGHT_RESULT}" != "success" ]; then
-            echo "Preflight job did not succeed (${PREFLIGHT_RESULT})." >&2
+          if [ "${DETECT_CHANGES_RESULT}" != "success" ]; then
+            echo "Detect Changes job did not succeed (${DETECT_CHANGES_RESULT})." >&2
+            exit 1
+          fi
+
+          if [ "${REPO_GUARDRAILS_RESULT}" != "success" ]; then
+            echo "Repo Guardrails job did not succeed (${REPO_GUARDRAILS_RESULT})." >&2
             exit 1
           fi
 

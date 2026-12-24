@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1942,7 +1941,7 @@ private fun MinimapOverflowMenuButton(
                 text = { Text(stringResource(R.string.world_minimap_clear_all_marks)) },
                 enabled = hasMarkedAvatars,
                 leadingIcon = {
-                    Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.System.ThemeStudio, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 onClick = {
                     menuExpanded = false
@@ -2625,7 +2624,7 @@ internal fun MinimapResidentCalloutPill(
                 )
                 ThemedHudChip(
                     label = markLabel,
-                    icon = Icons.Filled.Palette,
+                    icon = LinkpointIcons.System.ThemeStudio,
                     active = markPickerExpanded || activeMarkColor != null,
                     checked = markPickerExpanded,
                     onClick = { markPickerExpanded = !markPickerExpanded },

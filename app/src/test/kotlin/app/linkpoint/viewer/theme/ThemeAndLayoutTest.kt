@@ -2183,6 +2183,29 @@ class ThemeAndLayoutTest {
                     assertFalse(pack.desktopAdaptation.sweep.showElbowBar)
                 }
 
+                LayoutPacks.SWISS.key -> {
+                    val swissDa = pack.desktopAdaptation
+                    assertEquals(
+                        "SWISS layout must set windowChrome.headerStyle to RULE",
+                        DesktopHeaderStyle.RULE,
+                        swissDa.windowChrome.headerStyle,
+                    )
+                    assertEquals(26.dp, swissDa.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.SHARP, swissDa.windowChrome.cornerStyle)
+                    assertEquals(0.dp, swissDa.windowChrome.panelRadius)
+                    assertEquals(0.dp, swissDa.windowChrome.controlRadius)
+                    assertEquals(1.dp, swissDa.windowChrome.borderWidth)
+                    assertEquals(DesktopTextTransform.NONE, swissDa.menuBar.textTransform)
+                    assertEquals(0.02f, swissDa.menuBar.letterSpacingEm, 0.0001f)
+                    assertEquals(0.dp, swissDa.menuBar.dropdownRadius)
+                    assertEquals(0.dp, swissDa.taskbar.buttonRadius)
+                    assertEquals(0.dp, swissDa.taskbar.quickChatBorderRadius)
+                    assertEquals(0.dp, swissDa.cameraHud.panelRadius)
+                    assertEquals(0.dp, swissDa.cameraHud.buttonRadius)
+                    assertEquals(0.dp, swissDa.sweep.titleCapRadius)
+                    assertFalse("SWISS layout must disable LCARS sweep elbow bar", swissDa.sweep.showElbowBar)
+                }
+
                 LayoutPacks.PRESS.key -> {
                     val pressDa = pack.desktopAdaptation
                     assertEquals(
