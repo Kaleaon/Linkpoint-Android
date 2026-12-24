@@ -8,6 +8,7 @@ import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.shared.PackedSpecularResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
+import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.LinkedHashMap
@@ -54,6 +55,7 @@ internal class GlesSplitSpecularCache(
         packed: PackedSpecularResult,
         useSrgbInternalFormat: Boolean,
     ): Entry? {
+        if (key.hasDisallowedTextureId()) return null
         lru[key]?.let { return it }
         val uploaded = uploadTexture?.invoke(packed, useSrgbInternalFormat)
             ?: uploadRgba8Gl(packed, useSrgbInternalFormat)

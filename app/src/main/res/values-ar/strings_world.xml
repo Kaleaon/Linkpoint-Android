@@ -92,6 +92,7 @@
     <string name="automation_match_parcel_label">تصفية اسم القطعة (فارغ لأي قطعة)</string>
     <string name="automation_match_region_label">تصفية اسم المنطقة (فارغ لأي منطقة)</string>
     <string name="automation_maturity_adult">للبالغين</string>
+    <string name="automation_maturity_any">أي تصنيف عمري</string>
     <string name="automation_maturity_general">عام</string>
     <string name="automation_maturity_moderate">متوسط</string>
     <string name="automation_maturity_tiers_label">مستويات تصنيف المنطقة</string>
@@ -1633,6 +1634,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">أعد الاتصال بالمنطقة قبل إنشاء خطة الاستوديو.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">لا تحتوي خطة الاستوديو هذه على أي كائنات للإنشاء.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">عدد الكائنات في المجموعة المرتبطة (%1$d) يتجاوز الحد الأقصى المسموح به (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">بانتظار تحديد موقعك في المنطقة قبل الإنشاء.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">بانتظار تفاصيل القطعة النشطة من المحاكي.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">إنشاء الكائنات مقيد حاليًا بواسطة RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">الميزانية المستهدفة: %1$d LI (المتبقي %2$d)</string>
@@ -3122,6 +3124,30 @@
         <item quantity="other">تمت إعادة ضبط %1$d سكربت</item>
     </plurals>
     <string name="world_inspector_uuid_label">معرف الكائن</string>
+    <string name="world_inventory_restore_no_copy_blocked">تم حظر استعادة العنصر غير القابل للنسخ \"%1$s\" إلى آخر موقع له في Second Life لمنع فقدانه الدائم. استخدم الإظهار في العالم بدلاً من ذلك.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="zero">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. لا توجد عناصر محددة غير قابلة للنسخ (%1$d: %2$s).</item>
+        <item quantity="one">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. عنصر واحد محدد غير قابل للنسخ (%1$d: %2$s).</item>
+        <item quantity="two">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. عنصران محددان غير قابلين للنسخ (%1$d: %2$s).</item>
+        <item quantity="few">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. %1$d عناصر محددة غير قابلة للنسخ (%2$s).</item>
+        <item quantity="many">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. %1$d عنصراً محدداً غير قابل للنسخ (%2$s).</item>
+        <item quantity="other">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. %1$d عنصر محدد غير قابل للنسخ (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">قد تؤدي استعادة العناصر غير القابلة للنسخ إلى آخر موقع لها في Second Life إلى فقدان دائم إذا رفضت المنطقة الوضع. %1$s غير قابل للنسخ.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">عنصر غير قابل للنسخ محمي في Second Life</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="zero">استعادة %1$d عنصر قابل للنسخ</item>
+        <item quantity="one">استعادة عنصر واحد قابل للنسخ (%1$d)</item>
+        <item quantity="two">استعادة عنصرين قابلين للنسخ (%1$d)</item>
+        <item quantity="few">استعادة %1$d عناصر قابلة للنسخ</item>
+        <item quantity="many">استعادة %1$d عنصراً قابلاً للنسخ</item>
+        <item quantity="other">استعادة %1$d عنصر قابل للنسخ</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">الإظهار في العالم بدلاً من ذلك</string>
+    <string name="world_inventory_restore_to_last_position">استعادة إلى آخر موقع</string>
+    <string name="world_inventory_restore_to_last_position_desc">إرجاع العنصر إلى إحداثيات المنطقة واتجاهه السابق</string>
+    <string name="world_inventory_restore_to_world">استعادة إلى العالم</string>
+    <string name="world_inventory_restored_to_last_position">تمت استعادة %1$s إلى آخر موقع</string>
     <string name="world_inventory_rez_in_world">إظهار في العالم</string>
     <string name="world_inventory_rez_in_world_desc">مكان الجسم أمام خفرتك</string>
     <string name="world_joystick_mode_strafe">حركة جانبية</string>
@@ -4035,6 +4061,8 @@
     <string name="world_phototools_panel_title">استوديو أدوات التصوير</string>
     <string name="world_phototools_passthrough_camera_error">تعذّر بدء معاينة الكاميرا.</string>
     <string name="world_phototools_passthrough_hint">أمِل للتأطير، اسحب للتدوير أو الرفع، قرّب للتكبير، انقر لإعادة التوسيط.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">تم إيقاف تمرير الكاميرا مؤقتًا أثناء تفعيل موفر البطارية.</string>
+    <string name="world_phototools_passthrough_paused_memory">تم إيقاف تمرير الكاميرا مؤقتًا لتحرير الذاكرة.</string>
     <string name="world_phototools_passthrough_paused_thermal">تم إيقاف تمرير الكاميرا مؤقتًا بسبب ارتفاع حرارة الجهاز.</string>
     <string name="world_phototools_passthrough_recenter">إعادة التوسيط</string>
     <string name="world_phototools_passthrough_switch_camera_front">الكاميرا الأمامية</string>

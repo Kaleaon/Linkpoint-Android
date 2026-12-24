@@ -59,6 +59,7 @@ constructor(
 
 interface CompileVorbisObjectParams : WorkParameters {
     val cCompiler: Property<String>
+    val optimizationFlag: Property<String>
     val includeDirs: ListProperty<String>
     val sourceFile: RegularFileProperty
     val objectFile: RegularFileProperty
@@ -71,10 +72,11 @@ constructor(
 ) : WorkAction<CompileVorbisObjectParams> {
     override fun execute() {
         val cc = parameters.cCompiler.get()
+        val optFlag = parameters.optimizationFlag.get()
         val cFile = parameters.sourceFile.get().asFile
         val objFile = parameters.objectFile.get().asFile
         objFile.delete()
-        val cmd = mutableListOf(cc, "-O3", "-fvisibility=hidden", "-c")
+        val cmd = mutableListOf(cc, optFlag, "-fvisibility=hidden", "-c")
         parameters.includeDirs.get().forEach { cmd.add("-I$it") }
         cmd.add(cFile.absolutePath)
         cmd.add("-o")
@@ -117,6 +119,9 @@ constructor(
     abstract val cCompilerVersion: Property<String>
 
     @get:Input
+    abstract val optimizationFlag: Property<String>
+
+    @get:Input
     abstract val hostOsName: Property<String>
 
     @get:Input
@@ -129,6 +134,7 @@ constructor(
     fun compileOpenJpeg() {
         val opjDir = openjpegDir.get().asFile
         val cc = cCompilerExecutable.get()
+        val optFlag = optimizationFlag.get()
         val cFile = opjDir.resolve("openjp2_amalgam.c")
         val objFile = objectFile.get().asFile
         objFile.parentFile?.mkdirs()
@@ -138,7 +144,7 @@ constructor(
                 execOperations.exec { spec ->
                     spec.commandLine(
                         cc,
-                        "-O3",
+                        optFlag,
                         "-DOPJ_STATIC",
                         "-I${opjDir.absolutePath}",
                         "-c",
@@ -184,6 +190,9 @@ constructor(
     abstract val cCompilerVersion: Property<String>
 
     @get:Input
+    abstract val optimizationFlag: Property<String>
+
+    @get:Input
     abstract val hostOsName: Property<String>
 
     @get:Input
@@ -200,6 +209,7 @@ constructor(
         val ogg = oggDir.get().asFile
         val vorbis = vorbisDir.get().asFile
         val cc = cCompilerExecutable.get()
+        val optFlag = optimizationFlag.get()
         val oggObj = oggObjectFile.get().asFile
         val vorbisObj = vorbisObjectFile.get().asFile
         oggObj.parentFile?.mkdirs()
@@ -208,12 +218,14 @@ constructor(
         val workQueue = workerExecutor.noIsolation()
         workQueue.submit(CompileVorbisObjectWorkAction::class.java) { params ->
             params.cCompiler.set(cc)
+            params.optimizationFlag.set(optFlag)
             params.includeDirs.set(listOf(ogg.absolutePath))
             params.sourceFile.set(ogg.resolve("ogg_amalgam.c"))
             params.objectFile.set(oggObj)
         }
         workQueue.submit(CompileVorbisObjectWorkAction::class.java) { params ->
             params.cCompiler.set(cc)
+            params.optimizationFlag.set(optFlag)
             params.includeDirs.set(listOf(ogg.absolutePath, vorbis.absolutePath))
             params.sourceFile.set(vorbis.resolve("vorbis_amalgam.c"))
             params.objectFile.set(vorbisObj)

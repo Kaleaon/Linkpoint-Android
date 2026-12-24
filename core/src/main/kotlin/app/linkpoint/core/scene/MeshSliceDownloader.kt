@@ -1105,8 +1105,11 @@ internal class MeshSliceDownloader(
                 headers = headers,
                 timeoutMs = HTTP_TIMEOUT_MS,
                 maxResponseBytes = responseLimit,
-            ).also {
-                telemetry.recordHttpFetchNanos(System.nanoTime() - httpStartNs)
+            ).also { response ->
+                telemetry.recordHttpFetchNanos(
+                    elapsedNanos = System.nanoTime() - httpStartNs,
+                    responseBytes = response.body.size.toLong(),
+                )
             }
         } catch (e: CancellationException) {
             throw e
