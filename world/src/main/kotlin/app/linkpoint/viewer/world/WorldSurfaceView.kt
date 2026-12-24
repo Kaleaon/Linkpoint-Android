@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.util.AttributeSet
@@ -575,8 +576,6 @@ class WorldSurfaceView @JvmOverloads constructor(
                 node.roleDescription = target.roleDescription
             }
 
-            @Suppress("DEPRECATION")
-            node.setBoundsInParent(target.boundsInParent)
             host.getLocationOnScreen(screenOffset)
             tempScreenRect.set(target.boundsInParent)
             tempScreenRect.offset(screenOffset[0], screenOffset[1])
@@ -643,8 +642,7 @@ class WorldSurfaceView @JvmOverloads constructor(
             if (manager?.isEnabled != true) return
             val parent = host.parent ?: return
 
-            @Suppress("DEPRECATION")
-            val event = AccessibilityEvent.obtain(eventType)
+            val event = createAccessibilityEvent(eventType)
             event.isEnabled = true
             event.packageName = host.context.packageName
             if (virtualViewId == AccessibilityNodeProviderCompat.HOST_VIEW_ID) {
@@ -658,6 +656,13 @@ class WorldSurfaceView @JvmOverloads constructor(
                 event.setSource(host, virtualViewId)
             }
             parent.requestSendAccessibilityEvent(host, event)
+        }
+
+        private fun createAccessibilityEvent(eventType: Int): AccessibilityEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            AccessibilityEvent(eventType)
+        } else {
+            @Suppress("DEPRECATION")
+            AccessibilityEvent.obtain(eventType)
         }
 
         private inner class NodeProvider : AccessibilityNodeProviderCompat() {

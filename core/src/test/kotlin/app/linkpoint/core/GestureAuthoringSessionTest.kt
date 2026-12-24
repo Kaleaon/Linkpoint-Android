@@ -282,11 +282,11 @@ class GestureAuthoringSessionTest {
             // Verify fetchAndParseGestureAsset / loadGestureAsset preserves key and mask on activation
             session.deactivateGesture(createdItemId)
             session.activateGesture(savedItem.copy(assetId = updatedAssetId))
-            kotlinx.coroutines.withTimeout(3_000L) {
-                while (session.activeGestures.value.none { it.itemId == createdItemId && it.loaded }) {
-                    kotlinx.coroutines.delay(10)
-                }
-            }
+            val _ =
+                session.activeGestures.awaitState(
+                    timeoutMs = 3_000L,
+                    what = "hydrated active gesture",
+                ) { list -> list.any { it.itemId == createdItemId && it.loaded } }
             val hydrated = session.activeGestures.value.firstOrNull { it.itemId == createdItemId }
             assertNotNull(hydrated)
             assertTrue(hydrated!!.loaded)

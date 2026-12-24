@@ -95,6 +95,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -649,7 +650,7 @@ private fun clampFrostedHeaderTintAlpha(
     panelEnvelope: List<Color>,
     isLight: Boolean,
 ): Color {
-    val anchorInk = if (isLight) Color.Black else Color.White
+    val anchorInk = ColorContrast.anchorInk(isLight)
     fun passes(alpha: Float): Boolean {
         val tint = accentColor.copy(alpha = alpha)
         return panelEnvelope.all { bg ->
@@ -1371,6 +1372,38 @@ fun CyberpunkTelemetryHeaderRule(
     }
 }
 
+internal data class ResolvedStargateCornerChamfers(
+    val topLeftPx: Float,
+    val topRightPx: Float,
+    val bottomLeftPx: Float,
+    val bottomRightPx: Float,
+)
+
+internal fun resolveStargateCornerChamfers(
+    chamferSize: Dp,
+    cornerRadii: SurfaceCornerRadii?,
+    layoutDirection: LayoutDirection,
+    widthPx: Float,
+    heightPx: Float,
+    density: Density,
+): ResolvedStargateCornerChamfers {
+    if (widthPx <= 0f || heightPx <= 0f) {
+        return ResolvedStargateCornerChamfers(0f, 0f, 0f, 0f)
+    }
+    val effectiveRadii = cornerRadii ?: SurfaceCornerRadii.all(chamferSize)
+    val maxChamfer = minOf(widthPx, heightPx) * 0.25f
+    fun Dp.toClampedChamferPx(): Float {
+        if (this <= 0.dp) return 0f
+        return with(density) { toPx() }.coerceIn(0f, maxChamfer)
+    }
+    return ResolvedStargateCornerChamfers(
+        topLeftPx = effectiveRadii.topLeft(layoutDirection).toClampedChamferPx(),
+        topRightPx = effectiveRadii.topRight(layoutDirection).toClampedChamferPx(),
+        bottomLeftPx = effectiveRadii.bottomLeft(layoutDirection).toClampedChamferPx(),
+        bottomRightPx = effectiveRadii.bottomRight(layoutDirection).toClampedChamferPx(),
+    )
+}
+
 /**
  * Draws crisp Stargate Command chamfered tactical corner brackets and optional top-edge
  * chevron telemetry notches around a HUD surface, drawer, chat bar, or split-pane control
@@ -1383,6 +1416,7 @@ fun Modifier.stargateTacticalFrame(
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
     topBorderColor: Color = borderColor,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier = drawWithCache {
     val notchPath = Path()
     onDrawWithContent {
@@ -1393,28 +1427,51 @@ fun Modifier.stargateTacticalFrame(
 
         val sw = strokeWidth.toPx().coerceAtLeast(1f)
         val half = sw / 2f
-        val chamfer = chamferSize.toPx().coerceAtMost(minOf(w, h) * 0.25f)
-        val arm = (chamfer * 1.4f).coerceAtMost(minOf(w, h) * 0.35f)
+        val chamfers = resolveStargateCornerChamfers(
+            chamferSize = chamferSize,
+            cornerRadii = cornerRadii,
+            layoutDirection = layoutDirection,
+            widthPx = w,
+            heightPx = h,
+            density = this,
+        )
+        val maxArm = minOf(w, h) * 0.35f
 
         // Top-left chamfered corner bracket
-        drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
-        drawLine(topBorderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
-        drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
+        if (chamfers.topLeftPx > 0f) {
+            val chamfer = chamfers.topLeftPx
+            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half + chamfer, half), sw, StrokeCap.Square)
+            drawLine(topBorderColor, Offset(half + chamfer, half), Offset(half + chamfer + arm, half), sw, StrokeCap.Square)
+            drawLine(topBorderColor, Offset(half, half + chamfer), Offset(half, half + chamfer + arm), sw, StrokeCap.Square)
+        }
 
         // Top-right chamfered corner bracket
-        drawLine(topBorderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
-        drawLine(topBorderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
-        drawLine(topBorderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
+        if (chamfers.topRightPx > 0f) {
+            val chamfer = chamfers.topRightPx
+            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            drawLine(topBorderColor, Offset(w - half - chamfer, half), Offset(w - half, half + chamfer), sw, StrokeCap.Square)
+            drawLine(topBorderColor, Offset(w - half - chamfer - arm, half), Offset(w - half - chamfer, half), sw, StrokeCap.Square)
+            drawLine(topBorderColor, Offset(w - half, half + chamfer), Offset(w - half, half + chamfer + arm), sw, StrokeCap.Square)
+        }
 
         // Bottom-left chamfered corner bracket
-        drawLine(borderColor, Offset(half, h - half - chamfer), Offset(half + chamfer, h - half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(half + chamfer, h - half), Offset(half + chamfer + arm, h - half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(half, h - half - chamfer - arm), Offset(half, h - half - chamfer), sw, StrokeCap.Square)
+        if (chamfers.bottomLeftPx > 0f) {
+            val chamfer = chamfers.bottomLeftPx
+            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            drawLine(borderColor, Offset(half, h - half - chamfer), Offset(half + chamfer, h - half), sw, StrokeCap.Square)
+            drawLine(borderColor, Offset(half + chamfer, h - half), Offset(half + chamfer + arm, h - half), sw, StrokeCap.Square)
+            drawLine(borderColor, Offset(half, h - half - chamfer - arm), Offset(half, h - half - chamfer), sw, StrokeCap.Square)
+        }
 
         // Bottom-right chamfered corner bracket
-        drawLine(borderColor, Offset(w - half - chamfer, h - half), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(w - half - chamfer - arm, h - half), Offset(w - half - chamfer, h - half), sw, StrokeCap.Square)
-        drawLine(borderColor, Offset(w - half, h - half - chamfer - arm), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
+        if (chamfers.bottomRightPx > 0f) {
+            val chamfer = chamfers.bottomRightPx
+            val arm = (chamfer * 1.4f).coerceAtMost(maxArm)
+            drawLine(borderColor, Offset(w - half - chamfer, h - half), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
+            drawLine(borderColor, Offset(w - half - chamfer - arm, h - half), Offset(w - half - chamfer, h - half), sw, StrokeCap.Square)
+            drawLine(borderColor, Offset(w - half, h - half - chamfer - arm), Offset(w - half, h - half - chamfer), sw, StrokeCap.Square)
+        }
 
         // Subtle top-center chevron notch accents when the surface is wide enough
         if (showChevronNotches && w >= 64.dp.toPx() && h >= 20.dp.toPx()) {
@@ -1854,6 +1911,13 @@ internal fun resolveHudSurfaceBorderPolicy(
             )
         }
     }
+    if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+        return HudSurfaceBorderPolicy(
+            surfaceBorder = null,
+            rimBorderColor = null,
+            rimBorderWidth = 1.dp,
+        )
+    }
     if (pack.navChrome == NavChrome.LEFT_RAIL) {
         return HudSurfaceBorderPolicy(
             surfaceBorder = borderOverride,
@@ -1877,6 +1941,18 @@ internal fun resolveHudSurfaceBorderPolicy(
         rimBorderColor = null,
         rimBorderWidth = 1.dp,
     )
+}
+
+internal fun resolveStargateChromeCornerRadii(
+    cornerRadii: SurfaceCornerRadii?,
+    cornerRadius: Dp?,
+    bottomCornerRadius: Dp?,
+    fallbackChamfer: Dp = 8.dp,
+): SurfaceCornerRadii {
+    if (cornerRadii != null) return cornerRadii
+    val top = cornerRadius ?: fallbackChamfer
+    val bottom = bottomCornerRadius ?: cornerRadius ?: fallbackChamfer
+    return SurfaceCornerRadii.topBottom(top = top, bottom = bottom)
 }
 
 internal fun Modifier.themedChromeSurfaceDecoration(
@@ -1969,6 +2045,11 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 borderColor = tactical.border,
                 chevronColor = tactical.chevronActive,
                 chamferSize = 8.dp,
+                cornerRadii = resolveStargateChromeCornerRadii(
+                    cornerRadii = cornerRadii,
+                    cornerRadius = cornerRadius,
+                    bottomCornerRadius = bottomCornerRadius,
+                ),
             )
         }
 
@@ -2139,7 +2220,7 @@ internal fun hudSurfaceColors(
             val isLight = if (containerColorOverride == null) {
                 extra?.isLight ?: (ColorContrast.relativeLuminance(baseBg) >= 0.35)
             } else {
-                ColorContrast.contrastRatio(Color.Black, baseBg) > ColorContrast.contrastRatio(Color.White, baseBg)
+                ColorContrast.highestContrastAnchor(baseBg) == ColorContrast.anchorInk(isLight = true)
             }
             val frostedBaseTint = if (resolved.paletteOverlayEnabled) {
                 applyLiquidGlassOverlayTint(
@@ -3323,11 +3404,25 @@ internal fun resolveMacAquaHudChipGel(
         cornerRadius = 24.dp,
     )
     if (enabled) return resolved
-    val disabledBase = resolved.base.copy(alpha = 0.38f)
-    return resolved.copy(
-        base = disabledBase,
-        contentColor = colorScheme.onSurface.copy(alpha = 0.38f),
-        specularPeakSurface = macAquaGelSpecularPeak(disabledBase, resolved.highlight),
+    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+    val disabledBase = ColorContrast.blend(
+        surfaceOpaque,
+        resolved.base.copy(alpha = 1f),
+        ThemedControlStateTokens.DISABLED_ALPHA,
+    )
+    return resolveMacAquaGelStyle(
+        containerColor = disabledBase,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight.copy(alpha = specularHighlight.alpha * 0.55f),
+        foreground = ColorContrast.blend(
+            resolved.contentColor ?: colorScheme.onSurface,
+            disabledBase,
+            0.32f,
+        ),
+        alternateForeground = colorScheme.onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        cornerRadius = 24.dp,
     )
 }
 
@@ -3496,8 +3591,15 @@ fun ThemedHudChip(
     } else {
         null
     }
+    val stateTokens = rememberThemedControlStateTokens()
     val effectiveFg = macAquaChipGel?.contentColor
-        ?: if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
+        ?: if (enabled) {
+            fg
+        } else if (isActive) {
+            stateTokens.chipDisabledSelectedContentColor
+        } else {
+            stateTokens.chipDisabledContentColor
+        }
     val skeuomorphChipElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && enabled) {
         if (isActive) {
             (resolvedLook.cardElevation * 0.35f).coerceAtLeast(1.dp)
