@@ -700,41 +700,6 @@ internal class AvatarRenderer(
             }
             return any
         }
-
-        /** Coordinator-accepting alias delegating to [skinFacesCpuInto]. */
-        internal inline fun reskinCpuFacesInto(
-            coordinator: SharedAvatarPoseCoordinator,
-            skin: LlMesh.MeshSkin,
-            pose: AvatarPose,
-            cpuFaces: List<MeshFace>,
-            activeJointIndices: IntArray?,
-            paletteScratch: FloatArray?,
-            skinScratch: MeshSkinner.CpuSkinScratch,
-            onPaletteScratch: (FloatArray) -> Unit,
-            updateFace: (
-                faceIndex: Int,
-                vertexCount: Int,
-                positions: FloatArray,
-                normals: FloatArray,
-                uvs: FloatArray,
-                indices: IntArray,
-                outBoundsMinMax: FloatArray,
-            ) -> Boolean,
-            onBoundsComputed: (minX: Float, minY: Float, minZ: Float, maxX: Float, maxY: Float, maxZ: Float) -> Unit,
-        ): Boolean {
-            val _ = coordinator
-            return skinFacesCpuInto(
-                skin = skin,
-                pose = pose,
-                cpuFaces = cpuFaces,
-                paletteScratch = paletteScratch,
-                skinScratch = skinScratch,
-                activeJointIndices = activeJointIndices,
-                onPaletteScratch = onPaletteScratch,
-                updateFace = updateFace,
-                onUnionBounds = onBoundsComputed,
-            )
-        }
     }
 
     /**
