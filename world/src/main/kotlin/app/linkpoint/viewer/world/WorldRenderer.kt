@@ -3373,7 +3373,7 @@ class WorldRenderer(
     @Volatile
     override var onHudLoupeCancel: (() -> Unit)? = null
 
-    override fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit? = hudControls.commitHudLoupeTap(null, viewportWidth, viewportHeight, xPx, yPx)
+    override fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit? = hudControls.commitHudLoupeTap(attachedSurface, viewportWidth, viewportHeight, xPx, yPx)
 
     /** The active HUD's scale factor (1 = default fit). */
     override val hudScaleFactor: Float get() = hudControls.hudScaleFactor

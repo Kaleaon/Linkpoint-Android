@@ -3361,6 +3361,7 @@ class ViewerHost(
         rootDir = File(app.filesDir, "offline_outbox"),
         maxCachedPeersPerAccount = prefs.deviceTierDefaults.offlineOutboxMaxCachedPeersPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.offlineOutboxMaxBytes,
+        maxStagedBuildBytes = prefs.deviceTierDefaults.offlineOutboxStagedBuildsMaxBytes,
     ).also { offlineOutboxStoreRef = it }
         internal set(value) {
             field = value
@@ -6803,9 +6804,9 @@ class ViewerHost(
             }
         }
         // Drive built-in client-side Animation Overrider whenever locomotion, region, simulator
-        // animation epoch, HUD animation sources, or AO profile changes. On disconnects, local
-        // teleports, or simulator handoffs, invalidate stale simulator playback tracking without
-        // sending a stop packet to the old or disconnected simulator.
+        // animation epoch, HUD/world animation sources, local attachments, or AO profile changes.
+        // On disconnects, local teleports, or simulator handoffs, invalidate stale simulator
+        // playback tracking without sending a stop packet to the old or disconnected simulator.
         scope.launch {
             var lastRegionHandle: Long? = null
             var lastAnimationEpoch: Long? = null
@@ -6820,14 +6821,8 @@ class ViewerHost(
                 _aoMouselookActive,
                 aoProfile,
                 session.selfAnimationSources,
-            ) { locomotion, mouselook, profile, sources ->
-                val effectiveLocomotion = if (mouselook && !locomotion.isMouselook) {
-                    locomotion.copy(isMouselook = true)
-                } else {
-                    locomotion
-                }
-                Triple(effectiveLocomotion, profile, sources)
-            }
+                session.scene.selfAttachmentRevision,
+            ) { _, _, _, _, selfAttachmentRevision -> selfAttachmentRevision }
             combine(connectionAndSimulatorFlow, aoInputsFlow) { simState, _ -> simState }
                 .collect { (st, regionHandle, animationEpoch) ->
                     if (st == ConnectionState.CONNECTED) {
@@ -14546,6 +14541,7 @@ class ViewerHost(
         offlineOutboxStore.updateLimits(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
+            maxStagedBuildBytes = nextDefaults.offlineOutboxStagedBuildsMaxBytes,
         )
         offlineInventorySnapshotStore.updateLimits(
             maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,

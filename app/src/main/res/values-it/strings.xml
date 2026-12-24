@@ -27,8 +27,11 @@
     <string name="auto_media_commute_briefing_reading_im">Lettura riepilogo IM non letto</string>
     <string name="auto_media_commute_briefing_reading_local">Lettura riepilogo chat locale non letto</string>
     <string name="auto_media_commute_briefing_reading_redacted">Scudo privacy attivo · Riepilogo oscurato</string>
-    <string name="auto_media_commute_briefing_ready_many">%1$d riepiloghi non letti pronti</string>
-    <string name="auto_media_commute_briefing_ready_one">1 riepilogo non letto pronto</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="one">%1$d riepilogo non letto pronto</item>
+        <item quantity="many">%1$d riepiloghi non letti pronti</item>
+        <item quantity="other">%1$d riepiloghi non letti pronti</item>
+    </plurals>
     <string name="auto_media_current_parcel">Lotto attuale</string>
     <string name="auto_media_custom_stream">Flusso personalizzato</string>
     <string name="auto_media_custom_stream_empty">Nessun flusso personalizzato impostato</string>

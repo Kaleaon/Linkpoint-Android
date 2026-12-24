@@ -27,8 +27,10 @@
     <string name="auto_media_commute_briefing_reading_im">Ungelesene IM-Zusammenfassung wird vorgelesen</string>
     <string name="auto_media_commute_briefing_reading_local">Ungelesene Lokalchat-Zusammenfassung wird vorgelesen</string>
     <string name="auto_media_commute_briefing_reading_redacted">Datenschutzschild aktiv · Zensiertes Briefing</string>
-    <string name="auto_media_commute_briefing_ready_many">%1$d ungelesene Zusammenfassungen bereit</string>
-    <string name="auto_media_commute_briefing_ready_one">1 ungelesene Zusammenfassung bereit</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="one">%1$d ungelesene Zusammenfassung bereit</item>
+        <item quantity="other">%1$d ungelesene Zusammenfassungen bereit</item>
+    </plurals>
     <string name="auto_media_current_parcel">Aktuelle Parzelle</string>
     <string name="auto_media_custom_stream">Benutzerdefinierter Stream</string>
     <string name="auto_media_custom_stream_empty">Kein benutzerdefinierter Stream festgelegt</string>
