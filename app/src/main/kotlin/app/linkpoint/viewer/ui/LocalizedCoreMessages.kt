@@ -785,6 +785,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     is SessionNoticeReason.ItemAlreadyBeingRezzed ->
         LocalizedStringSpec(R.string.core_notice_item_already_rezzing, listOf(itemName))
 
+    is SessionNoticeReason.RestoreToWorldNoCopyBlocked ->
+        LocalizedStringSpec(R.string.world_inventory_restore_no_copy_blocked, listOf(itemName))
+
     SessionNoticeReason.OutfitOperationInProgress ->
         LocalizedStringSpec(R.string.core_notice_outfit_op_in_progress)
 
