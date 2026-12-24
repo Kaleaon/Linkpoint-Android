@@ -2862,6 +2862,10 @@ class ViewerHost(
 
     val privacyShieldState: StateFlow<PrivacyShieldState> = privacyShieldController.state
 
+    /** Persistent Pocket 3D-Off mode: unmounts 3D viewport, pauses scene downloads, and lowers simulator throttle. */
+    private val _pocketModeEnabled = MutableStateFlow(prefs.pocketModeEnabled)
+    val pocketModeEnabled: StateFlow<Boolean> = _pocketModeEnabled.asStateFlow()
+
     /** Strictly in-memory one-tap Grief Panic Shield controller (never persisted to Prefs). */
     private val griefPanicShieldController = GriefPanicShieldController().also {
         griefPanicShieldControllerRef = it
@@ -4357,6 +4361,7 @@ class ViewerHost(
             previous.onSelfComplexityUpdated = null
             previous.onNearbyComplexityUpdated = null
         }
+        engine?.pocketModeEnabled = _pocketModeEnabled.value
         _activeWorldRenderEngine.value = engine
         if (engine != null) {
             engine.onSelfComplexityUpdated = ::updateSelfAvatarComplexity
@@ -4718,7 +4723,7 @@ class ViewerHost(
         synchronized(backgroundWorldTeardownLock) {
             backgroundWorldTeardownJob?.cancel()
             backgroundWorldTeardownJob = null
-            if (appInForeground.value || keepWorldSceneInBackground.value) {
+            if (appInForeground.value || keepWorldSceneInBackground.value || _pocketModeEnabled.value) {
                 _backgroundWorldTeardownActive.value = false
                 return
             }
@@ -4759,6 +4764,7 @@ class ViewerHost(
             scheduleBackgroundWorldTeardown()
         }
         if (inForeground) {
+            syncPocketModeFromPrefs()
             clearForegroundServiceTimeoutState()
             cancelBackgroundWorldTeardown()
             displayPowerMonitor.start()
@@ -6275,6 +6281,7 @@ class ViewerHost(
         startGroupNoticeChatLogging()
         startRadarPresenceAlertRouting()
         bindForegroundLifecycle(scope, appInForeground, session)
+        applyPocketModeRuntime(_pocketModeEnabled.value)
         scope.launch {
             kotlinx.coroutines.flow.combine(
                 networkMonitor.isMetered,
@@ -6429,6 +6436,8 @@ class ViewerHost(
                     onlineFriendNames = enriched.onlineFriendNames,
                     nearbyContactSetIds = enriched.nearbyContactSetIds,
                     onlineContactSetIds = enriched.onlineContactSetIds,
+                    nearbyContactSetMemberIds = enriched.nearbyContactSetMemberIds,
+                    onlineContactSetMemberIds = enriched.onlineContactSetMemberIds,
                     localMinuteOfDay = enriched.localMinuteOfDay,
                     localDayOfWeek = enriched.localDayOfWeek,
                 )
@@ -7757,6 +7766,18 @@ class ViewerHost(
             }.collect { hideLoc ->
                 parcelAudioHideLocation.value = hideLoc
             }
+        }
+        // Silently re-redact active background notification cards and summary when Privacy Shield activates.
+        val _ = scope.launch {
+            privacyShieldState
+                .map { it.isActive }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { active ->
+                    if (active) {
+                        backgroundNotifications.onPrivacyShieldStateChanged(true)
+                    }
+                }
         }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
         scope.launch {
@@ -10999,7 +11020,7 @@ class ViewerHost(
 
     fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean = localTextureController.promoteLocalTextureToUpload(localTextureId)
 
-    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): Int = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
+    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): app.linkpoint.core.image.PromotionDispatchStatus = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
 
     fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean = localTextureController.promoteLocalPbrMaterialToUpload(localMaterialId)
 
@@ -12216,6 +12237,53 @@ class ViewerHost(
 
     internal fun syncPrivacyShieldFromPrefs() {
         privacyShieldController.syncFromPersistedManualEnabled(prefs.privacyShieldManualEnabled)
+    }
+
+    /**
+     * Enables or disables Pocket 3D-Off mode, persisting the choice without altering saved Wi-Fi
+     * graphics preferences (`maxTextureDimension`, `keepWorldSceneInBackground`, etc.).
+     */
+    fun setPocketModeEnabled(enabled: Boolean) {
+        prefs.pocketModeEnabled = enabled
+        val changed = _pocketModeEnabled.value != enabled
+        applyPocketModeRuntime(enabled)
+        _pocketModeEnabled.value = enabled
+        if (enabled) {
+            cancelBackgroundWorldTeardown()
+        } else if (!appInForeground.value && !keepWorldSceneInBackground.value) {
+            scheduleBackgroundWorldTeardown()
+        }
+        if (changed) {
+            bugReporter.recordBreadcrumb("lifecycle", if (enabled) "Pocket 3D-Off enabled" else "Pocket 3D-Off disabled")
+        }
+        requestQuickSettingsTilesRefresh(app)
+    }
+
+    fun togglePocketMode(): Boolean {
+        val next = !_pocketModeEnabled.value
+        setPocketModeEnabled(next)
+        return next
+    }
+
+    internal fun syncPocketModeFromPrefs() {
+        val persisted = prefs.pocketModeEnabled
+        if (_pocketModeEnabled.value != persisted) {
+            applyPocketModeRuntime(persisted)
+            _pocketModeEnabled.value = persisted
+            if (persisted) {
+                cancelBackgroundWorldTeardown()
+            }
+            requestQuickSettingsTilesRefresh(app)
+        }
+    }
+
+    private fun applyPocketModeRuntime(enabled: Boolean) {
+        // Update the mounted engine before publishing the host state that unmounts WorldScreen.
+        // A composable effect can otherwise be disposed before it suppresses headless warmup.
+        currentActiveWorldRenderEngine()?.pocketModeEnabled = enabled
+        textures.setSceneFetchPaused(enabled)
+        meshes.setSceneFetchPaused(enabled)
+        session.setPocketModeEnabled(enabled)
     }
 
     fun setAntiAliasingMode(mode: AntiAliasingMode) {

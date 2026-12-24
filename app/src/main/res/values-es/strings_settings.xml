@@ -2256,6 +2256,8 @@
     <string name="settings_parcel_admin_subtitle">Región: %1$s · %2$d m² · Prims %3$s/%4$s</string>
     <string name="settings_parcel_admin_title_fallback">Admin. de parcela</string>
     <string name="settings_parcel_admin_unban">Desbloquear</string>
+    <string name="settings_parcel_admin_undo_terrain">Deshacer última edición de terreno</string>
+    <string name="settings_parcel_admin_undo_terrain_requested">Se solicitó deshacer la última edición de terreno.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">Usa un canal de voz privado de la parcela en lugar de la voz de la finca</string>
     <string name="settings_parcel_admin_voice_restrict_title">Restringir la voz a esta parcela</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Esperando datos de paquetes de la región…</string>
