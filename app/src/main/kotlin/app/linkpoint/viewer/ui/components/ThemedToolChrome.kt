@@ -202,14 +202,20 @@ internal fun chromeElevationFor(
     bevelShadow: Dp,
     isTransparentSurface: Boolean = false,
     flatOverlayChrome: Boolean = false,
+    suppressTonalElevation: Boolean = false,
 ): ChromeElevation {
     if (flatOverlayChrome) {
         return ChromeElevation(tonal = 0.dp, shadow = 0.dp)
     }
     val base = when (shadowPolicy) {
         ShadowPolicy.NONE -> ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+
         ShadowPolicy.BEVEL -> ChromeElevation(tonal = 0.dp, shadow = bevelShadow)
-        ShadowPolicy.ELEVATED -> ChromeElevation(tonal = 6.dp, shadow = elevatedShadow)
+
+        ShadowPolicy.ELEVATED -> ChromeElevation(
+            tonal = if (suppressTonalElevation) 0.dp else 6.dp,
+            shadow = elevatedShadow,
+        )
     }
     return if (isTransparentSurface) base.copy(shadow = 0.dp) else base
 }
@@ -226,6 +232,7 @@ internal data class PanelChromeStyle(
     val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
     val flatOverlayChrome: Boolean = false,
+    val suppressTonalElevation: Boolean = false,
     val outerPadding: Dp = 0.dp,
     val topStripHeight: Dp = 0.dp,
     val spine: PanelSpineStyle = PanelSpineStyle.NONE,
@@ -582,6 +589,7 @@ internal fun panelChromeStyle(
         shadowPolicy = shadowPolicy,
         elevatedChrome = elevatedChrome,
         flatOverlayChrome = resolved.flatOverlayChrome,
+        suppressTonalElevation = resolved.look.card == CardStyle.TONAL,
         outerPadding = if (pack.navChrome == NavChrome.WIN95_CLASSIC) 3.dp else 0.dp,
         topStripHeight = topStripHeight,
         spine = spine,
@@ -641,7 +649,7 @@ private fun clampFrostedHeaderTintAlpha(
     panelEnvelope: List<Color>,
     isLight: Boolean,
 ): Color {
-    val anchorInk = if (isLight) Color.Black else Color.White
+    val anchorInk = ColorContrast.anchorInk(isLight)
     fun passes(alpha: Float): Boolean {
         val tint = accentColor.copy(alpha = alpha)
         return panelEnvelope.all { bg ->
@@ -2131,7 +2139,7 @@ internal fun hudSurfaceColors(
             val isLight = if (containerColorOverride == null) {
                 extra?.isLight ?: (ColorContrast.relativeLuminance(baseBg) >= 0.35)
             } else {
-                ColorContrast.contrastRatio(Color.Black, baseBg) > ColorContrast.contrastRatio(Color.White, baseBg)
+                ColorContrast.highestContrastAnchor(baseBg) == ColorContrast.anchorInk(isLight = true)
             }
             val frostedBaseTint = if (resolved.paletteOverlayEnabled) {
                 applyLiquidGlassOverlayTint(
@@ -2341,6 +2349,7 @@ fun ThemedHudSurface(
         bevelShadow = 2.dp,
         isTransparentSurface = effectiveContainerColor == Color.Transparent,
         flatOverlayChrome = style.flatOverlayChrome,
+        suppressTonalElevation = style.suppressTonalElevation,
     )
 
     ThemedSurface(
@@ -2648,6 +2657,7 @@ fun ThemedToolPanel(
             bevelShadow = 2.dp,
             isTransparentSurface = effectiveContainerColor == Color.Transparent,
             flatOverlayChrome = style.flatOverlayChrome,
+            suppressTonalElevation = style.suppressTonalElevation,
         )
         ThemedSurface(
             modifier = surfaceModifier,

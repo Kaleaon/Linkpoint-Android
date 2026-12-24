@@ -200,4 +200,160 @@ class MouselookSelfVisibilityPolicyTest {
         assertNotNull(showAllHit)
         assertEquals(111L, showAllHit?.obj?.localId)
     }
+
+    @Test
+    fun headRiggedAttachmentRootIdsExcludesWornAnimeshOnNonHeadSlotsWhileKeepingHeadSlotAnimeshHidden() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = selfLocalId,
+                fullId = selfUuid,
+                pcode = PCode.AVATAR,
+                position = Vec3(70f, 70f, 27f),
+                scale = Vec3(0.6f, 0.6f, 2.0f),
+            ),
+        )
+        // Multi-prim Animesh companion on Right Shoulder (slot 9): only root carries isAnimesh = true,
+        // while a child prim carries a head-weighted mesh.
+        scene.putForTest(
+            SimObject(
+                localId = 130L,
+                fullId = UUID(0xA002L, 130L),
+                pcode = PCode.PRIM,
+                parentId = selfLocalId,
+                attachmentPoint = 9,
+                position = Vec3(0f, -0.9f, 0f),
+                scale = Vec3(1.0f, 1.0f, 1.0f),
+                params = PrimParams(),
+                sculpt = SculptInfo(assetId = headMeshId, type = 5),
+                isAnimesh = true,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 131L,
+                fullId = UUID(0xA002L, 131L),
+                pcode = PCode.PRIM,
+                parentId = 130L,
+                attachmentPoint = 0,
+                position = Vec3(0f, -0.1f, 0f),
+                scale = Vec3(1.0f, 1.0f, 1.0f),
+                params = PrimParams(),
+                sculpt = SculptInfo(assetId = headMeshId, type = 5),
+                isAnimesh = false,
+            ),
+        )
+        // Animesh worn directly on Skull (head-region slot 2) must still be hidden by AttachmentPoint.isHeadRegion.
+        scene.putForTest(
+            SimObject(
+                localId = 140L,
+                fullId = UUID(0xA002L, 140L),
+                pcode = PCode.PRIM,
+                parentId = selfLocalId,
+                attachmentPoint = 2,
+                position = Vec3(0f, -1.6f, 0f),
+                scale = Vec3(1.0f, 1.0f, 1.0f),
+                params = PrimParams(),
+                sculpt = SculptInfo(assetId = headMeshId, type = 5),
+                isAnimesh = true,
+            ),
+        )
+
+        var meshLookupCalls = 0
+        val lookup: (UUID) -> Boolean = {
+            meshLookupCalls++
+            it == headMeshId
+        }
+
+        val snapshot1 = MouselookSelfVisibilitySnapshot.resolve(
+            scene = scene,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            selfLocalId = selfLocalId,
+            selfAvatarId = selfUuid,
+            isHeadRiggedMesh = lookup,
+        )
+        assertEquals(
+            "Animesh linksets must not invoke isHeadRiggedMesh or populate headRiggedAttachmentRootIds",
+            0,
+            meshLookupCalls,
+        )
+        assertTrue(snapshot1.headRiggedAttachmentRootIds.isEmpty())
+        assertFalse(snapshot1.shouldHideSelfAttachment(attachmentPoint = 9, attachRootLocalId = 130L))
+        assertTrue(snapshot1.shouldHideSelfAttachment(attachmentPoint = 2, attachRootLocalId = 140L))
+
+        val snapshot2 = MouselookSelfVisibilitySnapshot.resolve(
+            scene = scene,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            selfLocalId = selfLocalId,
+            selfAvatarId = selfUuid,
+            isHeadRiggedMesh = lookup,
+            previous = snapshot1,
+        )
+        assertSame("Unchanged snapshot with Animesh attachments must be reused", snapshot1, snapshot2)
+
+        // Add an avatar-bound rigged head closer than the Animesh companion and verify WorldPicker
+        // skips the head-slot Animesh (140), the avatar-bound rigged head (110), and the self avatar box,
+        // and picks the non-head Animesh companion (131).
+        scene.putForTest(
+            SimObject(
+                localId = 110L,
+                fullId = UUID(0xA002L, 110L),
+                pcode = PCode.PRIM,
+                parentId = selfLocalId,
+                attachmentPoint = 40,
+                position = Vec3(0f, -1.3f, 0f),
+                scale = Vec3(1.2f, 1.2f, 1.2f),
+                params = PrimParams(),
+                sculpt = SculptInfo(assetId = headMeshId, type = 5),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = UUID(0xC001L, 200L),
+                pcode = PCode.PRIM,
+                position = Vec3(70f, 74f, 27f),
+                scale = Vec3(2f, 2f, 2f),
+                params = PrimParams(),
+            ),
+        )
+
+        val mixedSnapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = scene,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            selfLocalId = selfLocalId,
+            selfAvatarId = selfUuid,
+            isHeadRiggedMesh = { it == headMeshId },
+        )
+        assertEquals(setOf(110L), mixedSnapshot.headRiggedAttachmentRootIds)
+
+        val ray = Ray3(origin = Vec3(70f, 65f, 27f), dir = Vec3(0f, 1f, 0f))
+        val animeshHit = WorldPicker.pick(
+            ray = ray,
+            scene = scene,
+            mouselookSelfVisibility = mixedSnapshot,
+        )
+        assertNotNull(animeshHit)
+        assertEquals(131L, animeshHit?.obj?.localId)
+
+        // HIDE_ALL still hides even non-head Animesh attachments and hits the background prim.
+        val hideAllSnapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = scene,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_ALL,
+            selfLocalId = selfLocalId,
+            selfAvatarId = selfUuid,
+            isHeadRiggedMesh = { it == headMeshId },
+        )
+        val hideAllHit = WorldPicker.pick(
+            ray = ray,
+            scene = scene,
+            mouselookSelfVisibility = hideAllSnapshot,
+        )
+        assertNotNull(hideAllHit)
+        assertEquals(200L, hideAllHit?.obj?.localId)
+    }
 }
