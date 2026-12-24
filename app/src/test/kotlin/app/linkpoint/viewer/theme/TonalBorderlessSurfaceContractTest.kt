@@ -426,8 +426,19 @@ class TonalBorderlessSurfaceContractTest {
                 assertNull("${pack.key} unselected MaterialYouPaletteTile must be borderless", materialYouUnselectedBorder)
                 assertNull("${pack.key} selected PaletteRow must be borderless", paletteRowSelectedBorder)
             } else {
+                val expectedPresetWidth = resolved.emphasisBorderWidth(1.5.dp)
                 assertNotNull("${pack.key} expanded preset group card must keep border", presetExpandedBorder)
                 assertNotNull("${pack.key} active preset group card must keep border", presetActiveBorder)
+                assertEquals(
+                    "${pack.key} expanded preset group card border width must match emphasisBorderWidth(1.5.dp)",
+                    expectedPresetWidth,
+                    presetExpandedBorder?.width,
+                )
+                assertEquals(
+                    "${pack.key} active preset group card border width must match emphasisBorderWidth(1.5.dp)",
+                    expectedPresetWidth,
+                    presetActiveBorder?.width,
+                )
                 assertNotNull("${pack.key} selected LayoutPackTile must keep border", layoutTileSelectedBorder)
                 assertNotNull("${pack.key} unselected LayoutPackTile must keep border", layoutTileUnselectedBorder)
                 assertNotNull("${pack.key} selected MaterialYouPaletteTile must keep border", materialYouSelectedBorder)

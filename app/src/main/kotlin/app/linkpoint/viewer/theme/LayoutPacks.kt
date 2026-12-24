@@ -1253,6 +1253,9 @@ object LayoutPacks {
             NavChrome.CYBERPUNK,
             -> FontWeight.Bold
 
+            NavChrome.BOTTOM_DOCK,
+            NavChrome.LEFT_RAIL,
+            NavChrome.COMPACT_DOCK,
             NavChrome.BOTTOM_EDITORIAL,
             NavChrome.LIQUID_GLASS,
             NavChrome.FRUTIGER_AERO,
@@ -1260,8 +1263,6 @@ object LayoutPacks {
             NavChrome.SWISS_GRID,
             NavChrome.SKEUOMORPH,
             -> FontWeight.SemiBold
-
-            else -> FontWeight.SemiBold
         }
         val minMetadataDp = LpLayoutModel.geometryFor(pack.key).minMetadataDp
         val isEditorial = pack.navChrome == NavChrome.BOTTOM_EDITORIAL
