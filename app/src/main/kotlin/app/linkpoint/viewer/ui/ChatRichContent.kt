@@ -24,13 +24,9 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CommentsDisabled
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SyncProblem
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -506,7 +502,7 @@ internal fun LureCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Explore,
+                        imageVector = LinkpointIcons.World.Compass,
                         contentDescription = null,
                         tint = cs.secondary,
                         modifier = Modifier.size(20.dp),
@@ -739,7 +735,7 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(Icons.Filled.Link, contentDescription = null, tint = cs.primary)
+                    Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null, tint = cs.primary)
                     Text(
                         text = copyLabel,
                         style = MaterialTheme.typography.bodyLarge,
@@ -784,7 +780,7 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Icon(Icons.Filled.Translate, contentDescription = null, tint = cs.primary)
+                    Icon(LinkpointIcons.System.Locale, contentDescription = null, tint = cs.primary)
                     Text(
                         text = actionLabel,
                         style = MaterialTheme.typography.bodyLarge,
@@ -1837,7 +1833,7 @@ internal fun QueuedChatBubble(
                 .semantics(mergeDescendants = true) {},
         ) {
             Icon(
-                imageVector = if (isFailed) Icons.Filled.SyncProblem else Icons.Filled.Schedule,
+                imageVector = if (isFailed) Icons.Filled.SyncProblem else LinkpointIcons.Status.PresenceAway,
                 contentDescription = null,
                 tint = accentColor,
                 modifier = Modifier.size(14.dp),
