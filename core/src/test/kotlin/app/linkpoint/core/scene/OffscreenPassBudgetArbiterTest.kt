@@ -1,0 +1,371 @@
+package app.linkpoint.core.scene
+
+import app.linkpoint.core.DeviceTier
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Behavioral JVM unit tests for [OffscreenPassBudgetArbiter], tier-scaled budget caps, cost-weight
+ * accounting, visual urgency ordering, single-pass floor for 2-unit passes, starvation promotion,
+ * and [LocalProbeCaptureScheduler.peekPendingWork].
+ */
+class OffscreenPassBudgetArbiterTest {
+
+    @Test
+    fun resolveOffscreenPassBudgetCapScalesAcrossDeviceTierBudgetTierPowerPolicyAndBackpressure() {
+        val normalPolicy = FilamentPowerLoadPolicy()
+
+        // FULL tier on STANDARD / HIGH_END under normal load -> 2 units.
+        assertEquals(
+            2,
+            FilamentRenderPolicy.resolveOffscreenPassBudgetCap(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+                powerPolicy = normalPolicy,
+                moderateLoad = false,
+                gpuBackpressure = false,
+            ),
+        )
+        assertEquals(
+            2,
+            FilamentRenderPolicy.resolveOffscreenPassBudgetCap(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+                powerPolicy = normalPolicy,
+                moderateLoad = false,
+                gpuBackpressure = false,
+            ),
+        )
+
+        // CONSTRAINED device tier, BALANCED tier, or moderateLoad -> 1 unit.
+        assertEquals(
+            1,
+            FilamentRenderPolicy.resolveOffscreenPassBudgetCap(
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+                powerPolicy = normalPolicy,
+            ),
+        )
+        assertEquals(
+            1,
+            FilamentRenderPolicy.resolveOffscreenPassBudgetCap(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = OffscreenPassBudgetTier.BALANCED,
+                powerPolicy = normalPolicy,
+            ),
+        )
+        assertEquals(
+            1,
+            FilamentRenderPolicy.resolveOffscreenPassBudgetCap(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+                powerPolicy = normalPolicy,
+                moderateLoad = true,
+            ),
+        )
+
+        // CONSERVE tier, any constrained power policy, or active GPU backoff -> 0 optional units.
+        assertEquals(
+            0,
+            FilamentRenderPolicy.resolveOffscreenPassBudgetCap(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = OffscreenPassBudgetTier.CONSERVE,
+                powerPolicy = normalPolicy,
+            ),
+        )
+        assertEquals(
+            0,
+            FilamentRenderPolicy.resolveOffscreenPassBudgetCap(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(batterySaverEnabled = true),
+            ),
+        )
+        assertEquals(
+            0,
+            FilamentRenderPolicy.resolveOffscreenPassBudgetCap(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
+            ),
+        )
+        assertEquals(
+            0,
+            FilamentRenderPolicy.resolveOffscreenPassBudgetCap(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+                powerPolicy = normalPolicy,
+                gpuBackpressure = true,
+            ),
+        )
+    }
+
+    @Test
+    fun costWeightHelpersDistinguishSingleViewFromMultiViewPasses() {
+        assertEquals(1, FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST)
+        assertEquals(2, FilamentRenderPolicy.OFFSCREEN_PASS_MULTI_VIEW_COST)
+        assertEquals(1, FilamentRenderPolicy.resolveProjectorShadowPassCost(activeSlotCount = 1))
+        assertEquals(2, FilamentRenderPolicy.resolveProjectorShadowPassCost(activeSlotCount = 2))
+        assertEquals(1, FilamentRenderPolicy.resolveLocalProbePassCost(isPrefiltering = false))
+        assertEquals(2, FilamentRenderPolicy.resolveLocalProbePassCost(isPrefiltering = true))
+    }
+
+    @Test
+    fun simultaneousSixPassSnapPrioritizesCameraCoupledThenDrainsAllPassesAcrossFrames() {
+        val arbiter = OffscreenPassBudgetArbiter()
+        val remaining = linkedSetOf(
+            OffscreenPassKind.SKY_GGX_PREFILTER,
+            OffscreenPassKind.PROJECTOR_SHADOW,
+            OffscreenPassKind.WATER_REFRACTION,
+            OffscreenPassKind.PLANAR_MIRROR,
+            OffscreenPassKind.WATER_PLANAR_REFLECTION,
+            OffscreenPassKind.LOCAL_PROBE,
+        )
+
+        val frameExecutions = mutableListOf<Set<OffscreenPassKind>>()
+        var safetyFrames = 0
+        while (remaining.isNotEmpty() && safetyFrames < 10) {
+            val plan = arbiter.planFrame(
+                budgetCapUnits = 2,
+                requests = listOf(
+                    OffscreenPassRequest(OffscreenPassKind.SKY_GGX_PREFILTER, eligible = OffscreenPassKind.SKY_GGX_PREFILTER in remaining, costUnits = 2),
+                    OffscreenPassRequest(OffscreenPassKind.PROJECTOR_SHADOW, eligible = OffscreenPassKind.PROJECTOR_SHADOW in remaining, costUnits = 2),
+                    OffscreenPassRequest(OffscreenPassKind.WATER_REFRACTION, eligible = OffscreenPassKind.WATER_REFRACTION in remaining, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.PLANAR_MIRROR, eligible = OffscreenPassKind.PLANAR_MIRROR in remaining, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.WATER_PLANAR_REFLECTION, eligible = OffscreenPassKind.WATER_PLANAR_REFLECTION in remaining, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.LOCAL_PROBE, eligible = OffscreenPassKind.LOCAL_PROBE in remaining, costUnits = 1),
+                ),
+            )
+            assertTrue(
+                "Frame $safetyFrames exceeded 2-unit cap: ${plan.usedCostUnits}",
+                plan.usedCostUnits <= 2,
+            )
+            assertTrue("Frame $safetyFrames must make forward progress", plan.executedPasses.isNotEmpty())
+            frameExecutions.add(plan.executedPasses)
+            remaining.removeAll(plan.executedPasses)
+            safetyFrames++
+        }
+
+        assertTrue("All six passes must drain cleanly without dropping updates", remaining.isEmpty())
+        assertEquals(4, frameExecutions.size)
+        // Frame 0: highest-urgency camera-coupled passes (Refraction + PlanarMirror).
+        assertEquals(
+            setOf(OffscreenPassKind.WATER_REFRACTION, OffscreenPassKind.PLANAR_MIRROR),
+            frameExecutions[0],
+        )
+        // Frame 1: remaining camera-coupled pass (WaterPlanarReflection) + 1-unit LocalProbe.
+        assertEquals(
+            setOf(OffscreenPassKind.WATER_PLANAR_REFLECTION, OffscreenPassKind.LOCAL_PROBE),
+            frameExecutions[1],
+        )
+        // Frame 2: 2-unit ProjectorShadow.
+        assertEquals(setOf(OffscreenPassKind.PROJECTOR_SHADOW), frameExecutions[2])
+        // Frame 3: 2-unit Sky GGX prefilter.
+        assertEquals(setOf(OffscreenPassKind.SKY_GGX_PREFILTER), frameExecutions[3])
+    }
+
+    @Test
+    fun missingOrInvalidTargetsOutrankValidCachedCameraCoupledPasses() {
+        val arbiter = OffscreenPassBudgetArbiter()
+        val plan = arbiter.planFrame(
+            budgetCapUnits = 2,
+            requests = listOf(
+                OffscreenPassRequest(OffscreenPassKind.WATER_REFRACTION, eligible = true, costUnits = 1, missingOrInvalidTarget = false),
+                OffscreenPassRequest(OffscreenPassKind.PLANAR_MIRROR, eligible = true, costUnits = 1, missingOrInvalidTarget = false),
+                OffscreenPassRequest(OffscreenPassKind.LOCAL_PROBE, eligible = true, costUnits = 1, missingOrInvalidTarget = true),
+                OffscreenPassRequest(OffscreenPassKind.WATER_PLANAR_REFLECTION, eligible = true, costUnits = 1, missingOrInvalidTarget = true),
+            ),
+        )
+
+        assertEquals(
+            setOf(OffscreenPassKind.WATER_PLANAR_REFLECTION, OffscreenPassKind.LOCAL_PROBE),
+            plan.executedPasses,
+        )
+        assertEquals(2, plan.usedCostUnits)
+        assertTrue(plan.isDeferred(OffscreenPassKind.WATER_REFRACTION))
+        assertTrue(plan.isDeferred(OffscreenPassKind.PLANAR_MIRROR))
+    }
+
+    @Test
+    fun singlePassFloorAllowsTwoUnitPassUnderBalancedOneUnitCapWithoutDeadlock() {
+        val arbiter = OffscreenPassBudgetArbiter()
+
+        // Sole eligible pass costs 2 units under 1-unit BALANCED cap -> allowed via single-pass floor.
+        val solePlan = arbiter.planFrame(
+            budgetCapUnits = 1,
+            requests = listOf(
+                OffscreenPassRequest(OffscreenPassKind.PROJECTOR_SHADOW, eligible = true, costUnits = 2),
+            ),
+        )
+        assertEquals(setOf(OffscreenPassKind.PROJECTOR_SHADOW), solePlan.executedPasses)
+        assertEquals(2, solePlan.usedCostUnits)
+        assertEquals(0, arbiter.consecutiveDeferredFrames(OffscreenPassKind.PROJECTOR_SHADOW))
+
+        // When a 1-unit camera pass and a non-starved 2-unit pass compete under cap=1, the 1-unit pass runs first.
+        val mixedPlan = arbiter.planFrame(
+            budgetCapUnits = 1,
+            requests = listOf(
+                OffscreenPassRequest(OffscreenPassKind.WATER_REFRACTION, eligible = true, costUnits = 1),
+                OffscreenPassRequest(OffscreenPassKind.SKY_GGX_PREFILTER, eligible = true, costUnits = 2),
+            ),
+        )
+        assertEquals(setOf(OffscreenPassKind.WATER_REFRACTION), mixedPlan.executedPasses)
+        assertEquals(1, mixedPlan.usedCostUnits)
+        assertTrue(mixedPlan.isDeferred(OffscreenPassKind.SKY_GGX_PREFILTER))
+        assertEquals(1, arbiter.consecutiveDeferredFrames(OffscreenPassKind.SKY_GGX_PREFILTER))
+
+        // When only 2-unit passes are eligible under cap=1, the higher-urgency one runs (no deadlock).
+        val twoMultiViewPlan = arbiter.planFrame(
+            budgetCapUnits = 1,
+            requests = listOf(
+                OffscreenPassRequest(OffscreenPassKind.PROJECTOR_SHADOW, eligible = true, costUnits = 2),
+                OffscreenPassRequest(OffscreenPassKind.SKY_GGX_PREFILTER, eligible = true, costUnits = 2),
+            ),
+        )
+        assertEquals(setOf(OffscreenPassKind.PROJECTOR_SHADOW), twoMultiViewPlan.executedPasses)
+        assertTrue(twoMultiViewPlan.isDeferred(OffscreenPassKind.SKY_GGX_PREFILTER))
+    }
+
+    @Test
+    fun starvationPromotionPreventsBackgroundPassesFromStarvingDuringContinuousCameraMotion() {
+        val arbiter = OffscreenPassBudgetArbiter()
+        var localProbeExecutedCount = 0
+        var skyPrefilterExecutedCount = 0
+
+        // Simulate 16 frames of continuous camera motion where all 3 camera-coupled passes +
+        // LocalProbe (1 unit) + Sky GGX prefilter (2 units) are eligible every frame under FULL (cap = 2).
+        for (frame in 0 until 16) {
+            val plan = arbiter.planFrame(
+                budgetCapUnits = 2,
+                requests = listOf(
+                    OffscreenPassRequest(OffscreenPassKind.WATER_REFRACTION, eligible = true, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.PLANAR_MIRROR, eligible = true, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.WATER_PLANAR_REFLECTION, eligible = true, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.LOCAL_PROBE, eligible = true, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.SKY_GGX_PREFILTER, eligible = true, costUnits = 2),
+                ),
+            )
+            assertTrue("Frame $frame must stay within 2-unit cap", plan.usedCostUnits <= 2)
+            if (plan.shouldExecute(OffscreenPassKind.LOCAL_PROBE)) localProbeExecutedCount++
+            if (plan.shouldExecute(OffscreenPassKind.SKY_GGX_PREFILTER)) skyPrefilterExecutedCount++
+        }
+
+        assertTrue("LocalProbe must be promoted and execute at least twice in 16 frames", localProbeExecutedCount >= 2)
+        assertTrue("Sky GGX prefilter must be promoted and execute at least once in 16 frames", skyPrefilterExecutedCount >= 1)
+    }
+
+    @Test
+    fun starvationPromotionPromotesTwoUnitPassEvenUnderBalancedOneUnitCap() {
+        val arbiter = OffscreenPassBudgetArbiter(
+            starvationCeilings = mapOf(OffscreenPassKind.SKY_GGX_PREFILTER to 3),
+        )
+        var skyExecutedOnFrame = -1
+        for (frame in 0 until 5) {
+            val plan = arbiter.planFrame(
+                budgetCapUnits = 1,
+                requests = listOf(
+                    OffscreenPassRequest(OffscreenPassKind.WATER_REFRACTION, eligible = true, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.SKY_GGX_PREFILTER, eligible = true, costUnits = 2),
+                ),
+            )
+            if (plan.shouldExecute(OffscreenPassKind.SKY_GGX_PREFILTER)) {
+                skyExecutedOnFrame = frame
+                assertTrue(OffscreenPassKind.SKY_GGX_PREFILTER in plan.starvedPromotedPasses)
+                assertFalse(plan.shouldExecute(OffscreenPassKind.WATER_REFRACTION))
+                break
+            }
+        }
+        assertEquals("Sky GGX prefilter must execute on frame 3 after 3 deferrals", 3, skyExecutedOnFrame)
+    }
+
+    @Test
+    fun zeroBudgetCapDefersAllOptionalPassesWhilePermittingMandatoryBootstrap() {
+        val arbiter = OffscreenPassBudgetArbiter()
+        val optionalOnly = arbiter.planFrame(
+            budgetCapUnits = 0,
+            requests = listOf(
+                OffscreenPassRequest(OffscreenPassKind.WATER_REFRACTION, eligible = true, costUnits = 1, isOptional = true),
+                OffscreenPassRequest(OffscreenPassKind.PROJECTOR_SHADOW, eligible = true, costUnits = 2, isOptional = true),
+            ),
+        )
+        assertTrue(optionalOnly.executedPasses.isEmpty())
+        assertEquals(0, optionalOnly.usedCostUnits)
+        assertEquals(setOf(OffscreenPassKind.WATER_REFRACTION, OffscreenPassKind.PROJECTOR_SHADOW), optionalOnly.deferredPasses)
+
+        val withMandatoryBootstrap = arbiter.planFrame(
+            budgetCapUnits = 0,
+            requests = listOf(
+                OffscreenPassRequest(OffscreenPassKind.WATER_REFRACTION, eligible = true, costUnits = 1, isOptional = true),
+                OffscreenPassRequest(
+                    OffscreenPassKind.SKY_GGX_PREFILTER,
+                    eligible = true,
+                    costUnits = 2,
+                    missingOrInvalidTarget = true,
+                    isOptional = false,
+                ),
+            ),
+        )
+        assertEquals(setOf(OffscreenPassKind.SKY_GGX_PREFILTER), withMandatoryBootstrap.executedPasses)
+        assertTrue(withMandatoryBootstrap.isDeferred(OffscreenPassKind.WATER_REFRACTION))
+    }
+
+    @Test
+    fun localProbeSchedulerPeekPendingWorkDistinguishesCaptureAndPrefilterWithoutMutatingState() {
+        val scheduler = LocalProbeCaptureScheduler<String>(prefilterMipLevels = 3)
+        // Before any step: initial capture needed -> CAPTURE_FACE, and state remains IDLE.
+        assertEquals(
+            LocalProbeCaptureScheduler.PendingWork.CAPTURE_FACE,
+            scheduler.peekPendingWork(
+                probeLocalId = 42L,
+                isDynamic = false,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+        assertEquals(LocalProbeCaptureScheduler.StagingPhase.IDLE, scheduler.stagingPhase)
+
+        // Advance through all 6 faces to enter PREFILTERING phase.
+        for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+            val action = scheduler.step(
+                probeLocalId = 42L,
+                isDynamic = false,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            )
+            assertTrue(action is LocalProbeCaptureScheduler.StepAction.CaptureFace)
+            val _ = scheduler.onFaceRendered(42L, face, promotedTexture = null)
+        }
+        assertEquals(LocalProbeCaptureScheduler.StagingPhase.PREFILTERING, scheduler.stagingPhase)
+
+        // Now peekPendingWork must report PREFILTER_MIP (2-unit cost) while willCaptureFace is false.
+        assertEquals(
+            LocalProbeCaptureScheduler.PendingWork.PREFILTER_MIP,
+            scheduler.peekPendingWork(
+                probeLocalId = 42L,
+                isDynamic = false,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+        assertFalse(
+            scheduler.willCaptureFace(
+                probeLocalId = 42L,
+                isDynamic = false,
+                structuralVersion = 1L,
+                moderateLoad = false,
+                allowCapture = true,
+                allowDynamicRecapture = true,
+            ),
+        )
+        // Confirm peekPendingWork did not advance nextPrefilterMipLevel.
+        assertEquals(0, scheduler.nextPrefilterMipLevel)
+    }
+}

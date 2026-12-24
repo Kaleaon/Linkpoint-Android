@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -314,12 +315,11 @@ fun AltMonitorSheetContent(
                 .padding(bottom = density.listSpacing)
                 .testTag("alt_monitor_action_bar"),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Text(
                     text = "${selectedAlt.profile.residentName} · ${selectedAlt.gridLabel}",
@@ -328,9 +328,14 @@ fun AltMonitorSheetContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .testTag("alt_monitor_selected_label"),
                 )
+                ThemedFlowActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = density.compactSpacing,
+                    verticalSpacing = density.compactSpacing,
+                ) {
                 ThemedButton(
                     onClick = { onPromoteTo3d(selectedAlt.profile) },
                     variant = ThemedButtonVariant.PRIMARY,
@@ -343,6 +348,7 @@ fun AltMonitorSheetContent(
                         text = stringResource(R.string.alt_monitor_promote_to_3d),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 ThemedButton(
@@ -357,7 +363,9 @@ fun AltMonitorSheetContent(
                         text = stringResource(R.string.alt_monitor_disconnect),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                }
                 }
             }
         }
@@ -495,17 +503,6 @@ fun AltMonitorSheetContent(
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    accessibilityLabel = if (replyPeerId != null) {
-                        stringResource(
-                            R.string.alt_monitor_reply_placeholder,
-                            LocaleFormatters.isolateBidi(selectedAlt.profile.residentName),
-                        )
-                    } else {
-                        stringResource(
-                            R.string.alt_monitor_reply_no_thread,
-                            LocaleFormatters.isolateBidi(selectedAlt.profile.residentName),
                         )
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -691,9 +688,9 @@ private fun InventoryOfferInboxCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = density.compactSpacing,
+                    verticalSpacing = density.compactSpacing,
                 ) {
                     ThemedButton(
                         onClick = onAccept,
