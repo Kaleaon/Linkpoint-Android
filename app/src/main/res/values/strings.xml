@@ -316,6 +316,10 @@
         <item quantity="other">%1$d temporary</item>
     </plurals>
     <string name="blacklist_type_all">All types</string>
+    <string name="block_keypad_bounds_max_error">Value cannot exceed %1$s</string>
+    <string name="block_keypad_bounds_min_error">Value must be at least %1$s</string>
+    <string name="block_keypad_bounds_range_error">Enter a value between %1$s and %2$s</string>
+    <string name="block_keypad_clear_value_cd">Clear value</string>
     <string name="bom_layer_action_layer">Layer</string>
     <string name="bom_layer_action_swap">Swap</string>
     <string name="bom_layer_active_stacks">Active Wearable Stacks (%1$d)</string>
@@ -868,6 +872,11 @@
     <string name="commerce_linden_payment_error_object_not_payable">This object has disabled all L$ payment options.</string>
     <string name="commerce_linden_payment_error_rejected_locally">Payment rejected locally.</string>
     <string name="commerce_linden_payment_error_self_transfer">You cannot send L$ to yourself.</string>
+    <string name="commerce_linden_payment_keypad_balance_subtitle">Available balance: %1$s</string>
+    <string name="commerce_linden_payment_keypad_subtitle">Enter an amount in Linden Dollars</string>
+    <string name="commerce_linden_payment_keypad_tap_hint">Tap to open L$ keypad</string>
+    <string name="commerce_linden_payment_keypad_title">Custom L$ Amount</string>
+    <string name="commerce_linden_payment_keypad_trigger_cd">Open L$ amount keypad</string>
     <string name="commerce_linden_payment_modal_asset">Asset</string>
     <string name="commerce_linden_payment_modal_asset_type">Asset Type</string>
     <string name="commerce_linden_payment_modal_asset_types">Asset Types</string>
@@ -2058,6 +2067,21 @@
     <string name="enum_parcel_admin_tab_objects">Objects</string>
     <string name="enum_parcel_admin_tab_permissions">Options</string>
     <string name="enum_parcel_admin_tab_terraform">Terraform</string>
+    <string name="enum_parcel_category_adult">Adult</string>
+    <string name="enum_parcel_category_arts">Arts &amp; Culture</string>
+    <string name="enum_parcel_category_business">Business</string>
+    <string name="enum_parcel_category_educational">Educational</string>
+    <string name="enum_parcel_category_gaming">Gaming</string>
+    <string name="enum_parcel_category_hangout">Hangout</string>
+    <string name="enum_parcel_category_linden">Linden Location</string>
+    <string name="enum_parcel_category_newcomer">Newcomer Friendly</string>
+    <string name="enum_parcel_category_none">None</string>
+    <string name="enum_parcel_category_other">Other</string>
+    <string name="enum_parcel_category_park">Parks &amp; Nature</string>
+    <string name="enum_parcel_category_rental">Rental</string>
+    <string name="enum_parcel_category_residential">Residential</string>
+    <string name="enum_parcel_category_shopping">Shopping</string>
+    <string name="enum_parcel_category_stage">Stage</string>
     <string name="enum_photo_look_filter_arctic_frost">Arctic Frost</string>
     <string name="enum_photo_look_filter_cyber_neon">Cyber Neon</string>
     <string name="enum_photo_look_filter_golden_film">Golden Film</string>
@@ -5472,10 +5496,12 @@
     <string name="settings_cache_shared_appsearch_index_label">Legacy Search Index</string>
     <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
     <string name="settings_cache_shared_build_studio_projects_label">Build Studio Projects</string>
+    <string name="settings_cache_shared_bulk_upload_spool_label">Bulk Upload Staging</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
     <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
+    <string name="settings_cache_shared_inbound_shares_label">Inbound Shared Images</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Offline inventory snapshots</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notecard Drafts</string>
@@ -5494,6 +5520,7 @@
     <string name="settings_cache_shared_ui_sounds_label">UI Sound Cache</string>
     <string name="settings_cache_shared_unknown_contributor_label">Other App Storage</string>
     <string name="settings_cache_shared_update_apks_label">App Update Packages</string>
+    <string name="settings_cache_shared_video_clip_temp_label">Temporary Video Clips</string>
     <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -8666,6 +8693,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_chat_history_recalling">Recalling sent message</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s is typing…</string>
+    <plurals name="social_chat_landmark_avatars">
+        <item quantity="one">%1$d avatar</item>
+        <item quantity="other">%1$d avatars</item>
+    </plurals>
     <string name="social_chat_landmark_save">Save</string>
     <string name="social_chat_landmark_saved">Saved</string>
     <string name="social_chat_landmark_view_map">View on Map</string>
@@ -10222,7 +10253,16 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="transactions_approx_usd_format">≈ $%1$s USD (est.)</string>
     <string name="transactions_budget_over_pill">Over cap +%1$s</string>
     <string name="transactions_buy_linden">Buy L$</string>
+    <string name="transactions_buy_linden_custom_caption">Open keypad to enter any L$ amount</string>
+    <string name="transactions_buy_linden_custom_option">Custom L$ Amount</string>
+    <string name="transactions_buy_linden_handoff_note">Checkout opens in your browser on Second Life’s official LindeX page.</string>
+    <string name="transactions_buy_linden_keypad_subtitle">Enter custom L$ amount for LindeX checkout</string>
+    <string name="transactions_buy_linden_open_lindex">Open LindeX</string>
+    <string name="transactions_buy_linden_package_caption">Quick LindeX package</string>
+    <string name="transactions_buy_linden_subtitle">Select a LindeX package or enter a custom L$ amount before opening web checkout.</string>
+    <string name="transactions_buy_linden_title">Buy Linden Dollars</string>
     <string name="transactions_buy_lindex_error">Could not open LindeX billing page.</string>
+    <string name="transactions_buy_lindex_launched">Opening LindeX checkout for %1$s</string>
     <string name="transactions_clear_history">Clear History</string>
     <string name="transactions_clear_history_confirm">Clear</string>
     <string name="transactions_clear_history_done">Local L$ ledger cleared.</string>
@@ -11295,6 +11335,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnect to a region before rezzing a studio plan.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">This studio plan contains no prims to rez.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">Linkset prim count (%1$d) exceeds the maximum allowed (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Rezzing objects is currently restricted by RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Target budget: %1$d LI (remaining: %2$d LI)</string>
@@ -12881,6 +12922,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_jump_go">Jump</string>
     <string name="world_map_jump_grid_x">Grid X (0–65535)</string>
     <string name="world_map_jump_grid_y">Grid Y (0–65535)</string>
+    <string name="world_map_jump_to_coordinates">Jump to coordinates &lt;%1$d, %2$d, %3$d&gt;</string>
+    <string name="world_map_jump_to_coordinates_current_region">Current region · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">Selected region · %1$s</string>
     <string name="world_map_landmark_create_failed">Could not create landmark</string>
     <string name="world_map_landmark_created_inventory">Landmark created in Inventory</string>
     <string name="world_map_landmark_saved_pinned">Landmark saved and pinned to Favorites</string>
