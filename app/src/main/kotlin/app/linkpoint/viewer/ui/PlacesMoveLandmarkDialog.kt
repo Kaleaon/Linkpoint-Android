@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +22,7 @@ import app.linkpoint.core.model.LandmarkFolderTree
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -61,9 +60,7 @@ internal fun PlacesMoveLandmarkDialog(
         },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             for (folder in destinationFolders) {
@@ -89,7 +86,7 @@ internal fun PlacesMoveLandmarkDialog(
                     enabled = isConnected && !isCurrent,
                     shape = LocalLinkpointLook.current.tileShape,
                     color = if (isCurrent) cs.surfaceContainerHigh else cs.surfaceContainerLow,
-                    border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.5f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -98,7 +95,7 @@ internal fun PlacesMoveLandmarkDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = (12 + folder.depth * 14).dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                            .padding(start = (12 + folder.depth * 14).dp, end = LocalLinkpointDensity.current.screenPadding, top = LocalLinkpointDensity.current.rowVerticalPadding, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {

@@ -52,8 +52,8 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -296,7 +296,7 @@ internal fun NotecardReaderBottomSheet(
                         LinkpointLoadingState(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 24.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
                             layout = LinkpointLoadingLayout.Block,
                             label = stringResource(R.string.notecard_loading),
                         )
@@ -389,14 +389,9 @@ internal fun NotecardReaderBottomSheet(
                                     )
                                 }
 
-                                val attachmentSpacing = if (look.look.card == CardStyle.QUIET) {
-                                    look.look.gap
-                                } else {
-                                    look.listSpacing
-                                }
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(attachmentSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                                 ) {
                                     embeddedItems.forEachIndexed { index, item ->
                                         val copyState = itemCopyStates[item.itemId] ?: NotecardAttachmentCopyState.Idle

@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
@@ -188,8 +189,8 @@ internal fun InventoryAssetPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -350,14 +351,14 @@ internal fun InventoryAssetPickerSheet(
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLow,
                     shape = MaterialTheme.shapes.small,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = stringResource(R.string.world_build_studio_picker_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     )
                 }
             } else {
@@ -372,7 +373,7 @@ internal fun InventoryAssetPickerSheet(
                         ThemedSurface(
                             containerColor = cs.surfaceContainerLow,
                             shape = MaterialTheme.shapes.small,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f)),
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -382,7 +383,7 @@ internal fun InventoryAssetPickerSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
@@ -410,7 +411,7 @@ internal fun InventoryAssetPickerSheet(
                             ThemedSurface(
                                 containerColor = cs.surfaceContainerHigh,
                                 shape = MaterialTheme.shapes.small,
-                                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
+                                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
@@ -423,7 +424,7 @@ internal fun InventoryAssetPickerSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {

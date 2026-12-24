@@ -24,6 +24,7 @@ import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -111,6 +112,7 @@ internal fun GroupsListAndNoticesView(
                 )
             }
             item(key = "groups_search_and_sort") {
+                val look = LocalLinkpointLook.current
                 GroupSearchAndSortControls(
                     query = groupSearchQuery,
                     onQueryChange = { onGroupSearchQueryChange(it) },
@@ -118,6 +120,11 @@ internal fun GroupsListAndNoticesView(
                     onSortModeChange = { onGroupSortModeChange(it) },
                     worldInput = host.worldInput,
                     testTagPrefix = "groups",
+                    modifier = if (look.cardStackSpacing == 0.dp) {
+                        Modifier.padding(vertical = look.listSpacing)
+                    } else {
+                        Modifier
+                    },
                 )
             }
             if (filteredGroups.isEmpty()) {
@@ -198,7 +205,7 @@ internal fun GroupsListAndNoticesView(
                     stringResource(R.string.social_info_no_group_notices_received_during),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 )
             }
         } else {

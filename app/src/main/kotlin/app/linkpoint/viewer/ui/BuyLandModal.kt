@@ -53,6 +53,7 @@ import app.linkpoint.core.model.ParcelPurchaseValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
@@ -285,7 +286,7 @@ fun EstateCovenantViewer(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLowest,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 2.dp)
@@ -294,7 +295,7 @@ fun EstateCovenantViewer(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(LocalLinkpointDensity.current.sectionSpacing),
                         contentAlignment = Alignment.Center,
                     ) {
                         LinkpointLoadingState(
@@ -341,7 +342,7 @@ fun EstateCovenantViewer(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLowest,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 84.dp, max = maxHeight)
@@ -356,7 +357,7 @@ fun EstateCovenantViewer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(12.dp),
+                            .padding(LocalLinkpointDensity.current.cardPadding),
                     )
                 }
             }
@@ -474,7 +475,7 @@ fun BuyLandModal(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.medium,
                     containerColor = cs.surfaceContainerLow,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -784,7 +785,7 @@ private fun OwnershipTogglePill(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         contentAlignment = Alignment.Center,
     ) {
         Text(

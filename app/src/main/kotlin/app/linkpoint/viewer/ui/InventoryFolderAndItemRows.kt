@@ -22,11 +22,13 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -96,7 +98,7 @@ internal fun FolderRow(
             isPipBoyInverted = isPipBoyInverted,
             busy = busy,
             onOpenActions = onOpenActions,
-            modifier = rowInteractionModifier,
+            modifier = rowInteractionModifier.defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET),
         )
         return
     }
@@ -367,7 +369,7 @@ internal fun ItemRow(
             isPipBoyInverted = isPipBoyInverted,
             busy = busy,
             onOpenActions = onOpenActions,
-            modifier = itemRowModifier,
+            modifier = itemRowModifier.defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET),
         )
         return
     }
@@ -428,7 +430,7 @@ internal fun ItemRow(
                                 text = stringResource(R.string.social_info_attached_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 2.dp),
                             )
                         }
                     }

@@ -76,6 +76,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -86,10 +87,10 @@ import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 
 /**
- * WCAG 2.2 SC 2.5.8 minimum pointer target size (24dp x 24dp) for compact desktop chrome controls
- * (top menu bar headers, telemetry triggers, and taskbar buttons).
+ * Android minimum touch target size (48dp x 48dp) for desktop chrome controls
+ * (top menu bar headers, telemetry triggers, inline chat input/submit, and taskbar buttons).
  */
-internal val DESKTOP_MIN_TARGET_SIZE: Dp = 24.dp
+internal val DESKTOP_MIN_TARGET_SIZE: Dp = 48.dp
 
 /**
  * Contrast-verified foreground colors for persistent desktop bars ([app.linkpoint.viewer.ui.DesktopMenuBar]
@@ -348,7 +349,8 @@ internal fun DesktopMenuBarTrigger(
     minWidth: Dp = DESKTOP_MIN_TARGET_SIZE,
     minHeight: Dp = DESKTOP_MIN_TARGET_SIZE,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     containerColor: Color = if (expanded) {
         MaterialTheme.colorScheme.primaryContainer
@@ -406,9 +408,12 @@ internal fun DesktopMenuBarTrigger(
         )
     }
 
+    val effectiveMinWidth = maxOf(minWidth, DESKTOP_MIN_TARGET_SIZE)
+    val effectiveMinHeight = maxOf(minHeight, DESKTOP_MIN_TARGET_SIZE)
+
     ThemedSurface(
         modifier = modifier
-            .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
+            .defaultMinSize(minWidth = effectiveMinWidth, minHeight = effectiveMinHeight)
             .then(frameModifier)
             .then(
                 if (focusRequester != null) {
@@ -470,11 +475,13 @@ internal fun DesktopMenuBarTrigger(
 
 /**
  * Resolves the clip and focus-ring shape for [DesktopDropdownMenuItemRow] from [look].
- * Collapses sharp [CardStyle.BEVEL] looks (such as Win95 and Winamp Classic) to [RectangleShape].
+ * Collapses sharp [CardStyle.BEVEL] looks (such as Win95 and Winamp Classic) to [RectangleShape]
+ * and resolves [CardStyle.CHAMFER] looks (such as Cyberpunk and Stargate) to [CutCornerShape].
  */
 internal fun resolveDesktopDropdownMenuItemShape(look: ResolvedLook): Shape = LookResolver.resolveDesktopCornerShape(
     radius = look.desktopAdaptation.menuBar.dropdownRadius,
     forceSharp = LookResolver.isSharpBevel(look),
+    isChamfer = look.look.card == CardStyle.CHAMFER,
 )
 
 /**
@@ -548,7 +555,7 @@ internal fun DesktopDropdownMenuItemRow(
             )
             .then(interactiveModifier)
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
@@ -595,7 +602,7 @@ internal fun DesktopDropdownMenuItemRow(
 }
 
 /**
- * Compact top-bar telemetry button enforcing >= 24dp x 24dp pointer target size (WCAG 2.2 SC 2.5.8)
+ * Top-bar telemetry button enforcing >= 48dp x 48dp touch target size
  * with explicit [Role.Button] semantics and inset focus ring (WCAG 2.2 SC 2.4.7).
  */
 @Composable
@@ -603,7 +610,8 @@ internal fun DesktopStatusActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -647,7 +655,8 @@ internal fun DesktopInlineChatInput(
     height: Dp,
     modifier: Modifier = Modifier,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     frameModifier: Modifier? = null,
     submitFrameModifier: Modifier = Modifier,
@@ -668,6 +677,19 @@ internal fun DesktopInlineChatInput(
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL) && !useFrostedGlass
+    val sayAquaGelStyle = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        resolveDesktopChatSayAquaGelStyle(
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+        )
+    } else {
+        null
+    }
+    val sayPillShape = if (sayAquaGelStyle != null) {
+        RoundedCornerShape(sayAquaGelStyle.cornerRadius)
+    } else {
+        shape
+    }
     val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
     val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
     val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
@@ -702,33 +724,21 @@ internal fun DesktopInlineChatInput(
         paletteOverlayBlendMode = overlayBlendMode,
     )
 
+    val effectiveHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
+
     ThemedSurface(
         modifier = modifier
             .widthIn(min = minWidth, max = maxWidth)
-            .heightIn(min = height)
+            .heightIn(min = effectiveHeight)
             .height(IntrinsicSize.Min)
-            .then(
-                when {
-                    frameModifier != null -> frameModifier
-
-                    useFrostedGlass -> Modifier.themedLiquidGlass(
-                        cornerRadius = 999.dp,
-                        alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
-                        tintOverride = cs.surface,
-                        rimWidth = look.controlBorderWidth,
-                    )
-
-                    else -> Modifier
-                },
-            )
+            .then(frameModifier ?: Modifier)
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
         shape = shape,
-        containerColor = if (useFrostedGlass) Color.Transparent else cs.surface,
+        containerColor = if (useFrostedGlass) cs.surface.copy(alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA) else cs.surface,
         contentColor = resolvedTextColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass) null else look.borderStroke(cs.outlineVariant),
+        border = if (hasCustomFrameModifier || isSharpBevel) null else look.borderStroke(cs.outlineVariant),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -739,62 +749,79 @@ internal fun DesktopInlineChatInput(
             modifier = Modifier.height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                interactionSource = inputInteractionSource,
+                textStyle = MaterialTheme.typography.labelSmall.copy(color = resolvedTextColor),
+                cursorBrush = SolidColor(cs.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSubmit() }),
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = effectiveHeight)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.shell_desktop_nearby_chat_placeholder),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = resolvedPlaceholderColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
                 modifier = Modifier
                     .weight(1f)
+                    .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveHeight)
                     .fillMaxHeight()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (value.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.shell_desktop_nearby_chat_placeholder),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = resolvedPlaceholderColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = true,
-                    interactionSource = inputInteractionSource,
-                    textStyle = MaterialTheme.typography.labelSmall.copy(color = resolvedTextColor),
-                    cursorBrush = SolidColor(cs.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { onSubmit() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics {
-                            contentDescription = chatInputLabel
+                    .semantics {
+                        contentDescription = chatInputLabel
+                    }
+                    .onFocusChanged { focusState ->
+                        onFocusChanged(focusState.isFocused)
+                    }
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type == KeyEventType.KeyDown &&
+                            (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
+                        ) {
+                            onSubmit()
+                            true
+                        } else {
+                            false
                         }
-                        .onFocusChanged { focusState ->
-                            onFocusChanged(focusState.isFocused)
-                        }
-                        .onPreviewKeyEvent { keyEvent ->
-                            if (keyEvent.type == KeyEventType.KeyDown &&
-                                (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-                            ) {
-                                onSubmit()
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                        .testTag("desktop_taskbar_chat_input"),
-                )
-            }
+                    }
+                    .testTag("desktop_taskbar_chat_input"),
+            )
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
+                    .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveHeight)
                     .fillMaxHeight()
-                    .background(cs.primary)
+                    .then(
+                        if (sayAquaGelStyle != null) {
+                            Modifier
+                                .clip(sayPillShape)
+                                .macAquaGel(
+                                    base = sayAquaGelStyle.base,
+                                    highlight = sayAquaGelStyle.highlight,
+                                    cornerRadius = sayAquaGelStyle.cornerRadius,
+                                )
+                        } else {
+                            Modifier.background(cs.primary)
+                        },
+                    )
                     .then(submitFrameModifier)
                     .semantics {
                         contentDescription = sayButtonDescription
                     }
-                    .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = shape)
+                    .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
                         interactionSource = sayInteractionSource,
                         indication = LocalIndication.current,
@@ -802,7 +829,7 @@ internal fun DesktopInlineChatInput(
                         sound = submitSound,
                         onClick = onSubmit,
                     )
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
                     .testTag("desktop_taskbar_chat_say"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -810,7 +837,7 @@ internal fun DesktopInlineChatInput(
                     text = stringResource(R.string.shell_desktop_say_button),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = cs.onPrimary,
+                    color = sayAquaGelStyle?.contentColor ?: cs.onPrimary,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -850,7 +877,8 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
  * [CardStyle.CHAMFER] layouts use [CutCornerShape] (`2.dp`);
  * sharp [CardStyle.BOX], [CardStyle.FLAT], [CardStyle.BEVEL], and [CardStyle.RULE] layouts (such
  * as Brutalist, Terminal, Metro, Win95, and Art Deco) use [RectangleShape] to preserve their 0dp
- * sharp grid; other layouts use [CircleShape].
+ * sharp grid; sharp [CardStyle.QUIET] layouts (Press) use [RoundedCornerShape] (`2.dp`) to match
+ * their micro-radius controls; other layouts use [CircleShape].
  */
 internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
     look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
@@ -861,8 +889,28 @@ internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape
                 (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT || look.look.card == CardStyle.RULE)
             ) -> RectangleShape
 
+    look.cornerProfile == CornerProfile.SHARP && look.look.card == CardStyle.QUIET -> RoundedCornerShape(2.dp)
+
     else -> CircleShape
 }
+
+/**
+ * Pure, JVM-testable resolver for the Mac OS Aqua desktop taskbar SAY pill button.
+ * Delegates to [resolveMacAquaGelStyle] so highlight alpha is attenuated against
+ * [macAquaGelSpecularPeak] to maintain WCAG 2.2 AA (`>= 4.5:1`) label contrast.
+ */
+internal fun resolveDesktopChatSayAquaGelStyle(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+): MacAquaGelStyle = resolveMacAquaGelStyle(
+    containerColor = colorScheme.primary,
+    primary = colorScheme.primary,
+    scrim = colorScheme.scrim,
+    specularHighlight = specularHighlight,
+    foreground = colorScheme.onPrimary,
+    alternateForeground = colorScheme.onSurface,
+    cornerRadius = 999.dp,
+)
 
 internal data class MacAquaControlGelColors(
     val base: Color,
@@ -872,34 +920,27 @@ internal data class MacAquaControlGelColors(
 
 /**
  * Pure, JVM-testable resolver for Mac OS Aqua liquid-gel active taskbar controls.
- * Grounds light containers with a 16% primary blend (matching `MacAquaShell`) and guarantees
- * WCAG 2.2 AA (`>= 4.5:1`) contrast for label and indicator content.
+ * Delegates to [resolveMacAquaGelStyle] so light containers are grounded and specular highlight
+ * alpha is attenuated against [macAquaGelSpecularPeak] to guarantee WCAG 2.2 AA (`>= 4.5:1`)
+ * contrast for label and indicator content.
  */
 internal fun resolveMacAquaControlGelColors(
     colorScheme: ColorScheme,
     specularHighlight: Color,
 ): MacAquaControlGelColors {
-    val isLightContainer = ColorContrast.relativeLuminance(colorScheme.primaryContainer) >= 0.45
-    val groundedBase = if (isLightContainer) {
-        ColorContrast.blend(colorScheme.primaryContainer, colorScheme.primary, 0.16f)
-    } else {
-        colorScheme.primaryContainer
-    }
-    val adjustedHighlight = if (isLightContainer) {
-        specularHighlight.copy(alpha = 0.50f)
-    } else {
-        specularHighlight
-    }
-    val contentColor = ColorContrast.bestOnColor(
-        container = groundedBase,
-        preferred = colorScheme.onPrimaryContainer,
-        alternate = colorScheme.onPrimary,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+    val gel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primaryContainer,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = colorScheme.onPrimaryContainer,
+        alternateForeground = colorScheme.onPrimary,
+        cornerRadius = 999.dp,
     )
     return MacAquaControlGelColors(
-        base = groundedBase,
-        highlight = adjustedHighlight,
-        contentColor = contentColor,
+        base = gel.base,
+        highlight = gel.highlight,
+        contentColor = requireNotNull(gel.contentColor),
     )
 }
 
@@ -964,7 +1005,7 @@ internal fun resolveDesktopTaskbarControlBorderColors(
         isActive -> colorScheme.primary
 
         isMinimized -> ColorContrast.compositeOver(
-            foreground = colorScheme.outlineVariant.copy(alpha = 0.6f),
+            foreground = colorScheme.outlineVariant.copy(alpha = 0.6f), // guardrail-allow-contrast-clamped-border: ensureMinContrastAgainstBoth
             background = taskbarBackdrop.copy(alpha = 1f),
         )
 
@@ -1049,9 +1090,10 @@ internal fun DesktopTaskbarWindowPill(
     isMinimized: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 26.dp,
+    height: Dp = DESKTOP_MIN_TARGET_SIZE,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     frameModifier: Modifier? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
@@ -1097,7 +1139,8 @@ internal fun DesktopTaskbarWindowPill(
         else -> ColorContrast.LIQUID_GLASS_CARD_ALPHA
     }
     val pillContainerColor = when {
-        useAquaGel || useFrostedGlass -> Color.Transparent
+        useAquaGel -> Color.Transparent
+        useFrostedGlass -> basePillColor.copy(alpha = frostedAlpha)
         else -> basePillColor
     }
     val preferredContentColor = when {
@@ -1132,10 +1175,12 @@ internal fun DesktopTaskbarWindowPill(
         else -> stringResource(R.string.shell_desktop_window_state_open)
     }
 
+    val effectiveTargetHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
+
     ThemedSurface(
         modifier = modifier
-            .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
-            .heightIn(min = height)
+            .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveTargetHeight)
+            .heightIn(min = effectiveTargetHeight)
             .clip(shape)
             .then(
                 when {
@@ -1145,16 +1190,6 @@ internal fun DesktopTaskbarWindowPill(
                         base = aquaGel.base,
                         highlight = aquaGel.highlight,
                         cornerRadius = 999.dp,
-                    )
-
-                    useFrostedGlass -> Modifier.themedLiquidGlass(
-                        cornerRadius = 999.dp,
-                        alpha = frostedAlpha,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-                        borderColor = pillBorderColor,
-                        tintOverride = basePillColor,
-                        isLightOverride = pillIsLight,
-                        rimWidth = pillBorderWidth,
                     )
 
                     else -> Modifier
@@ -1176,7 +1211,7 @@ internal fun DesktopTaskbarWindowPill(
         shape = shape,
         containerColor = pillContainerColor,
         contentColor = pillContentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass || pillBorderWidth <= 0.dp) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || pillBorderWidth <= 0.dp) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -1184,9 +1219,9 @@ internal fun DesktopTaskbarWindowPill(
         bevelRaised = !isFocused,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(compactGap),
+            horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
         ) {
             when {
                 isFocused -> {
@@ -1236,9 +1271,10 @@ internal fun DesktopTaskbarToggleButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 26.dp,
+    height: Dp = DESKTOP_MIN_TARGET_SIZE,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
-        LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
+        isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
     ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
     activeIndicatorTestTag: String? = null,
@@ -1282,7 +1318,8 @@ internal fun DesktopTaskbarToggleButton(
         ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA
     }
     val containerColor = when {
-        useAquaGel || useFrostedGlass -> Color.Transparent
+        useAquaGel -> Color.Transparent
+        useFrostedGlass -> baseContainerColor.copy(alpha = frostedAlpha)
         else -> baseContainerColor
     }
     val preferredContentColor = if (active) cs.onPrimaryContainer else cs.onSurface
@@ -1307,10 +1344,12 @@ internal fun DesktopTaskbarToggleButton(
     )
     val borderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = active)
 
+    val effectiveTargetHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
+
     ThemedSurface(
         modifier = modifier
-            .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
-            .heightIn(min = height)
+            .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveTargetHeight)
+            .heightIn(min = effectiveTargetHeight)
             .clip(shape)
             .then(
                 when {
@@ -1320,16 +1359,6 @@ internal fun DesktopTaskbarToggleButton(
                         base = aquaGel.base,
                         highlight = aquaGel.highlight,
                         cornerRadius = 999.dp,
-                    )
-
-                    useFrostedGlass -> Modifier.themedLiquidGlass(
-                        cornerRadius = 999.dp,
-                        alpha = frostedAlpha,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
-                        borderColor = borderColor,
-                        tintOverride = baseContainerColor,
-                        isLightOverride = toggleIsLight,
-                        rimWidth = borderWidth,
                     )
 
                     else -> Modifier
@@ -1352,7 +1381,7 @@ internal fun DesktopTaskbarToggleButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || useFrostedGlass || borderWidth <= 0.dp) null else look.borderStroke(borderColor, width = borderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || borderWidth <= 0.dp) null else look.borderStroke(borderColor, width = borderWidth),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -1362,7 +1391,7 @@ internal fun DesktopTaskbarToggleButton(
         Row(
             modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(compactGap),
+            horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
         ) {
             if (active) {
                 Icon(

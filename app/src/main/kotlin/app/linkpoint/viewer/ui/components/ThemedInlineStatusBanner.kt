@@ -74,7 +74,7 @@ fun ThemedInlineStatusBanner(
 
         StatusBadgeTone.NEUTRAL -> Triple(
             cs.surfaceContainerLow,
-            cs.outlineVariant.copy(alpha = 0.7f),
+            cs.outlineVariant,
             cs.onSurfaceVariant,
         )
     }
@@ -101,7 +101,7 @@ fun ThemedInlineStatusBanner(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = verticalPad),
+                .padding(horizontal = look.densityTokens.screenPadding, vertical = verticalPad),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(

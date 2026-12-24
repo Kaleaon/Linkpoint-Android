@@ -35,6 +35,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
@@ -102,7 +103,7 @@ internal fun ContextualFireButton(
         border = if (look.look.card == CardStyle.TONAL) {
             null
         } else {
-            look.borderStroke(cs.primary, width = 2.dp)
+            look.borderStroke(cs.primary, width = look.emphasisBorderWidth())
         },
         tonalElevation = look.cardTonalElevation,
         shadowElevation = look.cardShadowElevation,
@@ -111,7 +112,7 @@ internal fun ContextualFireButton(
             .testTag("world_fire_button"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

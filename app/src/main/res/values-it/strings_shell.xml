@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">Cancella temporanei</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">Ripristinare %1$d elemento nascosto temporaneamente? Puoi annullare subito dopo.</item>
+        <item quantity="many">Ripristinare %1$d elementi nascosti temporaneamente? Puoi annullare subito dopo.</item>
+        <item quantity="other">Ripristinare %1$d elementi nascosti temporaneamente? Puoi annullare subito dopo.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">Cancellare i nascondimenti temporanei?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">%1$d nascondimento temporaneo cancellato</item>
+        <item quantity="many">%1$d nascondimenti temporanei cancellati</item>
+        <item quantity="other">%1$d nascondimenti temporanei cancellati</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">Copia UUID di %1$s</string>
     <string name="blacklist_empty">Nessun oggetto, avatar o risorsa nella lista nera.</string>
     <string name="blacklist_empty_filtered">Nessuna voce nella lista nera corrisponde al filtro attuale.</string>
     <string name="blacklist_filter_all">Tutti</string>
@@ -8,6 +20,9 @@
     <string name="blacklist_filter_temporary">Temporanei</string>
     <string name="blacklist_play_sound">Riproduci suono</string>
     <string name="blacklist_restore">Ripristina</string>
+    <string name="blacklist_restore_permanent_confirm_message">Rimuovere %1$s dalla lista nera permanente? Verrà mostrato di nuovo immediatamente.</string>
+    <string name="blacklist_restore_permanent_confirm_title">Ripristinare elemento nella lista nera permanente?</string>
+    <string name="blacklist_restored_snackbar">%1$s ripristinato</string>
     <string name="blacklist_scope_permanent">Permanente</string>
     <string name="blacklist_scope_temporary">Temporaneo</string>
     <string name="blacklist_search_label">Cerca per nome, UUID o regione</string>
@@ -24,6 +39,7 @@
         <item quantity="other">%1$d temporanei</item>
     </plurals>
     <string name="blacklist_type_all">Tutti i tipi</string>
+    <string name="blacklist_unnamed_entry">%1$s senza nome</string>
     <string name="calendar_duration_custom_label">Personalizzato (min)</string>
     <string name="calendar_duration_label">Durata</string>
     <string name="calendar_duration_minutes_chip">%1$d min</string>
@@ -452,11 +468,13 @@
         <item quantity="many">Esportati %1$d prim in .zip LOD + fisica · file: %2$d</item>
         <item quantity="other">Esportati %1$d prim in .zip LOD + fisica · file: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">Esportazione COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s supera il limite di %3$d facce (conteggio facce: %2$d). Scegli Dividi mesh o Rimappa eccesso per esportare.</string>
     <string name="offline_build_collada_face_policy_title">Criterio limite di 8 facce</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + Fisica .zip</string>
     <string name="offline_build_collada_format_single_dae">Singolo .dae</string>
     <string name="offline_build_collada_format_title">Formato</string>
+    <string name="offline_build_collada_inspecting_faces">Controllo limiti di facce dei prim…</string>
     <string name="offline_build_collada_policy_fail">Errore (&gt;8 facce)</string>
     <string name="offline_build_collada_policy_remap">Rimappa eccesso</string>
     <string name="offline_build_collada_policy_split">Dividi mesh</string>
@@ -589,9 +607,16 @@
     <string name="offline_grid_iar_summary">Versione %1$s · Cartelle: %2$s · Elementi: %3$s · Risorse: %4$s</string>
     <string name="offline_grid_iar_working">Lettura archivio .iar…</string>
     <string name="offline_grid_pfs_open_btn">Apri .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">Apri e sostituisci</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">Ripristina e sostituisci</string>
+    <string name="offline_grid_pfs_overwrite_open_message">L\'apertura di un progetto .pfs sostituisce la scena corrente, cancella la cronologia annullamenti e sovrascrive il salvataggio automatico.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">Sostituire la scena corrente?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">Il ripristino dal salvataggio automatico sostituisce la scena corrente, cancella la cronologia annullamenti e sovrascrive le modifiche non salvate.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">Ripristinare il progetto salvato?</string>
     <string name="offline_grid_pfs_recover_btn">Ripristina salvataggio</string>
     <string name="offline_grid_pfs_recovery_available">Rilevato salvataggio automatico o registro annullamenti.</string>
     <string name="offline_grid_pfs_save_btn">Salva .pfs</string>
+    <string name="offline_grid_pfs_working_status">Elaborazione progetto .pfs…</string>
     <string name="offline_hub_accounts_label">Profilo</string>
     <string name="offline_hub_chat_all_channel">Tutti (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Tutti i canali</string>

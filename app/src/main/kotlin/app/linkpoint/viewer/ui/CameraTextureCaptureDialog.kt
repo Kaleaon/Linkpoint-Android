@@ -96,6 +96,7 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1457,7 +1458,7 @@ internal fun CameraColorEyedropperDialog(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.medium,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("camera_eyedropper_readout"),
@@ -1641,7 +1642,7 @@ private fun CameraEyedropperFallbackContent(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("camera_eyedropper_fallback_card"),
@@ -1843,7 +1844,7 @@ internal fun ViewportColorLoupeDialog(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.surfaceContainerHigh,
                 shape = MaterialTheme.shapes.medium,
-                borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("viewport_loupe_readout_bar"),
@@ -2122,7 +2123,7 @@ internal fun BuildStudioPbrScannerCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_scanner_card"),
     ) {
         Column(
@@ -2142,7 +2143,7 @@ internal fun BuildStudioPbrScannerCard(
                     modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_banner"),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(

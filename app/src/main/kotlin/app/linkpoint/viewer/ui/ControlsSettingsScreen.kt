@@ -63,6 +63,7 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -221,7 +222,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     }
 
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val showController = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.CONTROLLER
     val showTuning = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.TUNING
     val showBindings = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.BINDINGS
@@ -234,7 +236,15 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         ) {
             item(key = "controls_section_filter") {
                 ThemedFlowActionRow(
-                    modifier = Modifier.selectableGroup(),
+                    modifier = Modifier
+                        .selectableGroup()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     for (tab in ControlsSectionFilter.entries) {
                         ThemedChip(
@@ -533,7 +543,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 }
             }
 
-            item(key = "controls_bottom_spacer") { Spacer(Modifier.height(24.dp)) }
+            item(key = "controls_bottom_spacer") { Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing)) }
         }
         if (hostSnack == null) {
             LinkpointSnackbarHost(
@@ -813,7 +823,7 @@ private fun BindingRow(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.55f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),

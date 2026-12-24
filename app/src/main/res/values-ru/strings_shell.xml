@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">Очистить временные</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">Восстановить %1$d временно скрытый элемент? Это действие можно сразу отменить.</item>
+        <item quantity="few">Восстановить %1$d временно скрытых элемента? Это действие можно сразу отменить.</item>
+        <item quantity="many">Восстановить %1$d временно скрытых элементов? Это действие можно сразу отменить.</item>
+        <item quantity="other">Восстановить %1$d временно скрытых элементов? Это действие можно сразу отменить.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">Очистить временные скрытия?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">Очищено %1$d временное скрытие</item>
+        <item quantity="few">Очищено %1$d временных скрытия</item>
+        <item quantity="many">Очищено %1$d временных скрытий</item>
+        <item quantity="other">Очищено %1$d временных скрытий</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">Копировать UUID для %1$s</string>
     <string name="blacklist_empty">В чёрном списке нет объектов, аватаров или ресурсов.</string>
     <string name="blacklist_empty_filtered">Нет записей в чёрном списке, соответствующих фильтру.</string>
     <string name="blacklist_filter_all">Все</string>
@@ -8,6 +22,9 @@
     <string name="blacklist_filter_temporary">Временные</string>
     <string name="blacklist_play_sound">Воспроизвести звук</string>
     <string name="blacklist_restore">Восстановить</string>
+    <string name="blacklist_restore_permanent_confirm_message">Удалить %1$s из постоянного чёрного списка? Элемент снова отобразится сразу.</string>
+    <string name="blacklist_restore_permanent_confirm_title">Восстановить элемент из постоянного чёрного списка?</string>
+    <string name="blacklist_restored_snackbar">Восстановлено: %1$s</string>
     <string name="blacklist_scope_permanent">Постоянно</string>
     <string name="blacklist_scope_temporary">Временно</string>
     <string name="blacklist_search_label">Поиск по имени, UUID или региону</string>
@@ -26,6 +43,7 @@
         <item quantity="other">%1$d временных</item>
     </plurals>
     <string name="blacklist_type_all">Все типы</string>
+    <string name="blacklist_unnamed_entry">%1$s без названия</string>
     <string name="calendar_duration_custom_label">Своё (мин)</string>
     <string name="calendar_duration_label">Длительность</string>
     <string name="calendar_duration_minutes_chip">%1$d мин</string>
@@ -462,11 +480,13 @@
         <item quantity="many">Экспортировано %1$d примов в .zip LOD + физика · файлы: %2$d</item>
         <item quantity="other">Экспортировано %1$d прима в .zip LOD + физика · файлы: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">Экспорт COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s превышает лимит в %3$d граней (число граней: %2$d). Выберите разделение мешей или переназначение избыточных граней для экспорта.</string>
     <string name="offline_build_collada_face_policy_title">Политика лимита 8 граней</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + физика .zip</string>
     <string name="offline_build_collada_format_single_dae">Один файл .dae</string>
     <string name="offline_build_collada_format_title">Формат</string>
+    <string name="offline_build_collada_inspecting_faces">Проверка лимитов граней примов…</string>
     <string name="offline_build_collada_policy_fail">Ошибка (&gt;8 граней)</string>
     <string name="offline_build_collada_policy_remap">Переназначить избыток</string>
     <string name="offline_build_collada_policy_split">Разделить меши</string>
@@ -606,9 +626,16 @@
     <string name="offline_grid_iar_summary">Версия %1$s · Папки: %2$s · Предметы: %3$s · Ассеты: %4$s</string>
     <string name="offline_grid_iar_working">Чтение архива .iar…</string>
     <string name="offline_grid_pfs_open_btn">Открыть .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">Открыть и заменить</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">Восстановить и заменить</string>
+    <string name="offline_grid_pfs_overwrite_open_message">Открытие проекта .pfs заменит текущую сцену, очистит историю отмен и перезапишет автосохранение.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">Заменить текущую сцену?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">Восстановление из автосохранения заменит текущую сцену, очистит историю отмен и перезапишет несохранённые правки.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">Восстановить сохранённый проект?</string>
     <string name="offline_grid_pfs_recover_btn">Восстановить автосохранение</string>
     <string name="offline_grid_pfs_recovery_available">Обнаружено несохранённое автосохранение или журнал отмен.</string>
     <string name="offline_grid_pfs_save_btn">Сохранить .pfs</string>
+    <string name="offline_grid_pfs_working_status">Обработка проекта .pfs…</string>
     <string name="offline_hub_accounts_label">Аккаунт</string>
     <string name="offline_hub_chat_all_channel">Все (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Все каналы</string>

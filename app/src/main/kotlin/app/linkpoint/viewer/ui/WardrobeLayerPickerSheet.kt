@@ -44,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -180,7 +181,7 @@ fun WardrobeLayerPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.86f)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -276,10 +277,10 @@ fun WardrobeLayerPickerSheet(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -349,7 +350,7 @@ fun WardrobeLayerPickerSheet(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 ) {
                     Text(
                         text = stringResource(
@@ -361,13 +362,13 @@ fun WardrobeLayerPickerSheet(
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                     )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentPadding = PaddingValues(bottom = 24.dp),
+                    contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     items(currentCandidates, key = { "pick_${it.item.id}" }) { candidate ->
@@ -396,10 +397,10 @@ private fun WardrobeCandidateRow(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = if (candidate.isAlreadyWorn) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.45f)),
+        border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(

@@ -34,10 +34,13 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.theme.ColorContrast
@@ -77,6 +80,9 @@ internal const val PIP_BOY_OUTGOING_FILL_MIN_SEPARATION: Double = 1.20
 
 /** Preferred luminance separation ratio for live outgoing Pip-Boy terminal log row fills against background. */
 internal const val PIP_BOY_OUTGOING_LIVE_FILL_MIN_SEPARATION: Double = 1.28
+
+/** Shared Android accessibility minimum touch-target size enforced across Pip-Boy interactive controls and rows. */
+internal val PIP_BOY_MIN_TOUCH_TARGET: Dp = 48.dp
 
 /**
  * Luminance-aware, WCAG 2.1 AA contrast-verified runtime chrome tokens shared across Pip-Boy
@@ -782,28 +788,97 @@ internal fun DrawScope.drawPipBoyJoystickReticle(
 }
 
 /**
- * Monospace `>` command prompt prefix used beside Pip-Boy terminal chat inputs.
- * Cleared from TalkBack semantics so screen readers announce only the input label,
- * while optionally exposing [testTagValue] for automated UI assertions.
+ * Renders a purely decorative Pip-Boy terminal glyph (such as `>`, `" "`, or `[::]`)
+ * excluded from TalkBack semantics via [Modifier.clearAndSetSemantics], while optionally
+ * exposing [testTagValue] in the unmerged semantics tree for automated UI assertions.
+ */
+@Composable
+internal fun PipBoyDecorativeGlyph(
+    glyph: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    fontWeight: FontWeight? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    color: Color = MaterialTheme.colorScheme.primary,
+    overflow: TextOverflow = TextOverflow.Clip,
+    testTagValue: String? = null,
+) {
+    Text(
+        text = glyph,
+        style = style,
+        fontWeight = fontWeight,
+        letterSpacing = letterSpacing,
+        color = color,
+        maxLines = 1,
+        overflow = overflow,
+        softWrap = false,
+        modifier = modifier.clearAndSetSemantics {
+            if (testTagValue != null) {
+                testTag = testTagValue
+            }
+        },
+    )
+}
+
+/**
+ * Monospace `>` command prompt prefix used beside Pip-Boy terminal chat inputs, active tabs,
+ * and focused inventory rows. Cleared from TalkBack semantics so screen readers announce only
+ * the control label, while optionally exposing [testTagValue] for automated UI assertions.
  */
 @Composable
 internal fun PipBoyTerminalPromptPrefix(
     modifier: Modifier = Modifier,
+    glyph: String = ">",
+    style: TextStyle = MaterialTheme.typography.bodyMedium.copy(
+        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+        fontWeight = FontWeight.Bold,
+    ),
+    fontWeight: FontWeight? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    color: Color = MaterialTheme.colorScheme.primary,
     testTagValue: String? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    Text(
-        text = ">",
-        style = MaterialTheme.typography.bodyMedium.copy(
-            fontFamily = look.monoFontFamily,
-            fontWeight = FontWeight.Bold,
-        ),
-        color = cs.primary,
-        maxLines = 1,
+    PipBoyDecorativeGlyph(
+        glyph = glyph,
+        modifier = modifier,
+        style = style,
+        fontWeight = fontWeight,
+        letterSpacing = letterSpacing,
+        color = color,
         overflow = TextOverflow.Ellipsis,
-        softWrap = false,
+        testTagValue = testTagValue,
+    )
+}
+
+/**
+ * Renders a Pip-Boy bracketed command label ([label] wrapped in square brackets) visually while
+ * overriding semantics via [Modifier.clearAndSetSemantics] so TalkBack announces only [label]
+ * without bracket glyphs.
+ */
+@Composable
+internal fun PipBoyBracketedLabel(
+    label: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelSmall,
+    fontWeight: FontWeight? = FontWeight.Bold,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    color: Color = MaterialTheme.colorScheme.primary,
+    maxLines: Int = 1,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    softWrap: Boolean = false,
+    testTagValue: String? = null,
+) {
+    Text(
+        text = "[$label]",
+        style = style,
+        fontWeight = fontWeight,
+        letterSpacing = letterSpacing,
+        color = color,
+        maxLines = maxLines,
+        overflow = overflow,
+        softWrap = softWrap,
         modifier = modifier.clearAndSetSemantics {
+            text = AnnotatedString(label)
             if (testTagValue != null) {
                 testTag = testTagValue
             }
@@ -893,6 +968,7 @@ internal fun PipBoyTerminalLogRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color.Transparent)
+                // guardrail-allow-literal-padding: layout pack density clamp bounds
                 .padding(
                     horizontal = densityTokens.controlHorizontalPadding.coerceAtMost(10.dp),
                     vertical = densityTokens.rowVerticalPadding.coerceAtMost(8.dp),
@@ -907,7 +983,7 @@ internal fun PipBoyTerminalLogRow(
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing.coerceAtMost(6.dp)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
                         .audioCombinedClickable(
                             role = Role.Button,
                             onClickLabel = messageActionLabel,

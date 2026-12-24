@@ -6,19 +6,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsNode
@@ -30,6 +36,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -39,6 +46,7 @@ import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -46,8 +54,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -62,6 +73,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AddCustomGridDialog
@@ -816,6 +828,140 @@ class Win95ControlBevelComposeRobolectricTest {
     }
 
     @Test
+    fun retroLinearProgressBlockBoundsHelperMirrorsRtlAndClampsEdgeCases() {
+        val inset = 4f
+        val innerWidth = 100f
+        val blockWidth = 8f
+        val gap = 2f
+        val pitch = blockWidth + gap
+        val trackLeft = inset
+        val trackRight = inset + innerWidth
+
+        // LTR starts at left inner edge and steps rightward by pitch
+        val ltr0 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, blockWidth, gap, isRtl = false)
+        val ltr1 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 1, blockWidth, gap, isRtl = false)
+        val ltr9 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 9, blockWidth, gap, isRtl = false)
+        assertEquals(trackLeft, ltr0.leftPx, 1e-3f)
+        assertEquals(blockWidth, ltr0.widthPx, 1e-3f)
+        assertEquals(trackLeft + pitch, ltr1.leftPx, 1e-3f)
+        assertEquals(blockWidth, ltr1.widthPx, 1e-3f)
+        assertEquals(trackLeft + 9 * pitch, ltr9.leftPx, 1e-3f)
+        assertEquals(blockWidth, ltr9.widthPx, 1e-3f)
+
+        // RTL anchors index 0 to right inner edge and steps leftward by pitch
+        val rtl0 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, blockWidth, gap, isRtl = true)
+        val rtl1 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 1, blockWidth, gap, isRtl = true)
+        val rtl9 = resolveRetroLinearProgressBlockBounds(inset, innerWidth, 9, blockWidth, gap, isRtl = true)
+        assertEquals(trackRight - blockWidth, rtl0.leftPx, 1e-3f)
+        assertEquals(trackRight, rtl0.leftPx + rtl0.widthPx, 1e-3f)
+        assertEquals(blockWidth, rtl0.widthPx, 1e-3f)
+        assertEquals(pitch, rtl0.leftPx - rtl1.leftPx, 1e-3f)
+        assertEquals(blockWidth, rtl1.widthPx, 1e-3f)
+        assertEquals(trackRight - 9 * pitch - blockWidth, rtl9.leftPx, 1e-3f)
+        assertEquals(blockWidth, rtl9.widthPx, 1e-3f)
+
+        // Exact horizontal mirror symmetry across all blocks
+        for (i in 0 until 10) {
+            val ltr = resolveRetroLinearProgressBlockBounds(inset, innerWidth, i, blockWidth, gap, isRtl = false)
+            val rtl = resolveRetroLinearProgressBlockBounds(inset, innerWidth, i, blockWidth, gap, isRtl = true)
+            assertEquals(ltr.widthPx, rtl.widthPx, 1e-3f)
+            assertEquals(trackLeft + trackRight, ltr.leftPx + rtl.leftPx + rtl.widthPx, 1e-3f)
+        }
+
+        // Narrow track (innerWidth < blockWidth) clamps single block inside [inset, inset + innerWidth]
+        val narrowInnerWidth = 5f
+        val narrowLtr = resolveRetroLinearProgressBlockBounds(inset, narrowInnerWidth, 0, blockWidth, gap, isRtl = false)
+        val narrowRtl = resolveRetroLinearProgressBlockBounds(inset, narrowInnerWidth, 0, blockWidth, gap, isRtl = true)
+        assertEquals(inset, narrowLtr.leftPx, 1e-3f)
+        assertEquals(narrowInnerWidth, narrowLtr.widthPx, 1e-3f)
+        assertEquals(inset, narrowRtl.leftPx, 1e-3f)
+        assertEquals(narrowInnerWidth, narrowRtl.widthPx, 1e-3f)
+
+        // Partially clipped second block in RTL stays inside [inset, inset + innerWidth]
+        val partialRtl = resolveRetroLinearProgressBlockBounds(inset, 14f, 1, blockWidth, gap, isRtl = true)
+        assertEquals(inset, partialRtl.leftPx, 1e-3f)
+        assertEquals(4f, partialRtl.widthPx, 1e-3f)
+
+        // Out-of-range block index produces zero width in both LTR and RTL
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 10, blockWidth, gap, isRtl = false).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 10, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 25, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+
+        // Negative and non-finite inputs produce zero width (negative inset/gap clamped safely)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, -1, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, 0f, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, -10f, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, 0f, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, -4f, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(Float.NaN, innerWidth, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, Float.NaN, 0, blockWidth, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, Float.POSITIVE_INFINITY, gap, isRtl = true).widthPx, 1e-3f)
+        assertEquals(0f, resolveRetroLinearProgressBlockBounds(inset, innerWidth, 0, blockWidth, Float.NEGATIVE_INFINITY, isRtl = true).widthPx, 1e-3f)
+
+        // Negative inset and gap clamp to 0f without producing negative coordinates
+        val negInsetGapRtl = resolveRetroLinearProgressBlockBounds(-4f, 40f, 0, blockWidth, -2f, isRtl = true)
+        assertEquals(32f, negInsetGapRtl.leftPx, 1e-3f)
+        assertEquals(blockWidth, negInsetGapRtl.widthPx, 1e-3f)
+    }
+
+    @Test
+    fun themedLinearProgressIndicatorRendersCleanlyInRtlForWin95AndWinampThemes() {
+        var activePackKey by mutableStateOf("win95")
+        var activePaletteKey by mutableStateOf("win95_classic")
+        var progressValue by mutableStateOf(0.35f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey(activePaletteKey),
+                    layout = LayoutPacks.byKey(activePackKey),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        ThemedLinearProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.fillMaxWidth().testTag("rtl_linear_determinate"),
+                        )
+                        ThemedLinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().testTag("rtl_linear_indeterminate"),
+                        )
+                        ThemedLinearProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.width(12.dp).testTag("rtl_linear_narrow"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for ((packKey, paletteKey, updatedProgress) in listOf(
+            Triple("win95", "win95_classic", 0.7f),
+            Triple("winamp", "winamp_classic", 0.5f),
+        )) {
+            activePackKey = packKey
+            activePaletteKey = paletteKey
+            progressValue = 0.35f
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onAllNodesWithTag("skin_progress_linear_win95", useUnmergedTree = true)
+                .assertCountEquals(3)
+            val _ = composeRule.onNodeWithTag("rtl_linear_determinate")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.35f, range = 0f..1f))
+            val _ = composeRule.onNodeWithTag("rtl_linear_indeterminate")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo.Indeterminate)
+            val _ = composeRule.onNodeWithTag("rtl_linear_narrow")
+                .assertIsDisplayed()
+                .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.35f, range = 0f..1f))
+
+            progressValue = updatedProgress
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("rtl_linear_determinate")
+                .assertRangeInfoEquals(ProgressBarRangeInfo(current = updatedProgress, range = 0f..1f))
+        }
+    }
+
+    @Test
     fun themedCircularProgressIndicatorRendersWin95CircularBevelAndExposesProgressSemantics() {
         var activePackKey by mutableStateOf("win95")
         var progressValue by mutableStateOf(0.5f)
@@ -1228,5 +1374,720 @@ class Win95ControlBevelComposeRobolectricTest {
             0,
             glassOuterBevels.size,
         )
+    }
+
+    private fun countBorderModifiersOnChain(
+        startLayoutInfo: LayoutInfo?,
+        stopAt: LayoutInfo? = null,
+    ): Int {
+        var count = 0
+        var current: LayoutInfo? = startLayoutInfo
+        while (current != null) {
+            current.getModifierInfo().forEach { info ->
+                info.modifier.foldIn(Unit) { _, element ->
+                    if (element.javaClass.name.contains("BorderModifier")) {
+                        count++
+                    }
+                }
+            }
+            if (stopAt != null && current == stopAt) break
+            current = current.parentInfo
+        }
+        return count
+    }
+
+    @Test
+    fun sharpBevelSurfacePoliciesSuppressSolidCallerBordersWhilePreservingTransparentNonSolidOptOutAndOtherPacks() {
+        val sharpPacks = listOf("win95" to "win95_classic", "winamp" to "winamp_classic")
+        for ((packKey, paletteKey) in sharpPacks) {
+            val pack = LayoutPacks.byKey(packKey)
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val solidBorder = look.borderStroke(cs.primary)
+            val gradientBorder = BorderStroke(1.5.dp, Brush.linearGradient(listOf(cs.primary, cs.secondary)))
+
+            assertTrue(
+                "$packKey must suppress solid caller border on opaque sharp-bevel surface",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = solidBorder,
+                    containerColor = look.cardSurface,
+                ),
+            )
+            assertFalse(
+                "$packKey must preserve caller border on Color.Transparent container",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = solidBorder,
+                    containerColor = Color.Transparent,
+                ),
+            )
+            assertFalse(
+                "$packKey must preserve non-solid brush border",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = gradientBorder,
+                    containerColor = look.cardSurface,
+                ),
+            )
+            assertFalse(
+                "$packKey must preserve caller border when allowRuleBorderRouting is false",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = solidBorder,
+                    containerColor = look.cardSurface,
+                    allowRuleBorderRouting = false,
+                ),
+            )
+            assertFalse(
+                "$packKey must preserve caller border when allowSurfaceTreatment is false",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = solidBorder,
+                    containerColor = look.cardSurface,
+                    allowSurfaceTreatment = false,
+                ),
+            )
+            assertFalse(
+                "$packKey must preserve caller border when useDefaultBorder is false",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    useDefaultBorder = false,
+                    border = solidBorder,
+                    containerColor = look.cardSurface,
+                ),
+            )
+
+            for (role in ThemedSurfaceRole.entries) {
+                val (styleWithBorder, policyWithBorder) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = role,
+                    border = solidBorder,
+                )
+                assertNull("$packKey $role resolveThemedSurfaceStyle must suppress solid border", styleWithBorder.border)
+                assertNull("$packKey $role resolveThemedSurfacePolicy must suppress solid border", policyWithBorder.surfaceBorder)
+
+                val (styleWithBorderColor, policyWithBorderColor) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = role,
+                    borderColor = cs.primary,
+                )
+                assertNull("$packKey $role resolveThemedSurfaceStyle must suppress borderColor", styleWithBorderColor.border)
+                assertNull("$packKey $role resolveThemedSurfacePolicy must suppress borderColor", policyWithBorderColor.surfaceBorder)
+
+                val directStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    role = role,
+                    border = solidBorder,
+                )
+                assertNull("$packKey $role direct resolveThemedSurfaceStyle must suppress solid border", directStyle.border)
+            }
+
+            val cardPolicyBorder = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                border = solidBorder,
+            )
+            assertNull("$packKey resolveThemedCardSurfacePolicy must suppress solid border", cardPolicyBorder.surfaceBorder)
+
+            val cardPolicyBorderColor = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                borderColor = cs.primary,
+            )
+            assertNull("$packKey resolveThemedCardSurfacePolicy must suppress borderColor", cardPolicyBorderColor.surfaceBorder)
+
+            val directBackdropPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = SurfaceTreatment.BEVEL,
+                colorScheme = cs,
+                glassEnabled = true,
+                resolvedContainerColor = look.cardSurface,
+                defaultBorder = solidBorder,
+                callerBorder = solidBorder,
+                isSharpBevel = true,
+            )
+            assertNull("$packKey resolveThemedSurfaceBackdropPolicy must suppress solid sharp-bevel border", directBackdropPolicy.surfaceBorder)
+
+            // Preserved cases: transparent container, non-solid brush, opt-out routing, disabled treatment.
+            val (transparentStyle, transparentPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                containerColor = Color.Transparent,
+                border = solidBorder,
+            )
+            assertEquals("$packKey transparent surface style must keep solid border", solidBorder, transparentStyle.border)
+            assertEquals("$packKey transparent surface policy must keep solid border", solidBorder, transparentPolicy.surfaceBorder)
+
+            val transparentCardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                containerColor = Color.Transparent,
+                borderColor = cs.primary,
+            )
+            assertEquals("$packKey transparent card must keep borderColor", solidBorder, transparentCardPolicy.surfaceBorder)
+
+            val (_, gradientPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                border = gradientBorder,
+            )
+            assertEquals("$packKey non-solid brush must be preserved", gradientBorder, gradientPolicy.surfaceBorder)
+
+            val (_, optOutPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                border = solidBorder,
+                allowRuleBorderRouting = false,
+            )
+            assertEquals("$packKey allowRuleBorderRouting=false must preserve solid border", solidBorder, optOutPolicy.surfaceBorder)
+
+            val (_, noTreatmentPolicy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                border = solidBorder,
+                allowSurfaceTreatment = false,
+            )
+            assertEquals("$packKey allowSurfaceTreatment=false must preserve solid border", solidBorder, noTreatmentPolicy.surfaceBorder)
+        }
+
+        // Non-sharp packs must retain caller borders (and FROSTED must keep rim routing).
+        for (packKey in listOf("skeuomorph", "liquid_glass", "frutiger_aero", "stargate")) {
+            val pack = LayoutPacks.byKey(packKey)
+            val palette = Palettes.byKey("win95_classic")
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val solidBorder = look.borderStroke(cs.primary)
+
+            assertFalse(
+                "$packKey must not suppress caller border as sharp bevel",
+                shouldSuppressSharpBevelSurfaceBorder(
+                    look = look,
+                    border = solidBorder,
+                    containerColor = look.cardSurface,
+                ),
+            )
+
+            val (style, policyGlassOn) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                border = solidBorder,
+            )
+            assertEquals("$packKey resolveThemedSurfaceStyle must keep solid border", solidBorder, style.border)
+            if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                assertNull("$packKey FROSTED with glass on must continue routing solid border to rim", policyGlassOn.surfaceBorder)
+                assertEquals("$packKey FROSTED rim color must match caller border", cs.primary, policyGlassOn.frostedRimBorderColor)
+                val (_, policyGlassOff) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    border = solidBorder,
+                )
+                assertEquals("$packKey FROSTED with glass off must keep surfaceBorder", solidBorder, policyGlassOff.surfaceBorder)
+            } else {
+                assertEquals("$packKey resolveThemedSurfacePolicy must keep solid border", solidBorder, policyGlassOn.surfaceBorder)
+            }
+
+            val cardPolicy = resolveThemedCardSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = false,
+                border = solidBorder,
+            )
+            assertEquals("$packKey resolveThemedCardSurfacePolicy must keep solid border", solidBorder, cardPolicy.surfaceBorder)
+        }
+    }
+
+    @Test
+    fun outlinedButtonBorderPolicySuppressesSolidCallerBorderOnlyForRetroBevels() {
+        for (packKey in listOf("win95", "winamp", "skeuomorph", "liquid_glass", "frutiger_aero")) {
+            val pack = LayoutPacks.byKey(packKey)
+            val palette = Palettes.byKey(if (packKey == "winamp") "winamp_classic" else "win95_classic")
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+            val isRetro = look.usesRetroBevelChrome()
+            val solidBorder = look.borderStroke(cs.primary)
+            val gradientBorder = BorderStroke(1.5.dp, Brush.linearGradient(listOf(cs.primary, cs.secondary)))
+
+            val solidPolicy = resolveThemedOutlinedButtonBorderPolicy(
+                enabled = true,
+                isRetroBevel = isRetro,
+                look = look,
+                stateTokens = stateTokens,
+                glassEnabled = true,
+                callerBorder = solidBorder,
+            )
+            val gradientPolicy = resolveThemedOutlinedButtonBorderPolicy(
+                enabled = true,
+                isRetroBevel = isRetro,
+                look = look,
+                stateTokens = stateTokens,
+                glassEnabled = true,
+                callerBorder = gradientBorder,
+            )
+
+            assertEquals("$packKey non-solid outlined caller border must be preserved", gradientBorder, gradientPolicy.buttonBorder)
+            when {
+                isRetro -> {
+                    assertNull("$packKey retro bevel outlined button must suppress solid caller border", solidPolicy.buttonBorder)
+                    assertFalse("$packKey retro bevel must not route to frosted rim", solidPolicy.useFrostedRimBorder)
+                }
+
+                look.surfaceTreatment == SurfaceTreatment.FROSTED -> {
+                    assertTrue("$packKey FROSTED outlined button must keep frosted rim routing", solidPolicy.useFrostedRimBorder)
+                    assertNull("$packKey FROSTED outlined button must keep buttonBorder null when rim owns stroke", solidPolicy.buttonBorder)
+                    assertEquals("$packKey FROSTED outlined rim color must match caller border", cs.primary, solidPolicy.frostedRimBorderColor)
+                }
+
+                else -> {
+                    assertEquals("$packKey non-retro outlined button must preserve solid caller border", solidBorder, solidPolicy.buttonBorder)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveThemedBorderSpecAndThemedBorderSuppressFlatStrokesOnRetroBevelWithOptInOverride() {
+        for (packKey in listOf("win95", "winamp", "skeuomorph", "liquid_glass", "frutiger_aero")) {
+            val pack = LayoutPacks.byKey(packKey)
+            val palette = Palettes.byKey(if (packKey == "winamp") "winamp_classic" else "win95_classic")
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            val defaultSpec = resolveThemedBorderSpec(look = look, color = cs.primary, width = 1.5.dp)
+            val optInSpec = resolveThemedBorderSpec(
+                look = look,
+                color = cs.primary,
+                width = 1.5.dp,
+                allowOnRetroBevel = true,
+            )
+            if (look.usesRetroBevelChrome()) {
+                assertEquals("$packKey resolveThemedBorderSpec must suppress width to 0.dp by default", 0.dp, defaultSpec.width)
+                assertEquals("$packKey resolveThemedBorderSpec must honor allowOnRetroBevel=true", 1.5.dp, optInSpec.width)
+            } else {
+                assertEquals("$packKey resolveThemedBorderSpec must keep width", 1.5.dp, defaultSpec.width)
+                assertEquals("$packKey resolveThemedBorderSpec optIn must keep width", 1.5.dp, optInSpec.width)
+            }
+        }
+
+        var activePackKey by mutableStateOf("win95")
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val solidStroke = BorderStroke(1.5.dp, cs.primary)
+                val gradientStroke = BorderStroke(1.5.dp, Brush.linearGradient(listOf(cs.primary, cs.secondary)))
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .themedBorder(color = cs.primary, width = 1.5.dp)
+                            .testTag("tb_color_default"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .themedBorder(color = cs.primary, width = 1.5.dp, allowOnRetroBevel = true)
+                            .testTag("tb_color_opt_in"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .themedBorder(border = solidStroke)
+                            .testTag("tb_stroke_default"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .themedBorder(border = solidStroke, allowOnRetroBevel = true)
+                            .testTag("tb_stroke_opt_in"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .themedBorder(border = gradientStroke)
+                            .testTag("tb_stroke_gradient"),
+                    )
+                }
+            }
+        }
+
+        for (packKey in listOf("win95", "winamp", "skeuomorph", "liquid_glass", "frutiger_aero")) {
+            activePackKey = packKey
+            composeRule.waitForIdle()
+            val isRetro = packKey == "win95" || packKey == "winamp"
+            val expectedDefaultCount = if (isRetro) 0 else 1
+
+            val colorDefaultNode = composeRule.onNodeWithTag("tb_color_default", useUnmergedTree = true).fetchSemanticsNode()
+            val colorOptInNode = composeRule.onNodeWithTag("tb_color_opt_in", useUnmergedTree = true).fetchSemanticsNode()
+            val strokeDefaultNode = composeRule.onNodeWithTag("tb_stroke_default", useUnmergedTree = true).fetchSemanticsNode()
+            val strokeOptInNode = composeRule.onNodeWithTag("tb_stroke_opt_in", useUnmergedTree = true).fetchSemanticsNode()
+            val strokeGradientNode = composeRule.onNodeWithTag("tb_stroke_gradient", useUnmergedTree = true).fetchSemanticsNode()
+
+            assertEquals(
+                "$packKey themedBorder(color, width) default border modifier count",
+                expectedDefaultCount,
+                countBorderModifiersOnChain(colorDefaultNode.layoutInfo, stopAt = colorDefaultNode.layoutInfo),
+            )
+            assertEquals(
+                "$packKey themedBorder(color, width, allowOnRetroBevel=true) must always attach border modifier",
+                1,
+                countBorderModifiersOnChain(colorOptInNode.layoutInfo, stopAt = colorOptInNode.layoutInfo),
+            )
+            assertEquals(
+                "$packKey themedBorder(BorderStroke) default border modifier count",
+                expectedDefaultCount,
+                countBorderModifiersOnChain(strokeDefaultNode.layoutInfo, stopAt = strokeDefaultNode.layoutInfo),
+            )
+            assertEquals(
+                "$packKey themedBorder(BorderStroke, allowOnRetroBevel=true) must always attach border modifier",
+                1,
+                countBorderModifiersOnChain(strokeOptInNode.layoutInfo, stopAt = strokeOptInNode.layoutInfo),
+            )
+            assertEquals(
+                "$packKey themedBorder(gradient BorderStroke) must always preserve non-solid brush",
+                1,
+                countBorderModifiersOnChain(strokeGradientNode.layoutInfo, stopAt = strokeGradientNode.layoutInfo),
+            )
+        }
+    }
+
+    @Test
+    fun composeControlsSuppressCallerBordersOverSharpBevelsAcrossSurfacesCardsButtonsAndIconButtons() {
+        var activePackKey by mutableStateOf("win95")
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val callerBorder = look.borderStroke(cs.primary)
+                Column(modifier = Modifier.testTag("caller_border_test_root")) {
+                    ThemedSurface(
+                        border = callerBorder,
+                        modifier = Modifier.testTag("surface_border_host"),
+                    ) {
+                        Text("Surface Border", modifier = Modifier.testTag("surface_border_child"))
+                    }
+                    ThemedSurface(
+                        borderColor = cs.primary,
+                        modifier = Modifier.testTag("surface_border_color_host"),
+                    ) {
+                        Text("Surface BorderColor", modifier = Modifier.testTag("surface_border_color_child"))
+                    }
+                    ThemedSurface(
+                        containerColor = Color.Transparent,
+                        border = callerBorder,
+                        modifier = Modifier.testTag("surface_transparent_host"),
+                    ) {
+                        Text("Transparent Surface", modifier = Modifier.testTag("surface_transparent_child"))
+                    }
+                    ThemedCard(
+                        border = callerBorder,
+                        modifier = Modifier.testTag("card_border_host"),
+                    ) {
+                        Text("Card Border", modifier = Modifier.testTag("card_border_child"))
+                    }
+                    ThemedCard(
+                        borderColor = cs.primary,
+                        modifier = Modifier.testTag("card_border_color_host"),
+                    ) {
+                        Text("Card BorderColor", modifier = Modifier.testTag("card_border_color_child"))
+                    }
+                    ThemedClickableSurface(
+                        onClick = {},
+                        border = callerBorder,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("clickable_surface_host"),
+                    ) {
+                        Text("Clickable Surface", modifier = Modifier.testTag("clickable_surface_child"))
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.PRIMARY,
+                        border = callerBorder,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("button_primary_host"),
+                    ) {
+                        Text("Primary", modifier = Modifier.testTag("button_primary_child"))
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.TONAL,
+                        border = callerBorder,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("button_tonal_host"),
+                    ) {
+                        Text("Tonal", modifier = Modifier.testTag("button_tonal_child"))
+                    }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.OUTLINED,
+                        border = callerBorder,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("button_outlined_host"),
+                    ) {
+                        Text("Outlined", modifier = Modifier.testTag("button_outlined_child"))
+                    }
+                    ThemedFilledTonalIconButton(
+                        onClick = {},
+                        playInteractionSound = false,
+                        modifier = Modifier
+                            .themedBorder(color = cs.primary, width = 1.5.dp, shape = look.buttonShape)
+                            .testTag("icon_button_host"),
+                    ) {
+                        Text("+", modifier = Modifier.testTag("icon_button_child"))
+                    }
+                }
+            }
+        }
+
+        val opaqueControlTags = listOf(
+            "surface_border_host" to "surface_border_child",
+            "surface_border_color_host" to "surface_border_color_child",
+            "card_border_host" to "card_border_child",
+            "card_border_color_host" to "card_border_color_child",
+            "clickable_surface_host" to "clickable_surface_child",
+            "button_primary_host" to "button_primary_child",
+            "button_tonal_host" to "button_tonal_child",
+            "button_outlined_host" to "button_outlined_child",
+            "icon_button_host" to "icon_button_child",
+        )
+
+        for (packKey in listOf("win95", "winamp", "skeuomorph", "liquid_glass", "frutiger_aero")) {
+            activePackKey = packKey
+            composeRule.waitForIdle()
+            val isSharpRetro = packKey == "win95" || packKey == "winamp"
+
+            for ((hostTag, childTag) in opaqueControlTags) {
+                val hostNode = composeRule.onNodeWithTag(hostTag, useUnmergedTree = true).fetchSemanticsNode()
+                val childNode = composeRule.onNodeWithTag(childTag, useUnmergedTree = true).fetchSemanticsNode()
+                val borderCount = countBorderModifiersOnChain(
+                    startLayoutInfo = childNode.layoutInfo,
+                    stopAt = hostNode.layoutInfo,
+                )
+                val bevelCount = collectBevelElementsOnChain(
+                    innerNode = childNode,
+                    stopAt = hostNode.layoutInfo,
+                ).size
+
+                if (isSharpRetro) {
+                    assertEquals("$packKey $hostTag must suppress flat BorderModifier over 3D bevel", 0, borderCount)
+                    assertEquals("$packKey $hostTag must retain Bevel3DFrameElement", 1, bevelCount)
+                } else {
+                    assertEquals("$packKey $hostTag must not install sharp Bevel3DFrameElement", 0, bevelCount)
+                    val routedToFrostedRim = packKey == "liquid_glass" && hostTag in setOf(
+                        "surface_border_host",
+                        "surface_border_color_host",
+                        "card_border_host",
+                        "card_border_color_host",
+                        "clickable_surface_host",
+                        "button_outlined_host",
+                    )
+                    if (!routedToFrostedRim) {
+                        assertTrue("$packKey $hostTag must retain caller BorderModifier", borderCount >= 1)
+                    }
+                }
+            }
+
+            // Transparent container must always preserve its caller border and never install a sharp bevel.
+            val transparentHost = composeRule.onNodeWithTag("surface_transparent_host", useUnmergedTree = true).fetchSemanticsNode()
+            val transparentChild = composeRule.onNodeWithTag("surface_transparent_child", useUnmergedTree = true).fetchSemanticsNode()
+            val transparentBorders = countBorderModifiersOnChain(
+                startLayoutInfo = transparentChild.layoutInfo,
+                stopAt = transparentHost.layoutInfo,
+            )
+            val transparentBevels = collectBevelElementsOnChain(
+                innerNode = transparentChild,
+                stopAt = transparentHost.layoutInfo,
+            ).size
+            assertTrue("$packKey transparent ThemedSurface must retain caller BorderModifier", transparentBorders >= 1)
+            assertEquals("$packKey transparent ThemedSurface must not install Bevel3DFrameElement", 0, transparentBevels)
+        }
+    }
+
+    @Test
+    fun retroBevelTextFieldRendersExternalLabelAndSupportingTextOutsideSunkenWellForBothOverloads() {
+        var activePackKey by mutableStateOf("winamp")
+        var stringVal by mutableStateOf("SomaFM Groove Salad")
+        var tfvVal by mutableStateOf(TextFieldValue("Ahern"))
+        var capturedColors by mutableStateOf<TextFieldColors?>(null)
+        var capturedNormalLabelColor by mutableStateOf<Color?>(null)
+        var capturedErrorLabelColor by mutableStateOf<Color?>(null)
+        var capturedDisabledLabelColor by mutableStateOf<Color?>(null)
+
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                capturedColors = resolveThemedTextFieldColors(look, cs)
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    ThemedTextField(
+                        value = stringVal,
+                        onValueChange = { stringVal = it },
+                        label = {
+                            capturedNormalLabelColor = LocalContentColor.current
+                            Text("Stream URL", modifier = Modifier.testTag("retro_str_label"))
+                        },
+                        supportingText = {
+                            Text("Direct Shoutcast or Icecast URL", modifier = Modifier.testTag("retro_str_helper"))
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("retro_str_field"),
+                    )
+                    ThemedTextField(
+                        value = tfvVal,
+                        onValueChange = { tfvVal = it },
+                        label = {
+                            capturedErrorLabelColor = LocalContentColor.current
+                            Text("Region Name", modifier = Modifier.testTag("retro_tfv_label"))
+                        },
+                        errorMessage = "Region is required",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("retro_tfv_field"),
+                    )
+                    ThemedTextField(
+                        value = "Locked preset",
+                        onValueChange = {},
+                        enabled = false,
+                        label = {
+                            capturedDisabledLabelColor = LocalContentColor.current
+                            Text("Preset ID", modifier = Modifier.testTag("retro_disabled_label"))
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("retro_disabled_field"),
+                    )
+                }
+            }
+        }
+
+        for (packKey in listOf("winamp", "win95")) {
+            activePackKey = packKey
+            composeRule.waitForIdle()
+
+            val expectedColors = requireNotNull(capturedColors)
+            val expectedDoubleBevel = packKey == "win95"
+
+            // Verify String overload: external label above well, helper below well, bevel only on inner well
+            val strFieldNode = composeRule.onNodeWithTag("retro_str_field").fetchSemanticsNode()
+            val strOuterBevels = strFieldNode.layoutInfo.getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("$packKey outer String field must not apply Bevel3DFrameElement", 0, strOuterBevels.size)
+
+            val strWellInteraction = composeRule.onNode(
+                hasTestTag(RETRO_TEXT_FIELD_WELL_TAG) and hasAnyAncestor(hasTestTag("retro_str_field")),
+                useUnmergedTree = true,
+            )
+            val strWellBevels = strWellInteraction.fetchSemanticsNode().layoutInfo.getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("$packKey inner String well must apply exactly one Bevel3DFrameElement", 1, strWellBevels.size)
+            assertTrue("$packKey inner String well bevel must be sunken", strWellBevels.single().sunken)
+            assertEquals("$packKey inner String well doubleBevel", expectedDoubleBevel, strWellBevels.single().doubleBevel)
+
+            val strLabelBounds = composeRule.onNodeWithTag("retro_str_label", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val strWellBounds = strWellInteraction.getUnclippedBoundsInRoot()
+            val strHelperBounds = composeRule.onNodeWithTag("retro_str_helper", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue(
+                "$packKey String label bottom (${strLabelBounds.bottom}) must be above well top (${strWellBounds.top})",
+                strLabelBounds.bottom <= strWellBounds.top,
+            )
+            assertTrue(
+                "$packKey String helper top (${strHelperBounds.top}) must be below well bottom (${strWellBounds.bottom})",
+                strHelperBounds.top >= strWellBounds.bottom,
+            )
+
+            // Verify TextFieldValue overload with errorMessage: label above well, error below well
+            val tfvWellInteraction = composeRule.onNode(
+                hasTestTag(RETRO_TEXT_FIELD_WELL_TAG) and hasAnyAncestor(hasTestTag("retro_tfv_field")),
+                useUnmergedTree = true,
+            )
+            val tfvLabelBounds = composeRule.onNodeWithTag("retro_tfv_label", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val tfvWellBounds = tfvWellInteraction.getUnclippedBoundsInRoot()
+            val tfvErrorBounds = composeRule.onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite) and
+                    hasAnyAncestor(hasTestTag("retro_tfv_field")),
+                useUnmergedTree = true,
+            ).getUnclippedBoundsInRoot()
+            assertTrue(
+                "$packKey TFV label bottom (${tfvLabelBounds.bottom}) must be above well top (${tfvWellBounds.top})",
+                tfvLabelBounds.bottom <= tfvWellBounds.top,
+            )
+            assertTrue(
+                "$packKey TFV error top (${tfvErrorBounds.top}) must be below well bottom (${tfvWellBounds.bottom})",
+                tfvErrorBounds.top >= tfvWellBounds.bottom,
+            )
+
+            // Verify color states: unfocused, error, disabled, and focused
+            assertEquals("$packKey unfocused label color", expectedColors.unfocusedLabelColor, capturedNormalLabelColor)
+            assertEquals("$packKey error label color", expectedColors.errorLabelColor, capturedErrorLabelColor)
+            assertEquals("$packKey disabled label color", expectedColors.disabledLabelColor, capturedDisabledLabelColor)
+
+            // Verify TalkBack semantics: merged label text + SemanticsProperties.Error + disabled state
+            val strMergedTexts = strFieldNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            assertTrue(
+                "$packKey String field merged semantics must include external label (got $strMergedTexts)",
+                strMergedTexts.any { it.contains("Stream URL") },
+            )
+            val tfvFieldNode = composeRule.onNodeWithTag("retro_tfv_field").fetchSemanticsNode()
+            val tfvMergedTexts = tfvFieldNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+            assertTrue(
+                "$packKey TFV field merged semantics must include external label (got $tfvMergedTexts)",
+                tfvMergedTexts.any { it.contains("Region Name") },
+            )
+            assertEquals(
+                "$packKey TFV field must expose SemanticsProperties.Error",
+                "Region is required",
+                tfvFieldNode.config.getOrNull(SemanticsProperties.Error),
+            )
+            val _ = composeRule.onNodeWithTag("retro_disabled_field").assertIsNotEnabled()
+
+            // Verify focus updates external label color to focusedLabelColor
+            composeRule.onNodeWithTag("retro_str_field").requestFocus()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("retro_str_field").assertIsFocused()
+            assertEquals("$packKey focused label color", expectedColors.focusedLabelColor, capturedNormalLabelColor)
+            // Clear focus back to error field so next pack iteration starts unfocused on retro_str_field
+            composeRule.onNodeWithTag("retro_tfv_field").requestFocus()
+            composeRule.waitForIdle()
+        }
+
+        // Verify text input works on retro-bevel field
+        activePackKey = "winamp"
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("retro_str_field").performTextInput(" HQ")
+        composeRule.waitForIdle()
+        assertTrue("Expected text input to update String field value", stringVal.contains("HQ"))
+
+        // Verify non-retro theme keeps standard OutlinedTextField (no retro well wrapper)
+        activePackKey = "default"
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag(RETRO_TEXT_FIELD_WELL_TAG, useUnmergedTree = true).assertCountEquals(0)
     }
 }

@@ -7,12 +7,14 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -44,10 +46,15 @@ internal enum class BuildEditKind {
     TRANSFORM,
     SHAPE,
     TEXTURE,
+    LEGACY_MATERIAL,
     FEATURES,
     OBJECT_FLAGS,
     OBJECT_SALE,
 }
+
+internal data class BuildLegacyMaterialSnapshot(
+    val faces: Map<Int, LegacyMaterial> = emptyMap(),
+)
 
 internal data class BuildTextureSnapshot(
     val default: FaceAppearance,
@@ -118,6 +125,8 @@ internal data class BuildObjectSnapshot(
     val flags: BuildObjectFlagsSnapshot,
     val sale: BuildSaleSnapshot,
     val kind: BuildEditKind,
+    val legacyMaterial: BuildLegacyMaterialSnapshot = BuildLegacyMaterialSnapshot(),
+    val sculpt: SculptInfo? = null,
 )
 
 internal fun replayBuildSnapshotToSimulator(
@@ -153,11 +162,26 @@ internal fun replayBuildSnapshotToSimulator(
         }
 
         BuildEditKind.SHAPE -> {
-            backend.updateObjectShape(localId, target.params, onError = onDisconnected)
+            var ok = true
+            if (from.params != target.params || from.sculpt == target.sculpt) {
+                ok = ok && backend.updateObjectShape(localId, target.params, onError = onDisconnected)
+            }
+            if (from.sculpt != target.sculpt) {
+                ok = ok && backend.updateObjectSculpt(localId, target.sculpt, onError = onDisconnected)
+            }
+            ok
         }
 
         BuildEditKind.TEXTURE -> {
             backend.updateObjectTextureEntry(localId, target.texture.toTextureEntry(), onError = onDisconnected)
+        }
+
+        BuildEditKind.LEGACY_MATERIAL -> {
+            if (from.texture != target.texture) {
+                backend.updateObjectTextureEntry(localId, target.texture.toTextureEntry(), onError = onDisconnected)
+            } else {
+                true
+            }
         }
 
         BuildEditKind.OBJECT_FLAGS -> {
@@ -207,6 +231,51 @@ internal fun replayBuildSnapshotToSimulator(
             ok
         }
     }
+}
+
+/**
+ * Replays a [BuildEditKind.LEGACY_MATERIAL] snapshot transition, restoring any changed diffuse
+ * [TextureEntry] fields and batching per-face [LegacyMaterial] edits through
+ * [BuildMutationBackend.commitLegacyMaterialEdit].
+ */
+internal suspend fun replayBuildLegacyMaterialSnapshot(
+    backend: BuildMutationBackend,
+    localId: Long,
+    from: BuildObjectSnapshot,
+    target: BuildObjectSnapshot,
+    onDisconnected: (String) -> Unit,
+): Boolean {
+    if (!backend.canMutate) {
+        onDisconnected(backend.disconnectedMessage)
+        return false
+    }
+    if (from.texture != target.texture) {
+        val teOk = backend.updateObjectTextureEntry(
+            localId = localId,
+            textureEntry = target.texture.toTextureEntry(),
+            onError = onDisconnected,
+        )
+        if (!teOk) return false
+    }
+    val allFaces = (from.legacyMaterial.faces.keys + target.legacyMaterial.faces.keys).sorted()
+    val grouped = LinkedHashMap<LegacyMaterial?, MutableList<Int>>()
+    for (face in allFaces) {
+        val prevMat = from.legacyMaterial.faces[face]
+        val nextMat = target.legacyMaterial.faces[face]
+        if (prevMat != nextMat) {
+            val _ = grouped.getOrPut(nextMat) { mutableListOf() }.add(face)
+        }
+    }
+    for ((mat, faces) in grouped) {
+        val ok = backend.commitLegacyMaterialEdit(
+            localId = localId,
+            faceIndices = faces,
+            material = mat,
+            onError = onDisconnected,
+        )
+        if (!ok) return false
+    }
+    return true
 }
 
 internal data class BuildTransformErrors(

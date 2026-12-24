@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /**
@@ -118,7 +119,7 @@ fun <T> LinkpointAsyncStateContainer(
             Column(
                 modifier = modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .then(
                         if (testTagPrefix != null) {
                             Modifier.testTag("${testTagPrefix}_empty")
@@ -195,7 +196,7 @@ private fun AsyncFailureCard(
         containerColor = cs.errorContainer,
         contentColor = cs.onErrorContainer,
         border = borderStroke,
-        useDefaultBorder = look.look.card == CardStyle.RULE,
+        useDefaultBorder = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET,
         accentBarColor = cs.error,
         modifier = modifier
             .fillMaxWidth()
@@ -295,7 +296,7 @@ fun LinkpointInlineStatusBanner(
                 containerColor = containerColor,
                 contentColor = contentColor,
                 border = borderStroke,
-                useDefaultBorder = look.look.card == CardStyle.RULE,
+                useDefaultBorder = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET,
                 accentBarColor = accentColor,
                 modifier = modifier
                     .fillMaxWidth()

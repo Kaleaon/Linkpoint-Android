@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">明確な一時的な</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="other">一時的に非表示にした %1$d 件の項目を復元しますか？直後に元に戻せます。</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">一時的な非表示をすべて解除しますか？</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="other">一時的な非表示 %1$d 件を解除しました</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">%1$s の UUID をコピー</string>
     <string name="blacklist_empty">オブジェクト、アバター、またはアセットがブラックリストされていない。</string>
     <string name="blacklist_empty_filtered">現在のフィルターにブラックリストされたエントリがマッチしません。</string>
     <string name="blacklist_filter_all">すべて</string>
@@ -8,6 +16,9 @@
     <string name="blacklist_filter_temporary">定休日:無休</string>
     <string name="blacklist_play_sound">サウンドを再生</string>
     <string name="blacklist_restore">店舗情報</string>
+    <string name="blacklist_restore_permanent_confirm_message">%1$s を永久ブラックリストから削除しますか？すぐに再表示されます。</string>
+    <string name="blacklist_restore_permanent_confirm_title">永久ブラックリストの項目を復元しますか？</string>
+    <string name="blacklist_restored_snackbar">%1$s を復元しました</string>
     <string name="blacklist_scope_permanent">パーカー</string>
     <string name="blacklist_scope_temporary">定休日:無休</string>
     <string name="blacklist_search_label">名前、UUID、または地域別に検索</string>
@@ -20,6 +31,7 @@
         <item quantity="other">%1$d一時的</item>
     </plurals>
     <string name="blacklist_type_all">すべての種類</string>
+    <string name="blacklist_unnamed_entry">名称未設定の%1$s</string>
     <string name="calendar_duration_custom_label">カスタム（分）</string>
     <string name="calendar_duration_label">時間</string>
     <string name="calendar_duration_minutes_chip">%1$d分</string>
@@ -432,11 +444,13 @@
     <plurals name="offline_build_collada_exported_lod_zip">
         <item quantity="other">%1$d 個のプリムを LOD + 物理 .zip にエクスポートしました · ファイル: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">COLLADA をエクスポート中…</string>
     <string name="offline_build_collada_face_limit_error">%1$s は %3$d 面の上限を超えています（面数: %2$d）。エクスポートするにはメッシュ分割または超過面の再割り当てを選択してください。</string>
     <string name="offline_build_collada_face_policy_title">8 面制限ポリシー</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + 物理 .zip</string>
     <string name="offline_build_collada_format_single_dae">単一 .dae</string>
     <string name="offline_build_collada_format_title">形式</string>
+    <string name="offline_build_collada_inspecting_faces">プリムの面数制限を確認中…</string>
     <string name="offline_build_collada_policy_fail">失敗（8 面超）</string>
     <string name="offline_build_collada_policy_remap">超過面を再割り当て</string>
     <string name="offline_build_collada_policy_split">メッシュを分割</string>
@@ -555,9 +569,16 @@
     <string name="offline_grid_iar_summary">バージョン %1$s · フォルダ: %2$s · アイテム: %3$s · アセット: %4$s</string>
     <string name="offline_grid_iar_working">.iar アーカイブを読み込み中…</string>
     <string name="offline_grid_pfs_open_btn">.pfsを開く</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">開いて置き換え</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">復元して置き換え</string>
+    <string name="offline_grid_pfs_overwrite_open_message">.pfs プロジェクトを開くと現在のシーンが置き換えられ、元に戻す履歴が消去され、自動保存が上書きされます。</string>
+    <string name="offline_grid_pfs_overwrite_open_title">現在のシーンを置き換えますか？</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">自動保存から復元すると現在のシーンが置き換えられ、元に戻す履歴が消去され、未確定の編集が上書きされます。</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">保存済みプロジェクトを復元しますか？</string>
     <string name="offline_grid_pfs_recover_btn">自動保存を復元</string>
     <string name="offline_grid_pfs_recovery_available">未確定の自動保存または履歴ジャーナルが検出されました。</string>
     <string name="offline_grid_pfs_save_btn">.pfsを保存</string>
+    <string name="offline_grid_pfs_working_status">.pfs プロジェクトを処理中…</string>
     <string name="offline_hub_accounts_label">アカウント</string>
     <string name="offline_hub_chat_all_channel">すべて (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">すべてのチャンネル</string>

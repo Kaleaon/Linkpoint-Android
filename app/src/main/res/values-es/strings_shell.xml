@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">Puestos temporarios claros</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="one">¿Restaurar %1$d elemento ocultado temporalmente? Puedes deshacer esto inmediatamente después.</item>
+        <item quantity="many">¿Restaurar %1$d elementos ocultados temporalmente? Puedes deshacer esto inmediatamente después.</item>
+        <item quantity="other">¿Restaurar %1$d elementos ocultados temporalmente? Puedes deshacer esto inmediatamente después.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">¿Borrar ocultaciones temporales?</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="one">Se borró %1$d ocultación temporal</item>
+        <item quantity="many">Se borraron %1$d ocultaciones temporales</item>
+        <item quantity="other">Se borraron %1$d ocultaciones temporales</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">Copiar UUID de %1$s</string>
     <string name="blacklist_empty">No hay objetos, avatares o activos en la lista negra.</string>
     <string name="blacklist_empty_filtered">No hay entradas en la lista negra que coincidan con el filtro actual.</string>
     <string name="blacklist_filter_all">Todos</string>
@@ -8,6 +20,9 @@
     <string name="blacklist_filter_temporary">Personal temporario</string>
     <string name="blacklist_play_sound">Reproducir sonido</string>
     <string name="blacklist_restore">Restauración</string>
+    <string name="blacklist_restore_permanent_confirm_message">¿Quitar %1$s de la lista negra permanente? Volverá a mostrarse inmediatamente.</string>
+    <string name="blacklist_restore_permanent_confirm_title">¿Restaurar elemento de la lista negra permanente?</string>
+    <string name="blacklist_restored_snackbar">Se restauró %1$s</string>
     <string name="blacklist_scope_permanent">Permanente</string>
     <string name="blacklist_scope_temporary">Personal temporario</string>
     <string name="blacklist_search_label">Búsqueda por nombre, UUID, o región</string>
@@ -24,6 +39,7 @@
         <item quantity="other">%1$d temporal</item>
     </plurals>
     <string name="blacklist_type_all">Todos los tipos</string>
+    <string name="blacklist_unnamed_entry">%1$s sin nombre</string>
     <string name="calendar_duration_custom_label">Personalizado (min)</string>
     <string name="calendar_duration_label">Duración</string>
     <string name="calendar_duration_minutes_chip">%1$d min</string>
@@ -452,11 +468,13 @@
         <item quantity="many">%1$d prims exportados a .zip de LOD + física · archivos: %2$d</item>
         <item quantity="other">%1$d prims exportados a .zip de LOD + física · archivos: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">Exportando COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s supera el límite de %3$d caras (cantidad de caras: %2$d). Elige Dividir mallas o Reasignar excedente para exportar.</string>
     <string name="offline_build_collada_face_policy_title">Política de límite de 8 caras</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + Física .zip</string>
     <string name="offline_build_collada_format_single_dae">Archivo .dae único</string>
     <string name="offline_build_collada_format_title">Formato</string>
+    <string name="offline_build_collada_inspecting_faces">Comprobando límites de caras de prims…</string>
     <string name="offline_build_collada_policy_fail">Fallar (&gt;8 caras)</string>
     <string name="offline_build_collada_policy_remap">Reasignar excedente</string>
     <string name="offline_build_collada_policy_split">Dividir mallas</string>
@@ -589,9 +607,16 @@
     <string name="offline_grid_iar_summary">Versión %1$s · Carpetas: %2$s · Objetos: %3$s · Recursos: %4$s</string>
     <string name="offline_grid_iar_working">Leyendo archivo .iar…</string>
     <string name="offline_grid_pfs_open_btn">Abrir .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">Abrir y reemplazar</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">Recuperar y reemplazar</string>
+    <string name="offline_grid_pfs_overwrite_open_message">Abrir un proyecto .pfs reemplaza la escena actual, borra el historial de deshacer y sobrescribe el autoguardado.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">¿Reemplazar escena actual?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">Recuperar desde el autoguardado reemplaza la escena actual, borra el historial de deshacer y sobrescribe los cambios sin guardar.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">¿Recuperar proyecto guardado?</string>
     <string name="offline_grid_pfs_recover_btn">Recuperar autoguardado</string>
     <string name="offline_grid_pfs_recovery_available">Se detectó un autoguardado o historial de deshacer pendiente.</string>
     <string name="offline_grid_pfs_save_btn">Guardar .pfs</string>
+    <string name="offline_grid_pfs_working_status">Procesando proyecto .pfs…</string>
     <string name="offline_hub_accounts_label">Cuenta</string>
     <string name="offline_hub_chat_all_channel">Todos (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Todos los canales</string>
