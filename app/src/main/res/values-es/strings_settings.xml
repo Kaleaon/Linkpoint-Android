@@ -477,6 +477,24 @@
     <string name="settings_appearance_preview_chip_friends">Amigos</string>
     <string name="settings_appearance_preview_chip_groups">Grupos</string>
     <string name="settings_appearance_preview_chip_nearby">Cerca</string>
+    <string name="settings_audio_voice_3d_ambient_summary">Audio de objetos y entorno dentro del mundo</string>
+    <string name="settings_audio_voice_3d_ambient_title">Sonidos ambientales 3D</string>
+    <string name="settings_audio_voice_head_tracked_summary_off">Espacialización estéreo fija sin seguimiento de cabeza</string>
+    <string name="settings_audio_voice_head_tracked_summary_on">Audio espacial con seguimiento de cabeza activado para auriculares compatibles</string>
+    <string name="settings_audio_voice_master_note">Controla el audio del mundo, la música y los medios de parcela.</string>
+    <string name="settings_audio_voice_master_volume_label">Volumen maestro</string>
+    <string name="settings_audio_voice_open_mixer_button">Abrir mezclador de sonido en vivo</string>
+    <string name="settings_audio_voice_panel_title">Audio y voz</string>
+    <string name="settings_audio_voice_parcel_media_summary">Reproducir video y contenido web compartido de la parcela</string>
+    <string name="settings_audio_voice_parcel_media_title">Reproducir medios de parcela automáticamente (MOAP)</string>
+    <string name="settings_audio_voice_parcel_music_summary">Reproducir URLs de música de la parcela al entrar</string>
+    <string name="settings_audio_voice_parcel_music_title">Transmisión de música de parcela</string>
+    <string name="settings_audio_voice_spatial_avatar_summary">Los oídos siguen la posición del avatar en lugar de la cámara</string>
+    <string name="settings_audio_voice_spatial_camera_summary">Los oídos siguen la posición de la cámara en lugar del avatar</string>
+    <string name="settings_audio_voice_spatial_camera_title">Espacializar desde la cámara</string>
+    <string name="settings_audio_voice_subtitle_active">Maestro %1$d%% · Audio espacial activado</string>
+    <string name="settings_audio_voice_subtitle_muted" formatted="false">Maestro 0% · Silenciado</string>
+    <string name="settings_audio_voice_subtitle_spatial_off">Maestro %1$d%% · Audio espacial desactivado</string>
     <string name="settings_auto_replace_add_entry">Añadir entrada</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Añadir entrada de autorreemplazo</string>
     <string name="settings_auto_replace_back_cd">Atrás</string>
@@ -2069,6 +2087,7 @@
     <string name="settings_overhead_chat_bubbles_toggle_title">Mostrar burbujas de chat sobre cabezas</string>
     <string name="settings_panel_category_account_safety">Cuenta y seguridad</string>
     <string name="settings_panel_category_appearance">Apariencia</string>
+    <string name="settings_panel_category_audio_voice">Audio y voz</string>
     <string name="settings_panel_category_chat_alerts">Chat y alertas</string>
     <string name="settings_panel_category_connections_integrations">Conexiones e integraciones</string>
     <string name="settings_panel_category_graphics_controls">Gráficos y controles</string>
@@ -2298,6 +2317,7 @@
     <string name="settings_search_empty_title">No hay ajustes coincidentes</string>
     <string name="settings_search_keywords_advanced">avanzado restricciones propietarios comandos control</string>
     <string name="settings_search_keywords_appearance">apariencia tema diseño paleta color oscuro claro estilo</string>
+    <string name="settings_search_keywords_audio_voice">audio volumen silenciar voz espacial vivox sonido música parcela medios moap reproducción automática</string>
     <string name="settings_search_keywords_backup_restore_reset">copia de seguridad respaldo restaurar restablecer exportar importar valores predeterminados almacenamiento</string>
     <string name="settings_search_keywords_brand_header">resumen versión canal paleta diseño aplicación información</string>
     <string name="settings_search_keywords_chat_ai">chat ia resumen respuestas inteligentes aicore local</string>
