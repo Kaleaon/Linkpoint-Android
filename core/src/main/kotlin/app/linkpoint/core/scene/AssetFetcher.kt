@@ -187,14 +187,16 @@ class MeshFetcher(
     private fun normalizeLod(preferredLod: String?): String = preferredLod ?: DEFAULT_LOD
 
     // The null UUID names no mesh (CapabilityAssetCache and SoundFetcher
-    // already fail closed on it), and neither do the blank/invisible/BoM
-    // texture sentinels MaterialFetcher refuses: a mesh slot carrying one
+    // already fail closed on it), and neither do the blank/invisible/
+    // default-avatar/BoM texture sentinels MaterialFetcher refuses: a
+    // mesh slot carrying one
     // (corrupt or hand-edited prim data) has no mesh asset to fetch. Never
     // fetch ?mesh_id=<sentinel>, cache a decode/failure/metadata entry for
     // it, or serve a poisoned one.
     private fun isNullUuid(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
         id == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(id)
 
     private fun isCustomDecoder(): Boolean = meshDecoder !== defaultMeshDecoder
@@ -550,12 +552,16 @@ class MeshFetcher(
         val reqGen = generation.get()
         val result = LinkedHashMap<UUID, LlMesh.Decoded>()
         for ((key, deferred) in decoded.entries) {
+            // Legacy poisoned entry: a sentinel id never names a mesh,
+            // so never serve it in the snapshot either.
+            if (isNullUuid(key.first)) continue
             val value = deferred.completedValueOrNull()
             if (value != null && !result.containsKey(key.first)) {
                 result[key.first] = value
             }
         }
         for (id in downloads.completedRamIds()) {
+            if (isNullUuid(id)) continue
             if (generation.get() != reqGen) break
             if (!result.containsKey(id)) {
                 val payload = downloads.peekReadyPayload(id, DEFAULT_LOD) ?: continue
@@ -963,7 +969,8 @@ class MaterialFetcher(
 
     /**
      * True for ids that can never name a glTF material asset: the null/blank
-     * UUIDs, built-in invisible textures, and Bakes on Mesh sentinels. A face
+     * UUIDs, built-in invisible/default-avatar textures, and Bakes on Mesh
+     * sentinels. A face
      * or terrain layer carrying one in its material slot has no material to
      * fetch; requesting it would enqueue a doomed capability download (and a
      * failure tombstone) for a sentinel. Extended-PBR and transmission/
@@ -973,6 +980,7 @@ class MaterialFetcher(
     private fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
         id == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(id)
 
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
@@ -1120,12 +1128,15 @@ class SculptFetcher(
     /** Snapshot of sculpt cache hits, misses, HTTP errors, active HTTP requests, and decode latency. */
     fun telemetrySnapshot(): AssetFetcherTelemetry = cache.telemetrySnapshot()
 
-    // Built-in invisible textures and Bakes on Mesh sentinels can never be
-    // a sculpt map: fetching one would decode an alpha/bake texture into
-    // garbage geometry and tombstone the failure. The null UUID is already
-    // refused by CapabilityAssetCache; the blank texture stays fetchable
-    // because it is a real texture asset.
-    private fun isSentinelSculptId(id: UUID): Boolean = AvatarTextureSlots.isInvisibleTexture(id) || AvatarTextureSlots.isBomSentinel(id)
+    // Built-in invisible/default-avatar textures and Bakes on Mesh
+    // sentinels can never be a sculpt map: fetching one would decode an
+    // alpha/bake/placeholder texture into garbage geometry and tombstone
+    // the failure. The null UUID is already refused by
+    // CapabilityAssetCache; the blank texture stays fetchable because it
+    // is a real texture asset.
+    private fun isSentinelSculptId(id: UUID): Boolean = AvatarTextureSlots.isInvisibleTexture(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+        AvatarTextureSlots.isBomSentinel(id)
 
     fun peek(id: UUID): J2kImage? = if (isSentinelSculptId(id)) null else cache.peek(id)
 
@@ -1134,7 +1145,10 @@ class SculptFetcher(
     fun request(id: UUID, forceRetry: Boolean = false): Boolean = !isSentinelSculptId(id) && cache.request(id, forceRetry = forceRetry) != null
 
     /** Snapshot of all currently decoded sculpt map images in memory, keyed by sculpt texture UUID. */
-    fun loadedSculpts(): Map<UUID, J2kImage> = cache.completedEntries()
+    fun loadedSculpts(): Map<UUID, J2kImage> =
+        // Never serve a legacy poisoned sentinel entry the per-id
+        // peek/request/failure paths would refuse.
+        cache.completedEntries().filterKeys { it != FaceAppearance.NULL_ID && !isSentinelSculptId(it) }
 
     /** Current in-memory sculpt map cache ceiling in bytes. */
     val maxCachedBytes: Long get() = cache.maxCachedBytes

@@ -2227,7 +2227,9 @@ internal fun WorldScreenState.SyncDisplayPowerTelemetry() {
 @Composable
 internal fun WorldScreenState.SyncAvatarPoseState() {
     val avatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
+    val multiAvatarPoseState by host.multiAvatarPoseState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, avatarPoseState) { renderer.avatarPoseState = avatarPoseState }
+    LaunchedEffect(renderer, multiAvatarPoseState) { renderer.multiAvatarPoseState = multiAvatarPoseState }
     this.avatarPoseState = avatarPoseState
 }
 

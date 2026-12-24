@@ -1650,6 +1650,11 @@ class ViewerSession(
 
     /** Per-group archived notice summaries returned by `GroupNoticesListReply` (Low 59). */
     val groupNoticeSummaries: StateFlow<Map<UUID, List<GroupNoticeSummary>>> = _groupNoticeSummaries
+    internal val groupNoticeDigestJob = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    internal val _groupNoticeDigestRefresh = MutableStateFlow(GroupNoticeDigestRefreshState())
+
+    /** Progress and completion timestamp for cross-group notice digest refresh. */
+    val groupNoticeDigestRefresh: StateFlow<GroupNoticeDigestRefreshState> = _groupNoticeDigestRefresh.asStateFlow()
     internal val _receivedGroupNotices = MutableStateFlow<List<GroupNoticeMessage>>(emptyList())
     val receivedGroupNotices: StateFlow<List<GroupNoticeMessage>> = _receivedGroupNotices
     internal val taskInventoriesBacking = SynchronizedLruMap<UUID, List<TaskInventoryItem>>(tierDefaults.taskInventoryCacheCap)
@@ -3952,6 +3957,8 @@ class ViewerSession(
 
     suspend fun joinGroup(groupId: UUID): Boolean = groupNotecardHandler.joinGroup(groupId)
     fun requestGroupNotices(groupId: UUID) = groupNotecardHandler.requestGroupNotices(groupId)
+    fun refreshGroupNoticeDigest(throttleMs: Long = UDP_BULK_THROTTLE_MS): Boolean = groupNotecardHandler.refreshGroupNoticeDigest(throttleMs)
+    fun cancelGroupNoticeDigestRefresh() = groupNotecardHandler.cancelGroupNoticeDigestRefresh()
     fun requestGroupNoticeBody(noticeId: UUID) = groupNotecardHandler.requestGroupNoticeBody(noticeId)
     fun leaveGroup(groupId: UUID) = groupNotecardHandler.leaveGroup(groupId)
     fun setGroupAcceptNotices(groupId: UUID, acceptNotices: Boolean, listInProfile: Boolean) = groupNotecardHandler.setGroupAcceptNotices(groupId, acceptNotices, listInProfile)

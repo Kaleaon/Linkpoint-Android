@@ -597,6 +597,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 rlvaSharedEffectsChannel = null
                 val drainedSessionJobs = drainSessionJobs()
                 drainedSessionJobs.forEach { it.cancel() }
+                cancelGroupNoticeDigestRefresh()
                 cancelActiveCapsJob()
                 val drainedCircuitJobs = drainCircuitJobs()
                 drainedCircuitJobs.forEach { it.cancel() }
@@ -759,6 +760,8 @@ internal class ViewerSessionAutopilotMovementHandler(
                 groupNoticeSummariesBacking.clear()
                 _groupNoticeSummaries.value = emptyMap()
             }
+            cancelGroupNoticeDigestRefresh()
+            _groupNoticeDigestRefresh.value = GroupNoticeDigestRefreshState()
             _receivedGroupNotices.value = emptyList()
             synchronized(groupTitlesLock) {
                 groupTitlesBacking.clear()

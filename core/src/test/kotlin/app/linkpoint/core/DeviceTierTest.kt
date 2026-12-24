@@ -3,6 +3,11 @@ package app.linkpoint.core
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
+import app.linkpoint.core.scene.MeshLodLevelOption
+import app.linkpoint.core.scene.MeshLodSourceMode
+import app.linkpoint.core.scene.MeshPhysicsSource
+import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.core.sim.LocalGridOarCodec
@@ -1192,5 +1197,75 @@ class DeviceTierTest {
         assertEquals(256, highEnd.legacyBakeDecodeTargetPx)
         assertFalse(standard.legacyBakeStrictDecodeBound)
         assertFalse(highEnd.legacyBakeStrictDecodeBound)
+    }
+
+    @Test
+    fun `maxCompanionSessions is 1 on CONSTRAINED and 2 on STANDARD and HIGH_END`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(1, constrained.maxCompanionSessions)
+        assertEquals(2, standard.maxCompanionSessions)
+        assertEquals(2, highEnd.maxCompanionSessions)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_COMPANION_SESSIONS, constrained.maxCompanionSessions)
+        assertEquals(DeviceTierDefaults.STANDARD_MAX_COMPANION_SESSIONS, standard.maxCompanionSessions)
+        assertEquals(DeviceTierDefaults.HIGH_END_MAX_COMPANION_SESSIONS, highEnd.maxCompanionSessions)
+    }
+
+    @Test
+    fun `single-asset upload ingestion caps scale conservatively on constrained tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(50L * 1024L * 1024L, standard.uploadMaxMeshBytes)
+        assertEquals(20L * 1024L * 1024L, standard.uploadMaxImageBytes)
+        assertEquals(10L * 1024L * 1024L, standard.uploadMaxAnimationBytes)
+        assertEquals(20L * 1024L * 1024L, standard.uploadMaxSoundBytes)
+        assertEquals(2L * 1024L * 1024L, standard.uploadMaxMaterialBytes)
+        assertEquals(2L * 1024L * 1024L, standard.uploadMaxTextBytes)
+
+        assertEquals(standard.uploadMaxMeshBytes, highEnd.uploadMaxMeshBytes)
+        assertEquals(standard.uploadMaxImageBytes, highEnd.uploadMaxImageBytes)
+        assertEquals(standard.uploadMaxAnimationBytes, highEnd.uploadMaxAnimationBytes)
+        assertEquals(standard.uploadMaxSoundBytes, highEnd.uploadMaxSoundBytes)
+        assertEquals(standard.uploadMaxMaterialBytes, highEnd.uploadMaxMaterialBytes)
+        assertEquals(standard.uploadMaxTextBytes, highEnd.uploadMaxTextBytes)
+
+        assertTrue(constrained.uploadMaxMeshBytes in 1L until standard.uploadMaxMeshBytes)
+        assertTrue(constrained.uploadMaxImageBytes in 1L until standard.uploadMaxImageBytes)
+        assertTrue(constrained.uploadMaxAnimationBytes in 1L until standard.uploadMaxAnimationBytes)
+        assertTrue(constrained.uploadMaxSoundBytes in 1L until standard.uploadMaxSoundBytes)
+        assertTrue(constrained.uploadMaxMaterialBytes in 1L until standard.uploadMaxMaterialBytes)
+        assertTrue(constrained.uploadMaxTextBytes in 1L until standard.uploadMaxTextBytes)
+    }
+
+    @Test
+    fun `MeshUploadOptions clearCustomModels releases custom LOD and physics models`() {
+        val dummyModel = MeshUploadEncoder.ParsedModel(
+            name = "custom",
+            submeshes = emptyList(),
+        )
+        val options = MeshUploadOptions(
+            lowLod = MeshLodLevelOption(
+                mode = MeshLodSourceMode.LOAD_FROM_FILE,
+                customModel = dummyModel,
+                customFileName = "low.glb",
+            ),
+            physicsSource = MeshPhysicsSource.CUSTOM_FILE,
+            customPhysicsModel = dummyModel,
+            customPhysicsFileName = "phys.glb",
+        )
+        assertTrue(options.hasCustomModels())
+
+        val cleared = options.clearCustomModels()
+        assertFalse(cleared.hasCustomModels())
+        assertEquals(MeshLodSourceMode.AUTO_GENERATE, cleared.lowLod.mode)
+        assertEquals(null, cleared.lowLod.customModel)
+        assertEquals(null, cleared.lowLod.customFileName)
+        assertEquals(MeshPhysicsSource.HIGH, cleared.physicsSource)
+        assertEquals(null, cleared.customPhysicsModel)
+        assertEquals(null, cleared.customPhysicsFileName)
     }
 }
