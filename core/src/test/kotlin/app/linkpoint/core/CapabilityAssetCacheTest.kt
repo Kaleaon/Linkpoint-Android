@@ -237,7 +237,7 @@ class CapabilityAssetCacheTest {
 
         var activeCap = "https://sim.example/cap/ViewerAsset"
         val http = RecordingHttp { HttpResponse(200, byteArrayOf(42)) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -266,7 +266,7 @@ class CapabilityAssetCacheTest {
     @Test
     fun nullUuidRequestFailsClosedWithoutFetchOrCacheEntry() = runBlocking {
         val http = RecordingHttp { HttpResponse(200, byteArrayOf(42)) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -282,6 +282,7 @@ class CapabilityAssetCacheTest {
             assertNull(cache.failure(nullId))
             assertEquals(0, cache.pending)
             assertTrue(http.gets.isEmpty())
+            assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
         } finally {
             scope.cancel()
         }
@@ -290,7 +291,7 @@ class CapabilityAssetCacheTest {
     @Test
     fun animAndSettingsFetchersRefuseSentinelTextureIdsWithoutFetching() = runBlocking {
         val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val anim = AnimFetcher(http, scope, { "https://sim.example/ViewerAsset" })
             val settings = SettingsAssetFetcher(http, scope, { "https://sim.example/ViewerAsset" })
@@ -313,6 +314,7 @@ class CapabilityAssetCacheTest {
                 assertTrue(runCatching { settings.fetch(id) }.isFailure)
             }
             assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
+            assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
         } finally {
             scope.cancel()
         }
@@ -482,7 +484,7 @@ class CapabilityAssetCacheTest {
     @Test
     fun sculptFetcherRefusesInvisibleAndBoMSentinelIdsWithoutFetching() = runBlocking {
         val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val fetcher = SculptFetcher(http, scope, { "https://sim.example/GetTexture" })
             val sentinels = listOf(
@@ -498,6 +500,7 @@ class CapabilityAssetCacheTest {
                 assertNull("sentinel $id must not record a failure", fetcher.failure(id))
             }
             assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
+            assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
         } finally {
             scope.cancel()
         }
@@ -1625,7 +1628,7 @@ class CapabilityAssetCacheTest {
             }
             HttpResponse(200, "forced-ok".toByteArray(Charsets.UTF_8))
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val cache = CapabilityAssetCache(
                 http = http,
@@ -1681,7 +1684,7 @@ class CapabilityAssetCacheTest {
                 else -> HttpResponse(500, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val cache = CapabilityAssetCache(
                 http = http,
