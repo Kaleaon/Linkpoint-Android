@@ -4022,8 +4022,8 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertIn("cancel-in-progress: false", concurrency_lines)
         self.assertNotIn("cancel-in-progress: true", concurrency_lines)
 
-        # Verify partitioned routing across schedule, workflow_dispatch, pull_request_review,
-        # and workflow_run (including non-qualifying runs isolated into per-run noop groups).
+        # Verify partitioned routing across schedule, workflow_dispatch, and pull_request_review
+        # (including non-qualifying runs isolated into per-run noop groups).
         base_repo = "Kaleaon/Linkpoint-Android"
         self.assertEqual(
             self._eval_gha_concurrency_group(
@@ -4161,7 +4161,8 @@ class WorkflowConfigTest(unittest.TestCase):
             ),
             "pr-audit-noop-1006",
         )
-        # Qualifying workflow_run routes by PR number; empty pull_requests fall through to per-run noop groups.
+        # Any unexpected/removed event type (such as workflow_run) falls through to a unique per-run noop group.
+        self.assertNotIn("workflow_run", group_expr)
         self.assertEqual(
             self._eval_gha_concurrency_group(
                 group_expr,
@@ -4182,74 +4183,7 @@ class WorkflowConfigTest(unittest.TestCase):
                     "inputs": {},
                 },
             ),
-            "pr-audit-pr-77",
-        )
-        self.assertEqual(
-            self._eval_gha_concurrency_group(
-                group_expr,
-                {
-                    "github": {
-                        "event_name": "workflow_run",
-                        "run_id": 1008,
-                        "repository": base_repo,
-                        "event": {
-                            "workflow_run": {
-                                "conclusion": "success",
-                                "event": "pull_request",
-                                "head_branch": "feature/fork-branch",
-                                "pull_requests": [],
-                            }
-                        },
-                    },
-                    "inputs": {},
-                },
-            ),
-            "pr-audit-noop-1008",
-        )
-        # Non-qualifying workflow_run (failed or non-pull_request) routes to unique per-run noop group.
-        self.assertEqual(
-            self._eval_gha_concurrency_group(
-                group_expr,
-                {
-                    "github": {
-                        "event_name": "workflow_run",
-                        "run_id": 1009,
-                        "repository": base_repo,
-                        "event": {
-                            "workflow_run": {
-                                "conclusion": "failure",
-                                "event": "pull_request",
-                                "head_branch": "feature/foo",
-                                "pull_requests": [{"number": 77}],
-                            }
-                        },
-                    },
-                    "inputs": {},
-                },
-            ),
-            "pr-audit-noop-1009",
-        )
-        self.assertEqual(
-            self._eval_gha_concurrency_group(
-                group_expr,
-                {
-                    "github": {
-                        "event_name": "workflow_run",
-                        "run_id": 1010,
-                        "repository": base_repo,
-                        "event": {
-                            "workflow_run": {
-                                "conclusion": "success",
-                                "event": "push",
-                                "head_branch": "main",
-                                "pull_requests": [],
-                            }
-                        },
-                    },
-                    "inputs": {},
-                },
-            ),
-            "pr-audit-noop-1010",
+            "pr-audit-noop-1007",
         )
 
         # Checkout pins to default_branch, disables persisted credentials, and fetches full commit history
@@ -4272,21 +4206,20 @@ class WorkflowConfigTest(unittest.TestCase):
         # Never use pull_request_target.
         self.assertNotIn("pull_request_target", on_text)
 
-        # Required triggers: schedule, workflow_run, pull_request_review, workflow_dispatch.
+        # Required triggers: schedule, pull_request_review, workflow_dispatch (workflow_run removed to avoid skipped-run noise).
         self.assertIn("schedule:", on_text)
-        self.assertIn("workflow_run:", on_text)
+        self.assertNotIn("workflow_run:", on_text)
         self.assertIn("pull_request_review:", on_text)
         self.assertIn("workflow_dispatch:", on_text)
 
-        # workflow_run watches only CI completions; scheduled sweeps cover delayed sibling checks.
-        self.assertIn("- CI", on_text)
+        self.assertNotIn("- CI", on_text)
         self.assertNotIn("- Sensitive Path Gate", on_text)
         self.assertNotIn("- OpenSim Live Tests", on_text)
-        self.assertIn("types: [completed]", on_text)
+        self.assertNotIn("types: [completed]", on_text)
         self.assertIn("types: [submitted]", on_text)
         self.assertIn("recover_stalled:", on_text)
 
-        # Job-level guards for workflow_dispatch, workflow_run, and pull_request_review.
+        # Job-level guards for workflow_dispatch and pull_request_review.
         workflow = self._load_workflow_yaml(PR_AUDIT_WORKFLOW_PATH)
         job_if = str(workflow["jobs"]["audit-open-prs"].get("if") or "").strip()
         self.assertIn(
@@ -4327,19 +4260,15 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertIn("--recover-stalled", jobs_text)
         self.assertIn('if [ -z "${BRANCH_UPDATE_TOKEN:-}" ]; then', jobs_text)
         self.assertIn("recover_stalled=true requires", jobs_text)
-        self.assertIn("github.event.workflow_run.conclusion == 'success'", jobs_text)
-        self.assertIn("github.event.workflow_run.event == 'pull_request'", jobs_text)
-        self.assertIn("github.event.workflow_run.pull_requests[0].number", jobs_text)
+        self.assertNotIn("workflow_run", jobs_text)
         self.assertIn("!github.event.pull_request.draft", jobs_text)
         self.assertIn(
             "github.event.pull_request.head.repo.full_name == github.repository",
             jobs_text,
         )
 
-        # Event-triggered runs scope to single PR number when available and never run full sweeps on empty workflow_run.
+        # Event-triggered runs scope to single PR number when available.
         self.assertIn("github.event.pull_request.number", jobs_text)
-        self.assertIn("github.event.workflow_run.pull_requests[0].number", jobs_text)
-        self.assertIn('if [ "${GITHUB_EVENT_NAME:-}" = "workflow_run" ] && [ -z "${INPUT_PR_NUMBER:-}" ]; then', jobs_text)
         self.assertIn('--pr-number "${INPUT_PR_NUMBER}"', jobs_text)
 
         # Top-level permissions remain read-only while job has write permissions.

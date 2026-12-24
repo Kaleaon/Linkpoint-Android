@@ -935,12 +935,7 @@ internal fun resolveApplicationLabel(
     packageManager: PackageManager,
     packageName: String,
 ): String? = runCatching {
-    val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        packageManager.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
-    } else {
-        @Suppress("DEPRECATION")
-        packageManager.getApplicationInfo(packageName, 0)
-    }
+    val appInfo = packageManager.getApplicationInfoCompat(packageName)
     packageManager.getApplicationLabel(appInfo).toString().trim().takeIf { it.isNotEmpty() }
 }.getOrNull()
 
