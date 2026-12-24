@@ -260,7 +260,6 @@ internal fun AutoReplaceSettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = densityTokens.screenContentPadding,
-            verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
         ) {
             // 1. Master Toggle Card
             item(key = "master_toggle_card") {
@@ -301,7 +300,15 @@ internal fun AutoReplaceSettingsScreen(
             // 2. Import List / Export List Action Row
             item(key = "import_export_row") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(vertical = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     ThemedButton(
@@ -359,6 +366,13 @@ internal fun AutoReplaceSettingsScreen(
                         useDefaultBorder = false,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (look.cardStackSpacing == 0.dp) {
+                                    Modifier.padding(bottom = look.listSpacing)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .testTag("auto_replace_status_banner")
                             .then(
                                 if (statusIsError) {
@@ -383,7 +397,15 @@ internal fun AutoReplaceSettingsScreen(
             // 3. Replacement Lists Section Header
             item(key = "lists_section_header") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {

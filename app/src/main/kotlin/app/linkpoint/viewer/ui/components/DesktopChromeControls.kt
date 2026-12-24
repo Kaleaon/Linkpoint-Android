@@ -472,7 +472,8 @@ internal fun DesktopMenuBarTrigger(
 
 /**
  * Resolves the clip and focus-ring shape for [DesktopDropdownMenuItemRow] from [look].
- * Collapses sharp [CardStyle.BEVEL] looks (such as Win95 and Winamp Classic) to [RectangleShape].
+ * Collapses sharp [CardStyle.BEVEL] looks (such as Win95 and Winamp Classic) to [RectangleShape]
+ * and resolves [CardStyle.CHAMFER] looks (such as Cyberpunk and Stargate) to [CutCornerShape].
  */
 internal fun resolveDesktopDropdownMenuItemShape(look: ResolvedLook): Shape = LookResolver.resolveDesktopCornerShape(
     radius = look.desktopAdaptation.menuBar.dropdownRadius,
@@ -841,7 +842,8 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
  * [CardStyle.CHAMFER] layouts use [CutCornerShape] (`2.dp`);
  * sharp [CardStyle.BOX], [CardStyle.FLAT], [CardStyle.BEVEL], and [CardStyle.RULE] layouts (such
  * as Brutalist, Terminal, Metro, Win95, and Art Deco) use [RectangleShape] to preserve their 0dp
- * sharp grid; other layouts use [CircleShape].
+ * sharp grid; sharp [CardStyle.QUIET] layouts (Press) use [RoundedCornerShape] (`2.dp`) to match
+ * their micro-radius controls; other layouts use [CircleShape].
  */
 internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
     look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
@@ -851,6 +853,8 @@ internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape
             look.cornerProfile == CornerProfile.SHARP &&
                 (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT || look.look.card == CardStyle.RULE)
             ) -> RectangleShape
+
+    look.cornerProfile == CornerProfile.SHARP && look.look.card == CardStyle.QUIET -> RoundedCornerShape(2.dp)
 
     else -> CircleShape
 }
@@ -955,7 +959,7 @@ internal fun resolveDesktopTaskbarControlBorderColors(
         isActive -> colorScheme.primary
 
         isMinimized -> ColorContrast.compositeOver(
-            foreground = colorScheme.outlineVariant.copy(alpha = 0.6f),
+            foreground = colorScheme.outlineVariant.copy(alpha = 0.6f), // guardrail-allow-contrast-clamped-border: ensureMinContrastAgainstBoth
             background = taskbarBackdrop.copy(alpha = 1f),
         )
 

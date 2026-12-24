@@ -469,8 +469,20 @@ internal fun TeleportScreen(
                         accountMaturity = accountMaturity,
                         hideLocation = hideLocation,
                         canSkipAndRetryLater = canSkipAndRetryLater,
+                        isConnected = isConnected,
                         onRetry = { host.session.retryTeleport() },
-                        onTeleportHome = { host.session.teleportHome() },
+                        onTeleportHome = {
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = {
+                                    statusIsError = true
+                                    statusMessage = it
+                                },
+                            ) {
+                                host.session.teleportHome()
+                            }
+                        },
                         onDismiss = { host.session.cancelTeleportSession() },
                         onCancelAutoRetry = { host.session.cancelTeleportAutoRetry() },
                         onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },

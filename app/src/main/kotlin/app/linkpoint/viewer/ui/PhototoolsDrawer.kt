@@ -3054,7 +3054,7 @@ private fun PhototoolsDofControls(
         role = ThemedSurfaceRole.TILE,
         shape = look.segShape,
         containerColor = look.segInactiveContainer,
-        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_mode_selector"),
@@ -3135,7 +3135,7 @@ private fun PhototoolsDofControls(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_status_row"),
@@ -3502,7 +3502,7 @@ internal fun CustomSnapshotDimensionsRow(
                 } else {
                     cs.surfaceContainerLow
                 },
-                borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else cs.outlineVariant.copy(alpha = 0.65f),
+                borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else cs.outlineVariant,
                 modifier = Modifier.size(48.dp),
             ) {
                 ThemedIconButton(
@@ -3529,7 +3529,7 @@ internal fun CustomSnapshotDimensionsRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant.copy(alpha = 0.65f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier.size(48.dp),
             ) {
                 ThemedIconButton(

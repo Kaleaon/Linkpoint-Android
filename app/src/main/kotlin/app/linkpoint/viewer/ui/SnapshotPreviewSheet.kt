@@ -2219,7 +2219,7 @@ private fun SnapshotPreviewImageCard(
                 .aspectRatio(16f / 9f)
                 .clip(MaterialTheme.shapes.medium)
                 .background(cs.surfaceContainerLowest)
-                .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = MaterialTheme.shapes.medium),
+                .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.medium),
             contentAlignment = Alignment.Center,
         ) {
             if (showTransparencyCheckerboard) {
@@ -2296,7 +2296,7 @@ private fun SnapshotPreviewImageCard(
                     .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .clip(segShape)
                     .background(cs.surfaceContainerLowest.copy(alpha = 0.88f))
-                    .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = segShape)
+                    .themedBorder(color = cs.outlineVariant, shape = segShape)
                     .padding(2.dp)
                     .selectableGroup(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2360,7 +2360,7 @@ private fun SnapshotPreviewMotionBadge(
         modifier = modifier
             .clip(shape)
             .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
-            .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = shape)
+            .themedBorder(color = cs.outlineVariant, shape = shape)
             .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
             .testTag("snapshot_preview_motion_badge"),
         contentAlignment = Alignment.Center,

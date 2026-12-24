@@ -183,7 +183,6 @@ fun McpControlCenterScreen(
         modifier = modifier.fillMaxSize(),
         listModifier = Modifier.testTag("mcp_control_center_list"),
         contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         applyShellOverlayBottomPadding = true,
     ) {
         item { Spacer(Modifier.height(4.dp)) }

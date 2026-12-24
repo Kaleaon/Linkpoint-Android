@@ -1702,6 +1702,7 @@ private fun TouchCockpitPostureRow(
                         },
                         width = borderWidth,
                         shape = look.buttonShape,
+                        enforceContrast = runEnabled,
                     )
                     .semantics { stateDescription = runStateText }
                     .testTag("world_touch_cockpit_always_run_toggle"),

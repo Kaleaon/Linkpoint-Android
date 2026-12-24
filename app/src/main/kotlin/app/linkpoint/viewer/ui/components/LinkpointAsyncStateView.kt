@@ -196,7 +196,7 @@ private fun AsyncFailureCard(
         containerColor = cs.errorContainer,
         contentColor = cs.onErrorContainer,
         border = borderStroke,
-        useDefaultBorder = look.look.card == CardStyle.RULE,
+        useDefaultBorder = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET,
         accentBarColor = cs.error,
         modifier = modifier
             .fillMaxWidth()
@@ -296,7 +296,7 @@ fun LinkpointInlineStatusBanner(
                 containerColor = containerColor,
                 contentColor = contentColor,
                 border = borderStroke,
-                useDefaultBorder = look.look.card == CardStyle.RULE,
+                useDefaultBorder = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET,
                 accentBarColor = accentColor,
                 modifier = modifier
                     .fillMaxWidth()

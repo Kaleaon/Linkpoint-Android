@@ -53,7 +53,7 @@ internal fun WornAttachmentRowCard(
         role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier
             .audioClickable(
                 role = Role.Button,

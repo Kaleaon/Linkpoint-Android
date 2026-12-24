@@ -412,6 +412,7 @@ fun WorldRadialPieMenu(
     onOpenProfile: (UUID, String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onInspectAttachments: ((UUID, Long, String) -> Unit)? = null,
 ) {
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
@@ -604,7 +605,11 @@ fun WorldRadialPieMenu(
                 }
 
                 RadialPieAction.INSPECT -> {
-                    onOpenMoreActions()
+                    if (hit.isAvatar && targetId != null && !isSelfAvatar && onInspectAttachments != null) {
+                        onInspectAttachments(targetId, obj.localId, displayName)
+                    } else {
+                        onOpenMoreActions()
+                    }
                 }
 
                 RadialPieAction.TRACK -> {
@@ -1105,6 +1110,7 @@ internal fun WorldRadialPieMenuContent(
             ThemedClickableSurface(
                 onClick = handleDismiss,
                 playInteractionSound = false,
+                applySurfaceTreatment = !useFrostedGlass,
                 role = ThemedSurfaceRole.CARD,
                 shape = look.buttonShape,
                 color = cs.hudOverlaySurface(look),
@@ -1122,6 +1128,7 @@ internal fun WorldRadialPieMenuContent(
                     }
                     .testTag("world_radial_cancel_hub"),
             ) {
+                val hubColors = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1132,7 +1139,7 @@ internal fun WorldRadialPieMenuContent(
                     Icon(
                         imageVector = LinkpointIcons.World.TargetCrosshair,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = hubColors.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -1140,7 +1147,7 @@ internal fun WorldRadialPieMenuContent(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = cs.onSurface,
+                        color = hubColors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
@@ -1151,7 +1158,7 @@ internal fun WorldRadialPieMenuContent(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Medium,
                         ),
-                        color = cs.onSurfaceVariant,
+                        color = hubColors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
@@ -1217,6 +1224,7 @@ internal fun WorldRadialPieMenuContent(
                 }
                 .testTag("world_radial_more_actions"),
         ) {
+            val pillColors = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1226,14 +1234,14 @@ internal fun WorldRadialPieMenuContent(
                     text = moreActionsLabel,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = pillColors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Icon(
                     imageVector = Icons.Filled.ExpandMore,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = pillColors.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }

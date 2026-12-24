@@ -64,8 +64,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
@@ -635,10 +633,7 @@ fun PlacesDrawer(
         PlacesUiLogic.groupHistoryByDate(filteredHistory)
     }
 
-    val isCompactHeight = with(LocalDensity.current) {
-        val h = LocalWindowInfo.current.containerSize.height.toDp()
-        h > 0.dp && h <= 480.dp
-    }
+    val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight
     val (placesTileView, onTogglePlacesTileView, drawerMaxWidth) = rememberPlacesTileViewState(host, effectiveTab, favoritesReorderMode)
 
     val placesTitle = stringResource(R.string.world_map_places)
@@ -1932,7 +1927,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = LocalLinkpointLook.current.chipShape,
                                 containerColor = cs.surfaceContainerHigh,
-                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                                borderColor = cs.outlineVariant,
                             ) {
                                 Text(
                                     text = fav.name,
@@ -2796,7 +2791,7 @@ internal fun LandmarkDestinationFolderPicker(
             onClick = { onExpandedChange(true) },
             shape = LocalLinkpointLook.current.tileShape,
             color = cs.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.7f)),
+            border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -2894,7 +2889,7 @@ private fun PlacesLandmarkFolderRow(
         onClick = onToggle,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.55f)),
+        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = (indentLevel * 16).dp)
@@ -3002,7 +2997,7 @@ internal fun PlacesLandmarkRow(
     ThemedSurface(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("places_landmark_row_${item.id}"),

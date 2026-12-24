@@ -278,7 +278,7 @@ internal fun SelfAvatarComplexitySummaryCard(
     ThemedSurface(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag(cardTestTag),

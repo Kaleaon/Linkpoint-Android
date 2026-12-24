@@ -78,6 +78,7 @@ internal fun TeleportRecoverySheet(
     onOpenMaturitySettings: () -> Unit,
     onSkipAndRetryLater: () -> Unit,
     modifier: Modifier = Modifier,
+    isConnected: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -269,6 +270,17 @@ internal fun TeleportRecoverySheet(
                     )
                 }
 
+                if (!isConnected) {
+                    Text(
+                        text = stringResource(R.string.shell_reconnecting_action_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("teleport_recovery_disconnected_notice"),
+                    )
+                }
+
                 Spacer(Modifier.height(2.dp))
 
                 ThemedFlowActionRow(
@@ -309,7 +321,7 @@ internal fun TeleportRecoverySheet(
                     if (isMaturityRestricted && accountMaturity.canRaise) {
                         ThemedButton(
                             onClick = onRaiseMaturityAndRetry,
-                            enabled = !accountMaturity.updating,
+                            enabled = isConnected && !accountMaturity.updating,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = cs.primary,
                                 contentColor = cs.onPrimary,
@@ -347,6 +359,7 @@ internal fun TeleportRecoverySheet(
                     if (!isMaturityRestricted || !accountMaturity.canRaise) {
                         ThemedButton(
                             onClick = onRetry,
+                            enabled = isConnected,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = cs.primary,
                                 contentColor = cs.onPrimary,
@@ -363,6 +376,7 @@ internal fun TeleportRecoverySheet(
                     }
                     ThemedButton(
                         onClick = onTeleportHome,
+                        enabled = isConnected,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

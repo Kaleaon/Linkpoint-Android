@@ -825,7 +825,7 @@ private fun AddContactDialog(
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
-                            borderColor = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+                            borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

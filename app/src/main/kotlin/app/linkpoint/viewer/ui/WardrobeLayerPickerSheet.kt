@@ -277,7 +277,7 @@ fun WardrobeLayerPickerSheet(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
@@ -397,7 +397,7 @@ private fun WardrobeCandidateRow(
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = if (candidate.isAlreadyWorn) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.45f)),
+        border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),

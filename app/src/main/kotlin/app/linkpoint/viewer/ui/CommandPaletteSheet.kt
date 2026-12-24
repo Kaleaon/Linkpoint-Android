@@ -131,6 +131,7 @@ internal data class CommandPaletteFeedback(
 internal fun WorldCommandPaletteSheet(
     host: ViewerHost,
     startVoiceOnOpen: Boolean = false,
+    playTransitionSound: Boolean = true,
     onDismiss: () -> Unit,
     onDispatchShortcutAction: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -185,6 +186,7 @@ internal fun WorldCommandPaletteSheet(
         },
         paneTitleText = stringResource(R.string.world_command_palette_title),
         sheetState = sheetState,
+        playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("command_palette_sheet"),
     ) {
@@ -788,7 +790,7 @@ internal fun CommandPaletteSheetContent(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = cs.surfaceContainer,
                             shape = look.cardShape,
-                            border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.35f)),
+                            border = look.borderStroke(cs.outlineVariant),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             CommandActionRow(
@@ -858,7 +860,7 @@ private fun CommandPaletteSearchBar(
         shape = look.inputShape,
         containerColor = cs.surfaceContainerLow,
         border = look.borderStroke(
-            color = if (isListening) cs.primary else cs.outlineVariant.copy(alpha = 0.55f),
+            color = if (isListening) cs.primary else cs.outlineVariant,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -1007,7 +1009,7 @@ private fun CommandPaletteCategoryRow(
                     shape = look.chipShape,
                     containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
                     border = look.borderStroke(
-                        color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
+                        color = if (isSelected) cs.primary else cs.outlineVariant,
                     ),
                 ) {
                     Text(
@@ -1041,7 +1043,7 @@ private fun BestMatchCard(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+        border = look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("command_palette_best_match"),
@@ -1189,7 +1191,7 @@ private fun SlotEditorRow(
                             shape = look.chipShape,
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
                             border = look.borderStroke(
-                                color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
+                                color = if (isSelected) cs.primary else cs.outlineVariant,
                             ),
                         ) {
                             Text(
@@ -1212,7 +1214,7 @@ private fun SlotEditorRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.inputShape,
                 containerColor = cs.surfaceContainerLow,
-                border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.45f)),
+                border = look.borderStroke(cs.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -1401,7 +1403,7 @@ private fun CommandActionRow(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = cs.surfaceContainerHigh,
-                    border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
+                    border = look.borderStroke(cs.outlineVariant),
                 ) {
                     Text(
                         text = shortcutLabel,
@@ -1587,7 +1589,7 @@ private fun GroupedCommandContainer(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.4f)),
+        border = look.borderStroke(cs.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1663,7 +1665,18 @@ internal fun dispatchCommandPaletteShortcut(
 
         "open_appearance" -> onOpenMoreDestination("THEME_STUDIO")
 
-        "teleport_home" -> host.session.teleportHome()
+        "teleport_home" -> {
+            val disconnectedMsg = host.cacheOperationMessage(R.string.shell_reconnecting_action_unavailable)
+            val _ = runConnectedSessionAction(
+                session = host.session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { message ->
+                    host.session.postErrorNotice(message)
+                },
+            ) {
+                host.session.teleportHome()
+            }
+        }
 
         "toggle_world_map" -> onOpenWorldMap()
 

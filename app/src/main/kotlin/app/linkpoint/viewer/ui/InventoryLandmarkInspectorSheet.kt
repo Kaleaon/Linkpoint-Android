@@ -9,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -193,7 +192,7 @@ internal fun InventoryLandmarkInspectorSheet(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
                 containerColor = cs.surfaceContainer,
-                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {

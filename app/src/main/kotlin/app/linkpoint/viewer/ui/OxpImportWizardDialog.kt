@@ -639,7 +639,7 @@ private fun OxpImportArchiveSummarySection(
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.small)
                         .background(cs.surfaceContainerLowest)
-                        .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = MaterialTheme.shapes.small)
+                        .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small)
                         .padding(
                             horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
                             vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,

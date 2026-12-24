@@ -112,6 +112,7 @@ internal fun GroupsListAndNoticesView(
                 )
             }
             item(key = "groups_search_and_sort") {
+                val look = LocalLinkpointLook.current
                 GroupSearchAndSortControls(
                     query = groupSearchQuery,
                     onQueryChange = { onGroupSearchQueryChange(it) },
@@ -119,6 +120,11 @@ internal fun GroupsListAndNoticesView(
                     onSortModeChange = { onGroupSortModeChange(it) },
                     worldInput = host.worldInput,
                     testTagPrefix = "groups",
+                    modifier = if (look.cardStackSpacing == 0.dp) {
+                        Modifier.padding(vertical = look.listSpacing)
+                    } else {
+                        Modifier
+                    },
                 )
             }
             if (filteredGroups.isEmpty()) {

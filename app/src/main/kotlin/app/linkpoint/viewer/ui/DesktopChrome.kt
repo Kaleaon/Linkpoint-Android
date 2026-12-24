@@ -658,7 +658,7 @@ internal fun DesktopMenuButtonsRow(
                 val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(
                     desktopAdaptation = look.desktopAdaptation,
                     isSharpBevel = isSharpBevel,
-                    isChamfer = layout.look.card == CardStyle.CHAMFER,
+                    isChamfer = look.look.card == CardStyle.CHAMFER,
                 )
                 val controlShape = menuBarChrome.controlShape
                 val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(
@@ -822,14 +822,7 @@ internal fun DesktopMenuButtonsRow(
                             )
                         } else {
                             val isActive = navState.activeItemIndex == itemIdx
-                            val itemSound = when (item.action) {
-                                DesktopMenuAction.OpenOutfits,
-                                DesktopMenuAction.ToggleWorldMap,
-                                DesktopMenuAction.OpenParcel,
-                                -> null
-
-                                else -> UiInteractionSound.BUTTON_TAP
-                            }
+                            val itemSound = resolveDesktopDropdownItemSound(item.action)
                             val itemToggleSound = resolveDesktopMenuItemToggleSound(
                                 action = item.action,
                                 isDesktopFloatersMode = isDesktopFloatersMode,
@@ -1465,9 +1458,28 @@ internal fun resolveDesktopDockButtonSound(
 }
 
 /**
+ * Resolves the pointer-click [UiInteractionSound] for a [DesktopDropdownMenuItemRow],
+ * suppressing `BUTTON_TAP` for actions whose destination or world-tool transition already owns
+ * interface audio.
+ */
+internal fun resolveDesktopDropdownItemSound(
+    action: DesktopMenuAction?,
+): UiInteractionSound? = when (action) {
+    DesktopMenuAction.OpenOutfits,
+    DesktopMenuAction.ToggleWorldMap,
+    DesktopMenuAction.OpenParcel,
+    DesktopMenuAction.OpenCommandPalette,
+    -> null
+
+    else -> UiInteractionSound.BUTTON_TAP
+}
+
+/**
  * Resolves the semantic [UiInteractionSound] for a keyboard-invoked [DesktopMenuAction],
  * staying aligned with pointer deduplication rules so destination-backed actions routed through
- * `handleSelectDestination` (which already emits [UiInteractionSound.TAB_SWITCH]) do not double-fire.
+ * `handleSelectDestination` (which already emits [UiInteractionSound.TAB_SWITCH]) and
+ * `OpenCommandPalette` (whose `activeTool` transition owns [UiInteractionSound.DRAWER_OPEN])
+ * do not double-fire.
  */
 internal fun resolveDesktopMenuActionSound(
     action: DesktopMenuAction,
@@ -1477,6 +1489,7 @@ internal fun resolveDesktopMenuActionSound(
     DesktopMenuAction.OpenOutfits,
     DesktopMenuAction.ToggleWorldMap,
     DesktopMenuAction.OpenParcel,
+    DesktopMenuAction.OpenCommandPalette,
     -> null
 
     is DesktopMenuAction.ToggleFloater -> {

@@ -130,7 +130,7 @@ fun SearchableTeleportHistoryDropdown(
                 shape = look.cardShape,
                 color = if (isExpanded) expandedColors.container else cs.surfaceContainerHigh.copy(alpha = 0.78f),
                 contentColor = if (isExpanded) expandedColors.content else cs.onSurface,
-                border = LocalLinkpointLook.current.borderStroke(color = if (isExpanded) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.65f)),
+                border = LocalLinkpointLook.current.borderStroke(color = if (isExpanded) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant),
                 modifier = run {
                     val triggerCd = if (isExpanded) {
                         stringResource(R.string.world_teleport_history_collapse_cd)
@@ -211,7 +211,7 @@ fun SearchableTeleportHistoryDropdown(
                 shape = look.cardShape,
                 containerColor = cs.surfaceContainerLow,
                 contentColor = cs.onSurface,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.7f)),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(panelTag),

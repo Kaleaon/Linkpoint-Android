@@ -1548,7 +1548,6 @@ fun OfflineGridScreen(
             listModifier = Modifier.testTag("offline_grid_tab_$activeSubView"),
             maxWidth = 760.dp,
             contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             applyShellOverlayBottomPadding = true,
         ) {
             when (activeSubView) {

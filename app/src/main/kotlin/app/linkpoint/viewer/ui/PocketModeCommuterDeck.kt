@@ -629,7 +629,7 @@ internal fun PocketModeCommuterDeckContent(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             nearbyEntries.forEachIndexed { index, entry ->
                                 if (index > 0) {
-                                    ThemedHorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    ThemedHorizontalDivider()
                                 }
                                 val distLabel = entry.distanceMeters?.let {
                                     stringResource(R.string.pocket_mode_distance_m, it)

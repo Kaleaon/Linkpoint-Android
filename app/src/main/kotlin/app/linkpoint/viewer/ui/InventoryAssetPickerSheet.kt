@@ -351,7 +351,7 @@ internal fun InventoryAssetPickerSheet(
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLow,
                     shape = MaterialTheme.shapes.small,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -373,7 +373,7 @@ internal fun InventoryAssetPickerSheet(
                         ThemedSurface(
                             containerColor = cs.surfaceContainerLow,
                             shape = MaterialTheme.shapes.small,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f)),
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -411,7 +411,7 @@ internal fun InventoryAssetPickerSheet(
                             ThemedSurface(
                                 containerColor = cs.surfaceContainerHigh,
                                 shape = MaterialTheme.shapes.small,
-                                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
+                                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)

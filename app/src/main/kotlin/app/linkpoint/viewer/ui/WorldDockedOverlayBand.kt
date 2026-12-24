@@ -240,6 +240,14 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                 faceIndex = targetHit.faceIndex.coerceAtLeast(0),
                             )
                         },
+                        onInspectAttachments = { avatarId, avatarLocalId, avatarName ->
+                            selectedPick = null
+                            inspectAvatarAttachmentsTarget = InspectAvatarAttachmentsTarget(
+                                avatarId = avatarId,
+                                avatarLocalId = avatarLocalId,
+                                fallbackDisplayName = avatarName,
+                            )
+                        },
                         onViewInAr = { targetHit, displayName, landImpact ->
                             val targetId = targetHit.fullId ?: targetHit.obj.fullId
                             val liveObj = if (!targetHit.isAvatar && targetId != null) {

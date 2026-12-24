@@ -176,7 +176,7 @@ internal fun WorldActionAccordionSection(
     val expandedStateDesc = stringResource(R.string.world_action_accordion_expanded)
     val collapsedStateDesc = stringResource(R.string.world_action_accordion_collapsed)
     val headerBg = if (isDanger) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
-    val headerBorder = if (isDanger) cs.error.copy(alpha = 0.45f) else cs.outlineVariant.copy(alpha = 0.55f)
+    val headerBorder = if (isDanger) cs.error.copy(alpha = 0.45f) else cs.outlineVariant
     val accentTint = if (isDanger) cs.error else cs.primary
     val titleColor = if (isDanger) cs.error else cs.onSurface
 
@@ -438,6 +438,7 @@ fun WorldActionSheet(
     onOpenBuildStudio: (PickHit, BuildStudioTab) -> Unit = { _, _ -> },
     onOpenSharedMedia: (PickHit, Int) -> Unit = { _, _ -> },
     onScanSign: (PickHit) -> Unit = {},
+    onInspectAttachments: (UUID, Long, String) -> Unit = { _, _, _ -> },
     onViewInAr: ((PickHit, String, Int?) -> Unit)? = null,
     onUnpackRezzedObject: (SimObject, String?) -> Unit = { target, name -> host.unpackRezzedObject(target, name) },
     onDismiss: () -> Unit,
@@ -733,12 +734,12 @@ fun WorldActionSheet(
                         if (targetId != session.selfId) {
                             add {
                                 ThemedHudChip(
-                                    label = stringResource(R.string.world_area_search_action_pay),
-                                    icon = Icons.Filled.AttachMoney,
+                                    label = stringResource(R.string.world_action_inspect_attachments),
+                                    icon = LinkpointIcons.Avatar.Outfit,
                                     onClick = {
-                                        host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
+                                        onInspectAttachments(targetId, obj.localId, displayName)
                                     },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_inspect_attachments"),
                                 )
                             }
                         }
@@ -759,6 +760,18 @@ fun WorldActionSheet(
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_focus"),
                         )
+                    }
+                    if (targetId != null && targetId != session.selfId) {
+                        add {
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_area_search_action_pay),
+                                icon = Icons.Filled.AttachMoney,
+                                onClick = {
+                                    host.openPaymentModal(PaymentTarget.Resident(targetId, displayName))
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
+                            )
+                        }
                     }
                     add {
                         ThemedHudChip(

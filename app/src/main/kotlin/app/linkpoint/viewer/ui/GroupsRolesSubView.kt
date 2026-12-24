@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -108,10 +107,19 @@ internal fun GroupsRolesSubView(
         applyShellOverlayBottomPadding = true,
     ) {
         item(key = "roles_back_header") {
+            val look = LocalLinkpointLook.current
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (look.cardStackSpacing == 0.dp) {
+                            Modifier.padding(bottom = look.listSpacing)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onBackToGroups,
@@ -144,9 +152,17 @@ internal fun GroupsRolesSubView(
         }
         if (rolesPickerGroups.size > 1) {
             item(key = "roles_group_picker") {
+                val look = LocalLinkpointLook.current
                 ThemedFlowActionRow(
                     modifier = Modifier
                         .selectableGroup()
+                        .then(
+                            if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("roles_group_picker"),
                     horizontalSpacing = 6.dp,
                 ) {
@@ -242,7 +258,7 @@ internal fun GroupsRolesSubView(
                         role = ThemedSurfaceRole.CARD,
                         shape = MaterialTheme.shapes.small,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth().testTag("group_role_row_${role.roleId}"),
                     ) {
                         Column(

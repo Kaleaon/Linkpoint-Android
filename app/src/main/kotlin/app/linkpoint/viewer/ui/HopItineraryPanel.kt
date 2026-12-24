@@ -361,7 +361,7 @@ private fun HopItineraryCard(
         shape = look.tileShape,
         containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         border = look.borderStroke(
-            color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+            color = if (isActive) cs.primary else cs.outlineVariant,
             width = if (isActive) 1.5.dp else look.controlBorderWidth,
         ),
         modifier = Modifier
