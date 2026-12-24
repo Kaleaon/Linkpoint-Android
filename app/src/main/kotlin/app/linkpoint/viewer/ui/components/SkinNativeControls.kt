@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CheckboxControlStyle
@@ -2660,7 +2661,8 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.dp, resolved.controlThumbOn, resolved.controlThumbShape),
+                                    .border(1.dp, resolved.controlThumbOn, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_cyberpunk"),
                             )
                         }
 
@@ -2710,6 +2712,7 @@ fun SkinSlider(
                 ) {
                     val centerY = size.height / 2f
                     val strokePx = 1.dp.toPx()
+                    val isRtl = layoutDirection == LayoutDirection.Rtl
                     when (resolved.sliderTrackStyle) {
                         SliderTrackStyle.SEGMENTED_BLOCKS -> {
                             val blocks = 12
@@ -2721,7 +2724,13 @@ fun SkinSlider(
                                 .coerceAtMost(blockH / 2f)
                             val filled = (frac * blocks).toInt().coerceIn(0, blocks)
                             for (i in 0 until blocks) {
-                                val x = i * (blockW + gap)
+                                val x = resolveSliderSegmentStartX(
+                                    trackWidthPx = size.width,
+                                    segmentIndex = i,
+                                    segmentWidthPx = blockW,
+                                    gapPx = gap,
+                                    isRtl = isRtl,
+                                )
                                 val topLeft = Offset(x, centerY - blockH / 2f)
                                 val blockSize = Size(blockW, blockH)
                                 val fillColor = if (i < filled) cs.primary else lp.trackFill
@@ -2771,7 +2780,13 @@ fun SkinSlider(
                             val r = CornerRadius(geometry.segmentHeightPx / 2f, geometry.segmentHeightPx / 2f)
                             val top = centerY - geometry.segmentHeightPx / 2f
                             for (i in 0 until geometry.segments) {
-                                val x = i * (geometry.segmentWidthPx + geometry.gapPx)
+                                val x = resolveSliderSegmentStartX(
+                                    trackWidthPx = size.width,
+                                    segmentIndex = i,
+                                    segmentWidthPx = geometry.segmentWidthPx,
+                                    gapPx = geometry.gapPx,
+                                    isRtl = isRtl,
+                                )
                                 val isFilled = i < geometry.filledCount
                                 drawRoundRect(
                                     color = if (isFilled) cs.primary else lp.trackFill,
@@ -2805,6 +2820,8 @@ fun SkinSlider(
                         SliderTrackStyle.HAIRLINE -> {
                             val hairlineColors = resolveHairlineSliderTrackColors(resolved)
                             val h = 2.dp.toPx()
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
                             drawRect(
                                 color = hairlineColors.trackColor,
                                 topLeft = Offset(0f, centerY - h / 2f),
@@ -2812,8 +2829,8 @@ fun SkinSlider(
                             )
                             drawRect(
                                 color = hairlineColors.activeTrackColor,
-                                topLeft = Offset(0f, centerY - h / 2f),
-                                size = Size(size.width * frac, h),
+                                topLeft = Offset(activeStartX, centerY - h / 2f),
+                                size = Size(activeWidth, h),
                             )
                             // Swiss end-rule ticks
                             val tickH = 8.dp.toPx()
@@ -2839,6 +2856,8 @@ fun SkinSlider(
                             }
                             val insetFill = profile.sliderThumbStyle == SliderThumbStyle.WINAMP_FADER ||
                                 profile.sliderThumbStyle == SliderThumbStyle.WIN95_BEVEL
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
                             drawRect(
                                 color = lp.trackFill,
                                 topLeft = Offset(0f, centerY - h / 2f),
@@ -2846,8 +2865,8 @@ fun SkinSlider(
                             )
                             drawRect(
                                 color = cs.primary,
-                                topLeft = Offset(0f, centerY - h / 2f + if (insetFill) 1f else 0f),
-                                size = Size(size.width * frac, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
+                                topLeft = Offset(activeStartX, centerY - h / 2f + if (insetFill) 1f else 0f),
+                                size = Size(activeWidth, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
                             )
                             if (insetFill) {
                                 val top = centerY - h / 2f
@@ -2904,6 +2923,8 @@ fun SkinSlider(
                                 surfaceContainerLowest = cs.surfaceContainerLowest,
                                 specularHighlight = lp.specularHighlight,
                             )
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
                             drawRoundRect(
                                 color = lp.trackFill,
                                 topLeft = Offset(0f, centerY - h / 2f),
@@ -2912,8 +2933,8 @@ fun SkinSlider(
                             )
                             drawRoundRect(
                                 color = cs.primary,
-                                topLeft = Offset(0f, centerY - h / 2f),
-                                size = Size((size.width * frac).coerceAtLeast(0f), h),
+                                topLeft = Offset(activeStartX, centerY - h / 2f),
+                                size = Size(activeWidth, h),
                                 cornerRadius = r,
                             )
                             // Top-lit recessed groove: dark top inner shadow + subtle bottom catchlight
@@ -2952,7 +2973,13 @@ fun SkinSlider(
                             val top = centerY - segH / 2f
                             val bottom = top + segH
                             for (i in 0 until segments) {
-                                val left = i * (segW + gap)
+                                val left = resolveSliderSegmentStartX(
+                                    trackWidthPx = size.width,
+                                    segmentIndex = i,
+                                    segmentWidthPx = segW,
+                                    gapPx = gap,
+                                    isRtl = isRtl,
+                                )
                                 val right = left + segW
                                 chamferPath.rewind()
                                 chamferPath.moveTo(left + cut, top)
@@ -2979,6 +3006,8 @@ fun SkinSlider(
                         SliderTrackStyle.ROUNDED -> {
                             val h = resolveRoundedSliderTrackHeight(profile.sliderThumbStyle).toPx()
                             val r = CornerRadius(h / 2f, h / 2f)
+                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
                             drawRoundRect(
                                 color = lp.trackFill,
                                 topLeft = Offset(0f, centerY - h / 2f),
@@ -2987,8 +3016,8 @@ fun SkinSlider(
                             )
                             drawRoundRect(
                                 color = cs.primary,
-                                topLeft = Offset(0f, centerY - h / 2f),
-                                size = Size((size.width * frac).coerceAtLeast(0f), h),
+                                topLeft = Offset(activeStartX, centerY - h / 2f),
+                                size = Size(activeWidth, h),
                                 cornerRadius = r,
                             )
                             drawRoundRect(
@@ -3004,6 +3033,41 @@ fun SkinSlider(
             },
         )
     }
+}
+
+internal fun resolveSliderActiveFillWidth(
+    trackWidthPx: Float,
+    fraction: Float,
+): Float {
+    if (!trackWidthPx.isFinite() || trackWidthPx <= 0f) return 0f
+    val clampedFraction = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
+    return (trackWidthPx * clampedFraction).coerceIn(0f, trackWidthPx)
+}
+
+internal fun resolveSliderActiveFillStartX(
+    trackWidthPx: Float,
+    activeWidthPx: Float,
+    isRtl: Boolean,
+): Float {
+    if (!trackWidthPx.isFinite() || trackWidthPx <= 0f) return 0f
+    val clampedActive = if (activeWidthPx.isFinite()) activeWidthPx.coerceIn(0f, trackWidthPx) else 0f
+    return if (isRtl) (trackWidthPx - clampedActive).coerceIn(0f, trackWidthPx) else 0f
+}
+
+internal fun resolveSliderSegmentStartX(
+    trackWidthPx: Float,
+    segmentIndex: Int,
+    segmentWidthPx: Float,
+    gapPx: Float,
+    isRtl: Boolean,
+): Float {
+    val safeIndex = segmentIndex.coerceAtLeast(0)
+    val safeSegW = if (segmentWidthPx.isFinite()) segmentWidthPx.coerceAtLeast(0f) else 0f
+    val safeGap = if (gapPx.isFinite()) gapPx.coerceAtLeast(0f) else 0f
+    val ltrX = safeIndex * (safeSegW + safeGap)
+    if (!isRtl) return ltrX
+    val safeTrackW = if (trackWidthPx.isFinite()) trackWidthPx.coerceAtLeast(0f) else 0f
+    return (safeTrackW - safeSegW - ltrX).coerceAtLeast(0f)
 }
 
 internal data class HairlineSliderTrackColors(
