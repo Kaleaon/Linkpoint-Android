@@ -580,9 +580,10 @@ internal class OfflineBuildStudioState(
                 scriptCountsByLocalId[prim.localId] = scriptCount
             }
         }
-        return OfflineLandImpactEstimator.estimateLinkset(
+        return OfflineLandImpactEstimator.estimateScene(
             objects = objects,
             scriptCountsByLocalId = scriptCountsByLocalId,
+            hasPbrOverride = { prim -> !scene.overridesFor(prim.localId).isNullOrEmpty() },
         )
     }
 

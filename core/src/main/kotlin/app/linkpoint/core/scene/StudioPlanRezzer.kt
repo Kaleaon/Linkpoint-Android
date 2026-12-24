@@ -110,6 +110,9 @@ data class StudioPlanPrim(
     val lightImage: LightImageParams? = null,
     val flexible: FlexibleParams? = null,
     val textures: TextureEntry? = null,
+    val sculpt: SculptInfo? = null,
+    val physicsData: ObjectPhysicsData? = null,
+    val materialIds: List<UUID> = emptyList(),
 )
 
 /** Legacy JSON `.pfs` studio plan model retained for read-only backward compatibility. */
@@ -171,9 +174,12 @@ data class StudioPlan(
                 rotation = prim.rotation,
                 params = effectiveParams,
                 textures = prim.textures,
+                materialIds = prim.materialIds,
                 light = prim.light,
                 lightImage = prim.lightImage,
                 flexible = prim.flexible,
+                physicsData = prim.physicsData,
+                sculpt = prim.sculpt,
                 updateFlags = prim.flags.toUpdateFlags(),
             )
         }
