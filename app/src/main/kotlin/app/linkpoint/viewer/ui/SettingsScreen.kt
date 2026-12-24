@@ -36,7 +36,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -1814,56 +1813,6 @@ internal fun SettingsScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SettingsDiagnosticsPanel(
-    subtitle: String,
-    accentColor: Color,
-    collapsible: Boolean,
-    expanded: Boolean,
-    onToggleExpanded: (() -> Unit)?,
-    collapseToggleTestTag: String?,
-    buttonShape: androidx.compose.ui.graphics.Shape,
-    developerMode: Boolean,
-    autoSaveDownloads: Boolean,
-    performanceMonitor: Boolean,
-    onOpenDeveloperSettings: () -> Unit,
-) {
-    ThemedToolPanel(
-        title = stringResource(R.string.settings_diagnostics_panel_title),
-        subtitle = subtitle,
-        accentColor = accentColor,
-        collapsible = collapsible,
-        expanded = expanded,
-        onToggleExpanded = onToggleExpanded,
-        collapseToggleTestTag = collapseToggleTestTag,
-        modifier = Modifier.testTag("settings_diagnostics_panel"),
-    ) {
-        ThemedButton(
-            onClick = onOpenDeveloperSettings,
-            shape = buttonShape,
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("settings_open_developer_settings"),
-            variant = ThemedButtonVariant.TONAL,
-        ) {
-            Icon(LinkpointIcons.Action.BuildTools, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            val onLabel = stringResource(R.string.world_always_run_state_on)
-            val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
-            Text(
-                stringResource(
-                    R.string.shell_more_developer_settings_3d_hud_log,
-                    if (developerMode) onLabel else offLabel,
-                    if (autoSaveDownloads) onLabel else offLabel,
-                    if (performanceMonitor) onLabel else offLabel,
-                ),
-            )
         }
     }
 }

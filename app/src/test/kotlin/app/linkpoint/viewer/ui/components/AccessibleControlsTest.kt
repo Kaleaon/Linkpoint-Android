@@ -1241,6 +1241,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/AutoReplaceSettingsDialogHost.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/SettingsOverheadChatBubblesSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/SettingsHudOverlayLayoutPanel.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SettingsDiagnosticsPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",

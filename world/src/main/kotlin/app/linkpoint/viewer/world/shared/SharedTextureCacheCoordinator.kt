@@ -175,6 +175,13 @@ class SharedTextureCacheCoordinator<T : Any>(
     private fun isNonFetchableTextureId(id: UUID): Boolean =
         id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)
 
+    // Active-frame protection must not shield a stale null/BoM asset entry:
+    // faces bound to a sentinel id are active every frame, so id-only
+    // protection would keep such an entry resident forever. Media entries
+    // keyed by a sentinel id stay protected (null-only media rule).
+    private fun isActiveFrameProtected(key: LruEntryKey, activeIds: Set<UUID>): Boolean =
+        key.id in activeIds && !(key is LruEntryKey.Asset && isNonFetchableTextureId(key.id))
+
     private fun enqueueReadyEvent(id: UUID, usage: TextureUsage) {
         if (isNonFetchableTextureId(id)) return
         val event = HintEventKey(id, usage)
@@ -744,6 +751,11 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
     }
 
+    internal fun insertResidentAssetForTest(id: UUID, texture: T, byteSize: Long) {
+        val key = TextureCacheKey(id, TextureColorSpace.LINEAR, TextureUsage.LINEAR_DATA, allowCompactRgb565 = true)
+        recordResident(key, texture, byteSize, markUsedThisFrame = false)
+    }
+
     fun warmPreviewMip(
         id: UUID,
         usageHint: PredictiveTextureUsageHint,
@@ -1091,8 +1103,12 @@ class SharedTextureCacheCoordinator<T : Any>(
      */
     fun touch(id: UUID) {
         if (id == FaceAppearance.NULL_ID) return
-        for (variant in ASSET_KEY_VARIANTS) {
-            lru.recordTouch(LruEntryKey.Asset(TextureCacheKey(id, variant.colorSpace, variant.usage, variant.allowCompactRgb565)))
+        // BoM sentinel ids never name a fetchable asset: do not refresh stale
+        // asset variants in the LRU. Media keyed by a sentinel id still touches.
+        if (!AvatarTextureSlots.isBomSentinel(id)) {
+            for (variant in ASSET_KEY_VARIANTS) {
+                lru.recordTouch(LruEntryKey.Asset(TextureCacheKey(id, variant.colorSpace, variant.usage, variant.allowCompactRgb565)))
+            }
         }
         if (hasAnyMediaResident(id)) {
             lru.recordTouch(LruEntryKey.Media(id))
@@ -1357,7 +1373,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         if (lru.bytesUsed > targetBytes) {
             val resolvedActiveIds = resolveActiveIds()
             val isProtected: ((LruEntryKey) -> Boolean)? =
-                resolvedActiveIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> key.id in ids } }
+                resolvedActiveIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> isActiveFrameProtected(key, ids) } }
             lru.evictToBudget(
                 targetBytes = targetBytes,
                 allowEvictUsedThisFrame = allowEvictUsedThisFrame,
@@ -1392,7 +1408,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
         if (lru.bytesUsed > 0L) {
             val isProtected: ((LruEntryKey) -> Boolean)? =
-                activeIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> key.id in ids } }
+                activeIds?.takeIf { it.isNotEmpty() }?.let { ids -> { key -> isActiveFrameProtected(key, ids) } }
             lru.evictInactiveForRegionChange(
                 isProtected = isProtected,
                 onEvict = ::handleLruEviction,
@@ -1450,7 +1466,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                 null
             } else {
                 { key ->
-                    (activeIds != null && key.id in activeIds) ||
+                    (activeIds != null && isActiveFrameProtected(key, activeIds)) ||
                         (protectedMediaId != null && key is LruEntryKey.Media && key.id == protectedMediaId)
                 }
             }

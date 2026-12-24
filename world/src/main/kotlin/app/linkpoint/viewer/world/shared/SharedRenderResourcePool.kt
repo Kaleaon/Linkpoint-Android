@@ -265,15 +265,18 @@ class SharedRenderResourcePool(
     private fun isNullUuid(id: UUID): Boolean = id.mostSignificantBits == 0L && id.leastSignificantBits == 0L
 
     // Bakes-on-Mesh sentinel ids name a baked avatar slot, never a fetchable
-    // asset: texture paths fail closed for them exactly like the null UUID
-    // (geometry keys keep the null-only rule). Blank/invisible stay fetchable.
+    // asset: texture paths fail closed for them exactly like the null UUID.
+    // Blank/invisible stay fetchable.
     private fun isNonFetchableTextureId(id: UUID): Boolean =
         isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)
 
-    private fun isNullGeometryKey(key: SharedGeometryKey): Boolean = when (key) {
-        is SharedGeometryKey.Mesh -> isNullUuid(key.assetId)
-        is SharedGeometryKey.Sculpt -> isNullUuid(key.assetId)
-        is SharedGeometryKey.RiggedMesh -> isNullUuid(key.assetId)
+    // Geometry asset ids follow the same rule (mesh/sculpt fetchers already
+    // refuse BoM ids): a sentinel-keyed Mesh/Sculpt/RiggedMesh entry must
+    // never pool or be served. Prim/Foliage keys carry no asset id.
+    private fun isNonFetchableGeometryKey(key: SharedGeometryKey): Boolean = when (key) {
+        is SharedGeometryKey.Mesh -> isNonFetchableTextureId(key.assetId)
+        is SharedGeometryKey.Sculpt -> isNonFetchableTextureId(key.assetId)
+        is SharedGeometryKey.RiggedMesh -> isNonFetchableTextureId(key.assetId)
         is SharedGeometryKey.Prim -> false
         is SharedGeometryKey.Foliage -> false
     }
@@ -723,7 +726,7 @@ class SharedRenderResourcePool(
 
     /** Look up a cached geometry entry and update LRU order. */
     fun getGeometry(key: SharedGeometryKey): SharedGeometryEntry? {
-        if (isNullGeometryKey(key)) return null
+        if (isNonFetchableGeometryKey(key)) return null
         return synchronized(geometryLock) {
             val entry = geometryLru[key]
             if (entry != null) {
@@ -750,7 +753,7 @@ class SharedRenderResourcePool(
         filamentPacked: List<PackedFilamentMeshFace>? = null,
     ): SharedGeometryEntry {
         val cpuBytes = estimateGeometryBytes(faces)
-        if (isNullGeometryKey(key)) {
+        if (isNonFetchableGeometryKey(key)) {
             return SharedGeometryEntry(
                 key = key,
                 faces = faces,

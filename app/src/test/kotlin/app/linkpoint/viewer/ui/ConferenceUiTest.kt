@@ -97,7 +97,8 @@ class ConferenceUiTest {
     fun chatScreenKeepsThreeTabsAndWiresConferenceUiInsideMessages() {
         val chatScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt") + "\n" +
             readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt")
-        val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val viewerHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ScreenSubViewRegistry.kt")
 
         // Keep ChatScreen limited to its 3 existing top tabs (Local, Messages, Groups).
         assertTrue(viewerHost.contains("SCREEN_CHAT"))
