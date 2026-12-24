@@ -45,6 +45,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -126,8 +127,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -137,6 +136,7 @@ import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
@@ -145,6 +145,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.subtleContainerTint
 import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -2426,15 +2427,28 @@ fun ThemedOverflowActionMenu(
             onDismissRequest = { expanded = false },
             modifier = if (menuTestTag != null) Modifier.testTag(menuTestTag) else Modifier,
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             for (action in actions) {
                 val fg = when {
-                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    !action.enabled -> if (action.destructive) {
+                        stateTokens.destructiveDisabledContentColor
+                    } else {
+                        stateTokens.dropdownDisabledContentColor
+                    }
+
                     action.destructive -> cs.error
+
                     else -> cs.onSurface
                 }
                 val iconFg = when {
-                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    !action.enabled -> if (action.destructive) {
+                        stateTokens.destructiveDisabledContentColor
+                    } else {
+                        stateTokens.dropdownDisabledContentColor
+                    }
+
                     action.destructive -> cs.error
+
                     else -> cs.onSurfaceVariant
                 }
                 ThemedDropdownMenuItem(
@@ -3121,6 +3135,7 @@ fun ThemedLabeledSlider(
 
         if (onResetToBaseline != null) {
             val resetButtonShape = LocalLinkpointLook.current.buttonShape
+            val stateTokens = rememberThemedControlStateTokens()
             ThemedEntityIconButton(
                 icon = Icons.Filled.RestartAlt,
                 actionLabel = stringResource(R.string.settings_outfits_appearance_reset_slider_action),
@@ -3130,7 +3145,7 @@ fun ThemedLabeledSlider(
                     onResetToBaseline()
                 },
                 enabled = enabled,
-                tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                tint = if (enabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 modifier = Modifier
                     .themedBorder(border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant), shape = resetButtonShape)
                     .background(cs.surfaceContainerHigh, resetButtonShape)
@@ -3163,6 +3178,7 @@ private fun SteppedSkinSlider(
     onUserAdjustStart: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     val handleSliderValueChange: (Float) -> Unit = { next ->
         onUserAdjustStart?.invoke()
         if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
@@ -3215,7 +3231,7 @@ private fun SteppedSkinSlider(
                     Icon(
                         imageVector = LinkpointIcons.Action.Decrease,
                         contentDescription = decCd,
-                        tint = if (canDecrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        tint = if (canDecrease) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -3259,7 +3275,7 @@ private fun SteppedSkinSlider(
                     Icon(
                         imageVector = LinkpointIcons.Action.Add,
                         contentDescription = incCd,
-                        tint = if (canIncrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        tint = if (canIncrease) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -3642,6 +3658,7 @@ fun ThemedEntityActionButton(
     colors: ButtonColors? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     fallbackEntity: String = "",
+    playInteractionSound: Boolean = true,
 ) {
     val spokenLabel = AccessibleControlsDefaults.formatEntityActionLabel(
         action = actionLabel,
@@ -3685,6 +3702,7 @@ fun ThemedEntityActionButton(
         enabled = enabled,
         colors = colors,
         contentPadding = contentPadding,
+        playInteractionSound = playInteractionSound,
         content = buttonContent,
     )
 }
@@ -4125,14 +4143,4 @@ fun ThemedHoldActionButton(
             )
         }
     }
-}
-
-/** Keep the platform Dialog entry point in the shared accessibility primitives. */
-@Composable
-internal fun AccessibleOverlayDialog(
-    onDismissRequest: () -> Unit,
-    properties: DialogProperties,
-    content: @Composable () -> Unit,
-) {
-    Dialog(onDismissRequest = onDismissRequest, properties = properties, content = content)
 }

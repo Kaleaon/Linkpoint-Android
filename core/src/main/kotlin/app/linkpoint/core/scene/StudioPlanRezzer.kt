@@ -110,6 +110,9 @@ data class StudioPlanPrim(
     val lightImage: LightImageParams? = null,
     val flexible: FlexibleParams? = null,
     val textures: TextureEntry? = null,
+    val sculpt: SculptInfo? = null,
+    val physicsData: ObjectPhysicsData? = null,
+    val materialIds: List<UUID> = emptyList(),
 )
 
 /** Legacy JSON `.pfs` studio plan model retained for read-only backward compatibility. */
@@ -171,9 +174,12 @@ data class StudioPlan(
                 rotation = prim.rotation,
                 params = effectiveParams,
                 textures = prim.textures,
+                materialIds = prim.materialIds,
                 light = prim.light,
                 lightImage = prim.lightImage,
                 flexible = prim.flexible,
+                physicsData = prim.physicsData,
+                sculpt = prim.sculpt,
                 updateFlags = prim.flags.toUpdateFlags(),
             )
         }
@@ -667,6 +673,14 @@ fun evaluateProjectCompatibility(project: PrimforgeProject): StudioPlanCompatibi
 /** Reasons why a `.pfs` studio plan cannot be rezzed in the current parcel right now. */
 sealed interface StudioPlanPreflightBlocker {
     data object NotConnected : StudioPlanPreflightBlocker
+
+    /**
+     * No rez anchor could be resolved (no explicit override, no persisted manifest
+     * anchor, and no live agent position). Rez fails closed instead of fabricating
+     * a region-centre anchor, which is wrong on non-256m regions and silently
+     * rezzes away from the user.
+     */
+    data object AnchorUnavailable : StudioPlanPreflightBlocker
     data object RlvaRezRestricted : StudioPlanPreflightBlocker
     data object EmptyPlan : StudioPlanPreflightBlocker
     data object ParcelUnavailable : StudioPlanPreflightBlocker
@@ -720,6 +734,7 @@ fun evaluateStudioProjectPreflight(
     requiredNewPrims: Int = project.prims.size,
     isGodlike: Boolean = false,
     targetParcelBudget: Int? = null,
+    anchorAvailable: Boolean = true,
 ): StudioPlanPreflightResult {
     val blockers = ArrayList<StudioPlanPreflightBlocker>()
     val compatibility = evaluateProjectCompatibility(project)
@@ -735,6 +750,9 @@ fun evaluateStudioProjectPreflight(
     }
     if (!rlvaAllowsRez) {
         blockers += StudioPlanPreflightBlocker.RlvaRezRestricted
+    }
+    if (!anchorAvailable) {
+        blockers += StudioPlanPreflightBlocker.AnchorUnavailable
     }
     if (project.prims.isEmpty()) {
         blockers += StudioPlanPreflightBlocker.EmptyPlan
@@ -800,6 +818,7 @@ fun evaluateStudioPlanPreflight(
     plan: StudioPlan,
     isGodlike: Boolean = false,
     targetParcelBudget: Int? = null,
+    anchorAvailable: Boolean = true,
 ): StudioPlanPreflightResult = evaluateStudioProjectPreflight(
     connectionState = connectionState,
     parcel = parcel,
@@ -811,6 +830,7 @@ fun evaluateStudioPlanPreflight(
     requiredNewPrims = plan.prims.size,
     isGodlike = isGodlike,
     targetParcelBudget = targetParcelBudget,
+    anchorAvailable = anchorAvailable,
 )
 
 private fun UUID?.isNonNil(): Boolean = this != null && (mostSignificantBits != 0L || leastSignificantBits != 0L)
@@ -1211,13 +1231,25 @@ class StudioPlanRezCoordinator(
         return store.load(accountScope, project.manifest.projectId, regionId)
     }
 
+    /**
+     * Resolve the rez anchor: explicit [anchorOverride] first, then the persisted
+     * manifest anchor, then the live agent position. Returns null when none is
+     * known; callers must fail closed rather than fabricate a region centre.
+     */
+    private fun resolveAnchor(
+        anchorOverride: Vec3?,
+        manifest: StudioBuildSyncManifest?,
+    ): Vec3? = anchorOverride ?: manifest?.anchorVec3OrNull() ?: session.agentPosition.value
+
     /** Evaluate current parcel eligibility, remaining prim capacity, and wire compatibility for [project]. */
     fun evaluatePreflight(
         project: PrimforgeProject,
         manifest: StudioBuildSyncManifest? = loadManifest(project),
+        anchorOverride: Vec3? = null,
     ): StudioPlanPreflightResult {
         val requiredNewPrims = if (manifest != null) {
-            planReconciliation(project, manifest).primsToRezCount
+            planReconciliation(project, manifest, anchorOverride = anchorOverride)?.primsToRezCount
+                ?: project.prims.size
         } else {
             project.prims.size
         }
@@ -1230,6 +1262,7 @@ class StudioPlanRezCoordinator(
             rlvaAllowsRez = session.rlvaAllowsRez,
             project = project,
             requiredNewPrims = requiredNewPrims,
+            anchorAvailable = resolveAnchor(anchorOverride, manifest) != null,
         )
     }
 
@@ -1238,7 +1271,8 @@ class StudioPlanRezCoordinator(
 
     /**
      * Compute a deterministic reconciliation plan comparing [project] against [manifest] and
-     * live [SceneStore] state.
+     * live [SceneStore] state. Returns null when no anchor can be resolved (see
+     * [resolveAnchor]); there is no fabricated region-centre fallback.
      */
     fun planReconciliation(
         project: PrimforgeProject,
@@ -1247,12 +1281,9 @@ class StudioPlanRezCoordinator(
         promotedTextures: Map<UUID, UUID> = manifest?.promotedTextureUuids().orEmpty(),
         promotedMaterials: Map<UUID, UUID> = manifest?.promotedMaterialUuids().orEmpty(),
         relativeToRoot: Boolean = true,
-    ): StudioBuildReconcilePlan {
+    ): StudioBuildReconcilePlan? {
         val regionId = canonicalRegionIdentity(session.region.value)
-        val anchor = anchorOverride
-            ?: manifest?.anchorVec3OrNull()
-            ?: session.agentPosition.value
-            ?: Vec3(128f, 128f, 30f)
+        val anchor = resolveAnchor(anchorOverride, manifest) ?: return null
 
         val rootIdx = project.rootPrimIndex()
         val rootOrigin = if (relativeToRoot && project.prims.isNotEmpty()) {
@@ -1442,6 +1473,18 @@ class StudioPlanRezCoordinator(
             promotedTextures = initialPromotedTextures,
             promotedMaterials = initialPromotedMaterials,
             relativeToRoot = relativeToRoot,
+        ) ?: return StudioPlanRezOutcome.Blocked(
+            evaluateStudioProjectPreflight(
+                connectionState = session.state.value,
+                parcel = session.parcel.value,
+                selfId = session.selfId,
+                activeGroupId = session.activeGroupId.value,
+                groups = session.groups.value,
+                rlvaAllowsRez = session.rlvaAllowsRez,
+                project = project,
+                requiredNewPrims = project.prims.size,
+                anchorAvailable = false,
+            ),
         )
 
         val preflight = evaluateStudioProjectPreflight(
@@ -1676,6 +1719,8 @@ class StudioPlanRezCoordinator(
 
             // Recompute hashes with newly promoted texture/material UUIDs so manifest records match.
             val reconcilePlan = if (uploadedTexturesCount > 0 || uploadedMaterialsCount > 0) {
+                // anchorOverride is the already-resolved anchor, so this cannot be null;
+                // fall back to the initial plan rather than re-anchoring if it ever is.
                 planReconciliation(
                     project = project,
                     manifest = initialManifest,
@@ -1683,7 +1728,7 @@ class StudioPlanRezCoordinator(
                     promotedTextures = promotedTextureMap,
                     promotedMaterials = promotedMaterialMap,
                     relativeToRoot = relativeToRoot,
-                )
+                ) ?: initialPlan
             } else {
                 initialPlan
             }

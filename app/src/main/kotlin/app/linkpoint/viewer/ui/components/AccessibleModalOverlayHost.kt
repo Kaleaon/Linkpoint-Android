@@ -14,11 +14,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
@@ -37,7 +38,7 @@ import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.rememberImeVisible
 
 /**
- * Shared modal overlay host backed by Compose Dialog so Android isolates keyboard, D-pad,
+ * Shared modal overlay host backed by Compose [Dialog] so Android isolates keyboard, D-pad,
  * Switch Access, and TalkBack traversal from obscured background screens and `WorldSurfaceView`
  * (WCAG 2.2 SC 2.4.11, SC 2.4.7, SC 2.4.3, SC 2.1.2; Failures F85 & F78; Techniques G59 & G21).
  *
@@ -96,7 +97,7 @@ fun AccessibleModalOverlayHost(
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     val hostDensity = LocalDensity.current
 
-    AccessibleOverlayDialog(
+    Dialog(
         onDismissRequest = {
             if (currentCanDismiss) {
                 handleDismiss()

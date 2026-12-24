@@ -197,6 +197,10 @@
     <string name="automation_trigger_thermal">Thermisch</string>
     <string name="automation_undo_button">Rückgängig</string>
     <string name="automation_update_step_button">Schritt aktualisieren</string>
+    <string name="block_keypad_bounds_max_error">Der Wert darf %1$s nicht überschreiten</string>
+    <string name="block_keypad_bounds_min_error">Der Wert muss mindestens %1$s sein</string>
+    <string name="block_keypad_bounds_range_error">Gib einen Wert zwischen %1$s und %2$s ein</string>
+    <string name="block_keypad_clear_value_cd">Wert löschen</string>
     <string name="bom_layer_channel_clear_local_preview">Vorschau löschen</string>
     <string name="bom_layer_channel_local_preview_active">Lokale Vorschau aktiv (L$0, nur Client)</string>
     <string name="bom_layer_sketch_bom">BoM skizzieren</string>
@@ -2923,6 +2927,9 @@
     <string name="world_map_jump_go">Springen</string>
     <string name="world_map_jump_grid_x">Grid-X (0–65535)</string>
     <string name="world_map_jump_grid_y">Grid-Y (0–65535)</string>
+    <string name="world_map_jump_to_coordinates">Zu Koordinaten &lt;%1$d, %2$d, %3$d&gt; springen</string>
+    <string name="world_map_jump_to_coordinates_current_region">Aktuelle Region · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">Ausgewählte Region · %1$s</string>
     <string name="world_map_landmark_create_failed">Landmarke konnte nicht erstellt werden</string>
     <string name="world_map_landmark_created_inventory">Landmarke im Inventar erstellt</string>
     <string name="world_map_landmark_saved_pinned">Landmarke gespeichert und bei Favoriten angeheftet</string>
