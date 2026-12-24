@@ -406,6 +406,9 @@ class BrutalistLayoutContractRobolectricTest {
 
         // Brutalist HUD chip and viewport overlay tokens
         assertEquals(1.dp, look.hudChipActiveBorderWidth)
+        assertEquals(1.dp, look.emphasisBorderWidth())
+        assertEquals(1.dp, look.emphasisBorderWidth(1.5.dp))
+        assertEquals(1.dp, look.emphasisBorderWidth(2.5.dp))
         assertEquals(1.0f, look.hudChipInactiveAlpha, 0.0001f)
         assertEquals(FontFamily.Monospace, look.hudChipLabelFontFamily)
         assertEquals(0.0.em, look.hudChipLabelLetterSpacing)
@@ -421,6 +424,17 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(1.0f, brutalistScheme.hudDisabledOverlaySurface(look).alpha, 0.0001f)
         assertEquals(1.0f, brutalistScheme.hudOverlayBorderColor(look).alpha, 0.0001f)
         assertEquals(1.0f, brutalistScheme.hudOverlayBorderColor(look, brutalistScheme.primary).alpha, 0.0001f)
+        assertEquals(
+            1.dp,
+            requireNotNull(
+                resolvePresetGroupCardBorder(
+                    look = look,
+                    containsActive = true,
+                    isExpanded = false,
+                    groupAccent = brutalistScheme.primary,
+                ),
+            ).width,
+        )
 
         // Non-Brutalist packs keep their existing translucent overlay & tracking tokens
         val liquidGlassPack = LayoutPacks.LIQUID_GLASS
@@ -428,6 +442,37 @@ class BrutalistLayoutContractRobolectricTest {
         val lgExtra = buildLinkpointExtraColors(Palettes.ALL.first(), liquidGlassPack)
         val lgLook = LookResolver.resolve(liquidGlassPack, lgScheme, lgExtra)
         assertEquals(2.dp, lgLook.hudChipActiveBorderWidth)
+        assertEquals(2.dp, lgLook.emphasisBorderWidth())
+        assertEquals(1.5.dp, lgLook.emphasisBorderWidth(1.5.dp))
+        assertEquals(2.5.dp, lgLook.emphasisBorderWidth(2.5.dp))
+        assertEquals(
+            1.5.dp,
+            requireNotNull(
+                resolvePresetGroupCardBorder(
+                    look = lgLook,
+                    containsActive = true,
+                    isExpanded = false,
+                    groupAccent = lgScheme.primary,
+                ),
+            ).width,
+        )
+        val metroPack = LayoutPacks.METRO
+        val metroScheme = buildLinkpointColorScheme(Palettes.ALL.first(), metroPack)
+        val metroExtra = buildLinkpointExtraColors(Palettes.ALL.first(), metroPack)
+        val metroLook = LookResolver.resolve(metroPack, metroScheme, metroExtra)
+        assertEquals(3.dp, metroLook.hudChipActiveBorderWidth)
+        assertEquals(2.dp, metroLook.emphasisBorderWidth())
+        assertEquals(
+            1.5.dp,
+            requireNotNull(
+                resolvePresetGroupCardBorder(
+                    look = metroLook,
+                    containsActive = false,
+                    isExpanded = true,
+                    groupAccent = metroScheme.primary,
+                ),
+            ).width,
+        )
         assertEquals(0.88f, lgLook.hudChipInactiveAlpha, 0.0001f)
         assertEquals(liquidGlassPack.bodyFontFamily, lgLook.hudChipLabelFontFamily)
         assertEquals(0.sp, lgLook.hudChipLabelLetterSpacing)
