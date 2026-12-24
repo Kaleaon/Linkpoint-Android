@@ -16,14 +16,18 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -48,6 +52,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class PspXmbShellAccessibilityRobolectricTest {
@@ -407,6 +412,89 @@ class PspXmbShellAccessibilityRobolectricTest {
         val _ = composeRule.onNodeWithTag("shell_psp_xmb_rail").assertExists()
         composeRule.onNodeWithTag("shell_psp_xmb_pivot_strip").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_psp_xmb_dot_axis").assertDoesNotExist()
+    }
+
+    @Test
+    fun compactHeightLandscapeMergesHeaderIntoRailWithBudgetedMetricsAnd48dpTouchTargets() {
+        RuntimeEnvironment.setQualifiers("w840dp-h412dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PSP_XMB) {
+                Box(Modifier.width(840.dp).height(412.dp)) {
+                    PspXmbShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Region",
+                            balance = "L$ 0",
+                            isWide = true,
+                            isCompactHeight = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                        ),
+                    ) {
+                        Text("Content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railNode = composeRule.onNodeWithTag("shell_psp_xmb_rail")
+        val _ = railNode.assertIsDisplayed()
+        val railBounds = railNode.getUnclippedBoundsInRoot()
+
+        val railFitMetrics = composeRule
+            .onNode(
+                SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey) and
+                    hasAnyAncestor(hasTestTag("shell_psp_xmb_rail")),
+            )
+            .fetchSemanticsNode()
+            .config[ShellRailFitMetricsKey]
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, railFitMetrics.headerHeight)
+        assertTrue(
+            "Compact-height 412dp PSP XMB rail with merged header must require scroll",
+            railFitMetrics.requiresScroll,
+        )
+
+        val headerNode = composeRule.onNode(
+            hasTestTag("shell_compact_rail_header") and hasAnyAncestor(hasTestTag("shell_psp_xmb_rail")),
+        )
+        val _ = headerNode.assertIsDisplayed()
+        val _ = headerNode.assertWidthIsAtLeast(48.dp)
+        val _ = headerNode.assertHeightIsAtLeast(48.dp)
+        val headerBounds = headerNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged rail header (${headerBounds.left}..${headerBounds.right}) must lie within rail (${railBounds.left}..${railBounds.right})",
+            headerBounds.left >= railBounds.left - 0.5.dp && headerBounds.right <= railBounds.right + 0.5.dp,
+        )
+
+        val actionsButtonNode = composeRule.onNode(
+            hasTestTag("shell_rail_header_actions_button") and hasAnyAncestor(hasTestTag("shell_psp_xmb_rail")),
+        )
+        val _ = actionsButtonNode.assertIsDisplayed()
+        val _ = actionsButtonNode.assertWidthIsAtLeast(48.dp)
+        val _ = actionsButtonNode.assertHeightIsAtLeast(48.dp)
+        val actionsBounds = actionsButtonNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged rail header actions button (${actionsBounds.left}..${actionsBounds.right}) must lie within rail (${railBounds.left}..${railBounds.right})",
+            actionsBounds.left >= railBounds.left - 0.5.dp && actionsBounds.right <= railBounds.right + 0.5.dp,
+        )
+
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val _ = tabNode.assertExists()
+            val _ = tabNode.performScrollTo()
+            composeRule.waitForIdle()
+            val _ = tabNode.assertWidthIsAtLeast(48.dp)
+            val _ = tabNode.assertHeightIsAtLeast(48.dp)
+        }
     }
 
     @Test
