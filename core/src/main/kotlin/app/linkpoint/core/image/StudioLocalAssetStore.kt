@@ -13,6 +13,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -795,6 +797,45 @@ class StudioLocalAssetStore(
     }
 
     /**
+     * Returns true when [id] has a valid on-disk PNG file within the active tier byte limit
+     * (`16 MiB` on `CONSTRAINED`, `32 MiB` on `STANDARD`), without loading PNG bytes into heap.
+     */
+    override fun hasPng(id: UUID): Boolean {
+        if (!LocalTextureRegistry.isLocalTextureId(id)) return false
+        val meta = synchronized(lock) { records[id] } ?: return false
+        val pngFile = resolveSafePngFile(assetsDir, meta.pngFileName) ?: return false
+        val maxInputBytes = maxInputBytesForDimension(_maxDimension)
+        return synchronized(diskLock) {
+            if (!pngFile.isFile) return@synchronized false
+            val length = pngFile.length()
+            length in 1L..maxInputBytes
+        }
+    }
+
+    /**
+     * Streams the stored compressed PNG file for [id] directly from disk into [output] using a
+     * fixed 8 KiB buffer, enforcing bounded tier input limits (`16 MiB` on `CONSTRAINED`,
+     * `32 MiB` on `STANDARD`) without buffering the entire PNG in heap memory.
+     */
+    override fun streamPngTo(id: UUID, output: OutputStream): Boolean {
+        if (!LocalTextureRegistry.isLocalTextureId(id)) return false
+        val meta = synchronized(lock) {
+            val existing = records[id] ?: return false
+            val touched = existing.copy(
+                lastAccessedAtMs = clockMs(),
+                lastAccessSeq = accessSequence.getAndIncrement(),
+            )
+            records[id] = touched
+            touched
+        }
+        val pngFile = resolveSafePngFile(assetsDir, meta.pngFileName) ?: return false
+        val maxInputBytes = maxInputBytesForDimension(_maxDimension)
+        return synchronized(diskLock) {
+            streamBoundedFileBytes(pngFile, maxInputBytes, output)
+        }
+    }
+
+    /**
      * Permanently remove [localTextureId] from the active studio project (RAM cache, manifest, and
      * PNG file on disk).
      */
@@ -1194,6 +1235,26 @@ class StudioLocalAssetStore(
         val baseCanonical = runCatching { dir.canonicalFile }.getOrNull() ?: return null
         val candidate = runCatching { File(baseCanonical, fileName).canonicalFile }.getOrNull() ?: return null
         return if (candidate.parentFile == baseCanonical) candidate else null
+    }
+
+    private fun streamBoundedFileBytes(file: File, maxBytes: Long, output: OutputStream): Boolean {
+        if (!file.isFile) return false
+        val length = file.length()
+        if (length <= 0L || length > maxBytes) return false
+        FileInputStream(file).use { fis ->
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val read = fis.read(buffer)
+                if (read == -1) break
+                total += read.toLong()
+                if (total > maxBytes) {
+                    throw IOException("Local texture PNG exceeded maximum allowed size ($maxBytes bytes)")
+                }
+                output.write(buffer, 0, read)
+            }
+            return total > 0L
+        }
     }
 
     private fun readBoundedFileBytes(file: File, maxBytes: Long): ByteArray? {
