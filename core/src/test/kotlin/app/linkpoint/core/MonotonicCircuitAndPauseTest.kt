@@ -1380,7 +1380,8 @@ class MonotonicCircuitAndPauseTest {
                 // Advancing past the original 10s delay and calling completePendingBackgroundPause again must not duplicate.
                 fakeMono.advanceBy(15_000L)
                 session.completePendingBackgroundPause()
-                delay(120)
+                session.sendChat("pause-fence")
+                val _ = sim.awaitPacket(Msg.ChatFromViewer)
                 assertEquals(listOf(1), sim.agentPauses.distinct())
 
                 // After logout (DISCONNECTED), completePendingBackgroundPause remains a safe no-op.

@@ -1335,9 +1335,15 @@ class ThemeAndLayoutTest {
                 pack.navChrome != NavChrome.FRUTIGER_AERO &&
                 pack.navChrome != NavChrome.BOTTOM_TERMINAL
             ) {
+                val baseProfileTokens = LookResolver.densityTokensFor(pack.densityProfile)
+                val expectedTokens = if (pack.densityProfile == DensityProfile.COMPACT && pack.look.gap > 0.dp) {
+                    baseProfileTokens.copy(listSpacing = pack.look.gap.coerceIn(4.dp, 6.dp))
+                } else {
+                    baseProfileTokens
+                }
                 assertEquals(
                     "${pack.key} densityTokens match profile defaults",
-                    LookResolver.densityTokensFor(pack.densityProfile),
+                    expectedTokens,
                     tokens,
                 )
             }

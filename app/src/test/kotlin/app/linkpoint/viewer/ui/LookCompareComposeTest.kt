@@ -385,10 +385,12 @@ class LookCompareComposeTest {
         val prevBattery = host.batterySaverEnabled.value
         val prevStereo = host.stereoPreviewEnabled.value
         val prevBackend = host.renderBackendStatus.value
+        val prevWorldStats = host.latestWorldStats.value
 
         host.cinematicLookComparison.value = CinematicLookComparisonState.DEFAULT
         host.batterySaverEnabled.value = false
         host.stereoPreviewEnabled.value = false
+        host.latestWorldStats.value = WorldStats()
         host.renderBackendStatus.value = RenderBackendStatus(
             requestedBackend = RenderEngineBackend.OPENGL_ES,
             activeBackend = RenderEngineBackend.OPENGL_ES,
@@ -439,6 +441,7 @@ class LookCompareComposeTest {
             host.batterySaverEnabled.value = prevBattery
             host.stereoPreviewEnabled.value = prevStereo
             host.renderBackendStatus.value = prevBackend
+            host.latestWorldStats.value = prevWorldStats
         }
     }
 

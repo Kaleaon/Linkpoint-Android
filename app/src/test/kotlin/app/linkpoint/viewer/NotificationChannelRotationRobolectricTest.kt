@@ -759,8 +759,8 @@ class RadarImportanceMigrationRobolectricTest {
 
     @Test
     fun activeChannelCanBypassDndReflectsLiveOsChannelStateAcrossAllChannelTypes() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val host = app.host
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app, Prefs(app))
         val nm = app.getSystemService(NotificationManager::class.java)!!
         host.backgroundNotifications.ensureChannelsRegistered()
         VoiceCallNotifications.ensureChannels(

@@ -655,6 +655,7 @@
     <string name="settings_cache_shared_linden_ledger_label">L$-Transaktionsbuch</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notizkarten-Entwürfe</string>
     <string name="settings_cache_shared_offline_outbox_label">Offline-Postausgangswarteschlange</string>
+    <string name="settings_cache_shared_offline_studio_project_label">Offline-Studio-Projekt</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit-Lookbook-Vorschaubilder</string>
     <string name="settings_cache_shared_rent_leases_label">Mietverträge</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Reisetagebuch-Index</string>

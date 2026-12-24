@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -322,7 +321,7 @@ internal fun SoftKeyBar(
     val centerLabel = activeEntry?.center?.label.orEmpty()
     val rightLabel = activeEntry?.right?.label.orEmpty()
 
-    Surface(
+    app.linkpoint.viewer.ui.components.ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_bar")
@@ -331,8 +330,10 @@ internal fun SoftKeyBar(
                     .filter { it.isNotBlank() }
                     .joinToString(" | ")
             },
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = foregroundColor,
+        shape = androidx.compose.ui.graphics.RectangleShape,
+        useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {

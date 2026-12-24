@@ -228,7 +228,7 @@ internal fun OfflineOutboxTab(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("offline_hub_outbox_tab"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

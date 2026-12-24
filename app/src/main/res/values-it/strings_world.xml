@@ -1385,18 +1385,22 @@
     <string name="world_build_rez_studio_plan_close_button">Chiudi</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim ha testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
+        <item quantity="many">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
         <item quantity="other">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim ha un sistema particellare non sincronizzabile via protocollo e verrà omesso.</item>
+        <item quantity="many">%1$d prim hanno sistemi particellari non sincronizzabili via protocollo e verranno omessi.</item>
         <item quantity="other">%1$d prim hanno sistemi particellari non sincronizzabili via protocollo e verranno omessi.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d prim usa geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="many">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
         <item quantity="other">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim ha animazione texture non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="many">%1$d prim hanno animazioni texture non sincronizzabili via protocollo e verranno omesse.</item>
         <item quantity="other">%1$d prim hanno animazioni texture non sincronizzabili via protocollo e verranno omesse.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
@@ -1418,6 +1422,7 @@
     <string name="world_build_rez_studio_plan_conflict_skip_button">Salta conflitti</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="one">%1$d prim è stato modificato nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
+        <item quantity="many">%1$d prim sono stati modificati nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
         <item quantity="other">%1$d prim sono stati modificati nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">La stima indicativa (~%1$d LI) supera la capacità residua della parcella (%2$d). Verifica GetObjectCost dopo il rez.</string>
@@ -1472,6 +1477,7 @@
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Versione dello schema .pfs non supportata %1$d (attesa %2$d).</string>
     <plurals name="world_build_rez_studio_plan_pbr_material_count">
         <item quantity="one">%1$d materiale PBR</item>
+        <item quantity="many">%1$d materiali PBR</item>
         <item quantity="other">%1$d materiali PBR</item>
     </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Creazione oggetti: Consentita</string>
@@ -1496,6 +1502,7 @@
     <string name="world_build_rez_studio_plan_quoting">Calcolo costi di caricamento texture…</string>
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="one">Sincronizzato %1$d prim (%2$d aggiornati, %3$d saltati).</item>
+        <item quantity="many">Sincronizzati %1$d prim (%2$d aggiornati, %3$d saltati).</item>
         <item quantity="other">Sincronizzati %1$d prim (%2$d aggiornati, %3$d saltati).</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezza piano</string>
@@ -2759,7 +2766,11 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Stringa multilinea non terminata</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Commento di blocco SLua non terminato</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Stringa letterale non terminata</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' richiede %2$d argomento/i, trovati %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' richiede %2$d argomento, trovati %3$d: %4$s</item>
+        <item quantity="many">\'%1$s\' richiede %2$d argomenti, trovati %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' richiede %2$d argomenti, trovati %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Lo script attivo sul server non è stato modificato.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Download risorsa dal simulatore non riuscito</string>
     <string name="world_lsl_script_editor_load_error_title">Impossibile caricare il sorgente dello script</string>

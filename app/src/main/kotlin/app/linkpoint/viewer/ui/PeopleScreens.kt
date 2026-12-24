@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -516,12 +515,12 @@ internal fun PeopleSubScreenFilterStrip(
     val trackBorder = if (isPivot) {
         null
     } else {
-        BorderStroke(
-            width = look.controlBorderWidth,
+        look.borderStroke(
             color = cs.outlineVariant.copy(alpha = 0.45f),
+            width = look.controlBorderWidth,
         )
     }
-    val selectedBg = cs.primaryContainer.copy(alpha = 0.18f).compositeOver(trackColor)
+    val selectedBg = cs.subtleContainerTint(ContainerTone.PRIMARY, 0.18f).compositeOver(trackColor)
     val selectedFg = if (isPivot) {
         look.segActiveContent
     } else {
@@ -612,28 +611,28 @@ internal fun PeopleSubScreenFilterStrip(
                             .weight(1f)
                             .defaultMinSize(minHeight = densityTokens.minTouchTarget)
                     }
-                    val activeModifier = if (selected) {
-                        if (isPivot) {
-                            Modifier.drawBehind {
-                                val barPx = 2.dp.toPx()
-                                drawRect(
-                                    color = selectedFg,
-                                    topLeft = Offset(0f, size.height - barPx),
-                                    size = Size(size.width, barPx),
-                                )
-                            }
-                        } else {
-                            Modifier
-                                .background(selectedBg, segmentShape)
-                                .border(BorderStroke(1.dp, selectedBorderColor), segmentShape)
+                    val activeModifier = if (selected && isPivot) {
+                        Modifier.drawBehind {
+                            val barPx = 2.dp.toPx()
+                            drawRect(
+                                color = selectedFg,
+                                topLeft = Offset(0f, size.height - barPx),
+                                size = Size(size.width, barPx),
+                            )
                         }
                     } else {
                         Modifier
                     }
                     CompositionLocalProvider(LocalFocusRingShape provides segmentShape) {
-                        Box(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            shape = segmentShape,
+                            containerColor = if (selected && !isPivot) selectedBg else Color.Transparent,
+                            border = if (selected && !isPivot) look.borderStroke(selectedBorderColor) else null,
+                            useDefaultBorder = false,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
                             modifier = itemBaseModifier
-                                .clip(segmentShape)
                                 .then(activeModifier)
                                 .audioSelectable(
                                     selected = selected,
@@ -643,19 +642,22 @@ internal fun PeopleSubScreenFilterStrip(
                                     sound = UiInteractionSound.TAB_SWITCH,
                                     onClick = { host.subViews.select(screenKey, entry.id) },
                                 )
-                                .padding(horizontal = densityTokens.menuItemHorizontalPadding, vertical = 6.dp)
                                 .testTag(peopleSubScreenFilterTabTag(screenKey, entry.id)),
-                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = displayLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) selectedFg else inactiveFg,
-                                maxLines = 1,
-                                softWrap = !useScroll,
-                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = densityTokens.menuItemHorizontalPadding, vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = displayLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) selectedFg else inactiveFg,
+                                    maxLines = 1,
+                                    softWrap = !useScroll,
+                                    overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
@@ -2203,7 +2205,7 @@ internal fun RadarScreenContent(
                     }
                 } else {
                     val isCompactHeight = availH < 460.dp
-                    val compactPortraitPlot = availW < 360.dp || isCompactHeight
+                    val compactPortraitPlot = true
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2213,7 +2215,11 @@ internal fun RadarScreenContent(
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (showPortraitPlot) {
                             val plotModifier = if (compactPortraitPlot) {
-                                val compactHeight = minOf(availH, 180.dp)
+                                val compactHeight = if (isCompactHeight) {
+                                    minOf(availH, 180.dp)
+                                } else {
+                                    minOf(availH * 0.30f, 164.dp)
+                                }
                                 Modifier.fillMaxWidth().height(compactHeight)
                             } else {
                                 val plotSize = minOf(availW, availH * 0.30f, 180.dp)

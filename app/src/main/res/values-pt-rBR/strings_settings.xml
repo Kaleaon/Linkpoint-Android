@@ -674,6 +674,7 @@
     <string name="settings_cache_shared_linden_ledger_label">Registro de transações L$</string>
     <string name="settings_cache_shared_notecard_drafts_label">Rascunhos de notas</string>
     <string name="settings_cache_shared_offline_outbox_label">Fila de saída offline</string>
+    <string name="settings_cache_shared_offline_studio_project_label">Projeto de estúdio offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniaturas do catálogo de visuais</string>
     <string name="settings_cache_shared_rent_leases_label">Contratos de aluguel</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice do Diário de Viagem</string>

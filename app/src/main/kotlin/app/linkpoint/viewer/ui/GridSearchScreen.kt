@@ -1564,7 +1564,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                             .testTag("grid_search_pagination_bar"),
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 8.dp,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedButton(

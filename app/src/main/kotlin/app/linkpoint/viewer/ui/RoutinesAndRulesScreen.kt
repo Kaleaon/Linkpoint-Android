@@ -413,7 +413,7 @@ fun RoutinesAndRulesContent(
                 if (showTopBar) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedIconButton(
                             onClick = onBack,
@@ -507,7 +507,7 @@ fun RoutinesAndRulesContent(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.quick_routines_kill_switch_notice),
@@ -711,7 +711,7 @@ fun RoutinesAndRulesContent(
                             .fillMaxWidth()
                             .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = runningText,
@@ -751,7 +751,7 @@ fun RoutinesAndRulesContent(
                             .fillMaxWidth()
                             .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = bannerState.message,
@@ -1399,7 +1399,7 @@ private fun RoutineBuilderSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             ThemedTextField(
                 value = name,
@@ -1769,7 +1769,7 @@ private fun RoutineBuilderSheet(
             if (editingStepIndex != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = {
@@ -1825,7 +1825,7 @@ private fun RoutineBuilderSheet(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
                                 text = "${idx + 1}. ${step.localizedLabel(initialRoutine?.id, idx)}",
@@ -1919,7 +1919,7 @@ private fun RoutineBuilderSheet(
             val defaultRoutineName = stringResource(R.string.automation_custom_routine_default_name)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onDismiss,

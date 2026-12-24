@@ -451,6 +451,8 @@
     <string name="offline_build_shape_sphere">Kugel</string>
     <string name="offline_build_shape_torus">Torus</string>
     <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_blank_texture">Leer</string>
+    <string name="offline_build_studio_clear_texture">Leeren</string>
     <string name="offline_build_studio_create_prim">Prim erstellen</string>
     <string name="offline_build_studio_delete">Löschen</string>
     <string name="offline_build_studio_empty_scene">Noch keine Prims in der lokalen Szene. Tippe auf Prim erstellen, um zu beginnen.</string>
@@ -461,6 +463,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Alle auswählen</string>
     <string name="offline_build_studio_subtitle">Lokaler Prim-Arbeitsbereich · Kein Konto oder Netzwerk nötig</string>
+    <string name="offline_build_studio_texture_label">Textur: %1$s</string>
     <string name="offline_build_studio_title">Offline-Baustudio</string>
     <string name="offline_build_studio_viewport_cd">3D-Ansicht des Offline-Baustudios</string>
     <string name="offline_build_studio_viewport_fallback_body">Die 3D-Vorschau ist auf diesem Gerät pausiert oder nicht verfügbar. Numerische Objekt-, Textur- und Ausrichtungssteuerungen bleiben vollständig aktiv.</string>

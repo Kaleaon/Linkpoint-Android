@@ -41,7 +41,9 @@ class AvatarHealthUiContractTest {
     fun avatarHealthToolUsesModalSheetPresentationAndIsReachableFromWorldTools() {
         assertEquals(WorldToolPresentationMode.MODAL_SHEET, ActiveWorldTool.AVATAR_HEALTH.presentationMode)
 
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt") +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt")
         assertTrue(
             "World Tools menu must include Avatar Health chip",
             worldScreen.contains("world_avatar_health_chip") &&

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -213,6 +211,7 @@ internal fun AvatarRenderSettingsScreen(
                     value = search,
                     onValueChange = { search = it },
                     placeholder = { Text(stringResource(R.string.avatar_render_settings_search_placeholder)) },
+                    accessibilityLabel = stringResource(R.string.avatar_render_settings_search_placeholder),
                     leadingIcon = {
                         Icon(
                             imageVector = LinkpointIcons.Action.Search,
@@ -539,11 +538,11 @@ private fun AvatarRenderSegmentButton(
     val textColor = if (selected) accentColor else cs.onSurfaceVariant
 
     val shape = MaterialTheme.shapes.small
-    Surface(
+    ThemedSurface(
         shape = shape,
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = textColor,
-        border = BorderStroke(1.dp, borderColor),
+        borderColor = borderColor,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)

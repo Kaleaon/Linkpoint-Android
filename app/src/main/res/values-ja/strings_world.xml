@@ -2562,7 +2562,9 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">複数行文字列リテラルが閉じられていません</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">SLua ブロックコメントが閉じられていません</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">文字列リテラルが閉じられていません</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' は引数を %2$d 個受け取りますが、%3$d 個指定されました: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="other">\'%1$s\' は引数を %2$d 個受け取りますが、%3$d 個指定されました: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. サーバー上のライブスクリプトは変更されません。</string>
     <string name="world_lsl_script_editor_load_error_fallback">シミュレータ資産のダウンロードが失敗しました</string>
     <string name="world_lsl_script_editor_load_error_title">スクリプトのソースをロードできませんでした</string>

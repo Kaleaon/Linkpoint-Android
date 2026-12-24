@@ -551,12 +551,12 @@ class GlesEngineTest {
 
     @Test
     fun riggedMeshShadersStayWithinEs3UniformBudgetAndWireBomParity() {
-        // uBones[N] (4*N) + uViewProj (4) + uModel (4) + uUvTransform (1) + uUvRot (1) <= 256 ES 3.0 minimum.
-        val es3VertexUniformVectors = GlesShaderCatalog.MAX_GPU_BONES_ES3 * 4 + 10
+        // ES3 RIGGED_MESH stores bone matrices in a Uniform Buffer Object (BONE_UBO_BYTES <= 16,384 min ES 3.0 UBO size).
         assertTrue(
-            "ES3 RIGGED_MESH vertex uniform count ($es3VertexUniformVectors) must stay <= 256",
-            es3VertexUniformVectors <= 256,
+            "ES3 RIGGED_MESH bone UBO size (${GlesShaderCatalog.BONE_UBO_BYTES}) must stay <= 16384",
+            GlesShaderCatalog.BONE_UBO_BYTES <= 16_384,
         )
+        assertEquals(GlesShaderCatalog.MAX_GPU_BONES_ES3 * 64, GlesShaderCatalog.BONE_UBO_BYTES)
 
         for (useEs3 in listOf(true, false)) {
             val rigged = GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = useEs3)
@@ -579,8 +579,8 @@ class GlesEngineTest {
         val glesRenderer = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
         assertTrue("GlesProgram.uniform must fall back to array [0] lookup", shaderLib.contains("\"\$name[0]\""))
         assertTrue(
-            "GlesWorldRenderer must require all faces rigged for GPU skinning",
-            glesRenderer.contains("decoded.faces.all { it.isRigged }"),
+            "GlesWorldRenderer must gate GPU skinning on rigged faces",
+            glesRenderer.contains("val canDrawRigged = d.isGpuSkinned && buf.isRigged"),
         )
         assertTrue(
             "GlesWorldRenderer must map classic avatar body faces via FACE_TO_BAKED_SLOT",
@@ -658,7 +658,7 @@ class GlesEngineTest {
 
     @Test
     fun riggedMeshSupportsFullbrightAndSharedPoolKeysCompactedBoneLimits() {
-        assertEquals(56, GlesShaderCatalog.MAX_GPU_BONES_ES3)
+        assertEquals(255, GlesShaderCatalog.MAX_GPU_BONES_ES3)
         for (useEs3 in listOf(true, false)) {
             val rigged = GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = useEs3)
             val label = if (useEs3) "ES3" else "ES2"
@@ -839,9 +839,10 @@ class GlesEngineTest {
             "GlesWorldRenderer must pass deviceTier to env.renderSunShadowMap",
             Regex("""env\.renderSunShadowMap\([^)]*deviceTier\s*=\s*deviceTier""").find(glesRenderer) != null,
         )
+        val drawShadowState = readAppSource("../world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawShadowState.kt")
         assertTrue(
-            "GlesWorldRenderer must toggle face culling for doubleSided materials",
-            glesRenderer.contains("!item.doubleSided"),
+            "GlesWorldRenderer / GlesDrawShadowState must toggle face culling for doubleSided materials",
+            drawShadowState.contains("val wantCull = !doubleSided"),
         )
         assertTrue(
             "GlesEnvironmentPasses must gate shadow pass on sunShadowsEnabled and batterySaverEnabled",

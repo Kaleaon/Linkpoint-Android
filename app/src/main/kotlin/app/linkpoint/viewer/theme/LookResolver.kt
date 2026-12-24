@@ -718,6 +718,11 @@ data class ResolvedLook(
  */
 object LookResolver {
 
+    fun borderStroke(
+        color: Color,
+        width: Dp,
+    ): BorderStroke = BorderStroke(width, color)
+
     /** Resolves semantic surface treatment descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
     fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
         NavChrome.BOTTOM_DOCK,

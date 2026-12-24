@@ -288,6 +288,8 @@ class DeveloperSettingsTest {
         )
         val worldSrc = readAppSources(
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/WorldStatsOverlay.kt",
         )
 

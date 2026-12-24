@@ -2562,7 +2562,9 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">닫히지 않은 여러 줄 문자열 리터럴</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">닫히지 않은 SLua 블록 주석</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">닫히지 않은 문자열 리터럴</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\'은(는) 인수 %2$d개를 기대하지만 %3$d개를 받았습니다: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="other">\'%1$s\'은(는) 인수 %2$d개를 기대하지만 %3$d개를 받았습니다: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. 서버의 라이브 스크립트는 변경되지 않습니다.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator 자산 다운로드 실패</string>
     <string name="world_lsl_script_editor_load_error_title">스크립트 소스를로드 할 수 없습니다</string>

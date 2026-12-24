@@ -186,7 +186,7 @@ internal fun SavedOutfitContentsList(
     val mutationsEnabled = isConnected && !isOutfitSwapBusy
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         val isFolderLoaded = folderId in inv.loaded

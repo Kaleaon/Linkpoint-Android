@@ -128,14 +128,14 @@ class BeatHapticsUiSyncComposeRobolectricTest {
         }
 
         // Scroll settings list to the Controls & Haptics panel and expand it.
-        val _ = composeRule.onNode(hasScrollToNodeAction())
+        val _ = composeRule.onNodeWithTag("settings_prefs_section")
             .performScrollToNode(hasTestTag("settings_controls_panel"))
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("settings_controls_panel_header")
             .performClick()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNode(hasScrollToNodeAction())
+        val _ = composeRule.onNodeWithTag("settings_prefs_section")
             .performScrollToNode(hasTestTag("settings_beat_haptics_toggle"))
         composeRule.waitForIdle()
 

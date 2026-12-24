@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.script.ScriptLintDiagnostic
 import app.linkpoint.core.script.ScriptLintReason
 import app.linkpoint.core.script.ScriptLintSeverity
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -194,14 +196,18 @@ class LocalizedErrorModelsRobolectricTest {
         app.host.chatDrafts.clear(ChatDraftKey.Local)
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalContext provides deContext) {
+            val registryOwner = checkNotNull(LocalActivityResultRegistryOwner.current)
+            CompositionLocalProvider(
+                LocalContext provides deContext,
+                LocalActivityResultRegistryOwner provides registryOwner,
+            ) {
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                     ChatScreen(host = app.host)
                 }
             }
         }
 
-        val _ = composeRule.onNodeWithTag("chat_composer_input").performTextInput("/calc 1/0")
+        composeRule.onNodeWithTag("chat_composer_input").performTextInput("/calc 1/0")
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("chat_composer_send").performClick()
         composeRule.waitForIdle()

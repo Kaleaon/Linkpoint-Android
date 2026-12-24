@@ -36,6 +36,8 @@ import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,6 +62,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
         val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.forTier(tier)))
+        runBlocking { host.renderBackendProbeJob?.cancelAndJoin() }
         host._deviceHardwareProfile.value = DeviceHardwareProfile(isLowRamDevice = isLowRamDevice)
         return host
     }

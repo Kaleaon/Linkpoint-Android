@@ -615,7 +615,11 @@ internal fun panelChromeStyle(
 
             else -> PaddingValues(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp)
         },
-        headerSpacing = if (leadingBadge != PanelLeadingBadge.NONE || pack.navChrome == NavChrome.WIN95_CLASSIC) 8.dp else 0.dp,
+        headerSpacing = when {
+            pack.navChrome == NavChrome.M3_EXPRESSIVE -> 6.dp
+            leadingBadge != PanelLeadingBadge.NONE || pack.navChrome == NavChrome.WIN95_CLASSIC -> 8.dp
+            else -> 0.dp
+        },
         titleStyle = titleStyle,
         titleColor = titleColor,
         formatTitle = formatTitle,
@@ -653,7 +657,7 @@ private fun clampFrostedHeaderTintAlpha(
     panelEnvelope: List<Color>,
     isLight: Boolean,
 ): Color {
-    val anchorInk = if (isLight) Color.Black else Color.White
+    val anchorInk = if (isLight) ColorContrast.PURE_BLACK else ColorContrast.PURE_WHITE
     fun passes(alpha: Float): Boolean {
         val tint = accentColor.copy(alpha = alpha)
         return panelEnvelope.all { bg ->
@@ -2049,7 +2053,7 @@ internal fun hudSurfaceColors(
             val isLight = if (containerColorOverride == null) {
                 extra?.isLight ?: (ColorContrast.relativeLuminance(baseBg) >= 0.35)
             } else {
-                ColorContrast.contrastRatio(Color.Black, baseBg) > ColorContrast.contrastRatio(Color.White, baseBg)
+                ColorContrast.contrastRatio(ColorContrast.PURE_BLACK, baseBg) > ColorContrast.contrastRatio(ColorContrast.PURE_WHITE, baseBg)
             }
             val backgrounds = listOf(baseBg) + frostedPanelCompositeEnvelope(
                 baseSurface = baseBg,
@@ -3743,47 +3747,57 @@ fun ThemedStackedTrack(
     } else {
         null
     }
-    Canvas(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(resolvedShape)
-            .background(trackFillColor)
             .then(
                 if (recessedWellBrush != null) {
-                    Modifier
-                        .background(recessedWellBrush)
-                        .roundedTactileBevel(
-                            cornerRadius = grooveCornerRadius,
-                            raised = false,
-                            drawRim = false,
-                        )
+                    Modifier.roundedTactileBevel(
+                        cornerRadius = grooveCornerRadius,
+                        raised = false,
+                        drawRim = false,
+                    )
                 } else {
                     Modifier
                 },
-            )
-            .border(borderWidth, borderColor, resolvedShape),
+            ),
+        shape = resolvedShape,
+        containerColor = trackFillColor,
+        border = LookResolver.borderStroke(color = borderColor, width = borderWidth),
     ) {
-        var cursorX = 0f
-        val minNonZeroPx = minSegmentWidth.toPx()
-        for (segment in segments) {
-            if (segment.fraction <= 0f || cursorX >= size.width) continue
-            val rawW = segment.fraction.coerceIn(0f, 1f) * size.width
-            val w = maxOf(minNonZeroPx, rawW).coerceAtMost(size.width - cursorX)
-            if (w > 0f) {
-                drawRect(
-                    color = segment.color,
-                    topLeft = Offset(cursorX, 0f),
-                    size = Size(w, size.height),
-                )
-                if (segmentSheenBrush != null) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (recessedWellBrush != null) {
+                        Modifier.background(recessedWellBrush)
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            var cursorX = 0f
+            val minNonZeroPx = minSegmentWidth.toPx()
+            for (segment in segments) {
+                if (segment.fraction <= 0f || cursorX >= size.width) continue
+                val rawW = segment.fraction.coerceIn(0f, 1f) * size.width
+                val w = maxOf(minNonZeroPx, rawW).coerceAtMost(size.width - cursorX)
+                if (w > 0f) {
                     drawRect(
-                        brush = segmentSheenBrush,
+                        color = segment.color,
                         topLeft = Offset(cursorX, 0f),
                         size = Size(w, size.height),
                     )
+                    if (segmentSheenBrush != null) {
+                        drawRect(
+                            brush = segmentSheenBrush,
+                            topLeft = Offset(cursorX, 0f),
+                            size = Size(w, size.height),
+                        )
+                    }
+                    cursorX += w
                 }
-                cursorX += w
             }
         }
     }

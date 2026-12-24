@@ -726,7 +726,7 @@ class GridWebViewStorageRobolectricTest {
         val uiDir = locateRepoDir(uiRootRelPath)
         val tripleQuote = "\"\"\""
         val commentOrStringRegex =
-            Regex("""$tripleQuote[\s\S]*?$tripleQuote|"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/""")
+            Regex("""$tripleQuote[\s\S]*?$tripleQuote|"(?:\\.|[^"\\]++)*"|//[^\n]*|/\*[\s\S]*?\*/""")
         val webViewCallRegex = Regex("""\b(?:WebView|SlurlWebView|createWebView)\s*\(""")
         val actualWebViewCallSiteFiles = uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }

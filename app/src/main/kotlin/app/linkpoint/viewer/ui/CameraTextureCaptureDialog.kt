@@ -1216,7 +1216,13 @@ private fun PbrParamSliderRow(
                 onValueChange(next)
             },
             valueRange = valueRange,
-            modifier = Modifier.fillMaxWidth().testTag(tag),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = label
+                    stateDescription = valueText
+                }
+                .testTag(tag),
         )
     }
 }

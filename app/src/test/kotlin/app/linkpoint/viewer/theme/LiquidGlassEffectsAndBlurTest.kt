@@ -281,9 +281,9 @@ class LiquidGlassEffectsAndBlurTest {
 
         assertEquals(7, SliderTrackStyle.entries.size)
         assertEquals(22, LoginHeaderStyle.entries.size)
-        assertEquals(12, PreviewCardChrome.entries.size)
+        assertEquals(15, PreviewCardChrome.entries.size)
         assertEquals(
-            41,
+            44,
             SliderTrackStyle.entries.size + LoginHeaderStyle.entries.size + PreviewCardChrome.entries.size,
         )
     }

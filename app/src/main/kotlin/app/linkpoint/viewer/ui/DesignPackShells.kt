@@ -11,7 +11,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -45,6 +44,11 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -77,8 +81,10 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -86,6 +92,8 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
@@ -268,7 +276,7 @@ internal fun PipBoyConsoleShell(
                                 .padding(horizontal = 8.dp, vertical = if (fitMetrics.compressionPass > 0) 4.dp else 8.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
@@ -436,41 +444,64 @@ internal fun PipBoyConsoleShell(
                                     if (isCompactDockScrollable) {
                                         Modifier
                                     } else {
-                                        Modifier.pointerInput(swipeThresholdPx, isRtl) {
-                                            var accumulatedDragX = 0f
-                                            var handledSwipe = false
-                                            detectHorizontalDragGestures(
-                                                onDragStart = {
-                                                    accumulatedDragX = 0f
-                                                    handledSwipe = false
-                                                },
-                                                onDragCancel = {
-                                                    accumulatedDragX = 0f
-                                                    handledSwipe = false
-                                                },
-                                                onDragEnd = {
-                                                    accumulatedDragX = 0f
-                                                    handledSwipe = false
-                                                },
-                                                onHorizontalDrag = { _, dragAmount ->
-                                                    if (handledSwipe) return@detectHorizontalDragGestures
-                                                    accumulatedDragX += dragAmount
-                                                    val step = when {
-                                                        accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
-                                                        accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
-                                                        else -> 0
+                                        Modifier
+                                            .linkpointFocusable()
+                                            .onKeyEvent { event ->
+                                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                                val step = when (event.key) {
+                                                    Key.DirectionLeft -> if (isRtl) 1 else -1
+                                                    Key.DirectionRight -> if (isRtl) -1 else 1
+                                                    else -> 0
+                                                }
+                                                if (step != 0) {
+                                                    val currentCompact = currentDestination.compactSelection()
+                                                    val target = stepCompactDestination(currentCompact, step)
+                                                    if (target != currentCompact) {
+                                                        currentOnSelect(target)
                                                     }
-                                                    if (step != 0) {
-                                                        handledSwipe = true
-                                                        val currentCompact = currentDestination.compactSelection()
-                                                        val target = stepCompactDestination(currentCompact, step)
-                                                        if (target != currentCompact) {
-                                                            currentOnSelect(target)
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                            }
+                                            .semantics {
+                                                stateDescription = currentDestination.compactSelection().name
+                                            }
+                                            .pointerInput(swipeThresholdPx, isRtl) {
+                                                var accumulatedDragX = 0f
+                                                var handledSwipe = false
+                                                detectHorizontalDragGestures(
+                                                    onDragStart = {
+                                                        accumulatedDragX = 0f
+                                                        handledSwipe = false
+                                                    },
+                                                    onDragCancel = {
+                                                        accumulatedDragX = 0f
+                                                        handledSwipe = false
+                                                    },
+                                                    onDragEnd = {
+                                                        accumulatedDragX = 0f
+                                                        handledSwipe = false
+                                                    },
+                                                    onHorizontalDrag = { _, dragAmount ->
+                                                        if (handledSwipe) return@detectHorizontalDragGestures
+                                                        accumulatedDragX += dragAmount
+                                                        val step = when {
+                                                            accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
+                                                            accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
+                                                            else -> 0
                                                         }
-                                                    }
-                                                },
-                                            )
-                                        }
+                                                        if (step != 0) {
+                                                            handledSwipe = true
+                                                            val currentCompact = currentDestination.compactSelection()
+                                                            val target = stepCompactDestination(currentCompact, step)
+                                                            if (target != currentCompact) {
+                                                                currentOnSelect(target)
+                                                            }
+                                                        }
+                                                    },
+                                                )
+                                            }
                                     },
                                 ),
                         ) {
@@ -571,7 +602,7 @@ internal fun PipBoyConsoleShell(
                                         .align(Alignment.TopCenter)
                                         .fillMaxWidth()
                                         .onSizeChanged { floatingTelemetryHeightPx = it.height }
-                                        .background(cs.surface.copy(alpha = 0.88f)),
+                                        .background(cs.hudOverlaySurface()),
                                 ) {
                                     PipBoyTelemetryStrip(
                                         agentPosition = agentPosition,
@@ -627,7 +658,7 @@ private fun PipBoyWorldTelemetryToggleButton(
             .semantics {
                 contentDescription = toggleDescription
             }
-            .toggleable(
+            .audioToggleable(
                 value = expanded,
                 role = Role.Button,
                 onValueChange = { onToggle() },
@@ -708,7 +739,7 @@ private fun PipBoyTelemetryStrip(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(contentPadding),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

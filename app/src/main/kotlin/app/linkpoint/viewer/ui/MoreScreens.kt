@@ -1899,15 +1899,15 @@ internal fun resolveMoreProfileAvatarBorder(
     PreviewCardChrome.CYBERPUNK_CHAMFER,
     PreviewCardChrome.STARGATE_COMMAND,
     PreviewCardChrome.CRT_TERMINAL,
-    -> BorderStroke(look.controlBorderWidth, look.controlBorder)
+    -> look.borderStroke(look.controlBorder, look.controlBorderWidth)
 
-    PreviewCardChrome.LCARS_CAP -> BorderStroke(look.lcars.hudSurfaceBorderWidth, look.cardAccentBarColor)
+    PreviewCardChrome.LCARS_CAP -> look.borderStroke(look.cardAccentBarColor, look.lcars.hudSurfaceBorderWidth)
 
     PreviewCardChrome.SKEUOMORPH_TACTILE,
     PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-    -> BorderStroke(1.dp, colorScheme.outlineVariant)
+    -> look.borderStroke(colorScheme.outlineVariant)
 
-    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: BorderStroke(1.dp, look.liquidGlassRimBorder)
+    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: look.borderStroke(look.liquidGlassRimBorder)
 
     PreviewCardChrome.LIQUID_GLASS,
     PreviewCardChrome.BEVEL_3D,

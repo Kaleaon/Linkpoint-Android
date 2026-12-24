@@ -92,7 +92,7 @@ class MoreHubNavigationComposeRobolectricTest {
 
         // Canonical taxonomy section headers rendered in order, with count badges and legacy headers removed.
         val canonicalHeaders = listOf(
-            Triple("World and Assets", "more_section_count_world_and_assets", "10"),
+            Triple("World and Assets", "more_section_count_world_and_assets", "12"),
             Triple("Social and Grid", "more_section_count_social_and_grid", "9"),
             Triple("System and Account", "more_section_count_system_and_account", "8"),
         )

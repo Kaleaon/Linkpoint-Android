@@ -136,6 +136,7 @@ internal fun SwissGridShell(
                 baseHeaderHeight = resolveSwissGridBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
                 primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                 secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                extraFixedHeight = if (compactPolicy.mergeHeaderIntoRail) 0.dp else 8.dp,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
@@ -796,14 +797,10 @@ internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellC
         ) {
             Triple(dualSurfaceBorder, cs.primaryContainer, cs.onPrimaryContainer)
         } else {
-            val borderAnchor = if (
-                ColorContrast.contrastRatio(Color.White, outerSurface) >=
-                ColorContrast.contrastRatio(Color.Black, outerSurface)
-            ) {
-                Color.White
-            } else {
-                Color.Black
-            }
+            val borderAnchor = ColorContrast.bestOnColor(
+                container = outerSurface,
+                preferred = cs.onSurface,
+            )
             val adjustedContainer = ColorContrast.ensureMinContrast(
                 cs.primaryContainer,
                 borderAnchor,

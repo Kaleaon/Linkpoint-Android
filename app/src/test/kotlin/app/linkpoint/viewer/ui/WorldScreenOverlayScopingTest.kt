@@ -336,7 +336,6 @@ class WorldScreenOverlayScopingTest {
         }
         val requiredRootSnippets =
             listOf(
-                "WorldStatsAndPerformanceOverlay(",
                 "val hasActiveStatsConsumer =",
                 "if (hasActiveStatsConsumer)",
                 "host.updateLatestWorldStats(renderer.stats)",

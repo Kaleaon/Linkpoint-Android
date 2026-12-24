@@ -902,8 +902,8 @@ object AccessibleControlsDefaults {
         val rawBorder = if (muted) outlineVariant else primary
 
         val safeIcon = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
-            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
+            val darkBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_BLACK)
+            val lightBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_WHITE)
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawIcon,
                 backgrounds = listOf(effectiveBg, darkBackdropBg, lightBackdropBg),
@@ -917,8 +917,8 @@ object AccessibleControlsDefaults {
             )
         }
         val safeBorder = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
-            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
+            val darkBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_BLACK)
+            val lightBackdropBg = compositeOverSrgb(rawContainer, ColorContrast.PURE_WHITE)
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawBorder,
                 backgrounds = listOf(surface, effectiveBg, darkBackdropBg, lightBackdropBg),
@@ -4396,4 +4396,12 @@ fun ThemedHoldActionButton(
             )
         }
     }
+}
+
+/**
+ * Consumes pointer taps on a modal card surface so they do not bubble through to the backdrop
+ * scrim's outside-tap dismissal handler.
+ */
+fun Modifier.consumeModalBackdropTaps(): Modifier = pointerInput(Unit) {
+    detectTapGestures {}
 }

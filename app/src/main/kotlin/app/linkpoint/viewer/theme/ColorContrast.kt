@@ -40,6 +40,8 @@ data class XmbSilkWaveRibbonColors(
 object ColorContrast {
     const val WCAG_AA_TEXT = 4.5
     const val WCAG_AA_CHROME = 3.0
+    val PURE_BLACK = Color.Black
+    val PURE_WHITE = Color.White
     const val XMB_WAVE_BACKDROP_MID_ALPHA: Float = 0.82f
     const val XMB_WAVE_PRIMARY_FILL_ALPHA: Float = 0.16f
     const val XMB_WAVE_SECONDARY_FILL_ALPHA: Float = 0.13f

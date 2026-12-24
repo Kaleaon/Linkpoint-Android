@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -295,6 +296,7 @@ internal fun WornHudPanel(
                 variant = if (loupeModeEnabled) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { selected = loupeModeEnabled }
                     .testTag("world_hud_loupe_toggle"),
             ) {
                 Icon(LinkpointIcons.Action.Search, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -307,6 +309,7 @@ internal fun WornHudPanel(
                 variant = if (macroRecordModeEnabled) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { selected = macroRecordModeEnabled }
                     .testTag("world_hud_macro_record_toggle"),
             ) {
                 Icon(LinkpointIcons.Action.Pin, contentDescription = null, modifier = Modifier.size(16.dp))

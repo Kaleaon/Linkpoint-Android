@@ -206,9 +206,15 @@ class HeadingSemanticsContractTest {
         // Multi-section workflows using ThemedSectionTitle or Modifier.linkpointHeading()
         assertScreenExposesProgrammaticHeadings(
             screenFile = "MapScreen.kt",
-            minHeadings = 2,
+            minHeadings = 1,
             allowThemedSectionTitle = true,
-            description = "expose programmatic headings on compact and expanded map inspector headers",
+            description = "expose programmatic heading on map screen",
+        )
+        assertScreenExposesProgrammaticHeadings(
+            screenFile = "MapInspectorTeleportHeader.kt",
+            minHeadings = 1,
+            allowThemedSectionTitle = true,
+            description = "expose programmatic heading on map inspector header",
         )
         assertScreenExposesProgrammaticHeadings(
             screenFile = "PlacesDrawer.kt",

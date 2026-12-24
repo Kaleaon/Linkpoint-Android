@@ -6,6 +6,13 @@
 # genuine per-locale dictionary cognates/loanwords ([values-*]) belong in this file.
 
 [global]
+string:try_on_arc_delta_negative
+string:try_on_arc_delta_positive
+string:try_on_arc_delta_unknown
+string:try_on_bar_subtitle
+string:try_on_complexity_percent_negative
+string:try_on_complexity_percent_positive
+string:world_soft_key_hud
 string:settings_theme_combo_lcars_tng_label
 string:settings_theme_combo_pipboy_3000_label
 string:settings_theme_combo_psp_xmb_wave_label
@@ -217,6 +224,8 @@ string:settings_theme_palette_material_you_name
 string:world_oxp_import_estimated_fee_value
 string:offline_build_budget_preset_label
 [values-es]
+string:world_lsl_script_editor_lint_severity_error
+string:world_target_picker_type_avatar
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
 string:settings_theme_combo_metro_zune_hd_label
@@ -349,6 +358,7 @@ string:enum_video_resolution_vertical_9_16
 plurals:world_oxp_count_prims
 plurals:world_oxp_count_scripts
 [values-pt-rBR]
+string:world_target_picker_type_avatar
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
 string:settings_theme_combo_metro_zune_hd_label
@@ -514,6 +524,8 @@ plurals:world_oxp_count_prims
 plurals:world_oxp_count_scripts
 string:offline_build_li_download
 [values-fr]
+string:offline_build_studio_texture_label
+string:world_target_picker_type_avatar
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
 string:settings_theme_combo_metro_zune_hd_label
@@ -789,6 +801,7 @@ plurals:world_oxp_count_scripts
 plurals:world_oxp_count_textures
 string:offline_build_budget_button_active
 [values-de]
+string:world_target_picker_type_avatar
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
 string:settings_theme_combo_metro_zune_hd_label
@@ -1190,6 +1203,8 @@ string:offline_build_budget_button_active
 string:offline_build_li_download
 string:offline_build_li_server
 [values-it]
+string:offline_build_studio_texture_label
+string:world_target_picker_type_avatar
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
 string:settings_theme_combo_metro_zune_hd_label

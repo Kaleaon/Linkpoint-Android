@@ -1599,8 +1599,14 @@ class ViewerHost(
         // (typical self-hosted OpenSim), so local endpoints are allowed for
         // that grid only.
         val allowsLocal = grid.key == Grid.LOCAL.key ||
-            (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl)) ||
-            (grid.isCustom && grid.allowCleartextCaps)
+            (grid.isCustom && grid.allowCleartextCaps) ||
+            (
+                grid.isCustom &&
+                    EndpointPolicy.isExplicitLocalUrl(grid.loginUrl) &&
+                    runCatching {
+                        EndpointPolicy.requireHttpsOrLoopback(grid.loginUrl, allowCleartext = grid.allowCleartextCaps)
+                    }.isSuccess
+                )
         return EndpointPolicy.forGrid(
             allowsLocal = allowsLocal,
             allowCleartextCaps = grid.allowCleartextCaps,
@@ -7357,7 +7363,7 @@ class ViewerHost(
                 )
                 when (mode) {
                     IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
-                        withContext(Dispatchers.IO) {
+                        withContext(notificationIoDispatcher) {
                             VoiceCallNotifications.dismissIncomingCall(app)
                         }
                         if (incoming != null) {
@@ -7385,7 +7391,7 @@ class ViewerHost(
                         if (incoming != null) {
                             val revision = incomingVoiceCallChannelRevision.value
                             val toneUri = incomingVoiceCallRingtoneUri.value
-                            val posted = withContext(Dispatchers.IO) {
+                            val posted = withContext(notificationIoDispatcher) {
                                 VoiceCallNotifications.showIncomingCall(
                                     context = app,
                                     call = incoming,
@@ -7413,7 +7419,7 @@ class ViewerHost(
                         withContext(Dispatchers.Main) {
                             incomingCallRingtone.stop()
                         }
-                        withContext(Dispatchers.IO) {
+                        withContext(notificationIoDispatcher) {
                             VoiceCallNotifications.dismissIncomingCall(app)
                         }
                     }
@@ -7756,7 +7762,7 @@ class ViewerHost(
             appInForeground = appInForeground.value,
             isVipCaller = isVipCaller,
         )
-        withContext(Dispatchers.IO) {
+        withContext(notificationIoDispatcher) {
             VoiceCallNotifications.dismissIncomingCall(app)
             if (shouldPostMissed) {
                 val _ = VoiceCallNotifications.showMissedCall(

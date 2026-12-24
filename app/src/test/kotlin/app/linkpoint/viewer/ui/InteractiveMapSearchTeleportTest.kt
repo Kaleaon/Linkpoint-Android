@@ -461,7 +461,8 @@ class InteractiveMapSearchTeleportTest {
 
     @Test
     fun gridSearchResolvesPlacesEventsAndGroupsThroughProtocolInspectors() {
-        val searchSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt")
+        val searchSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt") +
+            readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GroupJoinFlow.kt")
         assertTrue("Places must resolve ParcelInfoRequest", searchSrc.contains("requestParcelInfo("))
         assertTrue("Events must resolve EventInfoRequest", searchSrc.contains("requestEventInfo("))
         assertTrue("Groups must resolve GroupProfileRequest", searchSrc.contains("requestGroupProfileAsync("))

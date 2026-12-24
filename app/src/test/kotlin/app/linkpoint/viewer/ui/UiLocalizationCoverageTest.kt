@@ -515,7 +515,7 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun modelLayerUsesStringResAndSealedRenderFallbackReason() {
-        val engineSrc = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt").readText()
+        val engineSrc = resolveAppFile("../viewer-contracts/src/main/kotlin/app/linkpoint/viewer/world/RenderBackendContracts.kt").readText()
         assertTrue("RenderEngineBackend must expose @StringRes displayNameRes", engineSrc.contains("displayNameRes: Int"))
         assertTrue("RenderEngineBackend must expose @StringRes subtitleRes", engineSrc.contains("subtitleRes: Int"))
         assertTrue("WorldRenderEngine must annotate resource IDs with @StringRes", engineSrc.contains("StringRes"))

@@ -202,6 +202,7 @@ class RadarPolarScopeAndInlineActionsTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun avatarRowTapExpandsEverydayActionsAndModerationToggleRevealsGatedModerationBar() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val targetId = UUID(0L, 4242L)
@@ -313,6 +314,7 @@ class RadarPolarScopeAndInlineActionsTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun avatarSearchFilterChipsEmptyStateAndPolarScopeUnfilteredWorkEndToEnd() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val nearFriendId = UUID(0L, 5001L)

@@ -215,6 +215,36 @@ fun VisualLensCropOverlay(
                         },
                     )
                 }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { start ->
+                            val w = canvasSize.width.toFloat().coerceAtLeast(1f)
+                            val h = canvasSize.height.toFloat().coerceAtLeast(1f)
+                            activeHandle = hitTestCropHandle(
+                                touch = start,
+                                crop = latestCrop,
+                                width = w,
+                                height = h,
+                            )
+                        },
+                        onDragEnd = { activeHandle = CropDragHandle.NONE },
+                        onDragCancel = { activeHandle = CropDragHandle.NONE },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            val w = canvasSize.width.toFloat().coerceAtLeast(1f)
+                            val h = canvasSize.height.toFloat().coerceAtLeast(1f)
+                            val dx = dragAmount.x / w
+                            val dy = dragAmount.y / h
+                            val updated = applyCropDrag(
+                                current = latestCrop,
+                                handle = activeHandle,
+                                dx = dx,
+                                dy = dy,
+                            )
+                            updateCrop(updated)
+                        },
+                    )
+                }
                 .linkpointDpadCapture(
                     shape = look.cardShape,
                     onNavigationKeyEvent = { event ->
@@ -293,36 +323,6 @@ fun VisualLensCropOverlay(
                         true
                     },
                 )
-                .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { start ->
-                            val w = canvasSize.width.toFloat().coerceAtLeast(1f)
-                            val h = canvasSize.height.toFloat().coerceAtLeast(1f)
-                            activeHandle = hitTestCropHandle(
-                                touch = start,
-                                crop = latestCrop,
-                                width = w,
-                                height = h,
-                            )
-                        },
-                        onDragEnd = { activeHandle = CropDragHandle.NONE },
-                        onDragCancel = { activeHandle = CropDragHandle.NONE },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            val w = canvasSize.width.toFloat().coerceAtLeast(1f)
-                            val h = canvasSize.height.toFloat().coerceAtLeast(1f)
-                            val dx = dragAmount.x / w
-                            val dy = dragAmount.y / h
-                            val updated = applyCropDrag(
-                                current = latestCrop,
-                                handle = activeHandle,
-                                dx = dx,
-                                dy = dy,
-                            )
-                            updateCrop(updated)
-                        },
-                    )
-                }
                 .testTag("visual_lens_crop_canvas"),
         ) {
             val w = size.width

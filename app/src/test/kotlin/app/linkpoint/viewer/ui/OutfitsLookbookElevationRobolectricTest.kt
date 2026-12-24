@@ -263,7 +263,7 @@ class OutfitsLookbookElevationRobolectricTest {
             val _ = composeRule.onNodeWithTag("outfits_hero_active_badge").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("outfits_hero_title").assertTextContains("Cyber Streetwear")
             val _ = composeRule.onNodeWithTag("outfits_hero_worn_count").assertTextContains("4 worn")
-            val _ = composeRule.onNodeWithTag("outfits_hero_hud_count").assertTextContains("1 HUDs")
+            val _ = composeRule.onNodeWithTag("outfits_hero_hud_count").assertTextContains("1 HUD")
             val _ = composeRule.onNodeWithTag("outfits_save_as_button").assertHeightIsAtLeast(48.dp)
             val _ = composeRule.onNodeWithTag("outfits_detach_all_button").assertHeightIsAtLeast(48.dp)
             val _ = composeRule.onNodeWithTag("outfits_reset_skeleton_button")

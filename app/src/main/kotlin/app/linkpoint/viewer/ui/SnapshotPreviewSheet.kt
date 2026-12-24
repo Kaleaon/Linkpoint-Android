@@ -1568,6 +1568,11 @@ private fun SnapshotPreviewPostcardSection(
             .testTag("snapshot_preview_postcard_section"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        val recipientEmailError = if (recipientEmailInvalid) {
+            stringResource(R.string.snapshot_preview_postcard_to_invalid)
+        } else {
+            null
+        }
         ThemedTextField(
             value = recipientEmail,
             onValueChange = onRecipientEmailChange,
@@ -1577,13 +1582,10 @@ private fun SnapshotPreviewPostcardSection(
                 .testTag("snapshot_preview_postcard_to"),
             enabled = enabled,
             isError = recipientEmailInvalid,
+            errorMessage = recipientEmailError,
             label = { Text(stringResource(R.string.snapshot_preview_postcard_to_label)) },
             placeholder = { Text(stringResource(R.string.snapshot_preview_postcard_to_placeholder)) },
-            supportingText = if (recipientEmailInvalid) {
-                { Text(stringResource(R.string.snapshot_preview_postcard_to_invalid)) }
-            } else {
-                null
-            },
+            supportingText = recipientEmailError?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             singleLine = true,
         )

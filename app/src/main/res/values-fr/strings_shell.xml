@@ -465,6 +465,8 @@
     <string name="offline_build_shape_sphere">Sphère</string>
     <string name="offline_build_shape_torus">Tore</string>
     <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_blank_texture">Vide</string>
+    <string name="offline_build_studio_clear_texture">Effacer</string>
     <string name="offline_build_studio_create_prim">Créer une prim</string>
     <string name="offline_build_studio_delete">Supprimer</string>
     <string name="offline_build_studio_empty_scene">Aucune prim dans la scène locale. Appuyez sur Créer une prim pour commencer.</string>
@@ -476,6 +478,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Tout sélectionner</string>
     <string name="offline_build_studio_subtitle">Espace prim local · Aucun compte ni réseau requis</string>
+    <string name="offline_build_studio_texture_label">Texture : %1$s</string>
     <string name="offline_build_studio_title">Studio de construction hors ligne</string>
     <string name="offline_build_studio_viewport_cd">Fenêtre 3D du studio de construction hors ligne</string>
     <string name="offline_build_studio_viewport_fallback_body">L\'aperçu 3D est en pause ou indisponible sur cet appareil. Les commandes numériques Objet, Texture et Aligner restent pleinement actives.</string>

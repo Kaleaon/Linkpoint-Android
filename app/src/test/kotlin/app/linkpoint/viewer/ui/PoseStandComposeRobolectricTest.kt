@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -144,8 +145,8 @@ class PoseStandComposeRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("quick_prefs_pose_stand_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("quick_prefs_pose_stand_toggle").performClick()
+        composeRule.onNodeWithTag("quick_prefs_pose_stand_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_prefs_pose_stand_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertTrue(host.poseStandState.value.active)

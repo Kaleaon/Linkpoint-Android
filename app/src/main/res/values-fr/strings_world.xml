@@ -1385,18 +1385,22 @@
     <string name="world_build_rez_studio_plan_close_button">Fermer</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim possède un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
+        <item quantity="many">%1$d prims possèdent un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
         <item quantity="other">%1$d prims possèdent un texte flottant qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim possède un système de particules qui ne peut pas être synchronisé par protocole et sera ignoré.</item>
+        <item quantity="many">%1$d prims possèdent des systèmes de particules qui ne peuvent pas être synchronisés par protocole et seront ignorés.</item>
         <item quantity="other">%1$d prims possèdent des systèmes de particules qui ne peuvent pas être synchronisés par protocole et seront ignorés.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d prim utilise une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
+        <item quantity="many">%1$d prims utilisent une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
         <item quantity="other">%1$d prims utilisent une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim possède une animation de texture qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
+        <item quantity="many">%1$d prims possèdent des animations de texture qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
         <item quantity="other">%1$d prims possèdent des animations de texture qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
@@ -1418,6 +1422,7 @@
     <string name="world_build_rez_studio_plan_conflict_skip_button">Ignorer les conflits</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="one">%1$d prim a été modifiée en monde depuis la dernière synchronisation. Choisissez comment continuer.</item>
+        <item quantity="many">%1$d prims ont été modifiées en monde depuis la dernière synchronisation. Choisissez comment continuer.</item>
         <item quantity="other">%1$d prims ont été modifiées en monde depuis la dernière synchronisation. Choisissez comment continuer.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">L\'estimation indicative (~%1$d LI) dépasse la capacité restante de la parcelle (%2$d). Vérifiez GetObjectCost après le rez.</string>
@@ -1472,6 +1477,7 @@
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Version de schéma .pfs non prise en charge %1$d (attendue : %2$d).</string>
     <plurals name="world_build_rez_studio_plan_pbr_material_count">
         <item quantity="one">%1$d matériau PBR</item>
+        <item quantity="many">%1$d matériaux PBR</item>
         <item quantity="other">%1$d matériaux PBR</item>
     </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Création d\'objets : Autorisée</string>
@@ -1496,6 +1502,7 @@
     <string name="world_build_rez_studio_plan_quoting">Estimation des frais d\'importation des textures…</string>
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="one">%1$d prim synchronisée (%2$d mise à jour, %3$d ignorée).</item>
+        <item quantity="many">%1$d prims synchronisées (%2$d mises à jour, %3$d ignorées).</item>
         <item quantity="other">%1$d prims synchronisées (%2$d mises à jour, %3$d ignorées).</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezzer le plan</string>
@@ -2759,7 +2766,11 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Chaîne multiligne non terminée</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Commentaire de bloc SLua non terminé</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Chaîne littérale non terminée</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' attend %2$d argument(s), %3$d reçu(s) : %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' attend %2$d argument, %3$d reçu : %4$s</item>
+        <item quantity="many">\'%1$s\' attend %2$d arguments, %3$d reçus : %4$s</item>
+        <item quantity="other">\'%1$s\' attend %2$d arguments, %3$d reçus : %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Votre script en direct sur le serveur est inchangé.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Le téléchargement de l\'actif du simulateur a échoué</string>
     <string name="world_lsl_script_editor_load_error_title">Impossible de charger la source du script</string>

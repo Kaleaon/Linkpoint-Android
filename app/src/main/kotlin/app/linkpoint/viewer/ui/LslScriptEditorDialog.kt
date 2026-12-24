@@ -2021,7 +2021,7 @@ private fun LslScriptEditorDialogContent(
                                 Icon(
                                     imageVector = LinkpointIcons.Nav.ChevronRight,
                                     contentDescription = null,
-                                    tint = cs.error.copy(alpha = 0.8f),
+                                    tint = cs.error,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -2068,7 +2068,7 @@ private fun LslScriptEditorDialogContent(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = null,
-                                    tint = cs.error.copy(alpha = 0.8f),
+                                    tint = cs.error,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -3468,8 +3468,9 @@ internal fun formatScriptLintDiagnostic(
             )
 
         is ScriptLintReason.WrongArgCount ->
-            context.getString(
-                R.string.world_lsl_script_editor_lint_wrong_arg_count,
+            context.resources.getQuantityString(
+                R.plurals.world_lsl_script_editor_lint_wrong_arg_count,
+                reason.expectedArgs,
                 reason.functionName,
                 reason.expectedArgs,
                 reason.actualArgs,

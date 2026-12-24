@@ -39,8 +39,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.JoystickContrastColors
 import kotlin.math.PI
 import kotlin.math.cos
@@ -538,8 +540,8 @@ internal fun PipBoyTerminalLogRow(
     val densityTokens = look.densityTokens
     val effectiveContainerColor = when {
         isKeywordMatch -> containerColor
-        isOutgoing && isHistorical -> cs.primaryContainer.copy(alpha = 0.08f)
-        isOutgoing -> cs.primaryContainer.copy(alpha = 0.14f)
+        isOutgoing && isHistorical -> cs.subtleContainerTint(ContainerTone.PRIMARY, 0.08f)
+        isOutgoing -> cs.subtleContainerTint(ContainerTone.PRIMARY, 0.14f)
         isHistorical -> cs.surfaceContainerLow.copy(alpha = 0.55f)
         else -> cs.background
     }

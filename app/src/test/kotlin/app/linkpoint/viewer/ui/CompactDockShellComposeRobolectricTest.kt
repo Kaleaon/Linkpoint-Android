@@ -439,6 +439,8 @@ class CompactDockShellComposeRobolectricTest {
             )
         }
 
+        val _ = composeRule.onNodeWithTag("shell_compact_rail_header").performScrollTo()
+        composeRule.waitForIdle()
         val chatTabTag = "nav_tab_${NavDestination.CHAT.testTagKey}"
         val _ = composeRule.onNodeWithTag(chatTabTag).performScrollTo().performClick()
         composeRule.waitForIdle()

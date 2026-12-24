@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -54,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -612,7 +615,7 @@ fun VirtualTouchJoystick(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(frostedDiameter)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(frostedDiameter / 2f))
                     .liquidGlassSurface(
                         tint = contrastColors.baseFill.copy(alpha = 0.72f),
                         accent = cs.primary,
@@ -662,8 +665,8 @@ fun VirtualTouchJoystick(
                     else -> colors.directionTick
                 }
                 val knobFillColor = when {
-                    isRunDetent -> cs.tertiaryContainer.copy(alpha = 0.22f)
-                    isPressed -> cs.primaryContainer.copy(alpha = 0.22f)
+                    isRunDetent -> cs.subtleContainerTint(ContainerTone.TERTIARY, 0.22f)
+                    isPressed -> cs.subtleContainerTint(ContainerTone.PRIMARY, 0.22f)
                     else -> cs.background.copy(alpha = 0.72f)
                 }
                 drawPipBoyJoystickReticle(

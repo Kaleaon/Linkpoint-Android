@@ -181,7 +181,11 @@ class LiveRegionsAndPanelFocusTest {
     fun mcpHudOverlaysAndWorldDrawersWirePaneTitleFocusAndLiveRegions() {
         val mcpHud = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/McpHudOverlays.kt")
         val minimap = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt")
-        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt") +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt") +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldCameraControlsSheet.kt") +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt") +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldStatusBanners.kt")
 
         assertTrue("McpApprovalOverlayCard must set paneTitle", mcpHud.contains("paneTitle ="))
         assertTrue(
@@ -211,7 +215,8 @@ class LiveRegionsAndPanelFocusTest {
         val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         val systemDialogHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
-        val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
+        val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt") +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsLocalRegionPanel.kt")
         val teleport = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt")
         val people = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt")
 

@@ -117,8 +117,12 @@ class PlanetScreenTest {
         )
         app.host.worldSession.value = session
 
+        val inputModeManager = TestInputModeManager(InputMode.Touch)
+
         composeRule.setContent {
-            LinkpointApp(app.host)
+            CompositionLocalProvider(LocalInputModeManager provides inputModeManager) {
+                LinkpointApp(app.host)
+            }
         }
 
         composeRule.runOnUiThread {
@@ -593,9 +597,12 @@ class PlanetScreenTest {
             displayName = "Explorer",
         )
         app.host.worldSession.value = session
+        val inputModeManager = TestInputModeManager(InputMode.Touch)
 
         composeRule.setContent {
-            LinkpointApp(app.host)
+            CompositionLocalProvider(LocalInputModeManager provides inputModeManager) {
+                LinkpointApp(app.host)
+            }
         }
         composeRule.waitForIdle()
 

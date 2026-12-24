@@ -705,7 +705,6 @@ class ThemedModalChromeContractTest {
         "ChatRichContent.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "ChatTranslationComponents.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "CockpitDragAndDrop.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
-        "ConnectedSessionActions.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "ContactSetsUi.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "ControllerMappingDiagram.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 1),
         "ControlsSettingsScreen.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
@@ -1335,7 +1334,12 @@ class ThemedModalChromeContractTest {
                 assertTrue("${elevatedPack.key} snackbar must preserve >= 6.dp elevation", elevatedSnackbar.elevation >= 6.dp)
 
                 val elevatedFloater = look.resolveFloaterChrome(isActive = true, isShaded = false)
-                assertEquals("${elevatedPack.key} active floater must preserve 12.dp elevation", 12.dp, elevatedFloater.elevation)
+                val expectedFloaterElevation = LookResolver.resolveDesktopShadowElevation(
+                    shadow = elevatedFloater.shadow,
+                    maxElevation = 16.dp,
+                )
+                assertTrue("${elevatedPack.key} active floater must preserve positive elevation", elevatedFloater.elevation > 0.dp)
+                assertEquals("${elevatedPack.key} active floater must match resolved desktop shadow elevation", expectedFloaterElevation, elevatedFloater.elevation)
                 assertTrue("${elevatedPack.key} active floater must preserve enabled shadow", elevatedFloater.shadow.enabled)
             }
         }

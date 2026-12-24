@@ -7,10 +7,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -178,6 +180,7 @@ class FriendsSearchAndSortComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("friends_search_clear_button").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("friend_row_$aliceId").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("friends_list").performScrollToNode(hasTestTag("friend_row_$bobId"))
         val _ = composeRule.onNodeWithTag("friend_row_$bobId").assertIsSelected()
     }
 }

@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 
@@ -116,6 +117,7 @@ fun HopItineraryHudPill(
                     onClick = onToggleCollapsed,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .linkpointExpandableSemantics(expanded = !collapsed)
                         .testTag("hop_hud_collapse_toggle"),
                 ) {
                     Icon(

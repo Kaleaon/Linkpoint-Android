@@ -173,7 +173,13 @@ class PrefsPhototoolsPersistenceTest {
         val appRoot = listOf(File("src/main/kotlin/app/linkpoint/viewer"), File("app/src/main/kotlin/app/linkpoint/viewer"))
             .first { it.isDirectory }
 
-        val worldRendererSrc = File(appRoot, "world/WorldRenderer.kt").readText()
+        val worldRoot = listOf(
+            File("../world/src/main/kotlin/app/linkpoint/viewer"),
+            File("world/src/main/kotlin/app/linkpoint/viewer"),
+            appRoot,
+        ).first { File(it, "world/WorldRenderer.kt").isFile }
+
+        val worldRendererSrc = File(worldRoot, "world/WorldRenderer.kt").readText()
         assertTrue("WorldRenderer must cap frustum FOV at 165f", worldRendererSrc.contains(".coerceAtMost(165f)"))
         assertTrue("WorldRenderer must wire whiteBalance with tint", worldRendererSrc.contains(".whiteBalance(grade.temperature, grade.tint)"))
         assertTrue("WorldRenderer must wire shadowsMidtonesHighlights", worldRendererSrc.contains(".shadowsMidtonesHighlights("))

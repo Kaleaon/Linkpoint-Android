@@ -337,7 +337,7 @@ class DesktopFloatersHostTest {
         assertEquals(expandedLabel, shadeStateBefore)
         assertNotEquals(shadeCdBefore, shadeStateBefore)
 
-        composeRule.onNodeWithTag("floater_shade_friends").performClick()
+        composeRule.onNodeWithTag("floater_shade_friends").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
         val shadeNodeAfter = composeRule.onNodeWithTag("floater_shade_friends").fetchSemanticsNode().config

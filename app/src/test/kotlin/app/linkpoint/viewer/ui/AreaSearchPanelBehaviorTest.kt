@@ -424,8 +424,8 @@ class AreaSearchPanelBehaviorTest {
 
         // Open filter sheet, enable For Sale, Copy, and Max Price 50, then Apply
         val _ = composeRule.onNodeWithTag("area_search_results_list")
-            .performScrollToNode(hasTestTag("area_search_filter_button"))
-        val _ = composeRule.onNodeWithTag("area_search_filter_button").assertHeightIsAtLeast(48.dp).performClick()
+            .performScrollToNode(hasTestTag("area_search_filter_row"))
+        val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_search_filter_sheet").assertExists()
         val _ = composeRule.onNodeWithTag("area_filter_perm_copy").performScrollTo().assertHeightIsAtLeast(48.dp)
@@ -439,7 +439,7 @@ class AreaSearchPanelBehaviorTest {
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
                 val _ = composeRule.onNodeWithTag("area_search_filter_badge", useUnmergedTree = true).assertExists()
-                val _ = composeRule.onNodeWithText("1 matches in region", substring = true).assertExists()
+                val _ = composeRule.onNodeWithText("1 match in region", substring = true).assertExists()
                 true
             }.getOrDefault(false)
         }
@@ -450,8 +450,8 @@ class AreaSearchPanelBehaviorTest {
 
         // Reopen filter sheet and Reset Filters
         val _ = composeRule.onNodeWithTag("area_search_results_list")
-            .performScrollToNode(hasTestTag("area_search_filter_button"))
-        val _ = composeRule.onNodeWithTag("area_search_filter_button").performClick()
+            .performScrollToNode(hasTestTag("area_search_filter_row"))
+        val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_filter_reset").performSemanticsAction(SemanticsActions.OnClick)
         val _ = composeRule.onNodeWithTag("area_filter_apply").performSemanticsAction(SemanticsActions.OnClick)
@@ -789,7 +789,7 @@ class AreaSearchPanelBehaviorTest {
             }.getOrDefault(false)
         }
 
-        val _ = composeRule.onNodeWithTag("area_search_filter_button").performClick()
+        val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("area_filter_creator").performScrollTo().performTextInput("Alpha")
         val _ = composeRule.onNodeWithTag("area_filter_apply").performSemanticsAction(SemanticsActions.OnClick)
@@ -967,7 +967,7 @@ class AreaSearchPanelBehaviorTest {
         val _ = composeRule.onNodeWithTag("area_filter_apply").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
-                val _ = composeRule.onNodeWithText("1 matches within 100 m", substring = true).assertExists()
+                val _ = composeRule.onNodeWithText("1 match within 100 m", substring = true).assertExists()
                 true
             }.getOrDefault(false)
         }
@@ -1080,7 +1080,7 @@ class AreaSearchPanelBehaviorTest {
         val _ = composeRule.onNodeWithTag("area_filter_temp").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
-                val _ = composeRule.onNodeWithText("1 matches in region", substring = true).assertExists()
+                val _ = composeRule.onNodeWithText("1 match in region", substring = true).assertExists()
                 true
             }.getOrDefault(false)
         }

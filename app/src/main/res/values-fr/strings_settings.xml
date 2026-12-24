@@ -674,6 +674,7 @@
     <string name="settings_cache_shared_linden_ledger_label">Registre des transactions L$</string>
     <string name="settings_cache_shared_notecard_drafts_label">Brouillons de notes</string>
     <string name="settings_cache_shared_offline_outbox_label">File d\'envoi hors ligne</string>
+    <string name="settings_cache_shared_offline_studio_project_label">Projet d\'atelier hors ligne</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniatures du catalogue de tenues</string>
     <string name="settings_cache_shared_rent_leases_label">Baux de location</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Index du carnet de voyage</string>

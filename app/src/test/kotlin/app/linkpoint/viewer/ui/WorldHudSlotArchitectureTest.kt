@@ -25,6 +25,8 @@ class WorldHudSlotArchitectureTest {
         val candidates = listOf(
             File("app/src/main/kotlin/$relativePath"),
             File("src/main/kotlin/$relativePath"),
+            File("../viewer-data/src/main/kotlin/$relativePath"),
+            File("viewer-data/src/main/kotlin/$relativePath"),
         )
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")

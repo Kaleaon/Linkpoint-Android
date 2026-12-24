@@ -674,6 +674,7 @@
     <string name="settings_cache_shared_linden_ledger_label">Libro de transacciones L$</string>
     <string name="settings_cache_shared_notecard_drafts_label">Borradores de notas</string>
     <string name="settings_cache_shared_offline_outbox_label">Cola de salida sin conexión</string>
+    <string name="settings_cache_shared_offline_studio_project_label">Proyecto de estudio sin conexión</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniaturas del catálogo de atuendos</string>
     <string name="settings_cache_shared_rent_leases_label">Contratos de alquiler</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice del Diario de viaje</string>

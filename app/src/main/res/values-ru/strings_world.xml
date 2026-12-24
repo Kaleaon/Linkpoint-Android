@@ -1436,25 +1436,25 @@
     <string name="world_build_rez_studio_plan_change_file">Сменить план</string>
     <string name="world_build_rez_studio_plan_close_button">Закрыть</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
-        <item quantity="one">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="one">У %1$d прима есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
         <item quantity="few">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
         <item quantity="many">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
         <item quantity="other">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
-        <item quantity="one">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="one">У %1$d прима есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="few">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="many">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="one">У %1$d прима используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="few">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="many">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
-        <item quantity="one">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="one">У %1$d прима есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="few">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="many">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
@@ -2868,7 +2868,12 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Незакрытый многострочный строковый литерал</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Незакрытый блочный комментарий SLua</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Незакрытый строковый литерал</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' ожидает %2$d аргумент(ов), получено %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' ожидает %2$d аргумент, получено %3$d: %4$s</item>
+        <item quantity="few">\'%1$s\' ожидает %2$d аргумента, получено %3$d: %4$s</item>
+        <item quantity="many">\'%1$s\' ожидает %2$d аргументов, получено %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' ожидает %2$d аргументов, получено %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Работающий скрипт на сервере не изменён.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Не удалось скачать ресурс с симулятора</string>
     <string name="world_lsl_script_editor_load_error_title">Не удалось загрузить исходный код скрипта</string>

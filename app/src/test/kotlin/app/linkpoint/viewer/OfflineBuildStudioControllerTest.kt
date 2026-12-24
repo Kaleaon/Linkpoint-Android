@@ -7,12 +7,14 @@ import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.OfflinePrimShapePreset
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -26,20 +28,18 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class OfflineBuildStudioControllerTest {
 
     private lateinit var tempFilesDir: File
-    private lateinit var testScope: CoroutineScope
 
     @Before
     fun setUp() {
         tempFilesDir = Files.createTempDirectory("offline-studio-controller-test").toFile()
-        testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 
     @After
     fun tearDown() {
-        testScope.cancel()
         val _ = tempFilesDir.deleteRecursively()
     }
 
@@ -49,22 +49,24 @@ class OfflineBuildStudioControllerTest {
         autoLoad = false,
     )
 
-    private fun newController(
+    private fun TestScope.newController(
         filesDir: File = tempFilesDir,
         assetStore: StudioLocalAssetStore = newAssetStore(),
         debounceMs: Long = 50L,
+        dispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
+        scope: CoroutineScope = backgroundScope,
     ): OfflineBuildStudioController = OfflineBuildStudioController(
         filesDir = filesDir,
         studioLocalAssetStore = assetStore,
         tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
-        scope = testScope,
-        ioDispatcher = Dispatchers.IO,
-        mainDispatcher = Dispatchers.Unconfined,
+        scope = scope,
+        ioDispatcher = dispatcher,
+        mainDispatcher = dispatcher,
         autosaveDebounceMs = debounceMs,
     )
 
     @Test
-    fun debouncedAutosavePersistsAndRestoresAcrossFreshControllerInstance() = runBlocking {
+    fun debouncedAutosavePersistsAndRestoresAcrossFreshControllerInstance() = runTest {
         val assetStore1 = newAssetStore()
         val controller1 = newController(assetStore = assetStore1, debounceMs = 40L)
         controller1.ensureLoaded()
@@ -78,8 +80,9 @@ class OfflineBuildStudioControllerTest {
             it.copy(glow = 0.4f, fullbright = true)
         }
 
-        // Wait for debounced autosave to fire on Dispatchers.IO.
-        delay(250L)
+        // Advance virtual time past debounced autosave window.
+        advanceTimeBy(100L)
+        runCurrent()
         val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
         assertTrue("Expected atomic .pfs project file after debounced autosave", store.projectFile.isFile)
         assertNotNull(controller1.persistenceState.value.lastAutosaveTimestampMs)
@@ -99,7 +102,7 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
-    fun startupRecoversFromBackupAndSurfacesRecoveryBannerWhenPrimaryIsMissing() = runBlocking {
+    fun startupRecoversFromBackupAndSurfacesRecoveryBannerWhenPrimaryIsMissing() = runTest {
         val controller1 = newController(debounceMs = 60_000L)
         controller1.ensureLoaded()
 
@@ -131,7 +134,7 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
-    fun exportAndImportPfsRoundTripsPrimsAndBundledLocalTextures() = runBlocking {
+    fun exportAndImportPfsRoundTripsPrimsAndBundledLocalTextures() = runTest {
         val sourceAssets = newAssetStore(File(tempFilesDir, "src-assets"))
         val rgba = ByteArray(4 * 4 * 4) { 0x7F.toByte() }
         val (entry, _) = sourceAssets.register(
@@ -180,7 +183,7 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
-    fun storageContributorPreservesPrimaryPfsAndReclaimsTempAndBackups() = runBlocking {
+    fun storageContributorPreservesPrimaryPfsAndReclaimsTempAndBackups() = runTest {
         val controller = newController(debounceMs = 60_000L)
         val _ = controller.state.createPrim()
         assertNotNull(controller.flushPendingAutosaveNow())
@@ -207,7 +210,7 @@ class OfflineBuildStudioControllerTest {
     }
 
     @Test
-    fun offlineStudioAutosaveDoesNotCollideWithLocalGridProjectStore() = runBlocking {
+    fun offlineStudioAutosaveDoesNotCollideWithLocalGridProjectStore() = runTest {
         val studioDir = OfflineBuildStudioController.projectDir(tempFilesDir)
         val localGridDir = LocalGridRuntime.studioProjectDir(tempFilesDir)
         assertFalse(

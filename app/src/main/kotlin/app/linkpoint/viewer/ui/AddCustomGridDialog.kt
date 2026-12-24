@@ -367,9 +367,10 @@ internal fun AddCustomGridDialog(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val cleartextTitle = stringResource(R.string.custom_grid_allow_cleartext_title)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    stringResource(R.string.custom_grid_allow_cleartext_title),
+                    cleartextTitle,
                     style = MaterialTheme.typography.labelLarge,
                     color = cs.onSurface,
                 )
@@ -383,17 +384,20 @@ internal fun AddCustomGridDialog(
                 checked = allowCleartextCaps,
                 onCheckedChange = { allowCleartextCaps = it },
                 enabled = !probing,
-                modifier = Modifier.testTag("custom_grid_allow_cleartext_switch"),
+                modifier = Modifier
+                    .semantics { contentDescription = cleartextTitle }
+                    .testTag("custom_grid_allow_cleartext_switch"),
             )
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val insecureTlsTitle = stringResource(R.string.custom_grid_allow_insecure_tls_title)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    stringResource(R.string.custom_grid_allow_insecure_tls_title),
+                    insecureTlsTitle,
                     style = MaterialTheme.typography.labelLarge,
                     color = cs.onSurface,
                 )
@@ -407,7 +411,9 @@ internal fun AddCustomGridDialog(
                 checked = allowInsecureTls,
                 onCheckedChange = { allowInsecureTls = it },
                 enabled = !probing,
-                modifier = Modifier.testTag("custom_grid_allow_insecure_tls_switch"),
+                modifier = Modifier
+                    .semantics { contentDescription = insecureTlsTitle }
+                    .testTag("custom_grid_allow_insecure_tls_switch"),
             )
         }
         ThemedTextField(
@@ -422,7 +428,7 @@ internal fun AddCustomGridDialog(
             val checkingLabel = stringResource(R.string.shell_login_checking_grid_info)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 modifier = Modifier.linkpointPoliteStatus(checkingLabel, mergeDescendants = true),
             ) {
                 CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)

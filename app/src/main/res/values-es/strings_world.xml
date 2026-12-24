@@ -1385,18 +1385,22 @@
     <string name="world_build_rez_studio_plan_close_button">Cerrar</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim tiene texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims tienen texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
         <item quantity="other">%1$d prims tienen texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim tiene un sistema de partículas que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims tienen sistemas de partículas que no pueden sincronizarse por protocolo y se omitirán.</item>
         <item quantity="other">%1$d prims tienen sistemas de partículas que no pueden sincronizarse por protocolo y se omitirán.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d prim usa geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims usan geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
         <item quantity="other">%1$d prims usan geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim tiene animación de textura que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims tienen animaciones de textura que no pueden sincronizarse por protocolo y se omitirán.</item>
         <item quantity="other">%1$d prims tienen animaciones de textura que no pueden sincronizarse por protocolo y se omitirán.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
@@ -1418,6 +1422,7 @@
     <string name="world_build_rez_studio_plan_conflict_skip_button">Omitir conflictos</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="one">%1$d prim se editó en el mundo desde la última sincronización. Elige cómo continuar.</item>
+        <item quantity="many">%1$d prims se editaron en el mundo desde la última sincronización. Elige cómo continuar.</item>
         <item quantity="other">%1$d prims se editaron en el mundo desde la última sincronización. Elige cómo continuar.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">La estimación orientativa (~%1$d LI) supera la capacidad restante de la parcela (%2$d). Verifica GetObjectCost tras rezzear.</string>
@@ -1472,6 +1477,7 @@
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Versión de esquema .pfs no compatible %1$d (se esperaba %2$d).</string>
     <plurals name="world_build_rez_studio_plan_pbr_material_count">
         <item quantity="one">%1$d material PBR</item>
+        <item quantity="many">%1$d materiales PBR</item>
         <item quantity="other">%1$d materiales PBR</item>
     </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Creación de objetos: Permitida</string>
@@ -1496,6 +1502,7 @@
     <string name="world_build_rez_studio_plan_quoting">Calculando tarifas de subida de texturas…</string>
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="one">%1$d prim sincronizado (%2$d actualizado, %3$d omitido).</item>
+        <item quantity="many">%1$d prims sincronizados (%2$d actualizados, %3$d omitidos).</item>
         <item quantity="other">%1$d prims sincronizados (%2$d actualizados, %3$d omitidos).</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Crear plan</string>
@@ -2759,7 +2766,11 @@
     <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Cadena multilínea sin cerrar</string>
     <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Comentario de bloque SLua sin cerrar</string>
     <string name="world_lsl_script_editor_lint_unterminated_string">Cadena literal sin cerrar</string>
-    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' espera %2$d argumento(s), pero recibió %3$d: %4$s</string>
+    <plurals name="world_lsl_script_editor_lint_wrong_arg_count">
+        <item quantity="one">\'%1$s\' espera %2$d argumento, pero recibió %3$d: %4$s</item>
+        <item quantity="many">\'%1$s\' espera %2$d argumentos, pero recibió %3$d: %4$s</item>
+        <item quantity="other">\'%1$s\' espera %2$d argumentos, pero recibió %3$d: %4$s</item>
+    </plurals>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Su script en vivo en el servidor es invariable.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Descarga de activos Simulator falló</string>
     <string name="world_lsl_script_editor_load_error_title">No podía cargar la fuente del script</string>

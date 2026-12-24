@@ -74,7 +74,7 @@ class DisconnectedTouchGuardsComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("object_dialog_touch").performClick()
+        val _ = composeRule.onNodeWithTag("object_dialog_touch").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText(expectedMsg).assertExists()
     }
@@ -98,7 +98,7 @@ class DisconnectedTouchGuardsComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("object_dialog_sit").performClick()
+        val _ = composeRule.onNodeWithTag("object_dialog_sit").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText(expectedMsg).assertExists()
         composeRule.onNodeWithText("Sit blocked by RLVa").assertDoesNotExist()

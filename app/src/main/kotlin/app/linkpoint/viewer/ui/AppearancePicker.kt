@@ -2974,15 +2974,19 @@ private fun PaletteRow(
                 .padding(horizontal = 4.dp, vertical = 2.dp)
                 .testTag("palette_${palette.key}"),
             leadingPreview = {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                val look = LocalLinkpointLook.current
+                Row(horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing.coerceAtMost(2.dp))) {
                     for (k in listOf("bg", "surf", "pri", "sec", "sec2")) {
-                        Box(
-                            modifier = Modifier
-                                .size(15.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .background(Color(palette.c.getValue(k)))
-                                .border(0.75.dp, cs.outlineVariant, MaterialTheme.shapes.extraSmall),
-                        )
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            shape = MaterialTheme.shapes.extraSmall,
+                            containerColor = Color(palette.c.getValue(k)),
+                            border = look.borderStroke(color = cs.outlineVariant, width = 0.75.dp),
+                            useDefaultBorder = false,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                            modifier = Modifier.size(15.dp),
+                        ) {}
                     }
                 }
             },

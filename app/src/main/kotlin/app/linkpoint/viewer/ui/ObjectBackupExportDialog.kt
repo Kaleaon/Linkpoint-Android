@@ -38,6 +38,7 @@ import app.linkpoint.core.scene.OxpExportProgress
 import app.linkpoint.core.scene.OxpExportSession
 import app.linkpoint.core.scene.ViewerSessionOxpExportAdapter
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -187,10 +188,7 @@ internal fun ObjectBackupExportDialog(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         runExportAndWrite { bytes ->
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(bytes)
-                true
-            } ?: false
+            SafDocumentWriter.writeBytes(context, uri, bytes).isSuccess
         }
     }
 
@@ -451,7 +449,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for ((idx, entry) in blockedRows.take(12).withIndex()) {
                     val (label, reason) = entry
@@ -460,7 +458,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                             .fillMaxWidth()
                             .semantics(mergeDescendants = true) {}
                             .testTag("oxp_backup_restricted_item_$idx"),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -499,12 +497,12 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (prim in report.permittedPrims.take(8)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(

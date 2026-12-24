@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,8 +23,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -97,13 +98,17 @@ internal fun WorldCameraPassthroughOverlay(
     )
 
     val topBarChromeModifier = if (isBrutalist) {
+        val borderColor = scrimColors.glassPillBorder
+        val borderWidth = look.hudOverlayBorderWidth
         Modifier
-            .background(scrimColors.topScrimStrong)
-            .border(
-                width = look.hudOverlayBorderWidth,
-                color = scrimColors.glassPillBorder,
-                shape = look.cardShape,
-            )
+            .background(scrimColors.topScrimStrong, look.cardShape)
+            .drawBehind {
+                val strokePx = borderWidth.toPx()
+                drawRect(
+                    color = borderColor,
+                    style = Stroke(width = strokePx),
+                )
+            }
     } else {
         Modifier.background(
             Brush.verticalGradient(
@@ -113,13 +118,17 @@ internal fun WorldCameraPassthroughOverlay(
     }
 
     val bottomBarChromeModifier = if (isBrutalist) {
+        val borderColor = scrimColors.glassPillBorder
+        val borderWidth = look.hudOverlayBorderWidth
         Modifier
-            .background(scrimColors.bottomScrimStrong)
-            .border(
-                width = look.hudOverlayBorderWidth,
-                color = scrimColors.glassPillBorder,
-                shape = look.cardShape,
-            )
+            .background(scrimColors.bottomScrimStrong, look.cardShape)
+            .drawBehind {
+                val strokePx = borderWidth.toPx()
+                drawRect(
+                    color = borderColor,
+                    style = Stroke(width = strokePx),
+                )
+            }
     } else {
         Modifier.background(
             Brush.verticalGradient(
@@ -543,12 +552,16 @@ private fun ArShutterButton(
             stringResource(R.string.world_phototools_arcore_shutter_photo_cd)
     }
 
-    Box(
-        contentAlignment = Alignment.Center,
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.buttonShape,
+        containerColor = Color.Transparent,
+        border = look.borderStroke(color = scrimColors.shutterRingColor, width = 4.dp),
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier
             .size(72.dp)
-            .clip(look.buttonShape)
-            .border(width = 4.dp, color = scrimColors.shutterRingColor, shape = look.buttonShape)
             .semantics { contentDescription = cd }
             .audioClickable(
                 enabled = !isCapturingPhoto,
@@ -557,38 +570,43 @@ private fun ArShutterButton(
             )
             .testTag("ar_passthrough_shutter"),
     ) {
-        when {
-            captureMode == PhototoolsCaptureMode.VIDEO && isVideoRecording -> {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(look.badgeShape)
-                        .background(scrimColors.recordIndicatorColor),
-                )
-            }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            when {
+                captureMode == PhototoolsCaptureMode.VIDEO && isVideoRecording -> {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(look.badgeShape)
+                            .background(scrimColors.recordIndicatorColor),
+                    )
+                }
 
-            captureMode == PhototoolsCaptureMode.VIDEO -> {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(look.buttonShape)
-                        .background(scrimColors.recordIndicatorColor),
-                )
-            }
+                captureMode == PhototoolsCaptureMode.VIDEO -> {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(look.buttonShape)
+                            .background(scrimColors.recordIndicatorColor),
+                    )
+                }
 
-            else -> {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(look.buttonShape)
-                        .background(
-                            if (isCapturingPhoto) {
-                                scrimColors.shutterPhotoCapturingFill
-                            } else {
-                                scrimColors.shutterPhotoFill
-                            },
-                        ),
-                )
+                else -> {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(look.buttonShape)
+                            .background(
+                                if (isCapturingPhoto) {
+                                    scrimColors.shutterPhotoCapturingFill
+                                } else {
+                                    scrimColors.shutterPhotoFill
+                                },
+                            ),
+                    )
+                }
             }
         }
     }

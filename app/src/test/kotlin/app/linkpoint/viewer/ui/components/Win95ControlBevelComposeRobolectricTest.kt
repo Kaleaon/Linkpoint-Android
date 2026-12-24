@@ -437,8 +437,13 @@ class Win95ControlBevelComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("local_chat_search_input_well").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("local_chat_search_input").assertIsDisplayed()
 
-        for (nonWin95Key in listOf("liquid_glass", "frutiger_aero", "stargate", "winamp")) {
-            activePackKey = nonWin95Key
+        activePackKey = "winamp"
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("local_chat_search_input_well").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("local_chat_search_input").assertIsDisplayed()
+
+        for (nonRetroKey in listOf("liquid_glass", "frutiger_aero", "stargate")) {
+            activePackKey = nonRetroKey
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("local_chat_search_input_well").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("local_chat_search_input").assertIsDisplayed()
