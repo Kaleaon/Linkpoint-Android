@@ -393,7 +393,7 @@ object GlesShaderCatalog {
             }
         val premulExpr =
             if (linearSpace) {
-                "if (uPremulAlpha > 0.5 && uPbrParams.z <= 0.5) outCol *= base.a;"
+                "if (uPremulAlpha > 0.5 && (uPbrParams.z <= 0.5 || uToneMapEnabled > 0.5)) outCol *= base.a;"
             } else {
                 "if (uPremulAlpha > 0.5) outCol *= base.a;"
             }
@@ -3348,7 +3348,7 @@ object GlesShaderCatalog {
                     vec3 sheenColor = (uLegacySpecularMode > 0.5) ? vec3(0.0) : clamp(uSheenParams.rgb, vec3(0.0), vec3(1.0));
                     float sheenRoughness = (uLegacySpecularMode > 0.5) ? 0.0 : clamp(uSheenParams.a, 0.07, 1.0);
                     float sheenMax = max(sheenColor.r, max(sheenColor.g, sheenColor.b));
-                    float pbrPremulScale = (uPremulAlpha > 0.5) ? base.a : 1.0;
+                    float pbrPremulScale = (uPremulAlpha > 0.5 && uToneMapEnabled <= 0.5) ? base.a : 1.0;
                     outRoughness = roughness;
                     outMetallic = metallic;
                     albedoLin *= pbrPremulScale;

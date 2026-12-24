@@ -20,6 +20,7 @@ import app.linkpoint.viewer.world.gles.GlesLegacyBumpCache
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesOwnedGeometryTracker
 import app.linkpoint.viewer.world.gles.GlesParcelOverlayRenderer
+import app.linkpoint.viewer.world.gles.GlesSplitSpecularCache
 import app.linkpoint.viewer.world.gles.GlesTerrainArrayGlOps
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
@@ -691,6 +692,7 @@ class TerrainVramAccountingAndTieredTrimTest {
 
         setField(filamentRenderer, "destroyed", false)
         setField(filamentRenderer, "gpuTextures", gpuTextures)
+        setField(filamentRenderer, "splitSpecularGpuCacheLazy", lazy(LazyThreadSafetyMode.NONE) { error("unused") })
         setField(filamentRenderer, "terrain", terrain)
         setField(filamentRenderer, "primCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
         setField(filamentRenderer, "foliageCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
@@ -738,6 +740,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             setField(glesRenderer, "destroyed", false)
             setField(glesRenderer, "textures", glesHarness.cache)
             setField(glesRenderer, "legacyBumpCache", GlesLegacyBumpCache())
+            setField(glesRenderer, "splitSpecularGpuCache", GlesSplitSpecularCache())
             setField(glesRenderer, "skyIblManager", null)
             setField(glesRenderer, "envPasses", envPasses)
             setField(glesRenderer, "primCache", BoundedGpuGeometryCache<Any, GlesMeshBuffer>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
