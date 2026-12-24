@@ -419,6 +419,11 @@ REQUIRED_VIEWPORT_RENDERER_TRACE_METRICS = (
     "rendererFrameDurationMs",
     "rendererGpuSubmitSwapDurationMs",
 )
+ALL_VIEWPORT_RENDERER_TRACE_METRICS = (
+    "rendererFrameDurationMs",
+    "rendererRenderDurationMs",
+    "rendererGpuSubmitSwapDurationMs",
+)
 MACROBENCHMARK_PERCENTILES = ("P50", "P95", "P99")
 
 
@@ -795,6 +800,7 @@ def validate_baseline_document(
     require_commit: bool = False,
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
+    require_renderer_trace_baselines: bool = False,
 ) -> dict[str, Any]:
     """Strictly validate a benchmark baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -1129,6 +1135,38 @@ def validate_baseline_document(
                 f"record distinct empirically measured distributions."
             )
 
+    if require_renderer_trace_baselines:
+        viewport_cases: set[tuple[str, str]] = set()
+        for entry in benchmarks.values():
+            suite_name = str(entry["suite"]).strip()
+            metric_name = str(entry["metric"]).strip()
+            parts = metric_name.split(".")
+            if len(parts) >= 2 and parts[0].startswith("viewport"):
+                viewport_cases.add((suite_name, parts[0]))
+        if not viewport_cases:
+            raise ValueError(
+                f"Baseline file {source!r} contains no viewport benchmark cases to satisfy "
+                "--require-renderer-trace-baselines"
+            )
+        missing_renderer_keys: list[str] = []
+        for suite_name, case_name in sorted(viewport_cases):
+            for trace_metric in ALL_VIEWPORT_RENDERER_TRACE_METRICS:
+                for pct in MACROBENCHMARK_PERCENTILES:
+                    expected_renderer_key = f"{suite_name}::{case_name}.{trace_metric}.{pct}"
+                    if expected_renderer_key not in benchmarks:
+                        missing_renderer_keys.append(expected_renderer_key)
+        if missing_renderer_keys:
+            preview = ", ".join(missing_renderer_keys[:10])
+            suffix = (
+                f" (and {len(missing_renderer_keys) - 10} more)"
+                if len(missing_renderer_keys) > 10
+                else ""
+            )
+            raise ValueError(
+                f"Baseline file {source!r} is missing {len(missing_renderer_keys)} required "
+                f"renderer trace baseline(s): {preview}{suffix}"
+            )
+
     if require_run_provenance:
         commit_info = data.get("commit")
         assert isinstance(commit_info, dict)
@@ -1293,6 +1331,7 @@ def load_baseline(
     require_commit: bool = False,
     require_run_provenance: bool = False,
     require_max_spread: bool = False,
+    require_renderer_trace_baselines: bool = False,
 ) -> dict[str, Any] | None:
     if not baseline_path:
         return None
@@ -1305,6 +1344,7 @@ def load_baseline(
         require_commit=require_commit,
         require_run_provenance=require_run_provenance,
         require_max_spread=require_max_spread,
+        require_renderer_trace_baselines=require_renderer_trace_baselines,
     )
 
 
@@ -2283,6 +2323,19 @@ def build_baseline_document(
                     blinds_soft = prev_floor > 0.0 and prev_floor >= soft_abs
                     if not exceeds_rel_cap and not blinds_soft:
                         entry["minDeltaAbs"] = prev["minDeltaAbs"]
+        if "tier" not in entry:
+            metric_parts = str(rec["metric"]).split(".")
+            if (
+                len(metric_parts) == 3
+                and metric_parts[1] in ALL_VIEWPORT_RENDERER_TRACE_METRICS
+            ):
+                case_name, _metric_name, pct_name = metric_parts
+                for sibling_pct in (pct_name, "P50"):
+                    sibling_key = f"{rec['suite']}::{case_name}.frameDurationCpuMs.{sibling_pct}"
+                    sibling_entry = existing_benchmarks.get(sibling_key)
+                    if isinstance(sibling_entry, dict) and "tier" in sibling_entry:
+                        entry["tier"] = sibling_entry["tier"]
+                        break
         benchmarks[key] = entry
 
     commit_meta["benchmarksSha256"] = compute_benchmarks_digest(benchmarks)
@@ -2547,6 +2600,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="When used with --validate-baseline, require defaults.maxP95ToMedianRatio to be configured.",
     )
     ap.add_argument(
+        "--require-renderer-trace-baselines",
+        action="store_true",
+        help=(
+            "When used with --validate-baseline, require every viewport case in a macrobenchmark "
+            "baseline to define rendererFrameDurationMs, rendererRenderDurationMs, and "
+            "rendererGpuSubmitSwapDurationMs across P50, P95, and P99."
+        ),
+    )
+    ap.add_argument(
         "--provenance-workflow",
         default="",
         help="Source workflow name to record in commit.workflow when using --write-baseline.",
@@ -2712,6 +2774,7 @@ def main(argv: list[str] | None = None) -> int:
                 require_commit=True,
                 require_run_provenance=args.require_run_provenance,
                 require_max_spread=args.require_max_spread,
+                require_renderer_trace_baselines=args.require_renderer_trace_baselines,
             )
             assert baseline_doc is not None
             if args.check_refresh_workflow:

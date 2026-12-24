@@ -668,6 +668,7 @@ jobs:
             --baseline tools/ci/macrobenchmark_baseline_physical.json \
             --tier full \
             --require-gpu-backed \
+            --fail-on-new \
             --write-baseline build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
@@ -677,7 +678,8 @@ jobs:
               --validate-baseline build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json \
               --require-commit \
               --require-run-provenance \
-              --require-max-spread
+              --require-max-spread \
+              --require-renderer-trace-baselines
           fi
 
       - name: Upload physical macrobenchmark reports and candidate baseline
