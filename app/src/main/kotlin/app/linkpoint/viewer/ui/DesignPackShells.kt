@@ -85,10 +85,12 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedNavigationBarItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.audioToggleable
@@ -189,6 +191,12 @@ internal fun PipBoyConsoleShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val pipBoyContrastTokens = resolvePipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+    )
     val crtEnabled = LocalCrtEffectsEnabled.current
     val presence by state.host.session.presenceConfig.collectAsStateWithLifecycle()
     val agentPosition by state.host.session.agentPosition.collectAsStateWithLifecycle()
@@ -312,7 +320,7 @@ internal fun PipBoyConsoleShell(
                         )
                     }
                 }
-                ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                ThemedVerticalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
             }
 
             ShellScaffoldFrame(
@@ -564,7 +572,10 @@ internal fun PipBoyConsoleShell(
                             // consumed system top/bottom safe-area insets; overlayInsets reports
                             // only the floating telemetry strip height so World HUD overlays clear
                             // it without double-counting system bars.
-                            CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+                            CompositionLocalProvider(
+                                LocalShellOverlayInsets provides overlayInsets,
+                                LocalShellCompactHeightPolicy provides compactPolicy,
+                            ) {
                                 content()
                             }
                             if (worldTelemetryExpanded) {
@@ -594,7 +605,9 @@ internal fun PipBoyConsoleShell(
                             }
                         }
                     } else {
-                        content()
+                        CompositionLocalProvider(LocalShellCompactHeightPolicy provides compactPolicy) {
+                            content()
+                        }
                     }
                 },
             )
@@ -633,6 +646,7 @@ private fun PipBoyWorldTelemetryToggleButton(
             .audioToggleable(
                 value = expanded,
                 role = Role.Button,
+                hapticEffect = { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF },
                 onValueChange = { onToggle() },
             )
             .testTag("shell_pipboy_telemetry_toggle"),
@@ -2445,7 +2459,7 @@ internal fun M3ExpressiveShell(
                         NavDestination.COMPACT_ITEMS.forEach { dest ->
                             val active = state.selectedDestination.compactSelection() == dest
                             val interactionSource = remember { MutableInteractionSource() }
-                            NavigationBarItem(
+                            ThemedNavigationBarItem(
                                 selected = active,
                                 onClick = { state.onSelectDestination(dest) },
                                 icon = {
@@ -2473,6 +2487,7 @@ internal fun M3ExpressiveShell(
                                     unselectedTextColor = cs.onSurfaceVariant,
                                 ),
                                 interactionSource = interactionSource,
+                                playInteractionSound = false,
                                 modifier = Modifier
                                     .shellTabFocusRing(interactionSource, navShape)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = false)

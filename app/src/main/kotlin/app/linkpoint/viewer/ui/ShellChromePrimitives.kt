@@ -52,7 +52,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemColors
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.ProvideTextStyle
@@ -164,6 +163,7 @@ import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedNavigationRailItem
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -228,6 +228,32 @@ internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { Paddi
  * cleanly below the floating top canopy without overlapping glass chrome.
  */
 internal val LocalShellTopOverlayInsetReporter = staticCompositionLocalOf<((Dp) -> Unit)?> { null }
+
+/**
+ * Shared compact-height chrome policy for the active navigation shell.
+ *
+ * Defaults to a non-compact portrait policy (`useStartRail = false`) and is provided by
+ * [LinkpointRoot] (and [PipBoyConsoleShell]) from the resolved [ShellCompactHeightPolicy] so
+ * downstream sub-view bars stay aligned with whether the shell renders a start rail or bottom dock.
+ */
+internal val LocalShellCompactHeightPolicy = compositionLocalOf {
+    ShellCompactHeightPolicy(
+        isCompactHeight = false,
+        useStartRail = false,
+        hideBottomBar = false,
+        collapseHeaderToSingleLine = false,
+        mergeHeaderIntoRail = false,
+    )
+}
+
+/**
+ * Indicates whether the current composable subtree is hosted inside a docked [AdaptiveSplitCockpitPane].
+ *
+ * Defaults to `false` for full-screen shell destinations and is set to `true` inside
+ * [AdaptiveSplitCockpitPane] so pane-hosted screens keep sub-view tabs docked at the top edge
+ * even on `720dp..839dp` Book-posture foldables where the outer shell rail is inactive.
+ */
+internal val LocalInSplitCockpitPane = compositionLocalOf { false }
 
 /**
  * Returns a copy of this [PaddingValues] with [extraBottom] added to its bottom padding.
@@ -2332,9 +2358,9 @@ internal fun DecoratedScrollableShellRail(
     baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
     baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
     baseHeaderHeight: Dp = 0.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
-    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
@@ -2367,9 +2393,9 @@ internal fun DecoratedScrollableShellRail(
             baseItemHeight = baseItemHeight,
             baseSubItemHeight = baseSubItemHeight,
             baseHeaderHeight = baseHeaderHeight,
+            minHeaderHeight = minHeaderHeight,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
-            minHeaderHeight = minHeaderHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
@@ -2772,7 +2798,7 @@ internal fun AdaptiveM3NavigationRail(
 
 /**
  * Adaptive Material 3 rail item inside [AdaptiveM3NavigationRail].
- * Renders the stock Material 3 [NavigationRailItem] when the rail is unconstrained
+ * Renders [ThemedNavigationRailItem] when the rail is unconstrained
  * (`compressionPass == 0`), and smoothly switches to a height-solved Material 3 pill item
  * bound to [AdaptiveShellRailScope.itemHeight] (`>= 48.dp`) when vertical compression is active
  * so all 12 destinations fit cleanly inside landscape tablet viewports without vertical clipping.
@@ -2793,13 +2819,14 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     if (fitMetrics.compressionPass == 0) {
-        NavigationRailItem(
+        ThemedNavigationRailItem(
             selected = selected,
             onClick = onClick,
             icon = icon,
             label = label,
             colors = colors,
             interactionSource = interactionSource,
+            playInteractionSound = false,
             modifier = modifier.railItemModifier(selected = selected, applyMinHeight = false),
         )
     } else {

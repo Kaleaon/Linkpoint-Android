@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,12 +31,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.TestLinkpointApp
@@ -54,6 +58,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.PackFontRegistry
@@ -61,7 +66,10 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveBevel3DColors
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -794,5 +802,271 @@ class DesktopCameraHudComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("test_themed_hud_icon_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun desktopCameraHudClose_emitsDrawerCloseAcrossAll21LayoutPacks() {
+        val packs = LayoutPacks.ALL
+        assertEquals("Expected all 21 canonical layout packs", 21, packs.size)
+        var currentPack by mutableStateOf(packs.first())
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var closeClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = currentPack) {
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = { closeClicks++ },
+                    )
+                }
+            }
+        }
+
+        for ((index, pack) in packs.withIndex()) {
+            capturedSounds.clear()
+            composeRule.runOnIdle { currentPack = pack }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud_close")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertEquals("Close callback must fire for ${pack.key}", index + 1, closeClicks)
+            assertEquals(
+                "Camera HUD close must emit a single DRAWER_CLOSE cue for ${pack.key}",
+                listOf(UiInteractionSound.DRAWER_CLOSE),
+                capturedSounds,
+            )
+        }
+    }
+
+    @Test
+    fun desktopCameraHudTaskbarToggle_emitsDrawerOpenAndCloseCues() {
+        val packs = listOf(LayoutPacks.MAC_AQUA, LayoutPacks.POLISHED, LayoutPacks.WIN95)
+        var currentPack by mutableStateOf(packs.first())
+        var hudVisible by mutableStateOf(false)
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = currentPack) {
+                    DesktopCameraHudTaskbarToggle(
+                        visible = hudVisible,
+                        onToggle = { hudVisible = !hudVisible },
+                    )
+                }
+            }
+        }
+
+        for (pack in packs) {
+            composeRule.runOnIdle {
+                currentPack = pack
+                hudVisible = false
+            }
+            composeRule.waitForIdle()
+
+            capturedSounds.clear()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            assertTrue("Expected toggle to open Camera HUD for ${pack.key}", hudVisible)
+            assertEquals(
+                "Opening floating CAM HUD toggle must emit a single DRAWER_OPEN cue for ${pack.key}",
+                listOf(UiInteractionSound.DRAWER_OPEN),
+                capturedSounds,
+            )
+
+            capturedSounds.clear()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            assertFalse("Expected toggle to close Camera HUD for ${pack.key}", hudVisible)
+            assertEquals(
+                "Closing floating CAM HUD toggle must emit a single DRAWER_CLOSE cue for ${pack.key}",
+                listOf(UiInteractionSound.DRAWER_CLOSE),
+                capturedSounds,
+            )
+        }
+    }
+
+    @Test
+    fun desktopTaskbarCamHudToggle_emitsDrawerOpenAndCloseCues() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val packs = listOf(LayoutPacks.MAC_AQUA, LayoutPacks.POLISHED, LayoutPacks.WIN95)
+        var currentPack by mutableStateOf(packs.first())
+        var camHudActive by mutableStateOf(false)
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = currentPack) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        DesktopTaskbar(
+                            state = ShellChromeState(
+                                title = "Ahern",
+                                subtitle = "Resident",
+                                balance = "L$ 2,500",
+                                isWide = true,
+                                isCompactHeight = false,
+                                snack = remember { SnackbarHostState() },
+                                host = host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LocalLinkpointLayout.current,
+                                look = LocalLinkpointLook.current,
+                                telemetry = ShellTelemetrySummary(
+                                    fps = 60,
+                                    simStatus = "SIM OK",
+                                    regionName = "Ahern",
+                                    regionMaturity = "G",
+                                    connectionState = ConnectionState.CONNECTED,
+                                ),
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    camHudActive = camHudActive,
+                                    onToggleCamHud = { camHudActive = !camHudActive },
+                                ),
+                                splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (pack in packs) {
+            composeRule.runOnIdle {
+                currentPack = pack
+                camHudActive = false
+            }
+            composeRule.waitForIdle()
+
+            capturedSounds.clear()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            assertTrue("Expected taskbar CAM HUD toggle to activate for ${pack.key}", camHudActive)
+            assertEquals(
+                "Activating taskbar CAM HUD button must emit a single DRAWER_OPEN cue for ${pack.key}",
+                listOf(UiInteractionSound.DRAWER_OPEN),
+                capturedSounds,
+            )
+
+            capturedSounds.clear()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            assertFalse("Expected taskbar CAM HUD toggle to deactivate for ${pack.key}", camHudActive)
+            assertEquals(
+                "Deactivating taskbar CAM HUD button must emit a single DRAWER_CLOSE cue for ${pack.key}",
+                listOf(UiInteractionSound.DRAWER_CLOSE),
+                capturedSounds,
+            )
+        }
+    }
+
+    @Test
+    fun themedIconButton_respectsCustomSoundAndPlayInteractionSoundFalse() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var customClicks = 0
+        var silencedClicks = 0
+        var defaultClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    Column {
+                        ThemedIconButton(
+                            onClick = { customClicks++ },
+                            sound = UiInteractionSound.DRAWER_CLOSE,
+                            modifier = Modifier.testTag("test_icon_button_custom_sound"),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = "Custom sound")
+                        }
+                        ThemedIconButton(
+                            onClick = { silencedClicks++ },
+                            playInteractionSound = false,
+                            sound = UiInteractionSound.DRAWER_CLOSE,
+                            modifier = Modifier.testTag("test_icon_button_silenced"),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = "Silenced sound")
+                        }
+                        ThemedIconButton(
+                            onClick = { defaultClicks++ },
+                            modifier = Modifier.testTag("test_icon_button_default_sound"),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = "Default sound")
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("test_icon_button_custom_sound").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, customClicks)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("test_icon_button_silenced").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, silencedClicks)
+        assertTrue("playInteractionSound = false must silence custom sound", capturedSounds.isEmpty())
+
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("test_icon_button_default_sound").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, defaultClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun worldViewportRetainsFloatingToggleWithoutDesktopTaskbarAndHidesItWhenTaskbarIsActive() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val previousCamHudVisible = host.desktopCameraHudVisible.value
+        host.setDesktopCameraHudVisible(false)
+        var hasDesktopTaskbar by mutableStateOf(false)
+        try {
+            composeRule.setContent {
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    WorldScreenHudTestHost(
+                        host = host,
+                        selection = selection,
+                        hasDesktopTaskbar = hasDesktopTaskbar,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Wide tablet (1024x768dp) without DesktopTaskbar keeps the floating toggle and toggles DesktopCameraHud.
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(1)
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.desktopCameraHudVisible.value)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+
+            // When DesktopTaskbar is active, WorldViewportAndOverlayHost suppresses its floating toggle
+            // while keeping DesktopCameraHud mounted.
+            composeRule.runOnIdle { hasDesktopTaskbar = true }
+            composeRule.waitForIdle()
+            val _ = composeRule.onAllNodesWithTag("desktop_taskbar_cam_hud_toggle").assertCountEquals(0)
+            val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+        } finally {
+            host.setDesktopCameraHudVisible(previousCamHudVisible)
+        }
     }
 }

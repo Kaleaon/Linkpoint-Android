@@ -2443,11 +2443,12 @@ private fun ParcelAdminScreenState.TerraformTabContent(
     canManage: Boolean,
     isConnected: Boolean,
 ) {
-    Row(
+    ThemedFlowActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
     ) {
         ThemedChip(
             selected = landToolMode == ParcelLandToolMode.PARCEL_BOUNDS,
@@ -2544,6 +2545,39 @@ private fun ParcelAdminScreenState.TerraformTabContent(
                 ).testTag("parcel_terraform_apply"),
         ) {
             Text(stringResource(R.string.settings_parcel_admin_apply_brush_here, terraformActionLabel))
+        }
+        ThemedButton(
+            onClick = {
+                retryAction = null
+                actionFeedback = runCatching {
+                    host.session.undoTerraform()
+                }.fold(
+                    onSuccess = {
+                        AsyncActionFeedback.Success(
+                            ctx.getString(R.string.settings_parcel_admin_undo_terrain_requested),
+                        )
+                    },
+                    onFailure = {
+                        AsyncActionFeedback.Error(
+                            ctx.getString(R.string.shell_reconnecting_action_unavailable),
+                        )
+                    },
+                )
+            },
+            variant = ThemedButtonVariant.OUTLINED,
+            enabled = canManage && isConnected,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_terraform_undo"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Undo,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.settings_parcel_admin_undo_terrain))
         }
     }
 }
@@ -2922,9 +2956,11 @@ internal fun ParcelBoundsSelectorSection(
             verticalSpacing = zoomBarSpacing,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(zoomBarSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = zoomBarSpacing,
+                verticalSpacing = zoomBarSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
             ) {
                 ThemedButton(
                     onClick = { zoom = (zoom - PARCEL_GRID_ZOOM_STEP).coerceAtLeast(PARCEL_GRID_MIN_ZOOM) },
@@ -3767,7 +3803,11 @@ internal fun ParcelTextureSelectorRow(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                fillMaxWidth = false,
+            ) {
                 ThemedButton(
                     onClick = onChoose,
                     enabled = canManage,
