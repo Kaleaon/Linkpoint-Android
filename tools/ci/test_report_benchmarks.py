@@ -3935,6 +3935,26 @@ jobs:
         self.assertIn("tools/ci/macrobenchmark_baseline_physical.json", text)
         self.assertIn("tools/ci/report_benchmarks.py", text)
         self.assertIn("tools/ci/report_junit.py", text)
+        # Hardened job separation, environment isolation, input validation, and OIDC credential shredding.
+        for job_id in (
+            "build-instrumentation-apks:",
+            "build-benchmark-apks:",
+            "ftl-instrumentation:",
+            "ftl-macrobenchmark:",
+            "ftl-baseline-profile:",
+            "report-instrumentation:",
+            "report-macrobenchmark:",
+        ):
+            self.assertIn(job_id, text)
+        self.assertIn("environment: physical-device-lab", text)
+        self.assertIn("github.ref == 'refs/heads/main'", text)
+        self.assertNotIn("github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'", text)
+        self.assertIn("^[a-zA-Z0-9._-]{1,64}$", text)
+        self.assertIn("^[0-9]{2,3}$", text)
+        self.assertIn("^([1-9]|[1-3][0-9]|4[0-5])m$", text)
+        self.assertIn("umask 077", text)
+        self.assertIn("shred -u -z -n 3", text)
+        self.assertIn("actions/download-artifact@", text)
 
     def test_p05_tail_gating_and_persistence_for_higher_is_better_metrics(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

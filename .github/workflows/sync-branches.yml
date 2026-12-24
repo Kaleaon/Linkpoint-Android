@@ -180,7 +180,11 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: import-build-sync
-          path: ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+          key-version: v3
+          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+            ~/.gradle/caches/*/dependencies-accessors
           include-import-build-scripts: 'true'
 
       - name: Set up and restore ccache (import-build-sync)
@@ -198,6 +202,14 @@ jobs:
         id: verify-import-build-compile
         run: |
           set -euo pipefail
+          CONFIG_CACHE_DIR="${RUNNER_TEMP}/sync-verify-staging/import-build/.gradle/configuration-cache"
+          snapshot_config_cache() {
+            if [ -d "$CONFIG_CACHE_DIR" ]; then
+              find "$CONFIG_CACHE_DIR" -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+            fi
+          }
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          GRADLE_RC=0
           cd "${RUNNER_TEMP}/sync-verify-staging/import-build"
           ./gradlew \
             --init-script "${GITHUB_WORKSPACE}/tools/ci/gradle-cache-retention.init.gradle.kts" \
@@ -208,7 +220,14 @@ jobs:
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
-            --stacktrace
+            --stacktrace || GRADLE_RC=$?
+          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
+          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
+            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$GRADLE_RC"
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -254,23 +273,13 @@ jobs:
               print(f"OK: {apk} contains all {len(expected)} compiled assets/materials/*.filamat bundles.")
           PY
 
-      - name: Check local Gradle configuration cache (import-build-sync)
-        id: check-config-cache
-        if: always() && !cancelled() && steps.verify-import-build-compile.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          CONFIG_CACHE_DIR="${RUNNER_TEMP}/sync-verify-staging/import-build/.gradle/configuration-cache"
-          if [ -d "$CONFIG_CACHE_DIR" ] && [ -n "$(find "$CONFIG_CACHE_DIR" -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
-            echo "has_entries=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_entries=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Save Gradle configuration cache (import-build-sync)
-        if: always() && !cancelled() && steps.verify-import-build-compile.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.has_entries == 'true'
+        if: always() && !cancelled() && steps.verify-import-build-compile.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.verify-import-build-compile.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+          path: |
+            ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
+            ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
       - name: Check local ccache (import-build-sync)
