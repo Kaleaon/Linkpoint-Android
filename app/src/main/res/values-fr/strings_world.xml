@@ -1593,7 +1593,10 @@
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Étape %1$d sur %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Espace de stockage libre insuffisant sur l\'appareil pour mettre en file cette construction Studio hors ligne.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Mettre en file</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Limite de stockage atteinte pour les constructions Studio en file. Synchronisez ou supprimez des constructions en file pour libérer de l\'espace.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Impossible de préparer cette construction Studio pour la synchronisation hors ligne.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" mis en file dans la boîte d\'envoi pour synchronisation à la reconnexion.</string>
     <string name="world_build_rez_studio_plan_quote_button">Estimer les frais d\'importation</string>
     <string name="world_build_rez_studio_plan_quote_error">Impossible d\'estimer les frais d\'importation : %1$s</string>

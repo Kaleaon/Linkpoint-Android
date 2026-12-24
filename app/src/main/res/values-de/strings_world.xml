@@ -1521,7 +1521,10 @@
         <item quantity="other">%1$d Prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Schritt %1$d von %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Nicht genügend freier Gerätespeicher, um diesen Studio-Build offline einzureihen.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Für Sync vormerken</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Speicherlimit für eingereihte Studio-Builds erreicht. Synchronisiere oder verwerfe eingereihte Builds, um Platz freizugeben.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Dieser Studio-Build konnte nicht für die Offline-Synchronisierung bereitgestellt werden.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" im Offline-Postausgang für Sync bei Wiederverbindung vorgemerkt.</string>
     <string name="world_build_rez_studio_plan_quote_button">Upload-Gebühren abfragen</string>
     <string name="world_build_rez_studio_plan_quote_error">Upload-Gebühren konnten nicht abgefragt werden: %1$s</string>

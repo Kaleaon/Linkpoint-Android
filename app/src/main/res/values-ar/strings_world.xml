@@ -1809,7 +1809,10 @@
         <item quantity="other">%1$d كائن</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">الخطوة %1$d من %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">لا توجد مساحة تخزين حرة كافية على الجهاز لإدراج بناء الاستوديو هذا في قائمة الانتظار دون اتصال.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">إضافة لقائمة المزامنة</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">تم بلوغ حد التخزين لبناءات الاستوديو المنتظرة. قم بمزامنة أو تجاهل البناءات المنتظرة لتحرير المساحة.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">تعذر تجهيز بناء الاستوديو هذا للمزامنة دون اتصال.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">تمت إضافة \"%1$s\" إلى صندوق الصادر للمزامنة عند إعادة الاتصال.</string>
     <string name="world_build_rez_studio_plan_quote_button">تقدير رسوم الرفع</string>
     <string name="world_build_rez_studio_plan_quote_error">تعذر تقدير رسوم الرفع: %1$s</string>

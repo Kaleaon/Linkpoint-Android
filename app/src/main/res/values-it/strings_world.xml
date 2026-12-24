@@ -1593,7 +1593,10 @@
         <item quantity="other">%1$d prim</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Passaggio %1$d di %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">Spazio di archiviazione libero insufficiente sul dispositivo per mettere in coda questa build Studio offline.</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">Metti in coda</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">Limite di archiviazione raggiunto per le build Studio in coda. Sincronizza o scarta le build in coda per liberare spazio.</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">Impossibile preparare questa build Studio per la sincronizzazione offline.</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" messo in coda nella posta in uscita per la sincronizzazione alla riconnessione.</string>
     <string name="world_build_rez_studio_plan_quote_button">Calcola costi di caricamento</string>
     <string name="world_build_rez_studio_plan_quote_error">Impossibile calcolare i costi di caricamento: %1$s</string>

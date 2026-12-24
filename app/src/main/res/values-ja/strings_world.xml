@@ -1449,7 +1449,10 @@
         <item quantity="other">%1$d プリム</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">ステップ %1$d / %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_insufficient_space">このスタジオビルドをオフラインでキューに追加するための空き容量が不足しています。</string>
     <string name="world_build_rez_studio_plan_queue_offline_button">同期キューに追加</string>
+    <string name="world_build_rez_studio_plan_queue_quota_exceeded">待機中のスタジオビルドの保存容量上限に達しました。空き容量を増やすには、待機中のビルドを同期または破棄してください。</string>
+    <string name="world_build_rez_studio_plan_queue_stage_failed">このスタジオビルドをオフライン同期用に準備できませんでした。</string>
     <string name="world_build_rez_studio_plan_queued_offline_status">再接続時の同期のため「%1$s」をオフライン送信トレイに追加しました。</string>
     <string name="world_build_rez_studio_plan_quote_button">アップロード料金を見積もる</string>
     <string name="world_build_rez_studio_plan_quote_error">アップロード料金を取得できませんでした：%1$s</string>
