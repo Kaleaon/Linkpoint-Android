@@ -595,6 +595,8 @@
     <string name="offline_grid_iar_limit_folders">L\'archive dépasse la limite de dossiers (%1$s)</string>
     <string name="offline_grid_iar_limit_items">L\'archive dépasse la limite d\'objets (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">L\'archive dépasse la taille totale décompressée (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Capacité du stockage des ressources locales atteinte (%1$s) ; ressources existantes conservées</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Nombre maximal de ressources locales atteint (%1$s) ; ressources existantes conservées</string>
     <string name="offline_grid_iar_malformed_path">L\'archive contient un chemin non sécurisé ou invalide.</string>
     <string name="offline_grid_iar_open_failed">Impossible d\'ouvrir l\'archive .iar sélectionnée.</string>
     <string name="offline_grid_iar_select_folders">Sélectionner les dossiers à importer</string>
