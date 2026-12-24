@@ -1654,6 +1654,16 @@ class ViewerHost(
         batterySaverEnabledProvider = { batterySaverEnabled.value },
         appInForegroundProvider = { appInForeground.value },
     )
+    private val danceDeckController = ViewerHostDanceDeckController(
+        sessionProvider = { session },
+        hapticsController = hapticsController,
+        selfDisplayNameProvider = {
+            val selfId = session.selfId
+            selfId?.let { session.knownNames.value[it] }?.takeIf { it.isNotBlank() }
+                ?: session.selfName?.takeIf { it.isNotBlank() }
+                ?: "You"
+        },
+    )
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
     internal var chatTranslationControllerRef: ChatTranslationController? = null
@@ -1816,6 +1826,7 @@ class ViewerHost(
                         ExternalStorageSnapshot(
                             sharedBytes = snapshot.sharedBytes,
                             perGridBytes = snapshot.perGridBytes,
+                            sharedReclaimableBytes = 0L,
                         )
                     }
                 },
@@ -1827,7 +1838,10 @@ class ViewerHost(
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
                 purgePriority = 1,
-                bytesUsedProvider = { chatTranslationControllerRef?.cachedStorageBytes() ?: 0L },
+                snapshotProvider = {
+                    chatTranslationControllerRef?.externalStorageSnapshot()
+                        ?: ExternalStorageSnapshot(sharedReclaimableBytes = 0L)
+                },
                 reclaimer = { bytesToFree ->
                     chatTranslationControllerRef?.reclaimUnusedLanguagePacksBlocking(bytesToFree) ?: PurgeResult()
                 },
@@ -2671,8 +2685,8 @@ class ViewerHost(
         hideLocation = parcelAudioHideLocation,
         trackJournalStore = trackJournalStore,
         autoReconnectActive = parcelAudioAutoReconnectActive,
-        musicBeatProcessor = hapticsController.parcelAudioBeatProcessor,
-        onMusicPlaybackInactive = hapticsController::onMusicPlaybackInactive,
+        musicBeatProcessor = danceDeckController.parcelAudioBeatProcessor,
+        onMusicPlaybackInactive = danceDeckController::onMusicPlaybackInactive,
         headsetPttStandbyActive = backgroundHeadsetPttStandbyActive,
         onMediaButtonEvent = ::dispatchBackgroundHeadsetPttMediaButton,
         mediaDomainFilter = mediaDomainFilterStore,
@@ -5261,6 +5275,10 @@ class ViewerHost(
     val musicBeatHapticsEnabled get() = hapticsController.musicBeatHapticsEnabled
     val musicBeatHapticsIntensity get() = hapticsController.musicBeatHapticsIntensity
     val worldHaptics: WorldHapticEngine get() = hapticsController.worldHaptics
+    val parcelBeatHub get() = danceDeckController.parcelBeatHub
+    val beatClock get() = danceDeckController.beatClock
+    val danceDeckState get() = danceDeckController.danceDeckState
+    val syncedGroupDanceState get() = danceDeckController.syncedGroupDanceState
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
@@ -6344,6 +6362,7 @@ class ViewerHost(
             }
         }
         hapticsController.attachObservers(scope, session, displayPowerMonitor)
+        danceDeckController.attachObservers(scope, session)
         scope.launch {
             displayPowerMonitor.externalDisplays.collect { displays ->
                 _externalPresentationState.update { current ->
@@ -17600,6 +17619,38 @@ class ViewerHost(
     }
 
     fun cycleAoStandNow() = stepAoSlotNow(AoStepDirection.NEXT)
+
+    // ---- Unified Beat Clock, Dance Deck & Synced Group Dance -----------------------------------
+
+    fun setDanceDeckVisible(visible: Boolean) = danceDeckController.setDanceDeckVisible(visible)
+
+    fun addDanceToDeck(item: InventoryItem) = danceDeckController.addDance(item)
+
+    fun removeDanceFromDeck(assetId: UUID) = danceDeckController.removeDance(assetId)
+
+    fun moveDanceInDeck(fromIndex: Int, toIndex: Int) = danceDeckController.moveDance(fromIndex, toIndex)
+
+    fun setDanceBarInterval(interval: app.linkpoint.core.tools.DanceBarInterval) = danceDeckController.setBarInterval(interval)
+
+    fun playDanceNow(assetId: UUID) = danceDeckController.playDanceNow(assetId)
+
+    fun toggleDanceDeckPlayback() = danceDeckController.togglePlayback()
+
+    fun setDanceDeckPlaying(playing: Boolean) = danceDeckController.setPlaying(playing)
+
+    fun tapDanceTempo() = danceDeckController.recordTapTempo()
+
+    fun clearManualDanceTempo() = danceDeckController.clearManualTempo()
+
+    fun startSyncedGroupDance() = danceDeckController.startSyncedGroupDance()
+
+    fun inviteNearbyToSyncedDance(peerId: UUID, peerName: String) = danceDeckController.inviteNearbyToSyncedDance(peerId, peerName)
+
+    fun acceptSyncedDanceInvite() = danceDeckController.acceptSyncedDanceInvite()
+
+    fun declineSyncedDanceInvite() = danceDeckController.declineSyncedDanceInvite()
+
+    fun leaveSyncedGroupDance() = danceDeckController.leaveSyncedGroupDance()
 
     /**
      * Fetches a ZHAO-II / Firestorm AO configuration notecard from inventory, loads its parent
