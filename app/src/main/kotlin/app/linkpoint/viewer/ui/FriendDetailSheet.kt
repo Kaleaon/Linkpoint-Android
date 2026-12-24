@@ -6,7 +6,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -147,11 +146,12 @@ internal fun FriendDetailSheetContent(
                 onDismiss = { friendShareFeedback = AsyncActionFeedback.Idle },
                 testTag = "friend_share_feedback_banner",
             )
+            val densityTokens = LocalLinkpointLook.current.densityTokens
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("friend_detail_section_social"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 ThemedSectionTitle(title = stringResource(R.string.social_people_detail_section_social))
                 FlowRow(
@@ -432,7 +432,7 @@ internal fun FriendDetailSheetContent(
                     val removeFriendLabel = stringResource(R.string.social_people_remove_friend)
                     ThemedHudChip(
                         label = removeFriendLabel,
-                        icon = Icons.Filled.PersonRemove,
+                        icon = LinkpointIcons.Avatar.RemoveBlock,
                         accent = cs.error,
                         enabled = isConnected,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(

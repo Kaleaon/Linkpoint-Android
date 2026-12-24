@@ -31,6 +31,7 @@ import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 @Composable
 internal fun PlacesLandmarkCardHeader(
@@ -125,7 +126,7 @@ internal fun PlacesLandmarkCardHeader(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronUp,
                     contentDescription = stringResource(R.string.world_places_favorites_move_up_cd, item.name),
-                    tint = if (canMoveUp) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                    tint = if (canMoveUp) cs.primary else rememberThemedControlStateTokens().iconButtonDisabledContentColor,
                 )
             }
             ThemedIconButton(
@@ -138,7 +139,7 @@ internal fun PlacesLandmarkCardHeader(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = stringResource(R.string.world_places_favorites_move_down_cd, item.name),
-                    tint = if (canMoveDown) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                    tint = if (canMoveDown) cs.primary else rememberThemedControlStateTokens().iconButtonDisabledContentColor,
                 )
             }
         } else {
@@ -242,18 +243,19 @@ internal fun PlacesLandmarkCardHeader(
                         },
                         modifier = Modifier.testTag("places_landmark_action_edit_${item.id}"),
                     )
+                    val stateTokens = rememberThemedControlStateTokens()
                     ThemedDropdownMenuItem(
                         text = {
                             Text(
                                 text = stringResource(R.string.world_places_action_delete),
-                                color = if (canDelete) cs.error else cs.onSurface.copy(alpha = 0.38f),
+                                color = if (canDelete) cs.error else stateTokens.destructiveDisabledContentColor,
                             )
                         },
                         leadingIcon = {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Trash,
                                 contentDescription = null,
-                                tint = if (canDelete) cs.error else cs.onSurface.copy(alpha = 0.38f),
+                                tint = if (canDelete) cs.error else stateTokens.destructiveDisabledContentColor,
                                 modifier = Modifier.size(18.dp),
                             )
                         },
