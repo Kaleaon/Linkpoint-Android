@@ -41,6 +41,13 @@ Prunes superseded caches so active repository cache usage stays well below the
    - All other ``gradle-config-cache-v2-Linux-<scope>-<hash>`` scopes on
      ``refs/heads/main``: group by ``<scope>``, retain only the newest entry per
      scope, and delete older hashes.
+6. Static ``ccache`` binary (``ccache-bin-*``) and Android GMD image/AVD
+   (``android-gmd-*``) caches:
+   - on ``refs/heads/main``, retain only the newest entry per prefix and delete
+     superseded entries (for example after ``ccache``, AGP, or system-image
+     revision bumps);
+   - on ``refs/pull/*/merge``, delete exact-key duplicates whenever a
+     ``refs/heads/main`` baseline exists for the same key.
 """
 
 from __future__ import annotations
@@ -77,6 +84,8 @@ SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
 )
 
 OPENSIM_DIST_PREFIX = "opensim-dist-"
+CCACHE_BIN_PREFIX = "ccache-bin-"
+ANDROID_GMD_PREFIX = "android-gmd-"
 CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-"
 CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-"
 APP_BUILD_CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-app-build-"
@@ -366,6 +375,24 @@ def select_caches_to_delete(
         ordered_pr_v3 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
         for entry in ordered_pr_v3[:-1]:
             mark(entry, f"superseded-pr-gradle-config-cache-v3:{scope}")
+
+    # 6. Static ccache binary (ccache-bin-*) and Android GMD (android-gmd-*) caches:
+    #    retain only the newest main entry per prefix, and prune PR merge duplicates
+    #    when an exact-key main baseline exists.
+    for prefix, label in (
+        (CCACHE_BIN_PREFIX, "ccache-bin"),
+        (ANDROID_GMD_PREFIX, "android-gmd"),
+    ):
+        main_prefixed = [e for e in main_entries if e.key.startswith(prefix)]
+        if not main_prefixed:
+            continue
+        ordered_main = sorted(main_prefixed, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_main[:-1]:
+            mark(entry, f"superseded-{label}")
+        main_keys = {e.key for e in main_prefixed}
+        for entry in entries:
+            if entry.key in main_keys and PR_MERGE_REF_RE.match(entry.ref):
+                mark(entry, f"pr-duplicate-{label}")
 
     return sorted(candidates_by_id.values(), key=lambda c: (c.reason, c.key, c.cache_id))
 
