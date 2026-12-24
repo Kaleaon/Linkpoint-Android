@@ -1193,4 +1193,18 @@ class DeviceTierTest {
         assertFalse(standard.legacyBakeStrictDecodeBound)
         assertFalse(highEnd.legacyBakeStrictDecodeBound)
     }
+
+    @Test
+    fun `maxCompanionSessions is 1 on CONSTRAINED and 2 on STANDARD and HIGH_END`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(1, constrained.maxCompanionSessions)
+        assertEquals(2, standard.maxCompanionSessions)
+        assertEquals(2, highEnd.maxCompanionSessions)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_COMPANION_SESSIONS, constrained.maxCompanionSessions)
+        assertEquals(DeviceTierDefaults.STANDARD_MAX_COMPANION_SESSIONS, standard.maxCompanionSessions)
+        assertEquals(DeviceTierDefaults.HIGH_END_MAX_COMPANION_SESSIONS, highEnd.maxCompanionSessions)
+    }
 }
