@@ -60,6 +60,10 @@ under app/src/test/kotlin/:
  15. Parameterless hudOverlaySurface() declarations or calls under
      app/src/main/kotlin/ (enforcing look-aware hudOverlaySurface(look) usage
      so Brutalist overlays stay opaque).
+ 16. WorldOverlaySheetHost.kt modal tool sheet scroll contract: every
+     ActiveWorldTool branch embedded in the non-menu WorldModalToolSheet host
+     must explicitly declare a vertical scroll strategy (ThemedToolPanel
+     scrollableBody = true, verticalScroll(...), or a weighted LazyColumn).
 """
 
 from __future__ import annotations
@@ -1603,6 +1607,169 @@ def find_parameterless_hud_overlay_surface_violations(
     return violations
 
 
+_WORLD_MODAL_TOOL_SHEET_CALL_RE = re.compile(r"\bWorldModalToolSheet\s*\(")
+_ACTIVE_WORLD_TOOL_BRANCH_RE = re.compile(r"\bActiveWorldTool\.([A-Z0-9_]+)\s*->")
+_COMPOSABLE_CALL_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\s*\(")
+_THEMED_TOOL_PANEL_CALL_RE = re.compile(r"\bThemedToolPanel\s*\(")
+_SCROLLABLE_BODY_TRUE_RE = re.compile(r"\bscrollableBody\s*=\s*true\b")
+_SCROLLABLE_BODY_EMBEDDED_RE = re.compile(r"\bscrollableBody\s*=\s*embeddedInSheet\b")
+_EMBEDDED_IN_SHEET_TRUE_RE = re.compile(r"\bembeddedInSheet\s*=\s*true\b")
+_VERTICAL_SCROLL_CALL_RE = re.compile(r"\.\s*verticalScroll\s*\(")
+_LAZY_COLUMN_CALL_RE = re.compile(r"\bLazyColumn\s*\(")
+_WEIGHT_1F_RE = re.compile(r"\.\s*weight\s*\(\s*1(?:\.0*)?[fF]\b")
+
+
+def _extract_function_body(masked: str, func_name: str) -> str | None:
+    """Return the masked body block `{ ... }` of `fun <func_name>(...)` if found."""
+    pattern = re.compile(rf"\bfun\s+{re.escape(func_name)}\s*\(")
+    match = pattern.search(masked)
+    if match is None:
+        return None
+    open_paren = masked.find("(", match.start())
+    if open_paren < 0:
+        return None
+    after_params = _skip_balanced_parens(masked, open_paren)
+    open_brace = masked.find("{", after_params)
+    if open_brace < 0:
+        return None
+    end_brace = _skip_balanced_braces(masked, open_brace)
+    return masked[open_brace:end_brace]
+
+
+def _body_declares_explicit_vertical_scroll(
+    masked_body: str,
+    *,
+    embedded_in_sheet_true: bool = False,
+) -> bool:
+    """Return True if a sheet body sets ThemedToolPanel scrollableBody=true (or embeddedInSheet when true), verticalScroll, or weighted LazyColumn."""
+    if _VERTICAL_SCROLL_CALL_RE.search(masked_body):
+        return True
+    for panel_match in _THEMED_TOOL_PANEL_CALL_RE.finditer(masked_body):
+        open_paren = masked_body.find("(", panel_match.start())
+        if open_paren < 0:
+            continue
+        end_paren = _skip_balanced_parens(masked_body, open_paren)
+        panel_args = masked_body[open_paren:end_paren]
+        if _SCROLLABLE_BODY_TRUE_RE.search(panel_args):
+            return True
+        if embedded_in_sheet_true and _SCROLLABLE_BODY_EMBEDDED_RE.search(panel_args):
+            return True
+    for lazy_match in _LAZY_COLUMN_CALL_RE.finditer(masked_body):
+        open_paren = masked_body.find("(", lazy_match.start())
+        if open_paren < 0:
+            continue
+        end_paren = _skip_balanced_parens(masked_body, open_paren)
+        if _WEIGHT_1F_RE.search(masked_body[open_paren:end_paren]):
+            return True
+    return False
+
+
+def find_world_modal_tool_sheet_scroll_contract_violations(
+    ui_sources: Mapping[str, str],
+) -> list[str]:
+    """Verify every embedded ActiveWorldTool modal sheet in WorldOverlaySheetHost declares an explicit scroll strategy."""
+    host_rel = "WorldOverlaySheetHost.kt"
+    host_source = ui_sources.get(host_rel)
+    if host_source is None:
+        return []
+
+    masked_host = mask_kotlin_strings_and_comments(host_source)
+    host_match = _WORLD_MODAL_TOOL_SHEET_CALL_RE.search(masked_host)
+    if host_match is None:
+        return []
+    open_paren = masked_host.find("(", host_match.start())
+    after_args = _skip_balanced_parens(masked_host, open_paren)
+    lambda_open = masked_host.find("{", after_args)
+    if lambda_open < 0:
+        return []
+    lambda_end = _skip_balanced_braces(masked_host, lambda_open)
+    modal_block = masked_host[lambda_open:lambda_end]
+
+    # Locate the inner `when (activeTool)` inside the non-TOOLS_MENU `else ->` branch.
+    else_idx = modal_block.find("else ->")
+    if else_idx < 0:
+        return []
+    inner_when_idx = modal_block.find("when (activeTool)", else_idx)
+    if inner_when_idx < 0:
+        return []
+    inner_open = modal_block.find("{", inner_when_idx)
+    if inner_open < 0:
+        return []
+    inner_end = _skip_balanced_braces(modal_block, inner_open)
+    inner_when_block = modal_block[inner_open:inner_end]
+    inner_when_abs_offset = lambda_open + inner_open
+
+    masked_ui: dict[str, str] = {
+        rel: mask_kotlin_strings_and_comments(src) for rel, src in ui_sources.items()
+    }
+
+    violations: list[str] = []
+    branches = list(_ACTIVE_WORLD_TOOL_BRANCH_RE.finditer(inner_when_block))
+    for idx, branch in enumerate(branches):
+        tool_name = branch.group(1)
+        branch_start = branch.end()
+        branch_end = (
+            branches[idx + 1].start()
+            if idx + 1 < len(branches)
+            else len(inner_when_block)
+        )
+        branch_slice = inner_when_block[branch_start:branch_end]
+        # Skip non-composable helper tokens like `Modifier`, `ActiveWorldTool`, `Unit`, `SplitCockpitPane`.
+        sheet_name: str | None = None
+        for call_match in _COMPOSABLE_CALL_RE.finditer(branch_slice):
+            candidate = call_match.group(1)
+            if candidate not in {"Modifier", "ActiveWorldTool", "Unit", "SplitCockpitPane"}:
+                sheet_name = candidate
+                break
+        if sheet_name is None:
+            continue
+
+        line = host_source.count("\n", 0, inner_when_abs_offset + branch.start()) + 1
+        found_rel: str | None = None
+        found_body: str | None = None
+        for rel, masked_src in masked_ui.items():
+            body = _extract_function_body(masked_src, sheet_name)
+            if body is not None:
+                found_rel = rel
+                found_body = body
+                break
+
+        if found_rel is None or found_body is None:
+            violations.append(
+                f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
+                f"ActiveWorldTool.{tool_name} references modal sheet '{sheet_name}' "
+                "whose definition was not found under app/src/main/kotlin/app/linkpoint/viewer/ui/"
+            )
+            continue
+
+        embedded_in_sheet_true = bool(_EMBEDDED_IN_SHEET_TRUE_RE.search(branch_slice))
+        has_scroll = _body_declares_explicit_vertical_scroll(
+            found_body,
+            embedded_in_sheet_true=embedded_in_sheet_true,
+        )
+        if not has_scroll:
+            # Follow single-hop `<SheetName>Content(...)` delegation in the same file.
+            content_name = f"{sheet_name}Content"
+            if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
+                content_body = _extract_function_body(masked_ui[found_rel], content_name)
+                if content_body is not None:
+                    has_scroll = _body_declares_explicit_vertical_scroll(
+                        content_body,
+                        embedded_in_sheet_true=embedded_in_sheet_true,
+                    )
+
+        if not has_scroll:
+            violations.append(
+                f"{UI_KOTLIN_REL_PATH.as_posix()}/{host_rel}:{line}: "
+                f"ActiveWorldTool.{tool_name} embeds '{sheet_name}' ({found_rel}) inside "
+                "WorldModalToolSheet without an explicit vertical scroll strategy "
+                "(set ThemedToolPanel scrollableBody = true, apply verticalScroll(...), "
+                "or host a weighted LazyColumn)"
+            )
+
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
@@ -1675,10 +1842,12 @@ def check_repo(
         key=lambda p: p.relative_to(ui_dir).as_posix(),
     )
     observed_raw_icon_counts: dict[str, int] = {}
+    ui_sources: dict[str, str] = {}
     for kt_file in ui_files:
         rel_ui = kt_file.relative_to(ui_dir).as_posix()
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
+        ui_sources[rel_ui] = source
         violations.extend(find_raw_compose_dialog_violations(source, rel_ui))
         violations.extend(find_raw_icon_button_or_dropdown_violations(source, rel_ui))
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
@@ -1706,6 +1875,7 @@ def check_repo(
             observed_raw_icon_counts, effective_raw_icons_allowlist
         )
     )
+    violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
 
     main_files = sorted(
         (p for d in main_dirs for p in d.rglob("*.kt") if p.is_file()),
@@ -1761,7 +1931,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 15 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 16 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0
