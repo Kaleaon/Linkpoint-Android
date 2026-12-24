@@ -43,6 +43,9 @@ class LightSyncGateTest {
         hasActiveFades: Boolean = false,
         allowPendingProjectorRetry: Boolean = false,
         spotShadowMapSize: Int = 512,
+        maxPointShadows: Int = 1,
+        pointShadowMapSize: Int = 256,
+        thermalThrottling: Boolean = false,
     ): Boolean = gate.shouldSync(
         sceneVersion = sceneVersion,
         camX = camX,
@@ -60,6 +63,9 @@ class LightSyncGateTest {
         hasActiveFades = hasActiveFades,
         allowPendingProjectorRetry = allowPendingProjectorRetry,
         spotShadowMapSize = spotShadowMapSize,
+        maxPointShadows = maxPointShadows,
+        pointShadowMapSize = pointShadowMapSize,
+        thermalThrottling = thermalThrottling,
     )
 
     private fun recordDefault(
@@ -79,6 +85,9 @@ class LightSyncGateTest {
         gpuOverloaded: Boolean = false,
         hasPendingProjectorTextures: Boolean = false,
         spotShadowMapSize: Int = 512,
+        maxPointShadows: Int = 1,
+        pointShadowMapSize: Int = 256,
+        thermalThrottling: Boolean = false,
     ) {
         gate.recordSynced(
             sceneVersion = sceneVersion,
@@ -96,6 +105,9 @@ class LightSyncGateTest {
             gpuOverloaded = gpuOverloaded,
             hasPendingProjectorTextures = hasPendingProjectorTextures,
             spotShadowMapSize = spotShadowMapSize,
+            maxPointShadows = maxPointShadows,
+            pointShadowMapSize = pointShadowMapSize,
+            thermalThrottling = thermalThrottling,
         )
     }
 
@@ -129,8 +141,12 @@ class LightSyncGateTest {
         assertTrue("allowProjectorPrefetch change must sync", shouldSyncDefault(gate, allowProjectorPrefetch = false))
         assertTrue("effectiveSpotShadowDetail change must sync", shouldSyncDefault(gate, effectiveSpotShadowDetail = 0))
         assertTrue("spotShadowMapSize change must sync", shouldSyncDefault(gate, spotShadowMapSize = 256))
+        assertTrue("maxPointShadows change must sync", shouldSyncDefault(gate, maxPointShadows = 0))
+        assertTrue("maxPointShadows increase must sync", shouldSyncDefault(gate, maxPointShadows = 2))
+        assertTrue("pointShadowMapSize change must sync", shouldSyncDefault(gate, pointShadowMapSize = 512))
         assertTrue("effectiveBatterySaver change must sync", shouldSyncDefault(gate, effectiveBatterySaver = true))
         assertTrue("gpuOverloaded change must sync", shouldSyncDefault(gate, gpuOverloaded = true))
+        assertTrue("thermalThrottling change must sync", shouldSyncDefault(gate, thermalThrottling = true))
         assertTrue("active fades must sync", shouldSyncDefault(gate, hasActiveFades = true))
 
         // Unchanged inputs still skip.

@@ -271,6 +271,25 @@ class WindowPostureTest {
     }
 
     @Test
+    fun splitCockpitMode_isDockedSplitCockpitExcludesNoneAndDesktopFloaters() {
+        val expectedDockedModes = setOf(
+            SplitCockpitMode.WIDE_HORIZONTAL,
+            SplitCockpitMode.PORTRAIT_STACKED,
+            SplitCockpitMode.TABLETOP,
+            SplitCockpitMode.BOOK,
+        )
+        assertFalse(SplitCockpitMode.NONE.isDockedSplitCockpit)
+        assertFalse(SplitCockpitMode.DESKTOP_FLOATERS.isDockedSplitCockpit)
+        for (mode in SplitCockpitMode.entries) {
+            assertEquals(
+                "Unexpected isDockedSplitCockpit value for $mode",
+                mode in expectedDockedModes,
+                mode.isDockedSplitCockpit,
+            )
+        }
+    }
+
+    @Test
     fun classifyLinkpointWindowClass_coversPhonesFoldablesTabletsAndPostures() {
         // Phone (360x800dp)
         val phone = classifyLinkpointWindowClass(widthDp = 360f, heightDp = 800f)
@@ -774,7 +793,12 @@ class WindowPostureTest {
         val activeHostSelection = NonWorldSplitSelectionState().apply {
             isSplitDetailPaneActive = true
         }
+        val persistentSidePaneOnlySelection = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = true
+            isSplitDetailPaneActive = false
+        }
         val collapsedHostSelection = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = false
             isSplitDetailPaneActive = false
         }
 
@@ -782,6 +806,29 @@ class WindowPostureTest {
         assertFalse(tabletLayout.canUseInternalTwoPaneSplit(640.dp, activeHostSelection))
         assertFalse(tabletLayout.canUseInternalTwoPaneSplit(1200.dp, activeHostSelection))
         assertFalse(tabletLayout.canUseInternalTwoPaneSplit(599.dp, activeHostSelection))
+
+        // PersistentRadarMapPane (isSplitSecondaryPaneVisible = true, isSplitDetailPaneActive = false)
+        // also suppresses internal two-pane splits and OfflineBuildStudioScreen splits.
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(640.dp, persistentSidePaneOnlySelection))
+        assertFalse(tabletLayout.canUseInternalTwoPaneSplit(1200.dp, persistentSidePaneOnlySelection))
+        assertEquals(
+            SplitCockpitMode.NONE,
+            resolveOfflineBuildStudioSplitMode(
+                maxWidthDp = 720f,
+                posture = WindowPostureState.FLAT,
+                windowLayoutClass = tabletLayout,
+                splitSelection = persistentSidePaneOnlySelection,
+            ),
+        )
+        assertEquals(
+            SplitCockpitMode.WIDE_HORIZONTAL,
+            resolveOfflineBuildStudioSplitMode(
+                maxWidthDp = 720f,
+                posture = WindowPostureState.FLAT,
+                windowLayoutClass = tabletLayout,
+                splitSelection = collapsedHostSelection,
+            ),
+        )
 
         // Collapsed host side pane or standalone (null) delegates to supportsTwoPaneForContainer.
         assertTrue(tabletLayout.canUseInternalTwoPaneSplit(600.dp, collapsedHostSelection))
@@ -920,6 +967,33 @@ class WindowPostureTest {
         )
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, wideHorizontalMode)
         assertTrue(wideHorizontalMode.isDockedSplitCockpit)
+    }
+
+    @Test
+    fun resolvePortraitStackedPaneHeightsDp_computesWeightedStructuralHeights() {
+        val stacked = resolvePortraitStackedPaneHeightsDp(
+            windowHeightDp = 1024f,
+            primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+            secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        )
+        val expectedAvailable = 1024f - 1f
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT, stacked.primaryHeightDp, 0.01f)
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, stacked.secondaryHeightDp, 0.01f)
+        assertFalse(classifyWindowLayout(768f, stacked.primaryHeightDp).isCompactHeight)
+        assertTrue(classifyWindowLayout(768f, stacked.secondaryHeightDp).isCompactHeight)
+
+        // With a top bar offset, both panes shrink proportionally from the structural container height.
+        val offsetStacked = resolvePortraitStackedPaneHeightsDp(
+            windowHeightDp = 900f,
+            containerOriginInWindowYDp = 64f,
+            primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+            secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        )
+        val expectedOffsetAvailable = 900f - 64f - 1f
+        assertEquals(expectedOffsetAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT, offsetStacked.primaryHeightDp, 0.01f)
+        assertEquals(expectedOffsetAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, offsetStacked.secondaryHeightDp, 0.01f)
+        assertTrue(classifyWindowLayout(768f, offsetStacked.primaryHeightDp).isCompactHeight)
+        assertTrue(classifyWindowLayout(768f, offsetStacked.secondaryHeightDp).isCompactHeight)
     }
 
     @Test

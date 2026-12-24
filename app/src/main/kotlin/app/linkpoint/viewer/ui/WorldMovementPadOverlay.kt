@@ -589,6 +589,7 @@ internal fun AlwaysRunToggleButton(
                     },
                     width = layout.borderWidth.coerceAtLeast(1.dp),
                     shape = look.buttonShape,
+                    enforceContrast = enabled,
                 )
                 .semantics {
                     stateDescription = runStateText
