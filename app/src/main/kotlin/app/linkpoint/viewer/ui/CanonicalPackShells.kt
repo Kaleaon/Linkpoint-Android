@@ -811,13 +811,15 @@ internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellC
         ) {
             Triple(dualSurfaceBorder, cs.primaryContainer, cs.onPrimaryContainer)
         } else {
+            val whiteAnchor = Color.White // guardrail-allow-hardcoded-color: WCAG luminance anchor
+            val blackAnchor = Color.Black // guardrail-allow-hardcoded-color: WCAG luminance anchor
             val borderAnchor = if (
-                ColorContrast.contrastRatio(Color.White, outerSurface) >=
-                ColorContrast.contrastRatio(Color.Black, outerSurface)
+                ColorContrast.contrastRatio(whiteAnchor, outerSurface) >=
+                ColorContrast.contrastRatio(blackAnchor, outerSurface)
             ) {
-                Color.White
+                whiteAnchor
             } else {
-                Color.Black
+                blackAnchor
             }
             val adjustedContainer = ColorContrast.ensureMinContrast(
                 cs.primaryContainer,

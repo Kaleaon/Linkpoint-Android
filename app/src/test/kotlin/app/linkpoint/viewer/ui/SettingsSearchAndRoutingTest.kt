@@ -2,9 +2,12 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -44,7 +48,7 @@ class SettingsSearchAndRoutingTest {
     fun panelDescriptorsHaveUniqueKeysAndDefaultCollapseStateForNichePanels() {
         val keys = SETTINGS_PANEL_DESCRIPTORS.map { it.key }
         assertEquals("Every Settings panel key must be unique", keys.size, keys.toSet().size)
-        assertEquals(20, SETTINGS_PANEL_DESCRIPTORS.size)
+        assertEquals(21, SETTINGS_PANEL_DESCRIPTORS.size)
 
         // Declutter slice 12 (#2444): only brand header + Appearance start expanded.
         val expectedExpanded = setOf(
@@ -249,7 +253,7 @@ class SettingsSearchAndRoutingTest {
     fun panelCategoryTitlesResolveDistinctly() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val titles = SettingsPanelCategory.entries.map { app.getString(it.titleRes) }
-        assertEquals(6, SettingsPanelCategory.entries.size)
+        assertEquals(7, SettingsPanelCategory.entries.size)
         assertTrue(titles.all { it.isNotBlank() })
         assertEquals(titles.size, titles.toSet().size)
     }
@@ -670,7 +674,7 @@ class SettingsSearchAndRoutingTest {
 
     @Test
     fun filterSettingsPanelsByCategoryScopesPanelsDeterministically() {
-        assertEquals(6, SettingsPanelCategory.entries.size)
+        assertEquals(7, SettingsPanelCategory.entries.size)
         assertEquals(
             SETTINGS_PANEL_DESCRIPTORS,
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, null),
@@ -678,8 +682,8 @@ class SettingsSearchAndRoutingTest {
         for (category in SettingsPanelCategory.entries) {
             val filtered = filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, category)
             assertTrue(
-                "Category $category must map to 2..4 panels (got ${filtered.size})",
-                filtered.size in 2..4,
+                "Category $category must map to 1..4 panels (got ${filtered.size})",
+                filtered.size in 1..4,
             )
             assertTrue("All filtered panels must belong to $category", filtered.all { it.category == category })
         }
@@ -706,6 +710,10 @@ class SettingsSearchAndRoutingTest {
                 SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY,
             ),
             filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.CHAT_ALERTS).map { it.key },
+        )
+        assertEquals(
+            listOf(SETTINGS_AUDIO_VOICE_PANEL_KEY),
+            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.AUDIO_AND_VOICE).map { it.key },
         )
         assertEquals(
             listOf(
@@ -900,5 +908,118 @@ class SettingsSearchAndRoutingTest {
         val _ = composeRule.onNodeWithTag("settings_cache_clear_current_grid").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("settings_cache_autopurge_switch").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("settings_cache_toggle_textures").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun audioAndVoiceKeywordsMatchAudioVoicePanel() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val titles = SETTINGS_PANEL_DESCRIPTORS.associate { it.key to app.getString(it.titleRes) }
+        val keywords = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
+            descriptor.key to if (descriptor.keywordsRes != 0) app.getString(descriptor.keywordsRes) else ""
+        }
+        for (query in listOf("volume", "music", "voice", "moap", "spatial", "vivox", "audio", "autoplay")) {
+            val matches = filterSettingsPanels(
+                descriptors = SETTINGS_PANEL_DESCRIPTORS,
+                query = query,
+                titleProvider = { titles[it.key].orEmpty() },
+                keywordsProvider = { keywords[it.key].orEmpty() },
+            ).map { it.key }
+            assertTrue(
+                "Expected query '$query' to match $SETTINGS_AUDIO_VOICE_PANEL_KEY (got $matches)",
+                SETTINGS_AUDIO_VOICE_PANEL_KEY in matches,
+            )
+        }
+    }
+
+    @Test
+    fun audioAndVoiceCategoryPillFiltersSyncsAudioSettingsAndOpensSoundMixerCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
+        app.host.openSettingsTargetKey.value = null
+        app.host.setAudio {
+            it.copy(
+                masterMuted = false,
+                masterVolume = 0.7f,
+                soundOn = true,
+                earsAtCamera = true,
+                headTrackedSpatialAudio = true,
+                musicOn = true,
+                mediaOn = false,
+            )
+        }
+        var openSoundMixerCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SettingsScreen(
+                    host = app.host,
+                    onOpenSoundMixer = { openSoundMixerCount += 1 },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pillBar = composeRule.onNodeWithTag("settings_category_pill_bar")
+        val prefsList = composeRule.onNodeWithTag("settings_prefs_section")
+        val audioTag = settingsCategoryPillTag(SettingsPanelCategory.AUDIO_AND_VOICE)
+        val _ = pillBar.performScrollToNode(hasTestTag(audioTag))
+        composeRule.waitForIdle()
+        val audioPill = composeRule.onNodeWithTag(audioTag)
+        val _ = audioPill.assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = audioPill.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_AUDIO_VOICE_PANEL_KEY}_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("${SETTINGS_APPEARANCE_PANEL_KEY}_header").assertDoesNotExist()
+
+        // Initial values reflect host.audioSettings
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_3d_ambient_switch").assertIsOn()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_spatial_camera_switch").assertIsOn()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_head_tracked_switch").assertIsOn()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_parcel_music_switch").assertIsOn()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_parcel_media_switch").assertIsOff()
+
+        // Mute toggle updates host.audioSettings
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_mute_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(app.host.audioSettings.value.masterMuted)
+
+        // Changing master volume while muted must unmute masterMuted = false
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_master_slider")
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.45f)) }
+        composeRule.waitForIdle()
+        assertFalse(app.host.audioSettings.value.masterMuted)
+        assertEquals(0.45f, app.host.audioSettings.value.masterVolume, 0.02f)
+
+        // Toggling switches updates host.audioSettings
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_3d_ambient_switch").performClick()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_spatial_camera_switch").performClick()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_head_tracked_switch").performClick()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_parcel_music_switch").performClick()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_parcel_media_switch").performClick()
+        composeRule.waitForIdle()
+
+        val updated = app.host.audioSettings.value
+        assertFalse(updated.soundOn)
+        assertFalse(updated.earsAtCamera)
+        assertFalse(updated.headTrackedSpatialAudio)
+        assertFalse(updated.musicOn)
+        assertTrue(updated.mediaOn)
+
+        // External host.setAudio changes reflect back in UI (two-way sync)
+        app.host.setAudio { it.copy(soundOn = true, mediaOn = false) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_3d_ambient_switch").assertIsOn()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_parcel_media_switch").assertIsOff()
+
+        // Tapping Open Live Sound Mixer clears stale openSoundTargetKey and invokes onOpenSoundMixer
+        app.host.openSoundTargetKey.value = SOUND_NOTIFICATIONS_PANEL_KEY
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_open_mixer_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertNull(app.host.openSoundTargetKey.value)
+        assertEquals(1, openSoundMixerCount)
     }
 }

@@ -236,6 +236,7 @@ internal fun InboundShareDestinationSheetContent(
         onClose = onDismiss,
         closeTestTag = "inbound_share_sheet_close",
         closeContentDescription = stringResource(R.string.inbound_share_sheet_close_cd),
+        scrollableBody = false,
         modifier = Modifier.testTag("inbound_share_destination_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

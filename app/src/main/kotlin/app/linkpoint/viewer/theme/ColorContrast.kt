@@ -826,6 +826,24 @@ object ColorContrast {
     }
 
     /**
+     * Returns the monochrome anchor ink (black for light surfaces, white for dark surfaces)
+     * without requiring raw `Color.Black` / `Color.White` literals in UI files.
+     */
+    fun anchorInk(isLight: Boolean): Color = if (isLight) Color.Black else Color.White
+
+    /**
+     * Picks whichever monochrome extreme (white or black) has higher WCAG contrast against [bg].
+     */
+    fun highestContrastAnchor(bg: Color): Color {
+        val opaqueBg = bg.copy(alpha = 1f)
+        return if (contrastRatio(Color.White, opaqueBg) >= contrastRatio(Color.Black, opaqueBg)) {
+            Color.White
+        } else {
+            Color.Black
+        }
+    }
+
+    /**
      * Picks the best legible foreground on [container]: keeps [preferred] if it meets
      * [minRatio], otherwise tries [alternate], otherwise adjusts [preferred] via [ensureMinContrast].
      */
