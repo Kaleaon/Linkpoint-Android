@@ -84,8 +84,11 @@ internal class GlesSplitSpecularCache(
         }
     }
 
-    /** Deletes all synthetic GL textures on renderer teardown. */
-    fun destroy() {
+    /**
+     * Flushes all cached synthetic GL textures on active invalidation, memory trims, or region
+     * changes. Must be called on the GL thread with a current EGL context.
+     */
+    fun clear() {
         val entries = lru.values.toList()
         lru.clear()
         currentBytes = 0L
@@ -95,6 +98,11 @@ internal class GlesSplitSpecularCache(
                 deleteTexture(entry.glId)
             }
         }
+    }
+
+    /** Deletes all synthetic GL textures on renderer teardown. */
+    fun destroy() {
+        clear()
     }
 
     /** Clears cache state without GL calls after EGL context loss. */

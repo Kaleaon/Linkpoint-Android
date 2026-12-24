@@ -58,6 +58,8 @@ internal class GlesDrawnObject(
     var appliedScale: Vec3 = Vec3(1f, 1f, 1f)
     var worldHalfExtents: Vec3 = localHalfExtents
     var appliedPoseRevision: Long = -1L
+    var appliedVertexMorphRevision: Long = 0L
+    var appliedVertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL
     var appliedAttachmentTransformSignature: Long = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
     var appliedJellyDoll: Boolean = false
     var boneScratch: FloatArray? = null
@@ -643,6 +645,7 @@ internal fun runGlesMemoryTrim(
     tier: MemoryTrimTier,
     protectActiveFrame: Boolean,
     trimTextures: (MemoryTrimTier, Boolean) -> Unit,
+    clearSplitSpecularCache: () -> Unit = {},
     trimAndSweepGeometry: (Boolean) -> Unit,
     releaseParticleBuffers: () -> Unit,
     releaseWeatherBuffers: () -> Unit,
@@ -657,6 +660,7 @@ internal fun runGlesMemoryTrim(
 ) {
     val aggressive = tier.isAggressive
     trimTextures(tier, protectActiveFrame)
+    clearSplitSpecularCache()
     trimSplitSpecular(aggressive)
     trimAndSweepGeometry(aggressive)
     releaseParticleBuffers()
@@ -676,13 +680,14 @@ internal fun runGlesMemoryTrim(
  * Pure-Kotlin coordinator for [GlesWorldRenderer.evictInactiveCachesOnRegionChange].
  *
  * Sweeps inactive GPU geometry caches, clears sculpt face caches, evicts inactive GPU textures,
- * and releases particle, weather, and geometry scratch buffers so native and video memory from the
- * previous region are not retained across teleports.
+ * clears split-specular GPU caches, and releases particle, weather, and geometry scratch buffers
+ * so native and video memory from the previous region are not retained across teleports.
  */
 internal fun runGlesRegionChangeCacheEviction(
     trimAndSweepGeometry: () -> Unit,
     clearSculptFaceCache: () -> Unit,
     evictInactiveTextures: () -> Unit,
+    clearSplitSpecularCache: () -> Unit = {},
     releaseParticleBuffers: () -> Unit,
     releaseWeatherBuffers: () -> Unit,
     releaseGeometryScratchBuffers: () -> Unit,
@@ -690,6 +695,7 @@ internal fun runGlesRegionChangeCacheEviction(
     trimAndSweepGeometry()
     clearSculptFaceCache()
     evictInactiveTextures()
+    clearSplitSpecularCache()
     releaseParticleBuffers()
     releaseWeatherBuffers()
     releaseGeometryScratchBuffers()

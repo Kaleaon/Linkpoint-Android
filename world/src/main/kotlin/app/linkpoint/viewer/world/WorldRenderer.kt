@@ -1791,6 +1791,8 @@ class WorldRenderer(
         var worldHalfExtents: Vec3 = localHalfExtents
         var cullingWorldHalfExtents: Vec3 = cullingLocalHalfExtents
         var appliedPoseRevision: Long = -1L
+        var appliedVertexMorphRevision: Long = 0L
+        var appliedVertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL
         var appliedAttachmentTransformSignature: Long = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
         var appliedJellyDoll: Boolean = false
         val applied = arrayOfNulls<UUID>(faces.size)
@@ -7492,7 +7494,12 @@ class WorldRenderer(
             }
             val existing = drawn[o.localId]
             var d = existing
-            if (existing != null && existing.signature == sig) {
+            val needsAvatarMorphOwnershipUpgrade = o.isAvatar &&
+                existing != null &&
+                existing.isGpuSkinned &&
+                !existing.ownsFaces &&
+                avatarRenderer.stateFor(o.localId)?.shapeMorph?.vertexMorphs?.isNeutral == false
+            if (existing != null && existing.signature == sig && !needsAvatarMorphOwnershipUpgrade) {
                 // Keep active drawn object when signature is unchanged.
             } else if (created >= budget.maxCreatePerSync) {
                 forceSync = true
@@ -7554,36 +7561,50 @@ class WorldRenderer(
                 }
                 val built: Drawn? = if (o.isAvatar) {
                     val useGpuAvatar = effectiveGpuSkinningEnabled
-                    val compactedAvatar = if (useGpuAvatar) AvatarBodyMesh.COMPACTED_MESH else null
+                    val avatarState = avatarRenderer.stateFor(o.localId)
+                    val avatarVertexMorphs = avatarState?.shapeMorph?.vertexMorphs ?: ClassicVertexMorphWeights.NEUTRAL
+                    val avatarMorphRev = avatarState?.vertexMorphRevision ?: 0L
+                    val compactedAvatar = if (useGpuAvatar) {
+                        avatarState?.cachedBodyCompactedMesh ?: AvatarBodyMesh.COMPACTED_MESH
+                    } else {
+                        null
+                    }
+                    val needsDedicatedGpuBody = isSelfAv || !avatarVertexMorphs.isNeutral
                     val activeJoints: IntArray?
                     val faces = if (useGpuAvatar && compactedAvatar != null) {
-                        val maxIdx = (compactedAvatar.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
-                        val cacheKey = RiggedMeshCacheKey(
-                            assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
-                            lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
-                            maxBoneIndex = maxIdx,
-                            maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
-                            meshLevelCompacted = true,
-                        )
-                        val cachedFaces = riggedMeshCache[cacheKey]
-                        val cachedJoints = riggedCompactedActiveJoints[cacheKey]
-                        if (cachedFaces != null && cachedJoints != null) {
-                            activeJoints = cachedJoints
-                            cachedFaces
-                        } else {
-                            val builtFaces = avatarRenderer.buildGpuSkinnedAvatarBodyFaces(compactedAvatar)
-                            if (builtFaces.isNotEmpty()) {
-                                riggedMeshCache[cacheKey] = builtFaces
-                                riggedCompactedActiveJoints[cacheKey] = compactedAvatar.activeJointIndices
-                                riggedCompactedJointBounds[cacheKey] = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS
-                            }
+                        if (needsDedicatedGpuBody) {
                             activeJoints = compactedAvatar.activeJointIndices
-                            builtFaces
+                            avatarRenderer.buildGpuSkinnedAvatarBodyFaces(compactedAvatar, dedicated = true)
+                        } else {
+                            val maxIdx = (compactedAvatar.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
+                            val cacheKey = RiggedMeshCacheKey(
+                                assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
+                                lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
+                                maxBoneIndex = maxIdx,
+                                maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
+                                meshLevelCompacted = true,
+                            )
+                            val cachedFaces = riggedMeshCache[cacheKey]
+                            val cachedJoints = riggedCompactedActiveJoints[cacheKey]
+                            if (cachedFaces != null && cachedJoints != null) {
+                                activeJoints = cachedJoints
+                                cachedFaces
+                            } else {
+                                val builtFaces = avatarRenderer.buildGpuSkinnedAvatarBodyFaces(compactedAvatar)
+                                if (builtFaces.isNotEmpty()) {
+                                    riggedMeshCache[cacheKey] = builtFaces
+                                    riggedCompactedActiveJoints[cacheKey] = compactedAvatar.activeJointIndices
+                                    riggedCompactedJointBounds[cacheKey] = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS
+                                }
+                                activeJoints = compactedAvatar.activeJointIndices
+                                builtFaces
+                            }
                         }
                     } else {
                         activeJoints = null
                         avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
                     }
+                    val ownsAvatarFaces = !useGpuAvatar || needsDedicatedGpuBody
                     val boneCount = if (useGpuAvatar && activeJoints != null) activeJoints.size else 0
                     val avatarJointBounds = if (useGpuAvatar && activeJoints != null) {
                         AvatarBodyMesh.COMPACTED_JOINT_BOUNDS
@@ -7599,7 +7620,7 @@ class WorldRenderer(
                             jointBounds = avatarJointBounds,
                         )
                     buildDrawn(
-                        o, sig, faces, ownsFaces = !useGpuAvatar, ownerAvatarLocalId = o.localId,
+                        o, sig, faces, ownsFaces = ownsAvatarFaces, ownerAvatarLocalId = o.localId,
                         jointBounds = avatarJointBounds,
                         initialPosedBounds = if (hasInitialBounds) initialPosedBoundsScratch else null,
                         isGpuSkinned = useGpuAvatar, boneCount = boneCount,
@@ -7611,7 +7632,9 @@ class WorldRenderer(
                         if (useGpuAvatar) {
                             avatarRenderer.uploadInitialAvatarBodyBones(o.localId, o.scale.z, avatarDrawn, rm)
                         }
-                        avatarDrawn.appliedPoseRevision = avatarRenderer.stateFor(o.localId)?.poseRevision ?: -1L
+                        avatarDrawn.appliedPoseRevision = avatarState?.poseRevision ?: -1L
+                        avatarDrawn.appliedVertexMorphRevision = avatarMorphRev
+                        avatarDrawn.appliedVertexMorphs = avatarVertexMorphs
                     }
                 } else if ((c.ownerAvatar != null || animeshRoot != null) && o.sculpt?.kind == SculptKind.MESH) {
                     buildRiggedOrStaticMeshDrawn(
@@ -15737,6 +15760,9 @@ class WorldRenderer(
             preparedStaticCandidateCache.clear()
             predictivePreloadCoordinator.clearWarmQueue()
             gpuTextures.flushCachedTextures()
+            if (splitSpecularGpuCacheLazy.isInitialized()) {
+                splitSpecularGpuCache.clear()
+            }
             terrain.resetPbrCaches()
             terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
         }
@@ -15781,6 +15807,9 @@ class WorldRenderer(
         terrain.trimMemory(aggressive = true)
         reclaimUnusedRetiredMaterials()
         gpuTextures.evictInactiveOnRegionChange()
+        if (splitSpecularGpuCacheLazy.isInitialized()) {
+            splitSpecularGpuCache.clear()
+        }
         val activeFaces = collectActiveGpuFaces()
         primCache.trim(aggressive = true, activeFaces = activeFaces)
         foliageCache.trim(aggressive = true, activeFaces = activeFaces)

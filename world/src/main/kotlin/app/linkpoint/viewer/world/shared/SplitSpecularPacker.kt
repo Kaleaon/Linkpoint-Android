@@ -432,6 +432,7 @@ class SplitSpecularPackCache(
     private val pendingWorkerWaiters = ArrayDeque<CompletableDeferred<Unit>>()
     private var activeWorkers: Int = 0
     private var currentBytes: Long = 0L
+    private var clearGeneration: Long = 0L
     private val completedGeneration = AtomicLong(0L)
 
     @Volatile var maxEntries: Int = maxEntries.coerceAtLeast(1)
@@ -471,12 +472,14 @@ class SplitSpecularPackCache(
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
         onReady: ((SplitSpecularKey) -> Unit)? = null,
     ): PackedSpecularResult? {
+        var jobGeneration = 0L
         val shouldDispatch = synchronized(lock) {
             lru[key]?.let { return it }
             if (key in inFlight) {
                 false
             } else {
                 val _ = inFlight.add(key)
+                jobGeneration = clearGeneration
                 true
             }
         }
@@ -497,11 +500,18 @@ class SplitSpecularPackCache(
                             maxDimension = key.targetMaxDimension,
                         )
                         if (packed != null) {
-                            synchronized(lock) {
-                                val _ = putLocked(key, packed)
+                            val stored = synchronized(lock) {
+                                if (clearGeneration == jobGeneration) {
+                                    val _ = putLocked(key, packed)
+                                    true
+                                } else {
+                                    false
+                                }
                             }
-                            val _ = completedGeneration.incrementAndGet()
-                            onReady?.invoke(key)
+                            if (stored) {
+                                val _ = completedGeneration.incrementAndGet()
+                                onReady?.invoke(key)
+                            }
                         }
                     }
                 } finally {
@@ -513,7 +523,9 @@ class SplitSpecularPackCache(
                 // Transient decode or network failure: leave uncached so future frames can retry.
             } finally {
                 synchronized(lock) {
-                    val _ = inFlight.remove(key)
+                    if (clearGeneration == jobGeneration) {
+                        val _ = inFlight.remove(key)
+                    }
                 }
             }
         }
@@ -573,10 +585,12 @@ class SplitSpecularPackCache(
         }
     }
 
-    /** Clears all cached CPU-packed results and resets byte accounting. */
+    /** Clears all cached CPU-packed results, resets byte accounting, and invalidates in-flight jobs. */
     fun clear() {
         synchronized(lock) {
+            clearGeneration++
             lru.clear()
+            inFlight.clear()
             currentBytes = 0L
         }
     }

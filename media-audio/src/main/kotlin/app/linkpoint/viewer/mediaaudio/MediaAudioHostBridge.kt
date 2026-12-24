@@ -26,8 +26,6 @@ enum class MediaAudioStringKey(
     AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_OFF("Privacy Shield off"),
     AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_ON("Privacy Shield on"),
     AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED("Privacy Shield active · Redacted briefing"),
-    AUTO_MEDIA_COMMUTE_BRIEFING_READY_MANY("%1\$d unread summaries ready"),
-    AUTO_MEDIA_COMMUTE_BRIEFING_READY_ONE("1 unread summary ready"),
     AUTO_MEDIA_CURRENT_PARCEL("Current Parcel"),
     AUTO_MEDIA_CUSTOM_STREAM("Custom Stream"),
     AUTO_MEDIA_CUSTOM_STREAM_EMPTY("No custom stream saved"),
@@ -126,6 +124,10 @@ enum class MediaAudioPluralsKey(
     val fallbackOne: String,
     val fallbackOther: String,
 ) {
+    AUTO_MEDIA_COMMUTE_BRIEFING_READY(
+        fallbackOne = "%1\$d unread summary ready",
+        fallbackOther = "%1\$d unread summaries ready",
+    ),
     SPOKEN_READOUT_DIALOG_CHOICES_OVERFLOW(
         fallbackOne = "Choices: %1\$s, and %2\$d more",
         fallbackOther = "Choices: %1\$s, and %2\$d more",
