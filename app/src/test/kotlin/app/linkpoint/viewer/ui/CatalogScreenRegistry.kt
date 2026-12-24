@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridLiveInfo
+import app.linkpoint.core.login.GridLiveStatusKind
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.AvatarPickSummary
@@ -457,6 +459,7 @@ object CatalogScreenRegistry {
                 if (app.host.worldSession.value != null) {
                     app.host.leaveWorld()
                 }
+                seedOfflineGridLiveInfo(app)
                 setSessionFlow(app.host.session, "_state", ConnectionState.DISCONNECTED)
             },
             content = { host -> LoginScreen(host = host) },
@@ -828,10 +831,22 @@ object CatalogScreenRegistry {
         field.set(session, selfId)
     }
 
+    private fun seedOfflineGridLiveInfo(app: TestLinkpointApp) {
+        app.host.gridLiveInfoFetcherOverride = { grid ->
+            GridLiveInfo(
+                gridName = grid.label,
+                statusIndicator = "none",
+                statusDescription = "All Systems Operational",
+                statusKind = GridLiveStatusKind.SERVER,
+            )
+        }
+    }
+
     fun seedConnectedSessionBaseline(app: TestLinkpointApp) {
         if (app.host.worldSession.value != null) {
             app.host.leaveWorld()
         }
+        seedOfflineGridLiveInfo(app)
         val session = app.host.session
         setSessionSelfId(session, FIXTURE_SELF_ID)
         setSessionFlow(session, "_state", ConnectionState.CONNECTED)

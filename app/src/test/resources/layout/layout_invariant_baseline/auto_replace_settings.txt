@@ -1,3 +1,0 @@
-auto_replace_settings|compact_phone_360dp_rtl|sibling_overlap|tag='topbar_master_mute_button' <-> text='Auto-Replace Settings'
-auto_replace_settings|compact_phone_360dp_shell_chrome_font_scale_1.5x|sibling_overlap|tag='topbar_master_mute_button' <-> text='Auto-Replace Settings'
-auto_replace_settings|compact_phone_360dp_shell_chrome|sibling_overlap|tag='topbar_master_mute_button' <-> text='Auto-Replace Settings'

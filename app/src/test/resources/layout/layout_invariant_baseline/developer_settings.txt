@@ -1,2 +1,0 @@
-developer_settings|compact_phone_360dp_rtl|sibling_overlap|tag='topbar_master_mute_button' <-> text='Developer Settings'
-developer_settings|compact_phone_360dp_shell_chrome|sibling_overlap|tag='topbar_master_mute_button' <-> text='Developer Settings'

@@ -1,7 +1,4 @@
-offline_companion_hub|compact_phone_360dp_rtl|sibling_overlap|tag='topbar_master_mute_button' <-> text='Offline Companion Hub'
-offline_companion_hub|compact_phone_360dp_shell_chrome_font_scale_1.5x|sibling_overlap|tag='topbar_master_mute_button' <-> text='Offline Companion Hub'
 offline_companion_hub|compact_phone_360dp_shell_chrome_font_scale_2.0x|collapsed_node|text='No saved chat logs for this account.'
-offline_companion_hub|compact_phone_360dp_shell_chrome|sibling_overlap|tag='topbar_master_mute_button' <-> text='Offline Companion Hub'
 offline_companion_hub|flip_phone_sc3218_320dp_shell_chrome_keypad|collapsed_node|text='No saved chat logs for this account.'
 offline_companion_hub|flip_phone_sc3218_320dp_shell_chrome_keypad|min_touch_target|tag='offline_hub_chat_search_input'
 offline_companion_hub|flip_phone_sc3218_320dp_shell_chrome_keypad|text_visual_overflow|tag='offline_hub_chat_search_input'

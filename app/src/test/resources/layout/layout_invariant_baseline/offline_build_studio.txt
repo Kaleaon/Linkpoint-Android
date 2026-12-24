@@ -1,6 +1,4 @@
-offline_build_studio|compact_phone_360dp_rtl|sibling_overlap|tag='topbar_master_mute_button' <-> text='Offline Build Studio'
 offline_build_studio|compact_phone_360dp_shell_chrome_font_scale_2.0x|text_visual_overflow|text='0 prims · 0 selected'
-offline_build_studio|compact_phone_360dp_shell_chrome|sibling_overlap|tag='topbar_master_mute_button' <-> text='Offline Build Studio'
 offline_build_studio|flip_phone_sc3218_320dp_shell_chrome_keypad|collapsed_node|tag='offline_build_advisory_li_summary'
 offline_build_studio|flip_phone_sc3218_320dp_shell_chrome_keypad|collapsed_node|tag='offline_build_budget_toggle'
 offline_build_studio|flip_phone_sc3218_320dp_shell_chrome_keypad|collapsed_node|tag='offline_build_create_preset_box'
