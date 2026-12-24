@@ -139,6 +139,7 @@ import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
@@ -2270,7 +2271,7 @@ fun ThemedCheckboxRow(
                 checked = checked,
                 enabled = enabled,
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -2667,7 +2668,7 @@ fun ThemedDropdownSelector(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2901,7 +2902,7 @@ fun ThemedLabeledSlider(
                         )
                         titleAccessory?.invoke()
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     if (useValuePill) {
                         val pillCd = stringResource(R.string.shell_slider_value_pill_cd, label, formattedValue)
                         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
@@ -2959,7 +2960,7 @@ fun ThemedLabeledSlider(
                                     text = formattedValue,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (enabled) cs.primary else cs.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                                 )
                             }
                         }
@@ -3437,7 +3438,7 @@ private fun SliderNumericValueChip(
                         }
                     }
                     .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
             ) {
                 Text(
                     text = chipDisplayText,
@@ -3473,7 +3474,7 @@ private fun SliderNumericValueChip(
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
             ) {
                 Text(
                     text = chipDisplayText,
@@ -3848,7 +3849,7 @@ fun ThemedStatusBadge(
         borderColor = colors.borderColor,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {

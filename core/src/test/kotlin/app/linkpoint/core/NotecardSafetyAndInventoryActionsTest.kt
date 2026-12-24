@@ -1997,7 +1997,7 @@ class NotecardSafetyAndInventoryActionsTest {
     @Test
     fun createNotecardAsyncRejectsTrashAndTrashSubfoldersBeforeSendingUdpCreate() = runBlocking {
         val sim = FakeSim()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val trashId = UUID.fromString("00000000-0000-4000-8000-000000000014")
         val trashSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000094")
         val http = object : Http {

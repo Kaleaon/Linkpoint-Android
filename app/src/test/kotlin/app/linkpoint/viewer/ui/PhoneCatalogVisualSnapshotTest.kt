@@ -174,6 +174,12 @@ class PhoneCatalogVisualSnapshotTest {
                 }
             }
             advanceDeterministicFrames()
+            if (entry.id == "cache") {
+                kotlinx.coroutines.runBlocking {
+                    app.host.lastCacheOverviewRefreshJob?.join()
+                }
+                advanceDeterministicFrames(2)
+            }
             val snapshotFile = File(
                 roborazziSystemPropertyOutputDirectory(),
                 PhoneCatalogVisualSnapshotSpec.snapshotFileName(screenId = entry.id, bucket = bucket),

@@ -9,9 +9,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.tools.LovenseActiveSession
@@ -104,27 +107,33 @@ class ModalToolSheetScrollContractRobolectricTest {
     @Composable
     private fun ModalToolSheetHarness(
         paneTitleText: String,
+        fontScale: Float = 1.0f,
         content: @Composable () -> Unit,
     ) {
-        LinkpointTheme(palette = Palettes.ALL.first()) {
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            val headerFocusRequester = remember { FocusRequester() }
-            WorldModalToolSheet(
-                onDismissRequest = {},
-                isToolsMenu = false,
-                paneTitleText = paneTitleText,
-                sheetState = sheetState,
-                accentColor = MaterialTheme.colorScheme.primary,
-                closeTestTag = "world_tools_close_button",
-                playTransitionSound = false,
-                headerFocusRequester = headerFocusRequester,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+        val baseDensity = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+        ) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                val headerFocusRequester = remember { FocusRequester() }
+                WorldModalToolSheet(
+                    onDismissRequest = {},
+                    isToolsMenu = false,
+                    paneTitleText = paneTitleText,
+                    sheetState = sheetState,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    closeTestTag = "world_tools_close_button",
+                    playTransitionSound = false,
+                    headerFocusRequester = headerFocusRequester,
                 ) {
-                    content()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        content()
+                    }
                 }
             }
         }
@@ -176,7 +185,7 @@ class ModalToolSheetScrollContractRobolectricTest {
         app.host.setLslBridgeMoveLock(true)
 
         composeRule.setContent {
-            ModalToolSheetHarness(paneTitleText = "LSL Bridge") {
+            ModalToolSheetHarness(paneTitleText = "LSL Bridge", fontScale = fontScale) {
                 LslBridgeControlSheet(
                     host = app.host,
                     onClose = {},
@@ -244,7 +253,7 @@ class ModalToolSheetScrollContractRobolectricTest {
     ) {
         var disabledClicked = false
         composeRule.setContent {
-            ModalToolSheetHarness(paneTitleText = "Lovense Controls") {
+            ModalToolSheetHarness(paneTitleText = "Lovense Controls", fontScale = fontScale) {
                 LovenseControlSheetContent(
                     config = sampleLovenseConfig(),
                     status = sampleLovenseStatus(panicStopped = true),
@@ -315,15 +324,19 @@ class ModalToolSheetScrollContractRobolectricTest {
     }
 
     @Test
-    @Config(fontScale = 2.0f)
     fun lslBridgeControlSheetPassesLayoutInvariantsAtPortrait360x640FontScale2x() {
         RuntimeEnvironment.setQualifiers("w360dp-h640dp-port")
-        assertLslBridgeSheetScrollContract(
-            configName = "phone_portrait_360x640_2x",
-            viewportWidthDp = 360f,
-            viewportHeightDp = 640f,
-            fontScale = 2.0f,
-        )
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            assertLslBridgeSheetScrollContract(
+                configName = "phone_portrait_360x640_2x",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 640f,
+                fontScale = 2.0f,
+            )
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 
     @Test
@@ -338,15 +351,19 @@ class ModalToolSheetScrollContractRobolectricTest {
     }
 
     @Test
-    @Config(fontScale = 2.0f)
     fun lovenseControlSheetPassesLayoutInvariantsAndPinsFooterAtPortrait360x640FontScale2x() {
         RuntimeEnvironment.setQualifiers("w360dp-h640dp-port")
-        assertLovenseSheetScrollAndPinnedFooterContract(
-            configName = "phone_portrait_360x640_2x",
-            viewportWidthDp = 360f,
-            viewportHeightDp = 640f,
-            fontScale = 2.0f,
-        )
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            assertLovenseSheetScrollAndPinnedFooterContract(
+                configName = "phone_portrait_360x640_2x",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 640f,
+                fontScale = 2.0f,
+            )
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
     }
 
     @Test

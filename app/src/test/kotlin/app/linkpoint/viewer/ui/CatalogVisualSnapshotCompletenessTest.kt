@@ -105,10 +105,10 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun all23CanonicalScreensHaveCommittedGoldenPngsAcrossAllFormFactors() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 23 canonical screens in CatalogScreenRegistry.ENTRIES",
-            23,
+            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            44,
             registeredIds.size,
         )
 
@@ -129,10 +129,10 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun all23CanonicalScreensHaveCommittedLightThemeGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 23 canonical screens in CatalogScreenRegistry.ENTRIES",
-            23,
+            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            44,
             registeredIds.size,
         )
         assertTrue(
@@ -391,7 +391,7 @@ class CatalogVisualSnapshotCompletenessTest {
         val representativeSet = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
         val duplicateIssues = mutableListOf<String>()
 
-        for (entry in CatalogScreenRegistry.ENTRIES) {
+        for (entry in CatalogScreenRegistry.ALL_ENTRIES) {
             val bucketsForScreen = if (entry.id in representativeSet) {
                 CatalogVisualSnapshotSpec.ALL_FULL_CATALOG_BUCKETS +
                     CatalogVisualSnapshotSpec.ACCESSIBILITY_AND_DENSITY_BUCKETS
@@ -420,7 +420,7 @@ class CatalogVisualSnapshotCompletenessTest {
     @Test
     fun distinctScreensWithinSameBucketProduceDistinctPngHashes() {
         val snapshotsDir = resolveSnapshotsDirectory()
-        val screenIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val screenIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         val duplicateIssues = mutableListOf<String>()
 
         for (bucket in PhoneCatalogVisualSnapshotSpec.REQUIRED_BUCKETS) {

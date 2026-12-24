@@ -52,6 +52,7 @@ import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -447,7 +448,7 @@ fun TranscriptJumpToBottomPill(
         ThemedButton(
             onClick = onClick,
             variant = ThemedButtonVariant.PRIMARY,
-            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics(mergeDescendants = true) {
@@ -515,7 +516,7 @@ fun BoxScope.TranscriptJumpToBottomOverlay(
             testTag = testTag,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 12.dp),
+                .padding(end = LocalLinkpointDensity.current.sectionSpacing, bottom = LocalLinkpointDensity.current.cardPadding),
         )
     }
 }
