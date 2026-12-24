@@ -1691,7 +1691,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:benchmarkNativeJ2k",
             ":app:benchmarkNativeTexcomp",
             ":app:benchmarkNativeVorbis",
-            ":app:benchmarkNativeVoiceApm",
             "--continue",
             "--dependency-verification=strict",
             "--max-workers=1",
