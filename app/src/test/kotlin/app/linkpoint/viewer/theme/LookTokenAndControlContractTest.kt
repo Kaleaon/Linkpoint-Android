@@ -5332,4 +5332,67 @@ class LookTokenAndControlContractTest {
         // MAC_AQUA must remain SurfaceTreatment.AQUA_PORCELAIN (excluded from frosted clamping)
         assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
     }
+
+    @Test
+    fun artDecoRuleHeaderColorsUseWcagVerifiedAccentAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(HeadStyle.RULE, LayoutPacks.RULE_RAIL.look.head)
+
+        for (palette in Palettes.ALL) {
+            val tag = "${palette.key} × ${LayoutPacks.RULE_RAIL.key}"
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL)
+            val (headerFg, headerBg) = LookResolver.headerColorsFor(
+                LayoutPacks.RULE_RAIL,
+                cs.primary,
+                cs,
+                extra,
+            )
+            val expectedFg = ColorContrast.ensureMinContrast(
+                cs.primary,
+                cs.surfaceContainer,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            assertEquals("$tag HeadStyle.RULE header bg must use surfaceContainer", cs.surfaceContainer, headerBg)
+            assertEquals("$tag HeadStyle.RULE header fg must use WCAG-verified accent", expectedFg, headerFg)
+            assertMinContrast("$tag HeadStyle.RULE header fg vs bg", headerFg, headerBg, ColorContrast.WCAG_AA_TEXT)
+
+            val resolved = LookResolver.resolve(LayoutPacks.RULE_RAIL, cs, extra)
+            assertEquals("$tag resolved headerBackground must match headerColorsFor", headerBg, resolved.headerBackground)
+            assertEquals("$tag resolved headerForeground must match headerColorsFor", headerFg, resolved.headerForeground)
+        }
+
+        // Canonical Art Deco palette must keep raw gold tokens unaltered by contrast fallbacks.
+        val decoPalette = Palettes.byKey("deco")
+        val decoCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL)
+        val decoExtra = buildLinkpointExtraColors(decoPalette, LayoutPacks.RULE_RAIL)
+        val (decoHeaderFg, decoHeaderBg) = LookResolver.headerColorsFor(
+            LayoutPacks.RULE_RAIL,
+            decoCs.primary,
+            decoCs,
+            decoExtra,
+        )
+        assertEquals("paletteDeco header bg must be surfaceContainer", decoCs.surfaceContainer, decoHeaderBg)
+        assertEquals("paletteDeco header fg must preserve raw primary gold", decoCs.primary, decoHeaderFg)
+        assertEquals(
+            "paletteDeco primary on surface must remain unaltered by WCAG AA guard",
+            decoCs.primary,
+            ColorContrast.ensureMinContrast(decoCs.primary, decoCs.surface, ColorContrast.WCAG_AA_TEXT),
+        )
+        assertEquals(
+            "paletteDeco primary on surfaceContainerLow must remain unaltered by WCAG AA guard",
+            decoCs.primary,
+            ColorContrast.ensureMinContrast(decoCs.primary, decoCs.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT),
+        )
+        assertEquals(
+            "paletteDeco onPrimaryContainer on primaryContainer must remain unaltered by WCAG AA guard",
+            decoCs.onPrimaryContainer,
+            ColorContrast.bestOnColor(
+                container = decoCs.primaryContainer,
+                preferred = decoCs.onPrimaryContainer,
+                alternate = decoCs.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            ),
+        )
+    }
 }
