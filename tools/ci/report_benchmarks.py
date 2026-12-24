@@ -1281,8 +1281,12 @@ def validate_baseline_workflow_alignment(
             ("minSamples", "opensim_samples", "OPENSIM_SAMPLES", int),
         )
     else:
-        job_names = ("refresh-baseline", "refresh-macrobenchmark-baseline")
-        job_label = "jobs.refresh-baseline"
+        if os.path.basename(workflow_path) == "physical-device-lab.yml":
+            job_names = ("report-macrobenchmark",)
+            job_label = "jobs.report-macrobenchmark"
+        else:
+            job_names = ("refresh-baseline", "refresh-macrobenchmark-baseline")
+            job_label = "jobs.refresh-baseline"
         required_mappings = (
             ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
             ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
