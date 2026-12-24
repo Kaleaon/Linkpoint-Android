@@ -859,11 +859,17 @@
     <string name="group_preferences_subtitle">Control notifications and profile listing for this group</string>
     <string name="group_preferences_title">Preferences</string>
     <string name="group_role_abilities_clear">Clear</string>
-    <string name="group_role_abilities_count">%1$d of %2$d enabled</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d of %2$d enabled</item>
+        <item quantity="other">%1$d of %2$d enabled</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Enabled only</string>
     <string name="group_role_abilities_heading">Abilities</string>
     <string name="group_role_abilities_no_matches">No abilities match your filter.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d more</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Clear ability search</string>
     <plurals name="group_role_abilities_search_placeholder">
         <item quantity="one">Search %1$d ability…</item>
@@ -1909,20 +1915,51 @@
     <string name="outfits_hygiene_button_cd">Open Wardrobe Hygiene audit</string>
     <string name="outfits_hygiene_cancel">Cancel</string>
     <string name="outfits_hygiene_clean_badge">All clear</string>
-    <string name="outfits_hygiene_cleaned_broken">Removed %1$d broken links.</string>
-    <string name="outfits_hygiene_cleaned_combined">Removed %1$d broken links and deleted %2$d empty folders.</string>
-    <string name="outfits_hygiene_cleaned_empty">Deleted %1$d empty outfit folders.</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Removed %1$d broken link.</item>
+        <item quantity="other">Removed %1$d broken links.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Removed %1$d broken link</item>
+        <item quantity="other">Removed %1$d broken links</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s and %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Deleted %1$d empty outfit folder.</item>
+        <item quantity="other">Deleted %1$d empty outfit folders.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">deleted %1$d empty outfit folder</item>
+        <item quantity="other">deleted %1$d empty outfit folders</item>
+    </plurals>
     <string name="outfits_hygiene_cleaning">Cleaning wardrobe…</string>
     <string name="outfits_hygiene_cleanup_failed">Some wardrobe cleanup actions could not be completed.</string>
     <string name="outfits_hygiene_close_cd">Close Wardrobe Hygiene</string>
     <string name="outfits_hygiene_confirm_action">Clean Now</string>
-    <string name="outfits_hygiene_confirm_broken_body">Remove %1$d broken links from My Outfits? Active Current Outfit and Library links are never modified.</string>
-    <string name="outfits_hygiene_confirm_combined_body">Remove %1$d broken links and move %2$d empty outfit folders to Trash?</string>
-    <string name="outfits_hygiene_confirm_empty_body">Move %1$d empty outfit folders to Trash?</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Remove %1$d broken link from My Outfits? Active Current Outfit and Library links are never modified.</item>
+        <item quantity="other">Remove %1$d broken links from My Outfits? Active Current Outfit and Library links are never modified.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Remove %1$d broken link</item>
+        <item quantity="other">Remove %1$d broken links</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s and %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Move %1$d empty outfit folder to Trash?</item>
+        <item quantity="other">Move %1$d empty outfit folders to Trash?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">move %1$d empty outfit folder to Trash</item>
+        <item quantity="other">move %1$d empty outfit folders to Trash</item>
+    </plurals>
     <string name="outfits_hygiene_confirm_title">Confirm Wardrobe Cleanup</string>
     <string name="outfits_hygiene_crawl_incomplete">Inventory sync is still in progress. Broken-link checks wait until all folders finish loading to prevent false positives.</string>
     <string name="outfits_hygiene_delete_empty_folders">Delete empty folders</string>
-    <string name="outfits_hygiene_duplicate_summary">%1$d matching items</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d matching item</item>
+        <item quantity="other">%1$d matching items</item>
+    </plurals>
     <string name="outfits_hygiene_duplicates_row">Duplicates (%1$d)</string>
     <string name="outfits_hygiene_empty_category">No issues found in this category.</string>
     <string name="outfits_hygiene_empty_folders_row">Empty folders (%1$d)</string>
