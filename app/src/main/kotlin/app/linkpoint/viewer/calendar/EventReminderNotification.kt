@@ -203,6 +203,13 @@ object EventReminderNotification {
                         prefs = prefs,
                     )
                 },
+                persistRevision = { nextRevision ->
+                    val _ = runCatching {
+                        prefs?.setNotificationChannelRevision(BackgroundNotificationChannel.EVENT_REMINDERS.channelId, nextRevision)
+                    }.onFailure { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                    }
+                },
                 onDndOverrideLost = { lost ->
                     if (prefs != null) {
                         val _ = runCatching {
