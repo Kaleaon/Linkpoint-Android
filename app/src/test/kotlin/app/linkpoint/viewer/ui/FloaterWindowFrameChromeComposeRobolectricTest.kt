@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.doubleClick
@@ -38,6 +39,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
@@ -128,7 +131,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertTrue(activeExpanded.isSweepDesk)
         assertTrue(activeExpanded.elbowBadge.visible)
         assertEquals("LCARS", activeExpanded.elbowBadge.label)
-        assertEquals(2.dp, activeExpanded.borderWidth)
+        assertEquals(1.dp, activeExpanded.borderWidth)
         assertEquals(FloaterActionButtonStyle.PILL, activeExpanded.actionButtonStyle)
         assertEquals(
             RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 14.dp, bottomStart = 14.dp),
@@ -1607,6 +1610,153 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     isFrostedChrome = false,
                 ),
             )
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun lcarsFloaterAt216dpCollapsesSecondaryActionsIntoOverflowMenuAndKeepsTitleReadable() {
+        var shaded by mutableStateOf(false)
+        var minimiseClicks = 0
+        var closeClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "chat",
+                        title = "Nearby Chat",
+                        rect = LpRect(40, 40, 216, 260),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = shaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shaded = !shaded },
+                        onMinimise = { minimiseClicks++ },
+                        onClose = { closeClicks++ },
+                    ) {
+                        Text(text = "Body", modifier = Modifier.testTag("chat_body_text"))
+                    }
+                }
+            }
+        }
+
+        // Elbow badge stays visible and title retains >= 52dp readable width at 216dp
+        val _ = composeRule.onNodeWithTag("floater_elbow_badge_chat").assertIsDisplayed()
+        val titleBounds = composeRule.onNodeWithTag("floater_title_chat")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected LCARS title width >= 52dp at 216dp floater width, got ${titleBounds.width}",
+            titleBounds.width >= 52.dp,
+        )
+
+        // Compact overflow button and close button stay inline with >= 48dp touch width
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("floater_close_chat")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("floater_geometry_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_shade_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_minimise_chat").assertDoesNotExist()
+
+        // Activating overflow menu exposes geometry, shade, and minimise with >= 48dp touch targets
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_overflow_menu_chat").assertIsDisplayed()
+        for (itemTag in listOf(
+            "floater_overflow_geometry_chat",
+            "floater_overflow_shade_chat",
+            "floater_overflow_minimise_chat",
+        )) {
+            val itemBounds = composeRule.onNodeWithTag(itemTag)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue("$itemTag height must be >= 48dp, got ${itemBounds.height}", itemBounds.height >= 48.dp)
+            assertTrue("$itemTag width must be >= 48dp, got ${itemBounds.width}", itemBounds.width >= 48.dp)
+        }
+
+        // Geometry action opens DesktopWindowGeometryPopover and closing restores focus to overflow trigger
+        val _ = composeRule.onNodeWithTag("floater_overflow_geometry_chat").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_popover_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_geometry_done_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").assertIsFocused()
+
+        // Shade action toggles shaded state and restores focus to overflow trigger
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_overflow_shade_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Shade action must toggle shaded state", shaded)
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").assertIsFocused()
+
+        // Minimise action triggers callback and restores focus when still composed
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_overflow_minimise_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, minimiseClicks)
+        val _ = composeRule.onNodeWithTag("floater_overflow_chat").assertIsFocused()
+
+        // Inline close button still triggers onClose directly
+        val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, closeClicks)
+    }
+
+    @Test
+    fun lcarsFloaterAt360dpRendersAllFourCaptionButtonsInline() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "radar",
+                        title = "Radar",
+                        rect = LpRect(40, 40, 360, 260),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Body", modifier = Modifier.testTag("radar_body_text"))
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("floater_elbow_badge_radar").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_overflow_radar").assertDoesNotExist()
+        for (tag in listOf(
+            "floater_geometry_radar",
+            "floater_shade_radar",
+            "floater_minimise_radar",
+            "floater_close_radar",
+        )) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
         }
     }
 
