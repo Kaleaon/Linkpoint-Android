@@ -243,6 +243,11 @@
     <string name="commerce_linden_payment_error_object_not_payable">Este objeto desativou todas as opções de pagamento em L$.</string>
     <string name="commerce_linden_payment_error_rejected_locally">Pagamento recusado localmente.</string>
     <string name="commerce_linden_payment_error_self_transfer">Você não pode enviar L$ para si mesmo.</string>
+    <string name="commerce_linden_payment_keypad_balance_subtitle">Saldo disponível: %1$s</string>
+    <string name="commerce_linden_payment_keypad_subtitle">Digite um valor em Linden Dollars</string>
+    <string name="commerce_linden_payment_keypad_tap_hint">Toque para abrir o teclado L$</string>
+    <string name="commerce_linden_payment_keypad_title">Valor personalizado em L$</string>
+    <string name="commerce_linden_payment_keypad_trigger_cd">Abrir teclado de valor em L$</string>
     <string name="commerce_linden_payment_modal_asset">Activo</string>
     <string name="commerce_linden_payment_modal_asset_type">Tipo de Activo</string>
     <string name="commerce_linden_payment_modal_asset_types">Tipos de ativo</string>
@@ -554,6 +559,15 @@
     <string name="transactions_all_outflow">Saídas totais</string>
     <string name="transactions_approx_usd_format">≈ US$ %1$s (aprox.)</string>
     <string name="transactions_budget_over_pill">Limite excedido +%1$s</string>
+    <string name="transactions_buy_linden_custom_caption">Abrir teclado para digitar qualquer valor em L$</string>
+    <string name="transactions_buy_linden_custom_option">Valor personalizado em L$</string>
+    <string name="transactions_buy_linden_handoff_note">O checkout abre no navegador na página oficial LindeX do Second Life.</string>
+    <string name="transactions_buy_linden_keypad_subtitle">Digite um valor personalizado em L$ para o checkout LindeX</string>
+    <string name="transactions_buy_linden_open_lindex">Abrir LindeX</string>
+    <string name="transactions_buy_linden_package_caption">Pacote rápido LindeX</string>
+    <string name="transactions_buy_linden_subtitle">Escolha um pacote LindeX ou digite um valor personalizado em L$ antes de abrir o checkout web.</string>
+    <string name="transactions_buy_linden_title">Comprar Linden Dollars</string>
+    <string name="transactions_buy_lindex_launched">Abrindo checkout LindeX para %1$s</string>
     <string name="transactions_clear_history">Limpar histórico</string>
     <string name="transactions_clear_history_confirm">Limpar</string>
     <string name="transactions_clear_history_done">Registro local de L$ limpo.</string>

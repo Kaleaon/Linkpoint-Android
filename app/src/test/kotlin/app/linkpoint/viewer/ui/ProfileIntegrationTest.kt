@@ -226,9 +226,9 @@ class ProfileIntegrationTest {
             "GridSearchScreen must not duplicate category chip strip inside filter drawer",
             searchSrc.contains("CategoryChipStrip"),
         )
-        assertFalse(
-            "GridSearchScreen must not stack top-level SkeletonCardList above LinkpointAsyncStateContainer",
-            searchSrc.contains("SkeletonCardList"),
+        assertTrue(
+            "GridSearchScreen must pass SkeletonCardList via LinkpointAsyncStateContainer loadingContent",
+            searchSrc.contains("loadingContent = { label -> SkeletonCardList(contentDescription = label) }"),
         )
         assertTrue("GridSearchScreen must expose pagination controls", searchSrc.contains("grid_search_pagination"))
         assertTrue("GridSearchScreen place dialog must expose Show on Map", searchSrc.contains("grid_search_place_show_on_map"))
