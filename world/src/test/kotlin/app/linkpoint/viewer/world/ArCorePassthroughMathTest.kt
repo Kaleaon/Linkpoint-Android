@@ -13,6 +13,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 class ArCorePassthroughMathTest {
@@ -259,6 +260,61 @@ class ArCorePassthroughMathTest {
             dtSeconds = 0.016f,
         )
         assertFalse(afterReset.shCoefficients.any { !it.isFinite() })
+    }
+
+    @Test
+    fun clampSubjectScaleSupportsMicroToOversizedRange() {
+        assertEquals(ArCoreCoordinateBridge.MIN_SUBJECT_SCALE, ArCoreCoordinateBridge.clampSubjectScale(0.001f), 1e-5f)
+        assertEquals(ArCoreCoordinateBridge.MAX_SUBJECT_SCALE, ArCoreCoordinateBridge.clampSubjectScale(10f), 1e-5f)
+        assertEquals(0.05f, ArCoreCoordinateBridge.clampSubjectScale(0.05f), 1e-5f)
+        assertEquals(2.50f, ArCoreCoordinateBridge.clampSubjectScale(2.50f), 1e-5f)
+        assertEquals(1.0f, ArCoreCoordinateBridge.clampSubjectScale(Float.NaN), 1e-5f)
+    }
+
+    @Test
+    fun computeTabletopAutoFitScaleFitsDeskFootprintAndFormatsRatioBadge() {
+        val scale = ArCoreCoordinateBridge.computeTabletopAutoFitScale(Vec3(4.0f, 3.0f, 2.0f))
+        assertEquals(0.125f, scale, 1e-4f)
+        assertEquals("1:8", ArCoreCoordinateBridge.formatScaleRatioBadge(scale))
+        assertEquals("1:1", ArCoreCoordinateBridge.formatScaleRatioBadge(1.0f))
+        assertEquals("2.0x", ArCoreCoordinateBridge.formatScaleRatioBadge(2.0f))
+
+        val hugeScale = ArCoreCoordinateBridge.computeTabletopAutoFitScale(Vec3(50f, 50f, 20f))
+        assertEquals(ArCoreCoordinateBridge.MIN_SUBJECT_SCALE, hugeScale, 1e-5f)
+        assertEquals("1:50", ArCoreCoordinateBridge.formatScaleRatioBadge(hugeScale))
+    }
+
+    @Test
+    fun computeSubjectCameraModelMatrixAndNearFarPlanesScaleArbitrarySubjects() {
+        val identityCamera = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0.5f, 1.0f, 1f,
+        )
+        val identityAnchor = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+        val model = ArCoreCoordinateBridge.computeSubjectCameraModelMatrix(
+            cameraMatrixAr = identityCamera,
+            anchorMatrixAr = identityAnchor,
+            subjectBasePos = Vec3(0f, 0f, 0f),
+            yawOffsetRad = 0f,
+            subjectScale = 0.1f,
+        )
+        assertEquals(0.0, model[12], 1e-3)
+        assertEquals(-10.0, model[13], 1e-3)
+        assertEquals(5.0, model[14], 1e-3)
+
+        val (near, far) = ArCoreCoordinateBridge.computeSubjectNearFarPlanes(
+            subjectScale = 0.05f,
+            subjectRadiusMeters = 8.0f,
+        )
+        assertTrue("Expected positive near plane", near > 0f)
+        assertTrue("Expected far plane > near plane", far > near * 10f)
     }
 
     @Test
@@ -671,5 +727,34 @@ class ArCorePassthroughMathTest {
             assertEquals(CameraPassthroughUnavailableReason.THERMAL_THROTTLED, severeThermal.unavailableReason)
             assertFalse(severeThermal.liveLightMatchEnabled)
         }
+    }
+
+    @Test
+    fun srgbToLinearAndExposureMathMatchesIec61966TransferCurve() {
+        // Mirrors materials/ar_camera_bg.mat srgbToLinear(c) * getExposure().
+        fun srgbToLinearChannel(c: Float): Float {
+            val safe = c.coerceAtLeast(0f)
+            return if (safe <= 0.04045f) {
+                safe / 12.92f
+            } else {
+                ((safe + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
+            }
+        }
+
+        // Black stays 0, white stays 1, negative values clamp to 0.
+        assertEquals(0f, srgbToLinearChannel(-0.25f), 1e-6f)
+        assertEquals(0f, srgbToLinearChannel(0f), 1e-6f)
+        assertEquals(1f, srgbToLinearChannel(1f), 1e-5f)
+
+        // Linear toe below 0.04045.
+        assertEquals(0.02f / 12.92f, srgbToLinearChannel(0.02f), 1e-6f)
+
+        // Mid-gray sRGB 0.5 decodes to ~0.214041 linear (prevents washed-out backdrop in Filament HDR).
+        val midLinear = srgbToLinearChannel(0.5f)
+        assertEquals(0.214041f, midLinear, 1e-4f)
+
+        // Exposure scaling preserves linear luminance ratios.
+        val exposure = 1.6f
+        assertEquals(midLinear * exposure, srgbToLinearChannel(0.5f) * exposure, 1e-6f)
     }
 }

@@ -513,6 +513,213 @@ class SpatialAudioPcmBudgetAndTrimTest {
         }
     }
 
+    @Test
+    fun `AndroidSpatialAudioEngine mixBlock releases lock during PCM accumulation so updateSpatial trimMemory and stopVoice do not block`() {
+        val tempDir = Files.createTempDirectory("spatial-mix-offlock-test").toFile()
+        val mixEntered = CountDownLatch(1)
+        val allowMixFinish = CountDownLatch(1)
+        try {
+            val decodedByPath = HashMap<String, ShortArray>()
+            val engine = AndroidSpatialAudioEngine(
+                maxVoices = 4,
+                maxPcmCacheBytes = 64L * 1024L,
+                decodeOgg = { file -> decodedByPath[file.absolutePath] },
+                enableRenderThread = false,
+            )
+            try {
+                val id1 = UUID.randomUUID()
+                val ogg1 = File(tempDir, "$id1.ogg").apply { writeBytes(byteArrayOf(1)) }
+                decodedByPath[ogg1.absolutePath] = ShortArray(2_048) { 4_000 }
+
+                val id2 = UUID.randomUUID()
+                val ogg2 = File(tempDir, "$id2.ogg").apply { writeBytes(byteArrayOf(2)) }
+                decodedByPath[ogg2.absolutePath] = ShortArray(2_048) { 2_000 }
+
+                val idleId = UUID.randomUUID()
+                val idleOgg = File(tempDir, "$idleId.ogg").apply { writeBytes(byteArrayOf(3)) }
+                decodedByPath[idleOgg.absolutePath] = ShortArray(2_048) { 1_000 }
+
+                assertTrue(engine.startVoice(channel = 1, soundId = id1, oggFile = ogg1, loop = true, initialSpatial = DEFAULT_SPATIAL))
+                assertTrue(engine.startVoice(channel = 2, soundId = id2, oggFile = ogg2, loop = true, initialSpatial = DEFAULT_SPATIAL))
+                assertTrue(engine.startVoice(channel = 3, soundId = idleId, oggFile = idleOgg, loop = false, initialSpatial = DEFAULT_SPATIAL))
+                engine.stopVoice(channel = 3)
+                assertTrue(engine.isPcmCached(idleId))
+
+                val mixFloat = FloatArray(AndroidSpatialAudioEngine.MIX_BUFFER_SAMPLES)
+                val mixResult = AtomicReference<AndroidSpatialAudioEngine.MixBlockResult?>(null)
+                val mixerThread = Thread {
+                    mixResult.set(
+                        engine.mixBlock(mixFloat) {
+                            mixEntered.countDown()
+                            val _ = allowMixFinish.await(5, TimeUnit.SECONDS)
+                        },
+                    )
+                }
+                mixerThread.start()
+                assertTrue("Expected mixBlock to enter off-lock accumulation", mixEntered.await(3, TimeUnit.SECONDS))
+
+                // While mixBlock is paused mid-accumulation, caller operations must complete without blocking.
+                val updatedSpatial = ChannelSpatialState(
+                    worldPosition = Vec3.ZERO,
+                    relativeRight = -2f,
+                    relativeForward = 0f,
+                    relativeUp = 0f,
+                    distanceMeters = 2f,
+                    attenuation = 0f,
+                )
+                val callerDone = CountDownLatch(1)
+                val callerThread = Thread {
+                    engine.updateSpatial(channel = 1, spatial = updatedSpatial)
+                    engine.trimMemory(aggressive = true)
+                    engine.stopVoice(channel = 2)
+                    callerDone.countDown()
+                }
+                callerThread.start()
+                assertTrue(
+                    "updateSpatial, trimMemory, and stopVoice must not block while mixBlock is accumulating PCM",
+                    callerDone.await(3, TimeUnit.SECONDS),
+                )
+
+                allowMixFinish.countDown()
+                mixerThread.join(3_000L)
+                callerThread.join(3_000L)
+                assertFalse("Mixer thread should have completed", mixerThread.isAlive)
+                assertEquals(AndroidSpatialAudioEngine.MixBlockResult.ACTIVE, mixResult.get())
+                assertEquals(1, engine.activeVoiceCount)
+                assertFalse("Idle PCM cache entry should have been evicted by concurrent trimMemory", engine.isPcmCached(idleId))
+
+                // Next mixBlock must observe the updated zero-attenuation gains on channel 1.
+                val nextMix = FloatArray(AndroidSpatialAudioEngine.MIX_BUFFER_SAMPLES)
+                assertEquals(AndroidSpatialAudioEngine.MixBlockResult.ACTIVE, engine.mixBlock(nextMix))
+                assertTrue("Updated zero-attenuation gains must silence channel 1 on next block", nextMix.all { it == 0f })
+            } finally {
+                allowMixFinish.countDown()
+                engine.release()
+            }
+        } finally {
+            allowMixFinish.countDown()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AndroidSpatialAudioEngine replacing channel during off-lock mix preserves new voice and skips stale onVoiceFinished`() {
+        val tempDir = Files.createTempDirectory("spatial-mix-replace-race-test").toFile()
+        val mixEntered = CountDownLatch(1)
+        val allowMixFinish = CountDownLatch(1)
+        try {
+            val decodedByPath = HashMap<String, ShortArray>()
+            val finishedChannels = CopyOnWriteArrayList<Int>()
+            val engine = AndroidSpatialAudioEngine(
+                maxVoices = 4,
+                maxPcmCacheBytes = 64L * 1024L,
+                decodeOgg = { file -> decodedByPath[file.absolutePath] },
+                enableRenderThread = false,
+            )
+            engine.setOnVoiceFinished { ch -> finishedChannels += ch }
+            try {
+                val oldId = UUID.randomUUID()
+                val oldOgg = File(tempDir, "$oldId.ogg").apply { writeBytes(byteArrayOf(1)) }
+                decodedByPath[oldOgg.absolutePath] = ShortArray(128) { 1_000 }
+
+                val newId = UUID.randomUUID()
+                val newOgg = File(tempDir, "$newId.ogg").apply { writeBytes(byteArrayOf(2)) }
+                decodedByPath[newOgg.absolutePath] = ShortArray(2_048) { 10_000 }
+
+                assertTrue(engine.startVoice(channel = 1, soundId = oldId, oggFile = oldOgg, loop = false, initialSpatial = DEFAULT_SPATIAL))
+
+                val mixFloat = FloatArray(AndroidSpatialAudioEngine.MIX_BUFFER_SAMPLES)
+                val mixResult = AtomicReference<AndroidSpatialAudioEngine.MixBlockResult?>(null)
+                val mixerThread = Thread {
+                    mixResult.set(
+                        engine.mixBlock(mixFloat) {
+                            mixEntered.countDown()
+                            val _ = allowMixFinish.await(5, TimeUnit.SECONDS)
+                        },
+                    )
+                }
+                mixerThread.start()
+                assertTrue("Expected mixBlock to enter off-lock accumulation", mixEntered.await(3, TimeUnit.SECONDS))
+
+                // Replace channel 1 while the old short voice is mid-mix and about to finish.
+                engine.stopVoice(channel = 1)
+                assertTrue(engine.startVoice(channel = 1, soundId = newId, oggFile = newOgg, loop = true, initialSpatial = DEFAULT_SPATIAL))
+
+                allowMixFinish.countDown()
+                mixerThread.join(3_000L)
+                assertFalse("Mixer thread should have completed", mixerThread.isAlive)
+                assertEquals(AndroidSpatialAudioEngine.MixBlockResult.ACTIVE, mixResult.get())
+
+                assertTrue("Stale onVoiceFinished callback must not fire for replaced channel", finishedChannels.isEmpty())
+                assertEquals("Replacement voice must remain active", 1, engine.activeVoiceCount)
+
+                // Verify the replacement voice (amplitude 10_000) renders on the next block.
+                val nextMix = FloatArray(AndroidSpatialAudioEngine.MIX_BUFFER_SAMPLES)
+                assertEquals(AndroidSpatialAudioEngine.MixBlockResult.ACTIVE, engine.mixBlock(nextMix))
+                val expectedGains = FloatArray(Spatial51Panning.CHANNEL_COUNT)
+                Spatial51Panning.computeGains(DEFAULT_SPATIAL, expectedGains)
+                assertEquals(10_000f * expectedGains[Spatial51Panning.CH_FR], nextMix[Spatial51Panning.CH_FR], 1e-2f)
+            } finally {
+                allowMixFinish.countDown()
+                engine.release()
+            }
+        } finally {
+            allowMixFinish.countDown()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AndroidSpatialAudioEngine concurrent release during off-lock mix suppresses onVoiceFinished callbacks`() {
+        val tempDir = Files.createTempDirectory("spatial-mix-release-race-test").toFile()
+        val mixEntered = CountDownLatch(1)
+        val allowMixFinish = CountDownLatch(1)
+        try {
+            val decodedByPath = HashMap<String, ShortArray>()
+            val finishedChannels = CopyOnWriteArrayList<Int>()
+            val engine = AndroidSpatialAudioEngine(
+                maxVoices = 4,
+                maxPcmCacheBytes = 64L * 1024L,
+                decodeOgg = { file -> decodedByPath[file.absolutePath] },
+                enableRenderThread = false,
+            )
+            engine.setOnVoiceFinished { ch -> finishedChannels += ch }
+            try {
+                val id = UUID.randomUUID()
+                val ogg = File(tempDir, "$id.ogg").apply { writeBytes(byteArrayOf(1)) }
+                decodedByPath[ogg.absolutePath] = ShortArray(128) { 1_000 }
+                assertTrue(engine.startVoice(channel = 1, soundId = id, oggFile = ogg, loop = false, initialSpatial = DEFAULT_SPATIAL))
+
+                val mixFloat = FloatArray(AndroidSpatialAudioEngine.MIX_BUFFER_SAMPLES)
+                val mixResult = AtomicReference<AndroidSpatialAudioEngine.MixBlockResult?>(null)
+                val mixerThread = Thread {
+                    mixResult.set(
+                        engine.mixBlock(mixFloat) {
+                            mixEntered.countDown()
+                            val _ = allowMixFinish.await(5, TimeUnit.SECONDS)
+                        },
+                    )
+                }
+                mixerThread.start()
+                assertTrue("Expected mixBlock to enter off-lock accumulation", mixEntered.await(3, TimeUnit.SECONDS))
+
+                engine.release()
+                allowMixFinish.countDown()
+                mixerThread.join(3_000L)
+                assertFalse("Mixer thread should have completed", mixerThread.isAlive)
+                assertEquals(AndroidSpatialAudioEngine.MixBlockResult.RELEASED, mixResult.get())
+                assertTrue("onVoiceFinished must not fire after release()", finishedChannels.isEmpty())
+                assertEquals(0, engine.activeVoiceCount)
+            } finally {
+                allowMixFinish.countDown()
+                engine.release()
+            }
+        } finally {
+            allowMixFinish.countDown()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
     private class MinimalBackendHarness(
         val backend: AndroidSoundBackend,
         private val dir: File,

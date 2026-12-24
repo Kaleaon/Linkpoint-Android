@@ -935,6 +935,9 @@ class GlesTextureCache(
         }
     }
 
+    // The GL result is a correctness signal, not debug-only telemetry: callers must
+    // not publish a failed texture handle or consume the retryable CPU payload.
+    // Drain stale context errors and check upload results in every build variant.
     private inline fun runCheckedTextureUpload(
         texId: Int,
         restoreUnpackAlignment: Boolean = false,

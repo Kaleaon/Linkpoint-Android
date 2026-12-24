@@ -389,13 +389,18 @@ sealed class Incoming {
         val ownerId: UUID? = null,
     ) : Incoming()
 
-    /** ScriptQuestion (Low 188): a script asking for runtime permissions (llRequestPermissions). */
+    /**
+     * ScriptQuestion (Low 188): a script asking for runtime permissions (`llRequestPermissions`)
+     * or Experience permissions (`llRequestExperiencePermissions`, identified by a non-nil
+     * trailing `Experience.ExperienceID`).
+     */
     data class ScriptQuestion(
         val taskId: UUID,
         val itemId: UUID,
         val objectName: String,
         val objectOwner: String,
         val questions: Int,
+        val experienceId: UUID? = null,
     ) : Incoming()
 
     /** One Data block entry in a ScriptControlChange (Low 189) packet. */
@@ -2857,6 +2862,13 @@ object Messages {
         true,
     )
 
+    /** Undo the agent's most recent terrain brush stroke (`UndoLand`, Low 77, NotTrusted, Unencoded). */
+    fun undoLand(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
+        Msg.UndoLand,
+        agentData(agentId, sessionId).toByteArray(),
+        true,
+    )
+
     // ---- Inventory Folder & Item Management ----
 
     fun createInventoryFolder(agentId: UUID, sessionId: UUID, folderId: UUID, parentId: UUID, name: String, type: Int = -1) = Outgoing(
@@ -3969,6 +3981,42 @@ object Messages {
         return Outgoing(Msg.EstateOwnerMessage, w.toByteArray(), true)
     }
 
+    /**
+     * EjectUser (Low 167, NotTrusted, Unencoded, `message_template.msg` L3851-L3867).
+     * `Flags = 0` ejects the resident from the parcel; `Flags = 1` ejects and bans them from the parcel.
+     */
+    fun ejectUser(
+        agentId: UUID,
+        sessionId: UUID,
+        targetId: UUID,
+        banFromParcel: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.EjectUser,
+        agentData(agentId, sessionId)
+            .uuid(targetId)
+            .u32(if (banFromParcel) 1L else 0L)
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * FreezeUser (Low 168, NotTrusted, Unencoded, `message_template.msg` L3869-L3884).
+     * `Flags = 0` freezes the resident on the parcel; `Flags = 1` unfreezes them.
+     */
+    fun freezeUser(
+        agentId: UUID,
+        sessionId: UUID,
+        targetId: UUID,
+        unfreeze: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.FreezeUser,
+        agentData(agentId, sessionId)
+            .uuid(targetId)
+            .u32(if (unfreeze) 1L else 0L)
+            .toByteArray(),
+        true,
+    )
+
     // ---- Groups (Active Tag, Profile, Notices, Leave) ----
 
     fun activateGroup(agentId: UUID, sessionId: UUID, groupId: UUID): Outgoing = Outgoing(
@@ -4791,13 +4839,28 @@ object Messages {
                 Incoming.ScriptDialog(objectId, first, last, objectName, message, channel, imageId, buttons, ownerId)
             }
 
-            Msg.ScriptQuestion -> Incoming.ScriptQuestion(
-                taskId = r.uuid(),
-                itemId = r.uuid(),
-                objectName = r.str1(),
-                objectOwner = r.str1(),
-                questions = r.s32(),
-            )
+            Msg.ScriptQuestion -> {
+                val taskId = r.uuid()
+                val itemId = r.uuid()
+                val objectName = r.str1()
+                val objectOwner = r.str1()
+                val questions = r.s32()
+                // Second Life appends a trailing Experience Single block (ExperienceID LLUUID).
+                // Older simulators and OpenSim may omit it; a nil UUID denotes a standard script prompt.
+                val experienceId = if (r.remaining >= 16) {
+                    r.uuid().takeIf { it != Messages.NULL_UUID }
+                } else {
+                    null
+                }
+                Incoming.ScriptQuestion(
+                    taskId = taskId,
+                    itemId = itemId,
+                    objectName = objectName,
+                    objectOwner = objectOwner,
+                    questions = questions,
+                    experienceId = experienceId,
+                )
+            }
 
             Msg.ScriptControlChange -> {
                 val count = r.u8()

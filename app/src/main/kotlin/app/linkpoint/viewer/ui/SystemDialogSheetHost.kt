@@ -25,12 +25,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -136,7 +134,7 @@ sealed class SystemDialogMoment(val priority: Int) {
     /** Priority 5: Standard script runtime permission (`llRequestPermissions`). */
     data class ScriptPermission(val prompt: ScriptPermissionPrompt) : SystemDialogMoment(5)
 
-    /** Priority 5: Second Life Experience permission request (`ExperiencePermissionRequest`). */
+    /** Priority 5: Second Life Experience permission request (UDP `ScriptQuestion` with `ExperienceID`). */
     data class ExperiencePermission(val prompt: ExperiencePermissionPrompt) : SystemDialogMoment(5)
 
     /** Priority 6: General simulator / estate alert (`NotificationKind.SIMULATOR_ALERT`). */
@@ -1070,7 +1068,7 @@ private fun OfferSheetContent(
 
         is PendingOffer.TeleportRequest -> stringResource(R.string.system_dialog_category_teleport_request) to Icons.Filled.Place
 
-        is PendingOffer.Friend -> stringResource(R.string.system_dialog_category_friendship_offer) to Icons.Filled.Groups
+        is PendingOffer.Friend -> stringResource(R.string.system_dialog_category_friendship_offer) to LinkpointIcons.Avatar.NearbyGroup
 
         is PendingOffer.InventoryOffer ->
             (
@@ -1081,9 +1079,9 @@ private fun OfferSheetContent(
                 }
                 ) to LinkpointIcons.Inventory.Object
 
-        is PendingOffer.GroupInvitation -> stringResource(R.string.system_dialog_category_group_invitation) to Icons.Filled.Groups
+        is PendingOffer.GroupInvitation -> stringResource(R.string.system_dialog_category_group_invitation) to LinkpointIcons.Avatar.NearbyGroup
 
-        is PendingOffer.ConferenceInvitation -> stringResource(R.string.system_dialog_category_conference_invitation) to Icons.Filled.Groups
+        is PendingOffer.ConferenceInvitation -> stringResource(R.string.system_dialog_category_conference_invitation) to LinkpointIcons.Avatar.NearbyGroup
     }
 
     val displaySender = if (hideNames && offer !is PendingOffer.InventoryOffer) {
@@ -1669,7 +1667,7 @@ private fun ScriptDialogSheetContent(
         } else {
             stringResource(R.string.system_dialog_category_script_dialog)
         },
-        icon = Icons.Filled.Terminal,
+        icon = LinkpointIcons.System.DebugConsole,
         queueSize = queueSize,
         onClose = { session.dismissDialog(dialog) },
         modifier = modifier,

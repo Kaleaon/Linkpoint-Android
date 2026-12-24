@@ -1017,6 +1017,180 @@ class ReportPssSoakTest(unittest.TestCase):
             self.assertIn("**FAIL**", summary_text)
             self.assertNotIn("**NEW**", summary_text)
 
+    def test_candidate_baseline_emitted_and_validated_when_soak_evaluation_fails(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "pss-soak-baseline-refresh.yml")
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, _sample_baseline())
+
+            report_dir = os.path.join(tmp, "reports")
+            out_baseline = os.path.join(tmp, "pss_soak_baseline_candidate.json")
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament"),
+            )
+            failed_gles = _sample_soak_report("gles", peak_total_pss_kb=539437, plateau_passed=False)
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-gles.json"),
+                failed_gles,
+            )
+
+            # Without --step-outcome, the reporter still writes the candidate baseline even though
+            # evaluation_failed causes a non-zero exit code.
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_write = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", out_baseline,
+                    "--soft-threshold-pct", "20",
+                    "--hard-threshold-pct", "50",
+                    "--provenance-commit-sha", "0123456789abcdef0123456789abcdef01234567",
+                    "--provenance-timestamp-utc", "2026-12-23T05:00:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--provenance-workflow", "PSS Soak Baseline Refresh",
+                    "--provenance-run-id", "51253152882",
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc_write, 1)
+            self.assertTrue(os.path.isfile(out_baseline))
+
+            # The emitted candidate passes strict schema, provenance, and workflow-alignment validation.
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_val = report_pss_soak.main([
+                    "--validate-baseline", out_baseline,
+                    "--require-run-provenance",
+                    "--check-refresh-workflow", workflow_path,
+                ])
+            self.assertEqual(rc_val, 0)
+
+            # Passing --step-outcome failure suppresses candidate baseline emission (must not be used in refresh).
+            suppressed_out = os.path.join(tmp, "suppressed_candidate.json")
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_suppressed = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", suppressed_out,
+                    "--step-outcome", "failure",
+                    "--no-fail-on-regression",
+                ])
+            self.assertEqual(rc_suppressed, 0)
+            self.assertFalse(os.path.exists(suppressed_out))
+
+    def test_pss_soak_refresh_workflow_runs_candidate_generation_and_validation_on_test_failure(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "pss-soak-baseline-refresh.yml")
+        with open(workflow_path, encoding="utf-8") as fh:
+            wf_text = fh.read()
+        self.assertIn("contents: read", wf_text)
+        step_marker = "- name: Generate candidate PSS soak baseline JSON"
+        self.assertIn(step_marker, wf_text)
+        step_block = wf_text.split(step_marker, 1)[1].split("- name: Upload candidate baseline", 1)[0]
+        self.assertIn("if: ${{ !cancelled() && steps.pss-soak-tests.outcome != 'skipped' }}", step_block)
+        self.assertNotIn("--step-outcome", step_block)
+        self.assertIn("if [ -f build/reports/pss_soak_baseline_candidate.json ]; then", step_block)
+        self.assertIn("--validate-baseline build/reports/pss_soak_baseline_candidate.json", step_block)
+        self.assertIn('exit "$REPORT_RC"', step_block)
+
+    def test_allow_ceiling_breach_candidate_writes_candidate_with_warnings_while_default_mode_fails(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "pss-soak-baseline-refresh.yml")
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, _sample_baseline())
+
+            report_dir = os.path.join(tmp, "reports")
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament"),
+            )
+            breached_gles = _sample_soak_report("gles", peak_total_pss_kb=539437, plateau_passed=False)
+            breached_gles["plateauEvaluation"]["violations"] = [
+                "Peak totalPss (539437KB) exceeded ceiling (532666KB)"
+            ]
+            _write_json(
+                os.path.join(report_dir, "multi-teleport-pss-soak-report-gles.json"),
+                breached_gles,
+            )
+
+            # Default PR mode (without --allow-ceiling-breach-candidate) exits non-zero and emits ::error.
+            pr_stdout = io.StringIO()
+            pr_summary = os.path.join(tmp, "pr_summary.md")
+            with mock.patch.object(sys, "stdout", pr_stdout):
+                rc_pr = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--summary-file", pr_summary,
+                ])
+            self.assertEqual(rc_pr, 1)
+            self.assertIn("::error title=", pr_stdout.getvalue())
+            self.assertIn("539437KB", pr_stdout.getvalue())
+
+            # Refresh mode with --allow-ceiling-breach-candidate + --write-baseline writes valid candidate,
+            # emits ::warning annotations (no ::error), includes reviewer callout, and exits 0.
+            out_baseline = os.path.join(tmp, "pss_soak_baseline_candidate.json")
+            refresh_summary = os.path.join(tmp, "refresh_summary.md")
+            refresh_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", refresh_stdout):
+                rc_refresh = report_pss_soak.main([
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", out_baseline,
+                    "--soft-threshold-pct", "20",
+                    "--hard-threshold-pct", "50",
+                    "--provenance-commit-sha", "0123456789abcdef0123456789abcdef01234567",
+                    "--provenance-timestamp-utc", "2026-12-23T05:00:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--provenance-workflow", "PSS Soak Baseline Refresh",
+                    "--provenance-run-id", "51253152882",
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                    "--summary-file", refresh_summary,
+                ])
+            self.assertEqual(rc_refresh, 0)
+            self.assertTrue(os.path.isfile(out_baseline))
+            annotations = refresh_stdout.getvalue()
+            self.assertIn("::warning title=", annotations)
+            self.assertIn("539437KB", annotations)
+            self.assertNotIn("::error", annotations)
+            with open(refresh_summary, encoding="utf-8") as fh:
+                summary_md = fh.read()
+            self.assertIn("Candidate Baseline Threshold Violations (Review Required)", summary_md)
+            self.assertIn("539437KB", summary_md)
+
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_val = report_pss_soak.main([
+                    "--validate-baseline", out_baseline,
+                    "--require-run-provenance",
+                    "--check-refresh-workflow", workflow_path,
+                ])
+            self.assertEqual(rc_val, 0)
+
+            # Using --allow-ceiling-breach-candidate without --write-baseline is rejected by CLI parser.
+            with mock.patch.object(sys, "stderr", io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    report_pss_soak.main([
+                        "--results-dir", report_dir,
+                        "--baseline", baseline_path,
+                        "--allow-ceiling-breach-candidate",
+                    ])
+            self.assertNotEqual(ctx.exception.code, 0)
+
+            # Fatal parse errors / missing reports still fail even with --allow-ceiling-breach-candidate.
+            empty_dir = os.path.join(tmp, "empty_reports")
+            os.makedirs(empty_dir, exist_ok=True)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_empty = report_pss_soak.main([
+                    "--results-dir", empty_dir,
+                    "--baseline", baseline_path,
+                    "--write-baseline", os.path.join(tmp, "should_not_exist.json"),
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                ])
+            self.assertEqual(rc_empty, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
