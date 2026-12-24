@@ -4790,6 +4790,7 @@ fun ThemedDropdownMenuItem(
     playInteractionSound: Boolean = true,
     selected: Boolean? = null,
     stateDescription: String? = null,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
@@ -4826,7 +4827,7 @@ fun ThemedDropdownMenuItem(
             text = text,
             onClick = {
                 if (playInteractionSound) {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    sound?.let(performUiAudio)
                 }
                 onClick()
             },

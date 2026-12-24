@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
@@ -521,13 +522,18 @@ internal fun NonWorldSplitHost(
 
             else -> Modifier
         }
+        val railToggleSound = if (sidePaneVisible) {
+            UiInteractionSound.DRAWER_CLOSE
+        } else {
+            UiInteractionSound.DRAWER_OPEN
+        }
         Box(
             modifier = Modifier
                 .width(48.dp)
                 .fillMaxHeight()
                 .background(railBackground)
                 .then(railFrameModifier)
-                .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
+                .audioClickable(role = Role.Button, sound = railToggleSound) { onToggleSidePaneVisible() }
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
         ) {
@@ -586,13 +592,18 @@ internal fun NonWorldSplitHost(
 
             else -> Modifier
         }
+        val barToggleSound = if (sidePaneVisible) {
+            UiInteractionSound.DRAWER_CLOSE
+        } else {
+            UiInteractionSound.DRAWER_OPEN
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
                 .background(barBackground)
                 .then(barFrameModifier)
-                .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
+                .audioClickable(role = Role.Button, sound = barToggleSound) { onToggleSidePaneVisible() }
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
         ) {
@@ -778,6 +789,7 @@ private fun SidePaneCollapseButton(
 ) {
     ThemedIconButton(
         onClick = onCollapse,
+        sound = UiInteractionSound.DRAWER_CLOSE,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag("non_world_side_pane_toggle"),

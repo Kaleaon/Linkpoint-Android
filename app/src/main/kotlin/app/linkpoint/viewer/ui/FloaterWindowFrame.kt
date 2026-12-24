@@ -916,6 +916,7 @@ internal fun FloaterWindowFrame(
                                             )
                                         },
                                         stateDescription = shadeStateDescription,
+                                        sound = UiInteractionSound.SELECTION_TICK,
                                         onClick = {
                                             onFocus()
                                             overflowMenuOpen = false
@@ -935,6 +936,7 @@ internal fun FloaterWindowFrame(
                                                     contentDescription = null,
                                                 )
                                             },
+                                            sound = UiInteractionSound.DRAWER_CLOSE,
                                             onClick = {
                                                 overflowMenuOpen = false
                                                 shouldRestoreOverflowTriggerFocus = true
