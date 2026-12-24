@@ -332,6 +332,7 @@ internal fun OfflineCompanionHubScreen(
                         textureStore = host.studioLocalAssetStore,
                         host = host,
                         gridKey = buildStudioGridKey,
+                        accountScope = selectedAccount?.canonicalScope,
                     )
                 } else if (accountOptions.isEmpty() || selectedAccount == null) {
                     Box(
