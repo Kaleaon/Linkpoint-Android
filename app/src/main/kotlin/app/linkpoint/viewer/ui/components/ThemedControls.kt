@@ -65,6 +65,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -96,6 +97,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -4385,13 +4387,34 @@ fun ThemedClickableSurface(
     }
 }
 
+internal data class ThemedLinearProgressStyle(
+    val strokeCap: StrokeCap,
+    val gapSize: Dp?,
+    val suppressStopIndicator: Boolean,
+)
+
+internal fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): ThemedLinearProgressStyle = if (progressTrackShape == RectangleShape) {
+    ThemedLinearProgressStyle(
+        strokeCap = StrokeCap.Butt,
+        gapSize = 0.dp,
+        suppressStopIndicator = true,
+    )
+} else {
+    ThemedLinearProgressStyle(
+        strokeCap = ProgressIndicatorDefaults.LinearStrokeCap,
+        gapSize = null,
+        suppressStopIndicator = false,
+    )
+}
+
 /**
  * Theme-adapted determinate linear progress indicator.
  *
  * When [ResolvedLook.retroControlBevel] is enabled (`NavChrome.WIN95_CLASSIC` /
  * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
  * sunken 3D bevel track with segmented rectangular blocks. Otherwise delegates to Material 3
- * [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape] and semantic color tokens.
+ * [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape] and semantic color tokens,
+ * using [StrokeCap.Butt], `0.dp` gap, and no circular stop indicator on sharp [RectangleShape] tracks.
  */
 @Composable
 fun ThemedLinearProgressIndicator(
@@ -4409,12 +4432,27 @@ fun ThemedLinearProgressIndicator(
             trackColor = trackColor,
         )
     } else {
-        LinearProgressIndicator(
-            progress = progress,
-            modifier = modifier.clip(look.progressTrackShape),
-            color = color,
-            trackColor = trackColor,
-        )
+        val progressStyle = resolveThemedLinearProgressStyle(look.progressTrackShape)
+        val gapSize = progressStyle.gapSize
+        if (progressStyle.suppressStopIndicator && gapSize != null) {
+            LinearProgressIndicator(
+                progress = progress,
+                modifier = modifier.clip(look.progressTrackShape),
+                color = color,
+                trackColor = trackColor,
+                strokeCap = progressStyle.strokeCap,
+                gapSize = gapSize,
+                drawStopIndicator = {},
+            )
+        } else {
+            LinearProgressIndicator(
+                progress = progress,
+                modifier = modifier.clip(look.progressTrackShape),
+                color = color,
+                trackColor = trackColor,
+                strokeCap = progressStyle.strokeCap,
+            )
+        }
     }
 }
 
@@ -4425,7 +4463,7 @@ fun ThemedLinearProgressIndicator(
  * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
  * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). Otherwise
  * delegates to Material 3 [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape]
- * and semantic color tokens.
+ * and semantic color tokens, using [StrokeCap.Butt] and `0.dp` gap on sharp [RectangleShape] tracks.
  */
 @Composable
 fun ThemedLinearProgressIndicator(
@@ -4442,11 +4480,24 @@ fun ThemedLinearProgressIndicator(
             trackColor = trackColor,
         )
     } else {
-        LinearProgressIndicator(
-            modifier = modifier.clip(look.progressTrackShape),
-            color = color,
-            trackColor = trackColor,
-        )
+        val progressStyle = resolveThemedLinearProgressStyle(look.progressTrackShape)
+        val gapSize = progressStyle.gapSize
+        if (gapSize != null) {
+            LinearProgressIndicator(
+                modifier = modifier.clip(look.progressTrackShape),
+                color = color,
+                trackColor = trackColor,
+                strokeCap = progressStyle.strokeCap,
+                gapSize = gapSize,
+            )
+        } else {
+            LinearProgressIndicator(
+                modifier = modifier.clip(look.progressTrackShape),
+                color = color,
+                trackColor = trackColor,
+                strokeCap = progressStyle.strokeCap,
+            )
+        }
     }
 }
 
