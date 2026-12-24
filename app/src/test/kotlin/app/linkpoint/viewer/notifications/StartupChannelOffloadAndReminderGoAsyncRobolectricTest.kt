@@ -82,7 +82,11 @@ class StartupChannelOffloadAndReminderGoAsyncRobolectricTest {
             onEnsure()
         }
 
-        override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) = Unit
+        override fun postConversation(
+            snapshot: UnreadConversationSnapshot,
+            onlyAlertOnce: Boolean,
+            silent: Boolean,
+        ) = Unit
 
         override fun postSummary(snapshot: UnreadSummarySnapshot) = Unit
 

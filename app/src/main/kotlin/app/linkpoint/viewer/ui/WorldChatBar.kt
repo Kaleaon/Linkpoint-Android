@@ -2778,6 +2778,7 @@ private fun NearbyChatOverlayStrip(
                 borderAlpha = borderAlpha,
                 surfaceBackground = pillContainerColor,
             )
+            val isMacAquaGel = look.worldChatChrome.toastChromeStyle == NearbyChatToastChromeStyle.MAC_AQUA_GEL
             val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
             val pillChromeModifier = when (look.worldChatChrome.toastChromeStyle) {
                 NearbyChatToastChromeStyle.BEVEL_3D ->
@@ -2811,11 +2812,19 @@ private fun NearbyChatOverlayStrip(
                     Modifier
                 }
 
-                NearbyChatToastChromeStyle.MAC_AQUA_GEL ->
-                    Modifier.macAquaGel(
-                        tint = pillContainerColor,
-                        cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
+                NearbyChatToastChromeStyle.MAC_AQUA_GEL -> {
+                    val aquaGel = resolveNearbyChatToastAquaGelStyle(
+                        containerColor = pillContainerColor,
+                        colorScheme = cs,
+                        extra = lp,
+                        cornerRadius = pack.cornerMedium,
                     )
+                    Modifier.macAquaGel(
+                        base = aquaGel.base,
+                        highlight = aquaGel.highlight,
+                        cornerRadius = aquaGel.cornerRadius,
+                    )
+                }
 
                 NearbyChatToastChromeStyle.PIP_BOY_BRACKETS ->
                     Modifier.pipBoyCornerBrackets(
@@ -2871,19 +2880,26 @@ private fun NearbyChatOverlayStrip(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = pillContainerColor,
+                containerColor = if (isMacAquaGel) Color.Transparent else pillContainerColor,
                 contentColor = toastColors.body,
                 border = pillBorder,
                 useDefaultBorder = false,
                 tonalElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
                 shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
-                applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
+                applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH && !isMacAquaGel,
                 modifier = Modifier
                     .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)
                     .defaultMinSize(minHeight = 48.dp)
                     .minimumInteractiveComponentSize()
-                    .then(pillChromeModifier)
-                    .clip(shape)
+                    .then(
+                        if (isMacAquaGel) {
+                            Modifier
+                                .clip(shape)
+                                .then(pillChromeModifier)
+                        } else {
+                            pillChromeModifier.clip(shape)
+                        },
+                    )
                     .audioClickable(
                         role = Role.Button,
                         onClickLabel = openHistoryActionLabel,

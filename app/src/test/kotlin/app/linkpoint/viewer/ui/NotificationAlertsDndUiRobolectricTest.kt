@@ -810,6 +810,7 @@ class NotificationAlertsDndUiRobolectricTest {
     @Test
     fun playUiSoundRespectsAndroidDndForNonVipBusyBypassSoundsAndAllowsOnlyVipBypass() {
         val host = createHost("play_ui_sound_dnd_decoupling_test")
+        host.onActivityStarted()
         val recorded = mutableListOf<Pair<UiSoundEffect, Boolean>>()
 
         // Enable SL in-world Busy mode: non-VIP actions with respectDoNotDisturb = false still play,
@@ -856,6 +857,65 @@ class NotificationAlertsDndUiRobolectricTest {
             ),
             recorded,
         )
+    }
+
+    @Test
+    fun directPlayUiSoundSuppressesUnrelatedChimesWhenOnlyBubbleIsOpenWhileOptInPlays() {
+        val host = createHost("play_ui_sound_bubble_only_gate_test")
+        val bubbleToken = Any()
+        host.onBubbleWindowStarted(bubbleToken)
+        assertEquals(false, host.appInForeground.value)
+        assertEquals(true, host.uiAudioSurfaceActive.value)
+
+        val recorded = mutableListOf<UiSoundEffect>()
+        val gatedEffects = listOf(
+            UiSoundEffect.FRIEND_ONLINE,
+            UiSoundEffect.ALERT,
+            UiSoundEffect.TELEPORT,
+            UiSoundEffect.INVENTORY_UNPACKED,
+        )
+        for (effect in gatedEffects) {
+            host.uiSoundPolicy.resetCooldowns()
+            host.dispatchUiSound(
+                effect = effect,
+                respectDoNotDisturb = false,
+                play = { playedEffect, _, _, _ ->
+                    recorded += playedEffect
+                    true
+                },
+            )
+        }
+        assertEquals(
+            "Direct host chimes must stay silent when only a floating bubble is open",
+            emptyList<UiSoundEffect>(),
+            recorded,
+        )
+
+        // ForegroundAlertRouter opts in via allowWhenBubbleOnly = true after verifying open bubble.
+        host.uiSoundPolicy.resetCooldowns()
+        host.dispatchUiSound(
+            effect = UiSoundEffect.IM_RECEIVED,
+            channel = BackgroundNotificationChannel.PRIVATE_IM,
+            allowWhenBubbleOnly = true,
+            play = { playedEffect, _, _, _ ->
+                recorded += playedEffect
+                true
+            },
+        )
+        assertEquals(listOf(UiSoundEffect.IM_RECEIVED), recorded)
+
+        // Once MainActivity enters foreground, direct chimes play normally again.
+        host.onActivityStarted()
+        assertEquals(true, host.appInForeground.value)
+        host.uiSoundPolicy.resetCooldowns()
+        host.dispatchUiSound(
+            effect = UiSoundEffect.FRIEND_ONLINE,
+            play = { playedEffect, _, _, _ ->
+                recorded += playedEffect
+                true
+            },
+        )
+        assertEquals(listOf(UiSoundEffect.IM_RECEIVED, UiSoundEffect.FRIEND_ONLINE), recorded)
     }
 
     @Test
