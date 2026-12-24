@@ -719,6 +719,7 @@ class OfflineBuildStudioComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("offline_build_collada_dialog").assertIsDisplayed()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
             composeRule.onAllNodesWithTag("offline_build_collada_face_warning").fetchSemanticsNodes().isNotEmpty()
         }
         val _ = composeRule.onNodeWithTag("offline_build_collada_face_warning").assertIsDisplayed()

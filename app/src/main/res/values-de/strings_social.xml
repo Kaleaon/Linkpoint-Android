@@ -977,7 +977,6 @@
     <string name="social_info_new_name">Neuer Name</string>
     <string name="social_info_new_notecard_here">Neue Notizkarte hier</string>
     <string name="social_info_no_archived_notices_returned_by">Keine archivierten Benachrichtigungen, die vom Simulator zurückgegeben werden.</string>
-    <string name="social_info_no_group_notices_received_during">Keine Gruppenbenachrichtigungen während dieser Sitzung erhalten.</string>
     <string name="social_info_no_matching_destination_folders">Keine übereinstimmenden Zielordner.</string>
     <string name="social_info_notice_added_item">%1$s hinzugefügt.</string>
     <string name="social_info_notice_added_to_point">%1$s an %2$s angehängt.</string>
