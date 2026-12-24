@@ -27,15 +27,21 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ResolvedContactSetInfo
@@ -43,10 +49,12 @@ import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -57,6 +65,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -88,9 +97,10 @@ import java.util.UUID
  * ([WorldHudTopOverlay] and [WorldCamFlyActionCluster] via [WorldScreenHudTestHost]),
  * live chat transcripts ([TranscriptList]), wide text-only rail, tablet two-pane split
  * ([NonWorldSplitHost]), desktop-mode chrome ([DesktopWorkspaceShell], [DesktopMenuBar],
- * [DesktopTaskbar], [FloaterWindowFrame], and [DesktopCameraHud]), and overlay surfaces
- * ([ThemedToolPanel], [ThemedHudSurface], [ThemedDropdownMenu], and [LinkpointSnackbarHost]) in
- * dark and light palettes.
+ * [DesktopTaskbar], [FloaterWindowFrame], and [DesktopCameraHud]), overlay surfaces
+ * ([ThemedToolPanel], [ThemedHudSurface], [ThemedDropdownMenu], and [LinkpointSnackbarHost]),
+ * [NotificationCenterDrawer] active and alert states, [RadarScreen] rows, [PlacesDrawer] adaptive
+ * tile grid, and [WorldToolsMenuSheetContent] flat tiles in dark and light palettes.
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, pinned `1.0f` font
@@ -1085,10 +1095,346 @@ class MetroVisualSnapshotTest {
         captureRootSnapshot(frameCount = 6)
     }
 
+    private fun seedDeterministicWorkflowNotifications(host: ViewerHost) {
+        setSessionFlow(
+            host.session,
+            "_notifications",
+            listOf(
+                NotificationRecord(
+                    id = "metro-notif-caution",
+                    category = NotificationCategory.ACTIONABLE,
+                    kind = NotificationKind.SCRIPT_PERMISSION,
+                    title = "Script Permission Request",
+                    subtitle = "Tip Jar · Ahern Plaza",
+                    body = "Requests PERMISSION_DEBIT to transfer L$ on click.",
+                    timestampMs = FIXED_TIMESTAMP_MS + 180_000L,
+                    status = NotificationStatus.UNREAD,
+                    requiresCaution = true,
+                ),
+                NotificationRecord(
+                    id = "metro-notif-alert",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Region Restart Warning",
+                    subtitle = "Ahern · Grid Operations",
+                    body = "Rolling simulator restart scheduled in 5 minutes.",
+                    timestampMs = FIXED_TIMESTAMP_MS + 120_000L,
+                    status = NotificationStatus.UNREAD,
+                ),
+                NotificationRecord(
+                    id = "metro-notif-group",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.GROUP_NOTICE,
+                    title = "Builders Meetup Tonight",
+                    subtitle = "Metro Design Guild",
+                    body = "Bring mesh prototypes to Ahern sandbox at 19:00 SLT.",
+                    timestampMs = FIXED_TIMESTAMP_MS + 60_000L,
+                    status = NotificationStatus.UNREAD,
+                ),
+                NotificationRecord(
+                    id = "metro-notif-read",
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.FRIEND_PRESENCE,
+                    title = "Alice Resident Online",
+                    subtitle = "Friends",
+                    body = "Signed in at Ahern Central Plaza.",
+                    timestampMs = FIXED_TIMESTAMP_MS,
+                    status = NotificationStatus.READ,
+                ),
+            ),
+        )
+    }
+
+    private fun samplePlacesInventory(): InventoryState {
+        val root = InventoryFolder(
+            id = PLACES_ROOT_ID,
+            parentId = UUID(0L, 0L),
+            name = "My Inventory",
+            typeDefault = 8,
+            version = 1,
+        )
+        val favorites = InventoryFolder(
+            id = PLACES_FAVORITES_ID,
+            parentId = PLACES_ROOT_ID,
+            name = "Favorites",
+            typeDefault = 23,
+            version = 1,
+        )
+        val landmarks = InventoryFolder(
+            id = PLACES_LANDMARKS_ID,
+            parentId = PLACES_ROOT_ID,
+            name = "Landmarks",
+            typeDefault = 3,
+            version = 1,
+        )
+        val favoriteItems = listOf(
+            "Ahern Central Plaza" to "Sandbox and welcome hub",
+            "Morris Harbor" to "Waterfront sailing dock",
+            "Caledon Oxbridge" to "Victorian campus courtyard",
+            "Bay City Fairgrounds" to "Elevated tram station",
+        ).mapIndexed { index, (name, description) ->
+            InventoryItem(
+                id = UUID(0x7000L, index.toLong() + 1L),
+                parentId = PLACES_FAVORITES_ID,
+                name = name,
+                description = description,
+                assetType = 3,
+                invType = 3,
+                assetId = UUID(0x7100L, index.toLong() + 1L),
+            )
+        }
+        return InventoryState(
+            rootId = PLACES_ROOT_ID,
+            folders = mapOf(
+                PLACES_ROOT_ID to root,
+                PLACES_FAVORITES_ID to favorites,
+                PLACES_LANDMARKS_ID to landmarks,
+            ),
+            items = mapOf(
+                PLACES_FAVORITES_ID to favoriteItems,
+                PLACES_LANDMARKS_ID to emptyList(),
+            ),
+            loaded = setOf(PLACES_ROOT_ID, PLACES_FAVORITES_ID, PLACES_LANDMARKS_ID),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMetroNotificationCenterDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        seedDeterministicWorkflowNotifications(host)
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                MetroThemeFixture(light = false) {
+                    CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background),
+                        ) {
+                            NotificationCenterDrawer(
+                                host = host,
+                                onDismiss = {},
+                            )
+                        }
+                    }
+                }
+            }
+            captureRootSnapshot(frameCount = 6)
+        } finally {
+            setSessionFlow(host.session, "_notifications", emptyList<NotificationRecord>())
+            setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMetroNotificationCenterLight() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        seedDeterministicWorkflowNotifications(host)
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                MetroThemeFixture(light = true) {
+                    CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background),
+                        ) {
+                            NotificationCenterDrawer(
+                                host = host,
+                                onDismiss = {},
+                            )
+                        }
+                    }
+                }
+            }
+            captureRootSnapshot(frameCount = 6)
+        } finally {
+            setSessionFlow(host.session, "_notifications", emptyList<NotificationRecord>())
+            setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMetroPeopleRadarDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = CHAT_SENDER_ID,
+                    name = "Alice Resident",
+                    x = 130,
+                    y = 128,
+                    z = 25,
+                    distance = 6.0,
+                ),
+                NearbyAvatar(
+                    id = AVATAR_GUIDE_ID,
+                    name = "Grid Guide",
+                    x = 144,
+                    y = 132,
+                    z = 25,
+                    distance = 18.0,
+                ),
+                NearbyAvatar(
+                    id = RADAR_THIRD_ID,
+                    name = "Marcus Vance",
+                    x = 190,
+                    y = 148,
+                    z = 28,
+                    distance = 64.0,
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                MetroThemeFixture(light = false) {
+                    CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background),
+                        ) {
+                            RadarScreen(host = host)
+                        }
+                    }
+                }
+            }
+            captureRootSnapshot(frameCount = 6)
+        } finally {
+            setSessionFlow(host.session, "_nearby", emptyList<NearbyAvatar>())
+            setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpMetroPlacesDrawerTileGridDark() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        host.prefs.sp.edit { remove(Prefs.KEY_PLACES_LAYOUT_MODE) }
+        setSessionFlow(host.session, "_inventory", samplePlacesInventory())
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        host.openPlacesDrawer(PlacesTab.FAVORITES)
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                MetroThemeFixture(light = false) {
+                    CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background),
+                        ) {
+                            PlacesDrawer(
+                                host = host,
+                                onDismiss = {},
+                            )
+                        }
+                    }
+                }
+            }
+            captureRootSnapshot(frameCount = 6)
+        } finally {
+            host.closePlacesDrawer()
+            setSessionFlow(host.session, "_inventory", InventoryState())
+            setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpMetroWorldToolsSheetDark() {
+        val recentTeleports = listOf(
+            TeleportHistoryEntry(
+                regionName = "Ahern",
+                regionHandle = 1099511628032000L,
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                timestampMs = FIXED_TIMESTAMP_MS,
+            ),
+            TeleportHistoryEntry(
+                regionName = "Morris",
+                regionHandle = 1099511628032256L,
+                x = 164f,
+                y = 92f,
+                z = 22f,
+                timestampMs = FIXED_TIMESTAMP_MS - 300_000L,
+            ),
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MetroThemeFixture(light = false) {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(12.dp),
+                    ) {
+                        WorldToolsMenuSheetContent(
+                            avatarPoseEnabled = false,
+                            aoEnabled = true,
+                            aoSlotShortLabel = "AO",
+                            activeTool = ActiveWorldTool.TOOLS_MENU,
+                            miniMapVisible = true,
+                            quickTouch = false,
+                            statsVisible = true,
+                            lagMeterVisible = false,
+                            pictureInPictureEnabled = false,
+                            developerMode = false,
+                            diagnosticPickMode = false,
+                            rlvaEnabled = false,
+                            rlvaRestrictionsCount = 0,
+                            lovenseEnabled = true,
+                            lovensePanicStopped = false,
+                            mcpActiveOrKilled = true,
+                            recentTeleports = recentTeleports,
+                            canTeleportNow = true,
+                            rlvaTeleportBlocked = false,
+                            isOffline = false,
+                            onSelectTool = {},
+                            onToggleMiniMap = {},
+                            onToggleQuickTouch = {},
+                            onTogglePictureInPicture = {},
+                            onToggleStats = {},
+                            onToggleDiagnosticPick = {},
+                            onPanicStopLovense = {},
+                            onTriggerMcpKillSwitch = {},
+                            onOpenMoreDestination = {},
+                            onOpenAreaSearch = {},
+                            onOpenDiagnosticsMore = {},
+                            onTeleportHistoryEntry = {},
+                            onOpenFullTeleportHistory = {},
+                            onClose = {},
+                            onHapticChipTap = {},
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
     private companion object {
         const val FIXED_TIMESTAMP_MS = 1_700_000_000_000L
         val CHAT_SENDER_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000104")
         val AVATAR_GUIDE_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000105")
+        val RADAR_THIRD_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000106")
+        val PLACES_ROOT_ID: UUID = UUID.fromString("40000000-0000-4000-8000-000000000001")
+        val PLACES_FAVORITES_ID: UUID = UUID.fromString("40000000-0000-4000-8000-000000000002")
+        val PLACES_LANDMARKS_ID: UUID = UUID.fromString("40000000-0000-4000-8000-000000000003")
 
         val SNAPSHOT_OPTIONS = RoborazziOptions(
             compareOptions = RoborazziOptions.CompareOptions(
