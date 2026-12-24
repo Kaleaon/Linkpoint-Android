@@ -136,8 +136,10 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
+import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP
@@ -653,10 +655,9 @@ internal fun PeopleSubScreenFilterStrip(
                         look.uppercaseLabels -> rawLabel.uppercase(currentLocale)
                         else -> rawLabel
                     }
-                    val displayLabel = if (isPipBoy && selected) "> $baseLabel" else baseLabel
                     val interactionSource = remember { MutableInteractionSource() }
                     val minTouchHeight = if (isPipBoy) {
-                        densityTokens.minTouchTarget.coerceAtLeast(48.dp)
+                        densityTokens.minTouchTarget.coerceAtLeast(PIP_BOY_MIN_TOUCH_TARGET)
                     } else {
                         densityTokens.minTouchTarget
                     }
@@ -716,24 +717,39 @@ internal fun PeopleSubScreenFilterStrip(
                                     .padding(horizontal = densityTokens.menuItemHorizontalPadding, vertical = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = displayLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) {
-                                        if (isPipBoy) FontWeight.Bold else FontWeight.SemiBold
-                                    } else {
-                                        FontWeight.Medium
-                                    },
-                                    letterSpacing = if (isPipBoy) {
-                                        0.8.sp
-                                    } else {
-                                        MaterialTheme.typography.labelMedium.letterSpacing
-                                    },
-                                    color = if (selected) selectedFg else inactiveFg,
-                                    maxLines = 1,
-                                    softWrap = !useScroll,
-                                    overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                )
+                                val labelWeight = if (selected) {
+                                    if (isPipBoy) FontWeight.Bold else FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Medium
+                                }
+                                val labelLetterSpacing = if (isPipBoy) {
+                                    0.8.sp
+                                } else {
+                                    MaterialTheme.typography.labelMedium.letterSpacing
+                                }
+                                val labelColor = if (selected) selectedFg else inactiveFg
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (isPipBoy && selected) {
+                                        PipBoyTerminalPromptPrefix(
+                                            glyph = "> ",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = labelWeight,
+                                            letterSpacing = labelLetterSpacing,
+                                            color = labelColor,
+                                            testTagValue = "${peopleSubScreenFilterTabTag(screenKey, entry.id)}_pipboy_prompt",
+                                        )
+                                    }
+                                    Text(
+                                        text = baseLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = labelWeight,
+                                        letterSpacing = labelLetterSpacing,
+                                        color = labelColor,
+                                        maxLines = 1,
+                                        softWrap = !useScroll,
+                                        overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
