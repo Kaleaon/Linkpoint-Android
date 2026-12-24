@@ -3142,7 +3142,7 @@ object LookResolver {
 
     /**
      * Pure, JVM-testable resolver for [DesktopMenuBarTokens] (all 6 fields).
-     * Enforces at least `24.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for WCAG 2.2 SC 2.5.8 compliance.
+     * Enforces at least `48.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for Android 48dp touch-target compliance.
      */
     fun resolveDesktopMenuBarChrome(
         desktopAdaptation: DesktopAdaptation,
@@ -3161,7 +3161,7 @@ object LookResolver {
             isChamfer = isChamfer,
         )
         return ResolvedDesktopMenuBarChrome(
-            height = menuBar.height.coerceAtLeast(24.dp),
+            height = menuBar.height.coerceAtLeast(48.dp),
             fontSize = menuBar.fontSize,
             letterSpacingEm = menuBar.letterSpacingEm,
             textTransform = menuBar.textTransform,
@@ -3179,7 +3179,7 @@ object LookResolver {
 
     /**
      * Pure, JVM-testable resolver for [DesktopTaskbarTokens] (all 4 fields).
-     * Enforces at least `24.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for WCAG 2.2 SC 2.5.8 compliance.
+     * Enforces at least `48.dp` height (`DESKTOP_MIN_TARGET_SIZE`) for Android 48dp touch-target compliance.
      */
     fun resolveDesktopTaskbarChrome(
         desktopAdaptation: DesktopAdaptation,
@@ -3188,7 +3188,7 @@ object LookResolver {
     ): ResolvedDesktopTaskbarChrome {
         val taskbar = desktopAdaptation.taskbar
         return ResolvedDesktopTaskbarChrome(
-            height = taskbar.height.coerceAtLeast(24.dp),
+            height = taskbar.height.coerceAtLeast(48.dp),
             buttonRadius = taskbar.buttonRadius,
             buttonShape = resolveDesktopCornerShape(
                 radius = taskbar.buttonRadius,
