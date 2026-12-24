@@ -152,7 +152,7 @@ internal fun BuildStudioAlignTab(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.medium,
-                borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier.fillMaxWidth().testTag("build_align_single_guidance"),
             ) {
                 Row(
@@ -178,7 +178,7 @@ internal fun BuildStudioAlignTab(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.medium,
-                borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier.fillMaxWidth().testTag("build_align_distribute_hint"),
             ) {
                 Row(
@@ -362,7 +362,7 @@ private fun AlignModeChip(
     val chipShape = look.badgeShape
     val containerColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh
     val contentColor = if (selected) cs.primary else cs.onSurfaceVariant
-    val borderColor = if (selected) cs.primaryContainer else cs.outlineVariant.copy(alpha = 0.35f)
+    val borderColor = if (selected) cs.primaryContainer else cs.outlineVariant
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         containerColor = containerColor,
@@ -404,7 +404,7 @@ private fun AlignAxisButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val borderColor = if (selected) dotColor else cs.outlineVariant.copy(alpha = 0.35f)
+    val borderColor = if (selected) dotColor else cs.outlineVariant
     val borderWidth = if (selected) 2.dp else 1.dp
     val contentColor = if (selected) cs.onSurface else cs.onSurfaceVariant
     ThemedSurface(
@@ -467,9 +467,15 @@ private fun AlignEdgeActionButton(
         else -> cs.onSurfaceVariant
     }
     val border = when {
-        !enabled -> look.borderStroke(color = stateTokens.chipDisabledBorderColor, width = 1.dp)
+        !enabled -> look.borderStroke(
+            color = stateTokens.chipDisabledBorderColor,
+            width = 1.dp,
+            enforceContrast = false,
+        )
+
         highlighted -> null
-        else -> look.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f), width = 1.dp)
+
+        else -> look.borderStroke(color = cs.outlineVariant, width = 1.dp)
     }
     ThemedClickableSurface(
         onClick = onClick,

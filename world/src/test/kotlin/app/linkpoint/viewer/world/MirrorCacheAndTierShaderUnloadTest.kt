@@ -238,8 +238,8 @@ class MirrorCacheAndTierShaderUnloadTest {
     }
 
     @Test
-    fun `each of the eleven disabled optional Material handles stays alive while referenced and is destroyed once zero references remain`() {
-        assertEquals(11, Materials.TIER_DISABLEABLE_MATERIAL_NAMES.size)
+    fun `each of the twelve disabled optional Material handles stays alive while referenced and is destroyed once zero references remain`() {
+        assertEquals(12, Materials.TIER_DISABLEABLE_MATERIAL_NAMES.size)
         val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
         for (name in Materials.TIER_DISABLEABLE_MATERIAL_NAMES) {
             assertFalse("$name must be disabled on CONSTRAINED", constrainedPolicy.isMaterialEnabled(name))
@@ -303,9 +303,9 @@ class MirrorCacheAndTierShaderUnloadTest {
             )
         }
 
-        // Pass 1: every one of the 11 materials still has either an active MaterialInstance or an active defaultInstance.
+        // Pass 1: every one of the 12 materials still has either an active MaterialInstance or an active defaultInstance.
         assertEquals(0, runReclaimPass())
-        assertEquals(11, retiredMaterials.size)
+        assertEquals(12, retiredMaterials.size)
         assertTrue(destroyedMaterials.isEmpty())
 
         // Pass 2: detach 4 materials (aurora_sky, god_rays, water_lit, probe_ggx_prefilter) -> only those 4 destroy.
@@ -321,12 +321,12 @@ class MirrorCacheAndTierShaderUnloadTest {
         activeHandles.remove(probeMat.defaultInstanceHandle)
 
         assertEquals(4, runReclaimPass())
-        assertEquals(7, retiredMaterials.size)
+        assertEquals(8, retiredMaterials.size)
         assertEquals(singleOwnerNames.toSet(), destroyedMaterials.toSet())
 
-        // Pass 3: detach the remaining 7 shared-cache materials -> all 11 are now destroyed.
+        // Pass 3: detach the remaining 8 shared-cache materials -> all 12 are now destroyed.
         activeHandles.clear()
-        assertEquals(7, runReclaimPass())
+        assertEquals(8, runReclaimPass())
         assertEquals(0, retiredMaterials.size)
         assertEquals(0, retiredInstances.size)
         assertEquals(Materials.TIER_DISABLEABLE_MATERIAL_NAMES.toSet(), destroyedMaterials.toSet())

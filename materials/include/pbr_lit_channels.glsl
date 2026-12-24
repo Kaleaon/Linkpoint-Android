@@ -21,7 +21,11 @@
             float env = clamp(materialParams.uEnvIntensity * specSample.a, 0.0, 1.0);
             material.roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
             material.metallic = 0.0;
+#ifdef PBR_LIT_REFRACTIVE
+            material.ior = 1.5;
+#else
             material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);
+#endif
             material.specularFactor = 1.0;
             material.specularColorFactor = vec3(1.0);
             material.ambientOcclusion = 1.0;
@@ -55,9 +59,15 @@
             // KHR_materials_ior -> Filament dielectric reflectance (`0.16 * reflectance^2 = ((ior - 1)/(ior + 1))^2`,
             // so reflectance = 2.5 * (ior - 1) / (ior + 1); ior = 1.5 maps to Filament's default 0.5 without
             // conflicting with material.reflectance in legacy specular, local box probe, or underwater fog).
+            // Under PBR_LIT_REFRACTIVE, Filament MaterialInputs treats material.ior and material.reflectance
+            // as mutually exclusive, so prim_lit_refract.mat assigns material.ior directly.
             float clampedIor = max(materialParams.uIor, 1.0);
+#ifdef PBR_LIT_REFRACTIVE
+            material.ior = clampedIor;
+#else
             float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
             material.reflectance = 2.5 * iorRatio;
+#endif
             // KHR_materials_specular: channel-masked uSpecularMap (bit 0 = linear alpha ->
             // specularFactor, bit 1 = sRGB RGB -> specularColorFactor, 3.0 = packed RGBA).
             float specFactor = clamp(materialParams.uSpecularFactor, 0.0, 1.0);

@@ -8,6 +8,7 @@ import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
@@ -168,6 +169,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     }
 
     private fun enqueueReadyEvent(id: UUID, usage: TextureUsage) {
+        if (id == FaceAppearance.NULL_ID) return
         val event = HintEventKey(id, usage)
         if (readyEventPending.add(event)) {
             val _ = readyEventQueue.add(event)
@@ -175,6 +177,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     }
 
     private fun enqueueFailedEvent(id: UUID, usage: TextureUsage) {
+        if (id == FaceAppearance.NULL_ID) return
         val event = HintEventKey(id, usage)
         if (failedEventPending.add(event)) {
             val _ = failedEventQueue.add(event)
@@ -291,6 +294,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         allowCompactRgb565: Boolean = true,
         usage: TextureUsage = defaultTextureUsage(colorSpace),
     ) {
+        if (id == FaceAppearance.NULL_ID) return
         val resolvedCs = normalizeColorSpace(colorSpace)
         val set = queuedHints.getOrPut(id) { LinkedHashSet(2) }
         val nonCompactHint = TextureHintKey(resolvedCs, usage, allowCompactRgb565 = false)
@@ -350,6 +354,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         allowCompactRgb565: Boolean = true,
         usage: TextureUsage = defaultTextureUsage(colorSpace),
     ) {
+        if (id == FaceAppearance.NULL_ID) return
         recordHint(id, colorSpace, allowCompactRgb565, usage)
         loadQueue.enqueue(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
     }
@@ -569,6 +574,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         defaultColorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
     ): Boolean {
         val id = req.id
+        if (id == FaceAppearance.NULL_ID) return false
         if (hasAnyMediaResident(id)) {
             pruneCompletedHints(id)
             return false
@@ -666,6 +672,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         usage: TextureUsage = defaultTextureUsage(colorSpace),
         allowCompactRgb565: Boolean = true,
     ): T? {
+        if (id == FaceAppearance.NULL_ID) return null
         mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.let {
             return backend.resolveMediaTextureView(it, colorSpace)
         }
@@ -677,6 +684,7 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     /** Inspect any resident variant of [id] (media, SRGB, LINEAR, or TANGENT_NORMAL) without triggering a fetch. */
     fun peekAnyResident(id: UUID): T? {
+        if (id == FaceAppearance.NULL_ID) return null
         mediaTextures[MediaTextureKey(id, TextureColorSpace.SRGB)]?.let { return it }
         mediaTextures[MediaTextureKey(id, TextureColorSpace.LINEAR)]?.let { return it }
         for (variant in ASSET_KEY_VARIANTS) {
@@ -685,7 +693,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         return null
     }
 
-    fun isResidentFull(id: UUID): Boolean = residentFullIds.contains(id)
+    fun isResidentFull(id: UUID): Boolean = id != FaceAppearance.NULL_ID && residentFullIds.contains(id)
 
     fun isResidentFull(
         id: UUID,
@@ -693,6 +701,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         usage: TextureUsage = defaultTextureUsage(colorSpace),
         allowCompactRgb565: Boolean = true,
     ): Boolean {
+        if (id == FaceAppearance.NULL_ID) return false
         if (residentMediaKeys.contains(MediaTextureKey(id, normalizeMediaColorSpace(colorSpace)))) return true
         val resolvedCs = normalizeColorSpace(colorSpace)
         if (residentFullKeys.contains(TextureCacheKey(id, resolvedCs, usage, allowCompactRgb565 = false))) return true
@@ -701,7 +710,7 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     internal val queuedHintCount: Int get() = queuedHints.size
 
-    internal fun hasQueuedHints(id: UUID): Boolean = queuedHints.containsKey(id)
+    internal fun hasQueuedHints(id: UUID): Boolean = id != FaceAppearance.NULL_ID && queuedHints.containsKey(id)
 
     internal val readyEventQueueSizeForTest: Int get() = readyEventQueue.size
 
@@ -727,6 +736,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         id: UUID,
         usageHint: PredictiveTextureUsageHint,
     ): Boolean {
+        if (id == FaceAppearance.NULL_ID) return false
         recordPrefetchHint(id, usageHint)
         val targets = queuedHints[id]?.toList() ?: return false
         return warmPreviewMipTargets(id, targets)
@@ -738,6 +748,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         allowCompactRgb565: Boolean = true,
         usage: TextureUsage = defaultTextureUsage(colorSpace),
     ): Boolean {
+        if (id == FaceAppearance.NULL_ID) return false
         val resolvedCs = normalizeColorSpace(colorSpace)
         return warmPreviewMipTargets(
             id = id,
@@ -816,6 +827,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         allowCompactRgb565: Boolean = true,
         usage: TextureUsage = defaultTextureUsage(colorSpace),
     ): T? {
+        if (id == FaceAppearance.NULL_ID) return null
         mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.let {
             mediaLastUsed[id] = clockMs()
             lru.recordTouch(LruEntryKey.Media(id))
@@ -1040,7 +1052,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         return upgraded
     }
 
-    fun failed(id: UUID): Boolean = fetcher.failure(id) != null
+    fun failed(id: UUID): Boolean = id != FaceAppearance.NULL_ID && fetcher.failure(id) != null
 
     /**
      * Return a resident media texture for [id] and refresh its LRU recency and idle timestamp
@@ -1049,7 +1061,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     fun getResidentMedia(
         id: UUID,
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
-    ): T? = mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.let {
+    ): T? = if (id == FaceAppearance.NULL_ID) null else mediaTextures[MediaTextureKey(id, normalizeMediaColorSpace(colorSpace))]?.let {
         mediaLastUsed[id] = clockMs()
         lru.recordTouch(LruEntryKey.Media(id))
         backend.resolveMediaTextureView(it, colorSpace)
@@ -1061,6 +1073,7 @@ class SharedTextureCacheCoordinator<T : Any>(
      * textures age out in true least-recently-unbound order.
      */
     fun touch(id: UUID) {
+        if (id == FaceAppearance.NULL_ID) return
         for (variant in ASSET_KEY_VARIANTS) {
             lru.recordTouch(LruEntryKey.Asset(TextureCacheKey(id, variant.colorSpace, variant.usage, variant.allowCompactRgb565)))
         }
@@ -1070,6 +1083,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     }
 
     fun updateMediaFrame(id: UUID, frameData: MediaFrame, backgroundColorArgb: Int, clearFirst: Boolean): Boolean {
+        if (id == FaceAppearance.NULL_ID) return false
         if (!frameData.isValid) return false
         val maxDim = backend.maxMediaDimension().coerceIn(1, ObjectMediaPlayback.MAX_TEXTURE_SIZE)
         val targetW = frameData.textureWidth.coerceIn(1, maxDim)

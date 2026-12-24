@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import kotlinx.coroutines.CompletableDeferred
@@ -62,6 +63,7 @@ class TierFilteredMaterialLoadingTest {
         assertFalse(RenderTierPolicy.MATERIAL_GOD_RAYS in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_MIRROR in prepared)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in prepared)
         assertFalse(RenderTierPolicy.MATERIAL_WATER_LIT in prepared)
     }
 
@@ -104,6 +106,7 @@ class TierFilteredMaterialLoadingTest {
             assertEquals(Materials.OPTIONAL_MATERIAL_NAMES, attached)
             assertEquals(Materials.OPTIONAL_MATERIAL_NAMES, warmed)
             assertTrue("$tier must stage prim_mirror asynchronously", RenderTierPolicy.MATERIAL_PRIM_MIRROR in attached)
+            assertTrue("$tier must stage prim_lit_refract asynchronously", RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in attached)
             assertTrue("$tier must stage water_lit asynchronously", RenderTierPolicy.MATERIAL_WATER_LIT in attached)
         }
     }
@@ -155,6 +158,7 @@ class TierFilteredMaterialLoadingTest {
             RenderTierPolicy.MATERIAL_GOD_RAYS,
             RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
             RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
             RenderTierPolicy.MATERIAL_WATER_LIT,
         )) {
             assertFalse("$disabled must not be prepared after downgrade", disabled in prepared)
@@ -270,6 +274,7 @@ class TierFilteredMaterialLoadingTest {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
@@ -417,6 +422,7 @@ class TierFilteredMaterialLoadingTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
             RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
@@ -474,6 +480,7 @@ class TierFilteredMaterialLoadingTest {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
             ),
@@ -502,6 +509,160 @@ class TierFilteredMaterialLoadingTest {
         assertEquals(
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
             Materials.selectLitBlendMaterialName(doubleSided = true, allowTwoPassBlend = twoPassAllowed),
+        )
+    }
+
+    @Test
+    fun `selectFilamentFaceShader routes transmissive lit faces to REFRACTIVE_LIT when allowed and falls back cleanly`() {
+        val opaqueAlpha = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = false,
+            faceAlpha = 1f,
+            isBom = false,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+        )
+        val blendAlpha = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = false,
+            faceAlpha = 0.5f,
+            isBom = false,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+        )
+
+        assertTrue(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = RenderTierPolicy.STANDARD,
+                primLitRefractReady = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = false,
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = RenderTierPolicy.STANDARD,
+                primLitRefractReady = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = RenderTierPolicy.STANDARD,
+                primLitRefractReady = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                tierPolicy = RenderTierPolicy.STANDARD,
+                primLitRefractReady = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = RenderTierPolicy.CONSTRAINED,
+                primLitRefractReady = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isLitRefractionAllowed(
+                postProcessingSupported = true,
+                batterySaverActive = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                tierPolicy = RenderTierPolicy.STANDARD,
+                primLitRefractReady = false,
+            ),
+        )
+
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = opaqueAlpha,
+                fullbright = false,
+                glow = 0f,
+                hud = false,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = blendAlpha,
+                fullbright = false,
+                glow = 0f,
+                hud = false,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = opaqueAlpha,
+                fullbright = false,
+                glow = 0f,
+                hud = false,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = false,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = blendAlpha,
+                fullbright = false,
+                glow = 0f,
+                hud = false,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = false,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = opaqueAlpha,
+                fullbright = true,
+                glow = 0f,
+                hud = false,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = opaqueAlpha,
+                fullbright = false,
+                glow = 0f,
+                hud = true,
+                allowLitBlend = true,
+                allowLit = true,
+                transmissionFactor = 0.8f,
+                allowLitRefraction = true,
+            ),
         )
     }
 }
