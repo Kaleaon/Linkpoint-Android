@@ -8,10 +8,8 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.STOPPED_TRIM_FLUSH_TIM
 import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
-import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
-import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.update
@@ -115,8 +113,8 @@ internal class WorldRendererDiagnosticsDelegate(
             Geometry.releaseScratchBuffers()
             clearReadyFlexGeometry()
             reclaimUnusedRetiredMaterials()
-            downgradeRemoteMorphedAvatarBodiesOnTrim()
             val activeFaces = collectActiveGpuFaces()
+            val activeMorphBuffers = collectActiveMorphTargetBuffers()
             primCache.trim(aggressive, activeFaces)
             foliageCache.trim(aggressive, activeFaces)
             meshCache.trim(aggressive, activeFaces)
@@ -126,6 +124,7 @@ internal class WorldRendererDiagnosticsDelegate(
             foliageCache.sweepPending(activeFaces) { it.destroy(engine) }
             meshCache.sweepPending(activeFaces) { it.destroy(engine) }
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
             if (aggressive) {
                 val recorder = videoRecorder
@@ -224,60 +223,6 @@ internal class WorldRendererDiagnosticsDelegate(
                 pendingTrimReclaimMemorySkipFrame = true
             }
             refreshGpuMemoryStatsAfterTrim()
-        }
-    }
-
-    private fun downgradeRemoteMorphedAvatarBodiesOnTrim() {
-        with(host) {
-            val neutralCompacted = AvatarBodyMesh.COMPACTED_MESH
-            val neutralMaxIdx = (neutralCompacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
-            val neutralCacheKey = RiggedMeshCacheKey(
-                assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
-                lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
-                maxBoneIndex = neutralMaxIdx,
-                maxBonesLimit = SharedBoneStagingBuffer.MAX_GPU_BONES,
-                meshLevelCompacted = true,
-            )
-            val sharedNeutralFaces = riggedMeshCache[neutralCacheKey] ?: return
-            val sharedNeutralJoints = riggedCompactedActiveJoints[neutralCacheKey] ?: neutralCompacted.activeJointIndices
-            val downgraded = SplitAvatarBodyOwnership.downgradeRemoteMorphedAvatars(
-                drawn = drawn,
-                isEligibleForDowngrade = { d ->
-                    !d.isSelfAvatar &&
-                        d.isGpuSkinned &&
-                        d.hasOwnedFaces &&
-                        d.geometryKind == "AvatarBody"
-                },
-                downgradeEntry = { localId, current ->
-                    val obj = session.scene.get(localId) ?: return@downgradeRemoteMorphedAvatars false
-                    val replacement = buildDrawn(
-                        o = obj,
-                        sig = current.signature,
-                        faces = sharedNeutralFaces,
-                        ownsFaces = false,
-                        ownedFaces = null,
-                        ownerAvatarLocalId = current.ownerAvatarLocalId,
-                        jointBounds = current.jointBounds,
-                        isGpuSkinned = true,
-                        boneCount = sharedNeutralJoints.size,
-                        activeJointIndices = sharedNeutralJoints,
-                        castShadows = current.appliedCastShadows,
-                        isSelfAvatar = false,
-                        geometryKind = current.geometryKind,
-                    ) ?: return@downgradeRemoteMorphedAvatars false
-                    avatarRenderer.uploadInitialAvatarBodyBones(localId, obj.scale.z, replacement, rm)
-                    replacement.appliedVertexMorphRevision = 0L
-                    replacement.appliedVertexMorphs = ClassicVertexMorphWeights.NEUTRAL
-                    destroyDrawn(current)
-                    drawn[localId] = replacement
-                    ownedDrawnGeometryTracker.onReplace(current.ownedGeometryBytes, replacement.ownedGeometryBytes)
-                    val _ = avatarRenderer.resetRemoteVertexMorphToNeutral(localId)
-                    true
-                },
-            )
-            if (downgraded > 0) {
-                forceSync = true
-            }
         }
     }
 
@@ -544,8 +489,10 @@ internal class WorldRendererDiagnosticsDelegate(
                 riggedMeshCache.evictAll()
                 sculptCache.evictAll()
                 val activeFaces = collectActiveGpuFaces()
+                val activeMorphBuffers = collectActiveMorphTargetBuffers()
                 meshCache.sweepPending(activeFaces) { it.destroy(engine) }
                 riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
+                val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
                 sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
                 pickingSupport.clearSculptFaceCache()
             }
@@ -569,6 +516,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 splitSpecularGpuCache.clear()
             }
             val activeFaces = collectActiveGpuFaces()
+            val activeMorphBuffers = collectActiveMorphTargetBuffers()
             primCache.trim(aggressive = true, activeFaces = activeFaces)
             foliageCache.trim(aggressive = true, activeFaces = activeFaces)
             meshCache.trim(aggressive = true, activeFaces = activeFaces)
@@ -578,6 +526,7 @@ internal class WorldRendererDiagnosticsDelegate(
             foliageCache.sweepPending(activeFaces) { it.destroy(engine) }
             meshCache.sweepPending(activeFaces) { it.destroy(engine) }
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
             pickingSupport.clearSculptFaceCache()
         }
@@ -595,6 +544,19 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             hudRenderer.collectActiveFaces(active)
             beaconFace?.let { active.add(it) }
+            return active
+        }
+    }
+
+    private fun collectActiveMorphTargetBuffers(): Set<MorphTargetBuffer> {
+        with(host) {
+            val active: MutableSet<MorphTargetBuffer> = Collections.newSetFromMap(IdentityHashMap())
+            for (d in drawn.values) {
+                d.morphTargetBuffer?.let { active.add(it) }
+            }
+            for (overlay in avatarSilhouetteOverlays.values) {
+                overlay.morphTargetBuffer?.let { active.add(it) }
+            }
             return active
         }
     }
@@ -639,15 +601,18 @@ internal class WorldRendererDiagnosticsDelegate(
                 foliageCache.pendingRetirementCount == 0 &&
                 meshCache.pendingRetirementCount == 0 &&
                 riggedMeshCache.pendingRetirementCount == 0 &&
+                sharedAvatarMorphTargetBufferCache.pendingRetirementCount == 0 &&
                 sculptCache.pendingRetirementCount == 0
             ) {
                 return
             }
             val activeFaces = collectActiveGpuFaces()
+            val activeMorphBuffers = collectActiveMorphTargetBuffers()
             primCache.sweepPending(activeFaces) { it.destroy(engine) }
             foliageCache.sweepPending(activeFaces) { it.destroy(engine) }
             meshCache.sweepPending(activeFaces) { it.destroy(engine) }
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         }
     }

@@ -1524,6 +1524,11 @@ internal class WorldRendererMaterialTextureDelegate(
         snap: AvatarRevealSnapshot,
     ) {
         with(host) {
+            // A replacement body may reference a newly-created shared morph buffer.
+            val previous = avatarSilhouetteOverlays[avatarLocalId]
+            if (previous != null && previous.morphTargetBuffer !== d.morphTargetBuffer) {
+                destroyAvatarSilhouetteOverlay(avatarLocalId)
+            }
             val existing = avatarSilhouetteOverlays[avatarLocalId]
             val _ = AvatarSilhouetteLifecycle.syncRevealOverlay(
                 faceCount = d.faces.size,
@@ -1559,10 +1564,17 @@ internal class WorldRendererMaterialTextureDelegate(
                     if (d.isGpuSkinned && d.boneCount > 0) {
                         b.skinning(d.boneCount)
                     }
+                    val morphBuffer = d.morphTargetBuffer
+                    if (morphBuffer != null) {
+                        b.morphing(morphBuffer)
+                    }
                     for ((primIndex, faceIndex) in visibleFaceIndices.withIndex()) {
                         val f = d.faces[faceIndex]
                         b.geometry(primIndex, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                         b.material(primIndex, customMi)
+                        if (morphBuffer != null) {
+                            b.morphing(0, primIndex, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null))
+                        }
                     }
                     b.boundingBox(Box(0f, 0f, 0f, 1.5f, 1.5f, 2.5f))
                         .priority(5)
@@ -1578,6 +1590,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         isGpuSkinned = d.isGpuSkinned,
                         boneCount = d.boneCount,
                         appliedHiddenMask = hiddenMaskSnapshot,
+                        morphTargetBuffer = morphBuffer,
                     )
                     syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId, d)
                 },
@@ -1588,6 +1601,19 @@ internal class WorldRendererMaterialTextureDelegate(
     fun syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId: Long, d: Drawn) {
         with(host) {
             val overlay = avatarSilhouetteOverlays[avatarLocalId] ?: return
+            if (overlay.morphTargetBuffer !== d.morphTargetBuffer) {
+                destroyAvatarSilhouetteOverlay(avatarLocalId)
+                forceSync = true
+                return
+            }
+            overlay.appliedVertexMorphRevision = AvatarSilhouetteLifecycle.syncOverlayMorphWeights(
+                hasMorphBuffer = overlay.morphTargetBuffer != null,
+                overlayMorphRevision = overlay.appliedVertexMorphRevision,
+                drawnMorphRevision = d.appliedVertexMorphRevision,
+                uploadWeights = {
+                    avatarRenderer.applyMorphWeightsToEntity(overlay.entity, d.appliedVertexMorphs, rm)
+                },
+            )
             overlay.appliedPoseRevision = AvatarSilhouetteLifecycle.syncOverlayTransformAndBones(
                 isGpuSkinned = overlay.isGpuSkinned,
                 boneCount = overlay.boneCount,
