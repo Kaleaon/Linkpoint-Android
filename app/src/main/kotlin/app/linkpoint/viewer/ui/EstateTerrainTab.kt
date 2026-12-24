@@ -61,6 +61,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -1159,6 +1160,7 @@ private fun TerrainSurfaceSwatch(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     ThemedCard(
         onClick = if (enabled || mode == TerrainSurfaceMode.PBR) onSelectOrEdit else null,
         borderColor = if (isSelected) cs.primary else cs.outlineVariant,
@@ -1208,7 +1210,7 @@ private fun TerrainSurfaceSwatch(
             if (enabled) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = cs.surfaceContainerLowest.copy(alpha = 0.85f),
+                    containerColor = cs.hudOverlaySurface(look),
                     borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                     contentPadding = PaddingValues(6.dp),
                     modifier = Modifier
@@ -1229,7 +1231,7 @@ private fun TerrainSurfaceSwatch(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(cs.surfaceContainerLowest.copy(alpha = 0.88f))
+                    .background(cs.hudOverlaySurface(look))
                     .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = 6.dp),
             ) {
                 Text(

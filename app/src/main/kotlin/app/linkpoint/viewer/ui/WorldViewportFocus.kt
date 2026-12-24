@@ -110,12 +110,14 @@ internal fun isHudReturnToViewportKey(event: androidx.compose.ui.input.key.KeyEv
 internal fun shouldEnableWorldSoftKeys(
     isActive: Boolean,
     isInPip: Boolean,
+    zenMode: Boolean = false,
     theaterCockpitActive: Boolean,
     anyOverlayOpen: Boolean,
     textInputFocused: Boolean,
     imeVisible: Boolean,
 ): Boolean = isActive &&
     !isInPip &&
+    !zenMode &&
     !theaterCockpitActive &&
     !anyOverlayOpen &&
     !textInputFocused &&
