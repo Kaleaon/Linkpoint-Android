@@ -311,7 +311,8 @@ jobs:
             --validate-baseline build/reports/benchmark_baseline_candidate.json \
             --require-commit \
             --require-run-provenance \
-            --check-suites-root .
+            --check-suites-root . \
+            --warn-on-spread
 
       - name: Upload candidate baseline and raw benchmark reports
         if: ${{ !cancelled() }}
