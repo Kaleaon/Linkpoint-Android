@@ -64,7 +64,7 @@ class BuildStudioAsyncAssetResolver(
     private val effectiveGridKeyProvider: () -> String = { GridCacheKey.DEFAULT },
     private val deviceTierProvider: () -> DeviceTier = { DeviceTier.STANDARD },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val mainDispatcher: CoroutineDispatcher? = null,
     private val materialParser: (ByteArray) -> GltfMaterial? = { bytes ->
         try {
             GltfMaterial.parseAsset(bytes)
@@ -110,10 +110,9 @@ class BuildStudioAsyncAssetResolver(
     private val attemptedSculpts = HashSet<UUID>()
 
     /** BoM/invisible sentinels (and NULL) name no material, mesh, or sculpt map. */
-    private fun isSentinelAssetId(assetId: UUID): Boolean =
-        assetId == FaceAppearance.NULL_ID ||
-            AvatarTextureSlots.isInvisibleTexture(assetId) ||
-            AvatarTextureSlots.isBomSentinel(assetId)
+    private fun isSentinelAssetId(assetId: UUID): Boolean = assetId == FaceAppearance.NULL_ID ||
+        AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        AvatarTextureSlots.isBomSentinel(assetId)
 
     /**
      * Pure in-memory lookup for a glTF PBR base material.
@@ -188,7 +187,8 @@ class BuildStudioAsyncAssetResolver(
      * Schedules background resolution on [scope] using [ioDispatcher] for any materials, meshes,
      * or sculpt maps referenced by [objects] that are not yet resident in memory.
      *
-     * Invokes [onResolved] on [mainDispatcher] when at least one asset finishes resolving.
+     * Invokes [onResolved] on [mainDispatcher] (defaulting to [Dispatchers.Main.immediate]) when
+     * at least one asset finishes resolving.
      */
     fun scheduleResolution(
         scope: CoroutineScope,
@@ -271,7 +271,7 @@ class BuildStudioAsyncAssetResolver(
                 sculptsResolved = sculptsResolved,
             )
             if (summary.anyResolved) {
-                withContext(mainDispatcher) {
+                withContext(mainDispatcher ?: Dispatchers.Main.immediate) {
                     onResolved(summary)
                 }
             }
