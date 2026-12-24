@@ -82,7 +82,8 @@ class MoreNavigationAndConsolidationTest {
     @Test
     fun settingsScreenUsesCompactAppearanceLauncherAndRemovesDuplicatedDeveloperToggles() {
         val moreSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsDiagnosticsPanel.kt")
         val pickerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt")
         val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
 
