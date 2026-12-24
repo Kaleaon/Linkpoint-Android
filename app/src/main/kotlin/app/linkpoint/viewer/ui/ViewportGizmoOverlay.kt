@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.MaterialTheme
@@ -281,7 +280,7 @@ internal fun ViewportGizmoOverlay(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.world_build_studio_grid_snap_off),
-                    icon = Icons.Filled.GridOn,
+                    icon = LinkpointIcons.World.GridNetwork,
                     checked = state.snapEnabled,
                     role = Role.Switch,
                     onClick = onSnapToggle,

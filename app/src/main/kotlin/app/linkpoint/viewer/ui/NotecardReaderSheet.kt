@@ -19,13 +19,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ContactPage
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.TravelExplore
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -127,8 +124,8 @@ internal object NotecardReaderLogic {
         10, 11 -> LinkpointIcons.Inventory.LslScript
         20 -> Icons.Filled.Animation
         21 -> Icons.Filled.RecordVoiceOver
-        56 -> Icons.Filled.WbSunny
-        57 -> Icons.Filled.Palette
+        56 -> LinkpointIcons.World.EnvironmentSun
+        57 -> LinkpointIcons.System.ThemeStudio
         else -> LinkpointIcons.Inventory.Object
     }
 
@@ -617,7 +614,7 @@ internal fun NotecardReaderBottomSheet(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("inventory_notecard_edit_button"),
                     ) {
-                        Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.social_info_edit))
                     }
