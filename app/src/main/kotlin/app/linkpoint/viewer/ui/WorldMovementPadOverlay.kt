@@ -58,7 +58,6 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -67,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.StateFlow
 
@@ -522,6 +522,7 @@ internal fun AlwaysRunToggleButton(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val stateTokens = rememberThemedControlStateTokens()
     val effectiveSize = buttonSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val runStateText = stringResource(
         when {
@@ -538,15 +539,15 @@ internal fun AlwaysRunToggleButton(
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = if (alwaysRun) cs.primaryContainer else cs.hudOverlaySurface(look),
                 contentColor = if (alwaysRun) cs.onPrimaryContainer else cs.onSurface,
-                disabledContainerColor = cs.hudDisabledOverlaySurface(look),
-                disabledContentColor = cs.onSurface.copy(alpha = 0.38f),
+                disabledContainerColor = stateTokens.hudDisabledContainerColor,
+                disabledContentColor = stateTokens.hudDisabledContentColor,
             ),
             modifier = Modifier
                 .size(effectiveSize)
                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
                 .themedBorder(
                     color = when {
-                        !enabled -> cs.outlineVariant.copy(alpha = if (look.hudOverlayBorderAlpha >= 1f) 1f else 0.35f)
+                        !enabled -> stateTokens.hudDisabledBorderColor
                         alwaysRun -> cs.hudOverlayBorderColor(look, cs.primary)
                         else -> cs.hudOverlayBorderColor(look)
                     },
