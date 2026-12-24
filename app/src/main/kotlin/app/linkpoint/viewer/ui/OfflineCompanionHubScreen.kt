@@ -332,6 +332,7 @@ internal fun OfflineCompanionHubScreen(
                         textureStore = host.studioLocalAssetStore,
                         host = host,
                         gridKey = buildStudioGridKey,
+                        accountScope = selectedAccount?.canonicalScope,
                     )
                 } else if (accountOptions.isEmpty() || selectedAccount == null) {
                     Box(
@@ -1273,6 +1274,7 @@ private fun OfflineOutfitsTab(
 
     val allOutfits = outfits.orEmpty()
     var selectedTag by remember(account.canonicalScope) { mutableStateOf<OutfitTag?>(null) }
+    var selectedColorArgb by remember(account.canonicalScope) { mutableStateOf<Int?>(null) }
     val availableTags = remember(allOutfits) {
         collectDistinctOutfitTags(allOutfits.map { it.tags })
     }
@@ -1280,13 +1282,14 @@ private fun OfflineOutfitsTab(
         selectedTag?.takeIf { sel -> availableTags.any { it.matchesTag(sel) } }
     }
     val pinnedCount = remember(allOutfits) { allOutfits.count { it.isPinned } }
-    val filteredOutfits = remember(allOutfits, searchQuery, pinnedOnly, fallbackTitle, effectiveSelectedTag) {
+    val filteredOutfits = remember(allOutfits, searchQuery, pinnedOnly, fallbackTitle, effectiveSelectedTag, selectedColorArgb) {
         OfflineCompanionHubLogic.filterOutfits(
             entries = allOutfits,
             query = searchQuery,
             pinnedOnly = pinnedOnly,
             fallbackTitle = fallbackTitle,
             selectedTag = effectiveSelectedTag,
+            targetColorArgb = selectedColorArgb,
         )
     }
 
@@ -1351,6 +1354,13 @@ private fun OfflineOutfitsTab(
             )
         }
 
+        OutfitColorSwatchFilterBar(
+            selectedColorArgb = selectedColorArgb,
+            onSelectColorArgb = { selectedColorArgb = it },
+            testTagPrefix = "offline_hub_outfits",
+            onMatchColorClick = null,
+        )
+
         OutfitTagFilterChipsRow(
             availableTags = availableTags,
             selectedTag = effectiveSelectedTag,
@@ -1394,6 +1404,7 @@ private fun OfflineOutfitsTab(
             filteredOutfits.isEmpty() -> {
                 val emptyTextRes = when {
                     allOutfits.isEmpty() -> R.string.offline_hub_outfits_empty
+                    selectedColorArgb != null -> R.string.outfits_color_filter_empty
                     searchQuery.isNotBlank() -> R.string.offline_hub_outfits_empty_search
                     pinnedOnly -> R.string.offline_hub_outfits_empty_pinned
                     else -> R.string.offline_hub_outfits_empty
@@ -1432,6 +1443,7 @@ private fun OfflineOutfitsTab(
                             entry = entry,
                             fallbackTitle = fallbackTitle,
                             thumbnailRevision = lookbookRefreshRevision,
+                            targetColorArgb = selectedColorArgb,
                             isQueuedForNextLogin = entry.folderId in queuedOutfitFolderIds,
                             onOpenDressingRoom = { selectedDressingRoomOutfit = entry },
                             onWearOnNextLogin = {
@@ -1514,6 +1526,7 @@ private fun OfflineOutfitCard(
     entry: OfflineOutfitEntry,
     fallbackTitle: String,
     thumbnailRevision: Int,
+    targetColorArgb: Int?,
     isQueuedForNextLogin: Boolean,
     onOpenDressingRoom: () -> Unit,
     onWearOnNextLogin: () -> Unit,
@@ -1640,6 +1653,11 @@ private fun OfflineOutfitCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                OutfitDominantPaletteRow(
+                    dominantColors = entry.dominantColors,
+                    targetColorArgb = targetColorArgb,
+                    modifier = Modifier.testTag("offline_hub_outfit_palette_${entry.folderId}"),
+                )
                 OutfitTagBadgesRow(
                     tags = entry.tags,
                     modifier = Modifier.testTag("offline_hub_outfit_tags_${entry.folderId}"),
