@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -37,7 +38,6 @@ import app.linkpoint.core.scene.MeshPhysicsDecompositionMode
 import app.linkpoint.core.scene.MeshPhysicsShapeMode
 import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.PendingInboundUpload
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -295,7 +295,7 @@ class MeshUploadStudioComposeRobolectricTest {
     }
 
     @Test
-    fun assetUploadScreenConstrainedImageEncodesAt256PxAndTrimsSingleAssetOnAggressiveTrim() {
+    fun assetUploadScreenConstrainedImageRetainsEncodedAssetAcrossMemoryTrims() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val sp = app.getSharedPreferences("asset_upload_constrained_trim_test", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
@@ -332,18 +332,15 @@ class MeshUploadStudioComposeRobolectricTest {
             }
             val _ = composeRule.onNodeWithText("256×256", substring = true).performScrollTo().assertIsDisplayed()
 
-            // Normal trim preserves staged asset without showing aggressive-eviction notice
-            val trimmedNotice = app.getString(R.string.commerce_upload_notice_memory_trimmed)
-            host.trimMemory(MemoryTrimTier.NORMAL)
-            composeRule.waitForIdle()
-            composeRule.onNodeWithText(trimmedNotice).assertDoesNotExist()
-
-            // Aggressive trim clears idle single-asset buffers and shows localized memory-trimmed notice
-            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithText(trimmedNotice).fetchSemanticsNodes().isNotEmpty()
+            // Both trim levels must leave the staged single asset and preview intact.
+            for (tier in listOf(MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE)) {
+                host.trimMemory(tier)
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("upload_status_notice")
+                    .performScrollTo()
+                    .assertTextContains("256×256", substring = true)
+                    .assertIsDisplayed()
             }
-            val _ = composeRule.onNodeWithText(trimmedNotice).performScrollTo().assertIsDisplayed()
         } finally {
             val _ = tempDir.deleteRecursively()
         }

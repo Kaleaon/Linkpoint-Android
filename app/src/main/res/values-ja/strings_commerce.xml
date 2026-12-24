@@ -256,7 +256,6 @@
     <string name="commerce_linden_payment_modal_confirm_upload_l">アップロード確認 (L$ %1$s)</string>
     <string name="commerce_linden_payment_modal_current_balance">現在のバランス</string>
     <string name="commerce_linden_payment_modal_custom_l_amount">注文 L$ 数量</string>
-    <string name="commerce_linden_payment_modal_enter_positive_l_integer">正のL$整数を入力してください</string>
     <string name="commerce_linden_payment_modal_exact_amount">正確な金額</string>
     <string name="commerce_linden_payment_modal_note">メモ</string>
     <string name="commerce_linden_payment_modal_object">オブジェクト</string>
@@ -448,7 +447,6 @@
     <string name="commerce_upload_mesh_tab_lod">詳細度</string>
     <string name="commerce_upload_mesh_tab_options">オプション</string>
     <string name="commerce_upload_mesh_tab_physics">物理</string>
-    <string name="commerce_upload_multi_lod_physics_hull">マルチLODと物理ハル</string>
     <string name="commerce_upload_notecard_preflight_title">ノートカード事前チェック</string>
     <string name="commerce_upload_notice_cancelled">アップロードをキャンセルしました（L$は課金されていません）。</string>
     <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + マルチLOD LLMesh (%2$s) を %3$d ms で変換しました。</string>
@@ -457,7 +455,6 @@
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s をクリップボードにコピーしました。</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH → SL .anim v1.0 へエンコードしました（%1$s、優先度 %2$d）。</string>
     <string name="commerce_upload_notice_encoded_j2c">JPEG2000 .j2c へエンコードしました（%1$d×%2$d、%3$s）。</string>
-    <string name="commerce_upload_notice_memory_trimmed">メモリを解放するため準備中のアセットをクリアしました。続行するにはファイルをもう一度選択してください。</string>
     <string name="commerce_upload_notice_ogg_ready">Ogg Vorbis 音声の準備ができました (%1$s)。</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="other">マルチLOD LLMeshをパッケージ化しました（高LOD %1$d三角、物理ハル %2$d頂点）。</item>
@@ -495,15 +492,10 @@
     <string name="commerce_upload_stat_geometry">ジオメトリ</string>
     <string name="commerce_upload_stat_gltf_binary">glTF 2.0 バイナリ (.glb)</string>
     <string name="commerce_upload_stat_grid_llmesh_payload">グリッド LLMesh ペイロード</string>
-    <string name="commerce_upload_stat_high_lod">高 LOD</string>
     <string name="commerce_upload_stat_lines_characters">行数 / 文字数</string>
-    <string name="commerce_upload_stat_low_lod">低 LOD</string>
-    <string name="commerce_upload_stat_lowest_lod">最低 LOD</string>
-    <string name="commerce_upload_stat_medium_lod">中 LOD</string>
     <string name="commerce_upload_stat_metallic_roughness">メタリック / ラフネス</string>
     <string name="commerce_upload_stat_ogg_vorbis_output">Ogg Vorbis 出力</string>
     <string name="commerce_upload_stat_payload_size">ペイロードサイズ</string>
-    <string name="commerce_upload_stat_physics_hull">物理ハル</string>
     <string name="commerce_upload_stat_priority">優先度</string>
     <string name="commerce_upload_stat_skeleton_joints">スケルトン関節数</string>
     <string name="commerce_upload_stat_source_axis_unit">ソース軸 / 単位</string>

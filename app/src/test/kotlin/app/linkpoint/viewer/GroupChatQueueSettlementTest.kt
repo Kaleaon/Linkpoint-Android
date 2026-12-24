@@ -25,6 +25,7 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.tools.LslClientBridgeController
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -71,6 +72,7 @@ class GroupChatQueueSettlementTest {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 100 }
         val imsReceived = CopyOnWriteArrayList<Incoming.InstantMessage>()
         val localChatsReceived = CopyOnWriteArrayList<String>()
+        val nonLocalChatsReceived = CopyOnWriteArrayList<Pair<Int, String>>()
 
         @Volatile private var running = true
 
@@ -126,7 +128,15 @@ class GroupChatQueueSettlementTest {
                         val _ = r.uuid() // AgentID
                         val _ = r.uuid() // SessionID
                         val message = r.str2()
-                        localChatsReceived += message
+                        val _ = r.u8() // ChatType
+                        val channel = r.s32()
+                        // ChatFromViewer also carries script-channel commands such as
+                        // the LSL bridge handshake; those are not public local chat.
+                        if (channel == 0) {
+                            localChatsReceived += message
+                        } else {
+                            nonLocalChatsReceived += channel to message
+                        }
                         activitySignal.signal()
                     }
 
@@ -990,6 +1000,16 @@ class GroupChatQueueSettlementTest {
             assertEquals(ConnectionState.CONNECTED, host.session.state.value)
             assertEquals(null, host.session.region.value?.name)
 
+            // Default-enabled LSL bridge auto-connects independently on CONNECTED.
+            // Verify that the wire fixture sees its actual negative-channel probe
+            // without mistaking it for public queued chat.
+            val bridgeChannel = LslClientBridgeController.deriveBridgeChannel(sim.agent)
+            activitySignal.awaitCondition(timeoutMs = 5_000L, what = "negative-channel LSL bridge probe") {
+                sim.nonLocalChatsReceived.any { (channel, message) ->
+                    channel == bridgeChannel && message.endsWith("|lslBridgeVersion")
+                }
+            }
+
             // PrivateIm flushes immediately on CONNECTED while region-tagged LocalChat stays PENDING.
             activitySignal.awaitCondition(timeoutMs = 5_000L, what = "private IM flush before RegionHandshake") {
                 sim.imsReceived.any { it.dialog == ImDialog.MESSAGE_FROM_AGENT && it.message == "IM immediate" }
@@ -1072,6 +1092,16 @@ class GroupChatQueueSettlementTest {
             host.session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
             assertEquals(ConnectionState.CONNECTED, host.session.state.value)
             assertEquals(null, host.session.region.value?.name)
+
+            // Default-enabled LSL bridge auto-connects independently on CONNECTED.
+            // Verify that the wire fixture sees its actual negative-channel probe
+            // without mistaking it for public queued chat.
+            val bridgeChannel = LslClientBridgeController.deriveBridgeChannel(sim.agent)
+            activitySignal.awaitCondition(timeoutMs = 5_000L, what = "negative-channel LSL bridge probe") {
+                sim.nonLocalChatsReceived.any { (channel, message) ->
+                    channel == bridgeChannel && message.endsWith("|lslBridgeVersion")
+                }
+            }
 
             activitySignal.awaitCondition(timeoutMs = 5_000L, what = "private IM flush before mismatched RegionHandshake") {
                 sim.imsReceived.any { it.dialog == ImDialog.MESSAGE_FROM_AGENT && it.message == "IM still delivers on redirect" }
