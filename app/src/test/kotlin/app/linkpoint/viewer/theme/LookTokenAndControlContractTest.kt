@@ -4316,7 +4316,9 @@ class LookTokenAndControlContractTest {
                         assertEquals(RectangleShape, chrome.actionButtonShape)
                         assertTrue(chrome.actionButtonUseBevel)
                     } else {
-                        val expectedLetterSpacingEm = if (pack.headerLetterSpacing <= 0f) {
+                        val expectedLetterSpacingEm = if (
+                            chrome.headerStyle == DesktopHeaderStyle.EDITORIAL || pack.headerLetterSpacing <= 0f
+                        ) {
                             0.0f
                         } else {
                             (pack.headerLetterSpacing / 10f).coerceAtMost(0.14f)
@@ -4564,6 +4566,7 @@ class LookTokenAndControlContractTest {
         assertEquals(3.dp, pressDa.cameraHud.panelRadius)
         assertEquals(2.dp, pressDa.cameraHud.buttonRadius)
         assertFalse("PRESS desktopAdaptation must disable sweep elbow bar", pressDa.sweep.showElbowBar)
+        assertEquals("PRESS headerLetterSpacing must stay intact for display labels", 0.4f, pressPack.headerLetterSpacing, 0.0001f)
         assertTrue("LayoutPacks.ALL must expose overridden PRESS", pressPack in LayoutPacks.ALL)
 
         for (palette in Palettes.ALL) {
@@ -4605,15 +4608,32 @@ class LookTokenAndControlContractTest {
                         assertEquals("$tag panelRadius", 3.dp, chrome.panelRadius)
                         assertEquals("$tag controlRadius", 2.dp, chrome.controlRadius)
                         assertEquals("$tag borderWidth", 1.dp, chrome.borderWidth)
+                        assertEquals("$tag titleBarHeight", 26.dp, chrome.titleBarHeight)
+                        assertEquals("$tag editorial titleLetterSpacingEm", 0f, chrome.titleLetterSpacingEm, 0.0001f)
                         val expectedShape = RoundedCornerShape(if (isShaded) 2.25.dp else 3.dp)
                         assertEquals("$tag quiet rounded shape", expectedShape, chrome.shape)
                         assertEquals("$tag actionButtonShape", RoundedCornerShape(2.dp), chrome.actionButtonShape)
 
+                        val opaqueTitleBarBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
                         assertMinContrast(
                             "$tag titleBarForeground on titleBarBackground",
                             chrome.titleBarForeground,
-                            chrome.titleBarBackground,
+                            opaqueTitleBarBg,
                             ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertEquals("$tag primary editorial rule must be opaque", 1f, chrome.headerAccentRuleColor.alpha, 0.0001f)
+                        assertMinContrast(
+                            "$tag primary editorial rule on titleBarBackground",
+                            chrome.headerAccentRuleColor,
+                            opaqueTitleBarBg,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertEquals("$tag secondary editorial rule must be opaque", 1f, chrome.headerSecondaryRuleColor.alpha, 0.0001f)
+                        assertMinContrast(
+                            "$tag secondary editorial rule on titleBarBackground",
+                            chrome.headerSecondaryRuleColor,
+                            opaqueTitleBarBg,
+                            ColorContrast.WCAG_AA_CHROME,
                         )
                         val borderColor = (chrome.border?.brush as? SolidColor)?.value
                         assertNotNull("$tag border must be present", borderColor)

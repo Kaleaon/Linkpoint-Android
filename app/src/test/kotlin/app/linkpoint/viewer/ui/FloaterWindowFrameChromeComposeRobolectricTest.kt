@@ -21,6 +21,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -37,9 +38,12 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import app.linkpoint.viewer.layout.LpRect
@@ -55,6 +59,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
@@ -1138,6 +1143,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         var isFocused by mutableStateOf(true)
         var isShaded by mutableStateOf(false)
         var capturedChrome: ResolvedFloaterChrome? = null
+        var capturedLook: ResolvedLook? = null
         var shadeClicks = 0
         var minimiseClicks = 0
         var closeClicks = 0
@@ -1147,6 +1153,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 palette = Palettes.byKey("material_design_dark"),
                 layout = LayoutPacks.PRESS,
             ) {
+                capturedLook = LocalLinkpointLook.current
                 capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
                     isActive = isFocused,
                     isShaded = isShaded,
@@ -1177,7 +1184,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
 
         val actionTags = listOf("floater_shade_press_notes", "floater_minimise_press_notes", "floater_close_press_notes")
 
-        fun assertPressEditorialInvariants(chrome: ResolvedFloaterChrome, shaded: Boolean) {
+        fun assertPressEditorialInvariants(chrome: ResolvedFloaterChrome, look: ResolvedLook, shaded: Boolean) {
             assertEquals(DesktopHeaderStyle.EDITORIAL, chrome.headerStyle)
             assertEquals(DesktopCornerStyle.QUIET, chrome.cornerStyle)
             assertFalse(chrome.isSweepDesk)
@@ -1187,12 +1194,40 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             assertEquals(3.dp, chrome.panelRadius)
             assertEquals(2.dp, chrome.controlRadius)
             assertEquals(1.dp, chrome.borderWidth)
+            assertEquals(26.dp, chrome.titleBarHeight)
+            assertEquals(0f, chrome.titleLetterSpacingEm, 0.0001f)
             assertEquals(RoundedCornerShape(if (shaded) 2.25.dp else 3.dp), chrome.shape)
             assertEquals(RoundedCornerShape(2.dp), chrome.actionButtonShape)
             assertNotNull(chrome.border)
+            val opaqueTitleBarBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+            assertEquals(1f, chrome.headerAccentRuleColor.alpha, 0.0001f)
+            assertTrue(
+                "Primary editorial rule must meet WCAG AA Chrome (>= 3.0:1)",
+                ColorContrast.contrastRatio(chrome.headerAccentRuleColor, opaqueTitleBarBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertEquals(1f, chrome.headerSecondaryRuleColor.alpha, 0.0001f)
+            assertTrue(
+                "Secondary editorial rule must meet WCAG AA Chrome (>= 3.0:1)",
+                ColorContrast.contrastRatio(chrome.headerSecondaryRuleColor, opaqueTitleBarBg) >= ColorContrast.WCAG_AA_CHROME,
+            )
             composeRule.onNodeWithTag("floater_elbow_badge_press_notes").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("desktop_floater_press_notes").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("floater_titlebar_press_notes").assertIsDisplayed()
+            val titlebarNode = composeRule.onNodeWithTag("floater_titlebar_press_notes").assertIsDisplayed()
+            val titleNode = composeRule.onNodeWithTag("floater_title_press_notes").assertIsDisplayed()
+            val layoutResults = mutableListOf<TextLayoutResult>()
+            val getLayoutAction = titleNode.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            assertTrue("Expected GetTextLayoutResult on floater title", getLayoutAction.action?.invoke(layoutResults) == true)
+            val titleLayout = layoutResults.single()
+            assertEquals(look.bodyFontFamily, titleLayout.layoutInput.style.fontFamily)
+            assertEquals(FontWeight.SemiBold, titleLayout.layoutInput.style.fontWeight)
+            assertEquals((-0.25f).sp, titleLayout.layoutInput.style.letterSpacing)
+            assertFalse("Press editorial floater title must not clip or overflow", titleLayout.hasVisualOverflow)
+            val titleBounds = titleNode.getUnclippedBoundsInRoot()
+            val titlebarBounds = titlebarNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Press editorial floater title (${titleBounds.height}) must fit inside titlebar (${titlebarBounds.height})",
+                titleBounds.height <= titlebarBounds.height,
+            )
             for (tag in actionTags) {
                 val _ = composeRule.onNodeWithTag(tag)
                     .assertIsDisplayed()
@@ -1200,14 +1235,15 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             }
         }
 
+        val resolvedLook = requireNotNull(capturedLook)
         // State 1: Active + Expanded
-        assertPressEditorialInvariants(requireNotNull(capturedChrome), shaded = false)
+        assertPressEditorialInvariants(requireNotNull(capturedChrome), resolvedLook, shaded = false)
         val _ = composeRule.onNodeWithTag("floater_body_press_notes").assertIsDisplayed()
 
         // State 2: Inactive + Expanded
         composeRule.runOnIdle { isFocused = false }
         composeRule.waitForIdle()
-        assertPressEditorialInvariants(requireNotNull(capturedChrome), shaded = false)
+        assertPressEditorialInvariants(requireNotNull(capturedChrome), resolvedLook, shaded = false)
         val _ = composeRule.onNodeWithTag("floater_body_press_notes").assertIsDisplayed()
 
         // State 3: Active + Shaded
@@ -1217,7 +1253,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val activeShaded = requireNotNull(capturedChrome)
-        assertPressEditorialInvariants(activeShaded, shaded = true)
+        assertPressEditorialInvariants(activeShaded, resolvedLook, shaded = true)
         composeRule.onNodeWithTag("floater_body_press_notes").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_press_notes")
             .assertHeightIsEqualTo(activeShaded.titleBarHeight)
@@ -1226,7 +1262,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.runOnIdle { isFocused = false }
         composeRule.waitForIdle()
         val inactiveShaded = requireNotNull(capturedChrome)
-        assertPressEditorialInvariants(inactiveShaded, shaded = true)
+        assertPressEditorialInvariants(inactiveShaded, resolvedLook, shaded = true)
         composeRule.onNodeWithTag("floater_body_press_notes").assertDoesNotExist()
 
         // Interactive caption controls remain wired in shaded state

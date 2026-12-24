@@ -617,6 +617,7 @@ data class ResolvedFloaterChrome(
     val titleBarPadding: PaddingValues,
     val titleLetterSpacingEm: Float,
     val headerAccentRuleColor: Color = Color.Transparent,
+    val headerSecondaryRuleColor: Color = headerAccentRuleColor,
     val useMonospaceTitle: Boolean = false,
     val showElbowBar: Boolean = false,
     val elbowWidth: Dp = 30.dp,
@@ -844,6 +845,7 @@ data class ResolvedLook(
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
     val segmentedDividerAlpha: Float = 0.45f,
+    val bodyFontFamily: FontFamily = FontFamily.Default,
     val monoFontFamily: FontFamily,
     val measure: Dp?,
     // Palette-level visual effects resolved from PaletteDef.effects (palette-schema.v2.json)
@@ -2837,6 +2839,11 @@ object LookResolver {
             bg = opaqueTitleBarBackground,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
+        val headerSecondaryRuleColor: Color = ColorContrast.ensureMinContrast(
+            fg = colorScheme.outlineVariant,
+            bg = opaqueTitleBarBackground,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
         val useMonospaceTitle = headerStyle == DesktopHeaderStyle.TERMINAL_BAR
 
         val titleBarGap = when {
@@ -2851,6 +2858,7 @@ object LookResolver {
             else -> PaddingValues(start = 9.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)
         }
         val titleLetterSpacingEm = when {
+            headerStyle == DesktopHeaderStyle.EDITORIAL -> 0.0f
             isTitlebarChrome -> 0.04f
             layout.headerLetterSpacing <= 0f -> 0.0f
             else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
@@ -2964,6 +2972,7 @@ object LookResolver {
             titleBarPadding = titleBarPadding,
             titleLetterSpacingEm = titleLetterSpacingEm,
             headerAccentRuleColor = headerAccentRuleColor,
+            headerSecondaryRuleColor = headerSecondaryRuleColor,
             useMonospaceTitle = useMonospaceTitle,
             showElbowBar = showElbowBar,
             elbowWidth = sweep.elbowWidth,
@@ -3988,6 +3997,7 @@ object LookResolver {
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,
             segmentedDividerAlpha = segmentedDividerAlphaFor(layout),
+            bodyFontFamily = layout.bodyFontFamily,
             monoFontFamily = layout.monoFontFamily,
             measure = look.measure,
             paletteBlurEnabled = paletteBlurEnabled,

@@ -4129,7 +4129,22 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(11.sp, resolvedMenuBar.fontSize)
         assertEquals(0.18f, resolvedMenuBar.letterSpacingEm, 0.0001f)
 
-        // Non-sharp or non-BOX/BEVEL/RULE/CHAMFER layouts retain CircleShape
+        val pressCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.PRESS)
+        val pressExtra = buildLinkpointExtraColors(decoPalette, LayoutPacks.PRESS, pressCs)
+        val pressLook = LookResolver.resolve(
+            LayoutPacks.PRESS,
+            pressCs,
+            pressExtra,
+            decoPalette.effects,
+            decoPalette.desktopAdaptation,
+        )
+        assertEquals(
+            "Press (CardStyle.QUIET + CornerProfile.SHARP) must use RoundedCornerShape(2.dp) focus indicator",
+            RoundedCornerShape(2.dp),
+            resolveDesktopTaskbarFocusIndicatorShape(pressLook),
+        )
+
+        // Non-sharp or non-BOX/BEVEL/RULE/QUIET/CHAMFER layouts retain CircleShape
         val nonSharpOrNonRulePacks = listOf(
             LayoutPacks.POLISHED,
             LayoutPacks.PIP_BOY,
