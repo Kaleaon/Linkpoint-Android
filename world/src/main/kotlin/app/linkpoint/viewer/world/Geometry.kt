@@ -1612,31 +1612,45 @@ object Geometry {
      * Re-upload morphed bind-pose vertex positions and tangent frames into stream 0 of a
      * consolidated multi-face [VertexBuffer] (such as a dedicated GPU-skinned system avatar body)
      * without touching skin weights (stream 1) or the index buffer.
+     *
+     * When [ownedFaces] is provided, only indices where `ownedFaces[i]` is `true` are validated
+     * against their shared dedicated [VertexBuffer] and packed into stream 0, leaving shared
+     * unmorphed faces (`FACE_UPPER`, `FACE_LOWER`) untouched.
      */
     fun updateConsolidatedVertices(
         engine: Engine,
         gpuFaces: List<GpuFace>,
         faces: List<MeshFace>,
         stagingPool: NativeBufferPool? = null,
+        ownedFaces: BooleanArray? = null,
     ): Boolean {
         if (gpuFaces.isEmpty() || gpuFaces.size != faces.size) return false
-        val sharedVb = gpuFaces[0].vb
+        var sharedVb: VertexBuffer? = null
         var totalVertices = 0
         for (i in faces.indices) {
+            if (ownedFaces != null && (i >= ownedFaces.size || !ownedFaces[i])) continue
             val gf = gpuFaces[i]
             val f = faces[i]
-            if (gf.vb !== sharedVb || f.vertexCount != gf.vertexCount || f.vertexCount <= 0) return false
+            if (sharedVb == null) {
+                sharedVb = gf.vb
+            } else if (gf.vb !== sharedVb) {
+                return false
+            }
+            if (f.vertexCount != gf.vertexCount || f.vertexCount <= 0) return false
             totalVertices += f.vertexCount
         }
+        val targetVb = sharedVb ?: return false
+        if (totalVertices <= 0) return false
         val pool = stagingPool ?: defaultScratchPool
         val vertexBytes = totalVertices * STRIDE
         val vertexSlab = pool.acquire(vertexBytes)
         return try {
             for (i in faces.indices) {
+                if (ownedFaces != null && (i >= ownedFaces.size || !ownedFaces[i])) continue
                 val _ = packFaceVerticesInto(faces[i], vertexSlab)
             }
             vertexSlab.flip()
-            submitVertexBuffer(engine, sharedVb, 0, vertexSlab, vertexBytes, pool)
+            submitVertexBuffer(engine, targetVb, 0, vertexSlab, vertexBytes, pool)
             true
         } catch (t: Throwable) {
             pool.release(vertexSlab)

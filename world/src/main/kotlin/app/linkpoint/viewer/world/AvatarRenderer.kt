@@ -135,6 +135,8 @@ internal class AvatarRenderer(
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+        maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
+        avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -158,6 +160,8 @@ internal class AvatarRenderer(
         maxNonImpostorAvatars = maxNonImpostorAvatars,
         maxActiveWorldAnimesh = maxActiveWorldAnimesh,
         exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
+        maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
+        avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
     )
 
     fun updatePoses(
@@ -184,6 +188,8 @@ internal class AvatarRenderer(
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+        maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
+        avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -208,7 +214,11 @@ internal class AvatarRenderer(
         maxNonImpostorAvatars = maxNonImpostorAvatars,
         maxActiveWorldAnimesh = maxActiveWorldAnimesh,
         exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
+        maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
+        avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
     )
+
+    fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)
 
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? = coordinator.stateFor(avatarLocalId)
     fun poseFor(avatarLocalId: Long): AvatarPose? = coordinator.poseFor(avatarLocalId)
@@ -268,11 +278,29 @@ internal class AvatarRenderer(
     fun buildAvatarBodyFaces(avatarLocalId: Long, fallbackScaleZ: Float): List<GpuFace> {
         val st = coordinator.stateFor(avatarLocalId)
         val pose = st?.pose ?: AvatarRig.computePose(fallbackScaleZ)
-        val vertexMorphs = st?.shapeMorph?.vertexMorphs ?: ClassicVertexMorphWeights.NEUTRAL
+        val vertexMorphs = st?.effectiveVertexMorphs ?: ClassicVertexMorphWeights.NEUTRAL
         return if (sharedPool != null) {
             AvatarBodyMesh.skinFor(pose, vertexMorphs).map { Geometry.upload(engine, it, sharedPool.geometryScratchPool) }
         } else {
             AvatarBodyMesh.skinFor(pose, vertexMorphs).map { Geometry.upload(engine, it) }
+        }
+    }
+
+    /**
+     * Upload ONLY the morphable bind-pose system avatar faces (`FACE_HEAD_LOWER`, `FACE_HEAD_UPPER`,
+     * `FACE_EYES`) into a dedicated consolidated Filament [VertexBuffer]/[IndexBuffer] so unmorphed
+     * `FACE_UPPER` and `FACE_LOWER` buffers can be shared from `riggedMeshCache`.
+     */
+    fun buildDedicatedMorphableAvatarBodyFaces(
+        compacted: MeshSkinner.CompactedRiggedMesh = AvatarBodyMesh.COMPACTED_MESH,
+    ): List<GpuFace> {
+        val maxIdx = (compacted.boneCount - 1).coerceIn(0, SharedBoneStagingBuffer.MAX_GPU_BONES)
+        val morphableFaces = compacted.faces.filter { AvatarBodyMesh.isMorphableFaceIndex(it.faceIndex) }
+        if (morphableFaces.isEmpty()) return emptyList()
+        return if (sharedPool != null) {
+            Geometry.uploadConsolidatedRigged(engine, morphableFaces, maxIdx, sharedPool.geometryScratchPool)
+        } else {
+            Geometry.uploadConsolidatedRigged(engine, morphableFaces, maxIdx)
         }
     }
 
@@ -867,7 +895,7 @@ internal class AvatarRenderer(
         syncFilamentAvatarBodyState(
             state = st,
             isGpuSkinned = drawn.isGpuSkinned,
-            ownsFaces = drawn.ownsFaces,
+            ownsFaces = drawn.hasOwnedFaces,
             faceCount = drawn.faces.size,
             appliedPoseRevision = drawn.appliedPoseRevision,
             appliedVertexMorphRevision = drawn.appliedVertexMorphRevision,
@@ -877,6 +905,7 @@ internal class AvatarRenderer(
                     drawn.faces,
                     morphedFaces,
                     sharedPool?.geometryScratchPool,
+                    ownedFaces = drawn.ownedFaces,
                 )
             },
             uploadGpuBonePalette = { pose ->
@@ -1158,7 +1187,7 @@ internal inline fun syncFilamentAvatarBodyState(
         val nextMorphWeights = if (morphChanged && !ownsFaces) {
             ClassicVertexMorphWeights.NEUTRAL
         } else {
-            state.shapeMorph.vertexMorphs
+            state.effectiveVertexMorphs
         }
         onApplied(state.poseRevision, nextMorphRev, nextMorphWeights)
         return
@@ -1167,5 +1196,5 @@ internal inline fun syncFilamentAvatarBodyState(
     val compacted = state.cachedBodyCompactedMesh
     if (compacted.faces.size != faceCount) return
     skinCpuBody(compacted, state.pose)
-    onApplied(state.poseRevision, state.vertexMorphRevision, state.shapeMorph.vertexMorphs)
+    onApplied(state.poseRevision, state.vertexMorphRevision, state.effectiveVertexMorphs)
 }

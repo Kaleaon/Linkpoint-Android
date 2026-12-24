@@ -38,6 +38,7 @@ class SharedAvatarPoseCoordinator(
         var cachedBodyMorphWeights: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL,
         var cachedBodyCompactedMesh: MeshSkinner.CompactedRiggedMesh = AvatarBodyMesh.COMPACTED_MESH,
         var vertexMorphRevision: Long = 0L,
+        var vertexMorphEligible: Boolean = false,
         var complexity: AvatarComplexityReport? = null,
         var jellyDolled: Boolean = false,
         var baseJellyDolled: Boolean = false,
@@ -66,7 +67,11 @@ class SharedAvatarPoseCoordinator(
         var cachedIsSelf: Boolean = false,
         var lastCollisionPlane: Vec4? = null,
         var lastAvatarRot: Quat = Quat.IDENTITY,
-    )
+    ) {
+        /** Active vertex morph weights applied to [cachedBodyCompactedMesh] after tier and visibility gating. */
+        val effectiveVertexMorphs: ClassicVertexMorphWeights
+            get() = if (vertexMorphEligible) cachedBodyMorphWeights else ClassicVertexMorphWeights.NEUTRAL
+    }
 
     /**
      * Rigged skin candidate paired with its deterministic sort key `(attachmentPoint, fullId ?: localId)`
@@ -131,9 +136,35 @@ class SharedAvatarPoseCoordinator(
     private val seen = HashSet<Long>()
     private val seenAnimesh = HashSet<Long>()
     private val crowdDemotedAvatarIds = HashSet<Long>()
+    private val morphCapDemotedAvatarIds = HashSet<Long>()
     private val crowdFrozenAnimeshIds = HashSet<Long>()
     private val avatarRankScratch = ArrayList<CrowdRankEntry>()
+    private val morphRankScratch = ArrayList<CrowdRankEntry>()
     private val animeshRankScratch = ArrayList<CrowdRankEntry>()
+
+    /** Number of non-neutral [AvatarBodyMesh.compactedMeshFor] rebuilds performed by this coordinator. */
+    internal var bodyMorphRebuildCount: Long = 0L
+        private set
+
+    /**
+     * Downgrade a non-self remote avatar's cached compacted body mesh back to [AvatarBodyMesh.COMPACTED_MESH]
+     * during memory trim so dedicated morph buffers can be reclaimed without losing its decoded
+     * [AvatarState.shapeMorph] for smooth restoration once memory pressure clears.
+     */
+    fun resetRemoteVertexMorphToNeutral(localId: Long): Boolean {
+        val st = states[localId] ?: return false
+        if (st.cachedIsSelf) return false
+        val hadMorphedMesh = st.cachedBodyCompactedMesh !== AvatarBodyMesh.COMPACTED_MESH ||
+            !st.cachedBodyMorphWeights.isNeutral ||
+            st.vertexMorphEligible
+        st.cachedBodyMorphWeights = ClassicVertexMorphWeights.NEUTRAL
+        st.cachedBodyCompactedMesh = AvatarBodyMesh.COMPACTED_MESH
+        st.vertexMorphEligible = false
+        if (hadMorphedMesh) {
+            st.vertexMorphRevision++
+        }
+        return hadMorphedMesh
+    }
     private val resolveAnim: (UUID) -> KeyframeAnim? = { id ->
         val fetcher = animFetcher
         if (fetcher != null) {
@@ -455,6 +486,8 @@ class SharedAvatarPoseCoordinator(
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+        maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
+        avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -488,6 +521,17 @@ class SharedAvatarPoseCoordinator(
             cameraPos = cameraPos,
             maxNonImpostorAvatars = maxNonImpostorAvatars,
         )
+        resolveMorphCapDemotedAvatars(
+            avatars = avatarObjects,
+            scene = scene,
+            nowNanos = nowNanos,
+            ownAvatarId = ownAvatarId,
+            cameraPos = cameraPos,
+            frustumCuller = frustumCuller,
+            maxSkinDistanceMeters = maxSkinDistanceMeters,
+            maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
+            avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
+        )
         for (o in avatarObjects) {
             seen += o.localId
             processAvatar(
@@ -514,6 +558,8 @@ class SharedAvatarPoseCoordinator(
                 exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
                 faceCountLookup = faceCountLookup,
                 crowdCapDemoted = o.localId in crowdDemotedAvatarIds,
+                morphCapDemoted = o.localId in morphCapDemotedAvatarIds,
+                avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
             )
         }
 
@@ -571,6 +617,8 @@ class SharedAvatarPoseCoordinator(
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+        maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
+        avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -584,6 +632,17 @@ class SharedAvatarPoseCoordinator(
             ownAvatarId = ownAvatarId,
             cameraPos = cameraPos,
             maxNonImpostorAvatars = maxNonImpostorAvatars,
+        )
+        resolveMorphCapDemotedAvatars(
+            avatars = avatarObjects,
+            scene = scene,
+            nowNanos = nowNanos,
+            ownAvatarId = ownAvatarId,
+            cameraPos = cameraPos,
+            frustumCuller = frustumCuller,
+            maxSkinDistanceMeters = maxSkinDistanceMeters,
+            maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
+            avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
         )
         for (av in avatarObjects) {
             seen += av.localId
@@ -611,6 +670,8 @@ class SharedAvatarPoseCoordinator(
                 exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
                 faceCountLookup = faceCountLookup,
                 crowdCapDemoted = av.localId in crowdDemotedAvatarIds,
+                morphCapDemoted = av.localId in morphCapDemotedAvatarIds,
+                avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
             )
         }
 
@@ -728,6 +789,100 @@ class SharedAvatarPoseCoordinator(
         avatarRankScratch.sortWith(CROWD_RANK_COMPARATOR)
         for (i in maxNonImpostorAvatars until avatarRankScratch.size) {
             crowdDemotedAvatarIds += avatarRankScratch[i].localId
+        }
+    }
+
+    private fun resolveMorphCapDemotedAvatars(
+        avatars: List<SimObject>,
+        scene: SceneStore,
+        nowNanos: Long,
+        ownAvatarId: UUID?,
+        cameraPos: Vec3?,
+        frustumCuller: FrustumCuller?,
+        maxSkinDistanceMeters: Float,
+        maxMorphedRemoteAvatars: Int,
+        avatarMorphMaxDistanceMeters: Float,
+    ) {
+        morphCapDemotedAvatarIds.clear()
+        if (maxMorphedRemoteAvatars < 0 ||
+            maxMorphedRemoteAvatars == RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS
+        ) {
+            return
+        }
+        if (maxMorphedRemoteAvatars == 0) {
+            for (av in avatars) {
+                val isSelf = ownAvatarId != null && av.fullId == ownAvatarId
+                if (!isSelf) {
+                    morphCapDemotedAvatarIds += av.localId
+                }
+            }
+            return
+        }
+
+        morphRankScratch.clear()
+        val guard = griefGuard
+        val maxSkinDistSq = maxSkinDistanceMeters * maxSkinDistanceMeters
+        for (av in avatars) {
+            val isSelf = ownAvatarId != null && av.fullId == ownAvatarId
+            if (isSelf) continue
+            if (forceJellyDollNonSelf) continue
+            if (av.localId in crowdDemotedAvatarIds) continue
+            val override = av.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
+            val alreadyQuarantined = av.fullId != null && guard?.isAvatarQuarantined(av.fullId) == true
+            if (alreadyQuarantined || override == AvatarRenderOverride.ALWAYS_JELLYDOLL) continue
+            val existing = states[av.localId]
+            if (existing?.jellyDolled == true || existing?.baseJellyDolled == true) continue
+
+            val pos = scene.interpolatedWorldTransform(av, nowNanos)?.first ?: av.position
+            if (frustumCuller != null) {
+                val avatarRadius = (av.scale.z.coerceIn(0.8f, 4.0f) * 1.25f).coerceAtLeast(1.8f)
+                if (!frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, avatarRadius)) continue
+            }
+            val camDistSq = distanceSquared(pos, cameraPos)
+            if (cameraPos != null && camDistSq > maxSkinDistSq) continue
+            val dist = if (cameraPos != null) sqrt(camDistSq) else 0f
+            val currentlyMorphed = existing != null && existing.vertexMorphEligible && !existing.cachedBodyMorphWeights.isNeutral
+            if (cameraPos != null && !RenderTierPolicy.allowsAvatarVertexMorphAtDistance(
+                    distanceMeters = dist,
+                    isSelf = false,
+                    currentlyMorphed = currentlyMorphed,
+                    maxDistanceMeters = avatarMorphMaxDistanceMeters,
+                )
+            ) {
+                continue
+            }
+
+            // Only avatars with non-neutral vertex morphs compete for dedicated morph slots.
+            val hasNonNeutralMorph = if (existing != null) {
+                val vpBytes = scene.avatarAppearance(av.fullId)?.visualParams ?: EMPTY_BYTES
+                if (vpBytes !== existing.cachedVisualParams && vpBytes.contentHashCode() != existing.cachedParamsHash) {
+                    !VisualParams.decode(vpBytes).vertexMorphs.isNeutral
+                } else {
+                    !existing.shapeMorph.vertexMorphs.isNeutral
+                }
+            } else {
+                val vpBytes = scene.avatarAppearance(av.fullId)?.visualParams ?: EMPTY_BYTES
+                vpBytes.isNotEmpty() && !VisualParams.decode(vpBytes).vertexMorphs.isNeutral
+            }
+            if (!hasNonNeutralMorph) continue
+
+            val isFriendExempt = alwaysShowFriends && av.fullId != null && av.fullId in friendAvatarIds
+            val priorityTier = when {
+                override == AvatarRenderOverride.ALWAYS_RENDER -> CROWD_PRIORITY_ALWAYS_RENDER
+                isFriendExempt -> CROWD_PRIORITY_FRIEND
+                else -> CROWD_PRIORITY_STANDARD
+            }
+            val hysteresis = if (!currentlyMorphed) CROWD_HYSTERESIS_METERS else 0f
+            morphRankScratch += CrowdRankEntry(
+                localId = av.localId,
+                effectiveDistanceMeters = dist + hysteresis,
+                priorityTier = priorityTier,
+            )
+        }
+        if (morphRankScratch.size <= maxMorphedRemoteAvatars) return
+        morphRankScratch.sortWith(CROWD_RANK_COMPARATOR)
+        for (i in maxMorphedRemoteAvatars until morphRankScratch.size) {
+            morphCapDemotedAvatarIds += morphRankScratch[i].localId
         }
     }
 
@@ -923,6 +1078,8 @@ class SharedAvatarPoseCoordinator(
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         faceCountLookup: ((SimObject) -> Int?)? = null,
         crowdCapDemoted: Boolean = false,
+        morphCapDemoted: Boolean = false,
+        avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
     ) {
         val wt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
         val pos = wt.first
@@ -1052,8 +1209,28 @@ class SharedAvatarPoseCoordinator(
                 useWorkspaceAnim = useWorkspaceAnim,
                 pelvisOffsetZ = pelvisOffsetZ,
             )
-            val initialVertexMorphs = morph.vertexMorphs
-            val initialBodyMesh = AvatarBodyMesh.compactedMeshFor(initialVertexMorphs)
+            val initialCamDistSq = distanceSquared(pos, cameraPos)
+            val initialBeyondSkinDistance = !isSelf && cameraPos != null && initialCamDistSq > maxSkinDistSq
+            val initialWithinMorphDistance = isSelf || cameraPos == null ||
+                RenderTierPolicy.allowsAvatarVertexMorphAtDistance(
+                    distanceMeters = sqrt(initialCamDistSq),
+                    isSelf = false,
+                    currentlyMorphed = false,
+                    maxDistanceMeters = avatarMorphMaxDistanceMeters,
+                )
+            val initialMorphEligible = isSelf ||
+                (inFrustum && !effectiveJelly && !initialBeyondSkinDistance && initialWithinMorphDistance && !morphCapDemoted)
+            val initialVertexMorphs = if (initialMorphEligible) {
+                morph.vertexMorphs
+            } else {
+                ClassicVertexMorphWeights.NEUTRAL
+            }
+            val initialBodyMesh = if (initialVertexMorphs.isNeutral) {
+                AvatarBodyMesh.COMPACTED_MESH
+            } else {
+                bodyMorphRebuildCount++
+                AvatarBodyMesh.compactedMeshFor(initialVertexMorphs)
+            }
             val initialVertexMorphRev = if (initialVertexMorphs.isNeutral) 0L else 1L
             states[o.localId] = AvatarState(
                 localId = o.localId,
@@ -1074,6 +1251,7 @@ class SharedAvatarPoseCoordinator(
                 cachedBodyMorphWeights = initialVertexMorphs,
                 cachedBodyCompactedMesh = initialBodyMesh,
                 vertexMorphRevision = initialVertexMorphRev,
+                vertexMorphEligible = initialMorphEligible,
                 complexity = report,
                 jellyDolled = report.isJellyDoll,
                 baseJellyDolled = baseJelly,
@@ -1097,7 +1275,7 @@ class SharedAvatarPoseCoordinator(
                 cachedBomMeshDecodeVersion = effectiveBomMeshDecodeVer,
                 hasMeshAttachments = hasMeshAttachments,
                 wasInFrustum = inFrustum,
-                wasBeyondSkinDistance = !isSelf && cameraPos != null && distanceSquared(pos, cameraPos) > maxSkinDistSq,
+                wasBeyondSkinDistance = initialBeyondSkinDistance,
                 cachedIsSelf = isSelf,
                 lastCollisionPlane = o.collisionPlane,
                 lastAvatarRot = rot,
@@ -1230,12 +1408,6 @@ class SharedAvatarPoseCoordinator(
                 if (vpHash != existing.cachedParamsHash) {
                     existing.cachedParamsHash = vpHash
                     existing.shapeMorph = VisualParams.decode(vpBytes)
-                    val newVertexMorphs = existing.shapeMorph.vertexMorphs
-                    if (newVertexMorphs != existing.cachedBodyMorphWeights) {
-                        existing.cachedBodyMorphWeights = newVertexMorphs
-                        existing.cachedBodyCompactedMesh = AvatarBodyMesh.compactedMeshFor(newVertexMorphs)
-                        existing.vertexMorphRevision++
-                    }
                     morphChanged = true
                 }
             }
@@ -1271,6 +1443,7 @@ class SharedAvatarPoseCoordinator(
 
             if (!isSelf && !inFrustum) {
                 existing.wasInFrustum = false
+                existing.vertexMorphEligible = false
                 return
             }
             val reenteredFrustum = !existing.wasInFrustum
@@ -1278,16 +1451,44 @@ class SharedAvatarPoseCoordinator(
 
             val isJelly = existing.jellyDolled && !isSelf
             if (isJelly) {
+                existing.vertexMorphEligible = false
                 return
             }
 
             val camDistSq = distanceSquared(pos, cameraPos)
             if (!isSelf && cameraPos != null && camDistSq > maxSkinDistSq) {
                 existing.wasBeyondSkinDistance = true
+                existing.vertexMorphEligible = false
                 return
             }
             val reenteredSkinRange = existing.wasBeyondSkinDistance
             existing.wasBeyondSkinDistance = false
+
+            val currentlyMorphed = existing.vertexMorphEligible && !existing.cachedBodyMorphWeights.isNeutral
+            val withinMorphDistance = isSelf || cameraPos == null ||
+                RenderTierPolicy.allowsAvatarVertexMorphAtDistance(
+                    distanceMeters = sqrt(camDistSq),
+                    isSelf = false,
+                    currentlyMorphed = currentlyMorphed,
+                    maxDistanceMeters = avatarMorphMaxDistanceMeters,
+                )
+            val morphAllowed = isSelf || (withinMorphDistance && !morphCapDemoted)
+            existing.vertexMorphEligible = morphAllowed
+            val targetMorphWeights = if (morphAllowed) {
+                existing.shapeMorph.vertexMorphs
+            } else {
+                ClassicVertexMorphWeights.NEUTRAL
+            }
+            if (targetMorphWeights != existing.cachedBodyMorphWeights) {
+                existing.cachedBodyMorphWeights = targetMorphWeights
+                existing.cachedBodyCompactedMesh = if (targetMorphWeights.isNeutral) {
+                    AvatarBodyMesh.COMPACTED_MESH
+                } else {
+                    bodyMorphRebuildCount++
+                    AvatarBodyMesh.compactedMeshFor(targetMorphWeights)
+                }
+                existing.vertexMorphRevision++
+            }
 
             val hasCustomAnims = existing.animPlayer.hasTracks() ||
                 activeAnimIds.isNotEmpty() ||
