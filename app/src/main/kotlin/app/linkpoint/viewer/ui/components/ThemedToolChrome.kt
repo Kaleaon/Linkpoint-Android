@@ -386,10 +386,15 @@ internal fun panelChromeStyle(
         // explicitly, not only via HeadStyle.EDITORIAL fall-through.
         pack.navChrome == NavChrome.BOTTOM_EDITORIAL ||
             look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+
         look.head == HeadStyle.RULE -> PanelDividerStyle.ART_DECO_RULE
+
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
+
         look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
+
         look.card == CardStyle.FLAT || look.card == CardStyle.TONAL -> PanelDividerStyle.NONE
+
         else -> PanelDividerStyle.SINGLE
     }
     val subtitlePlacement = when {
