@@ -10476,6 +10476,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">\"%1$s\" hochgeladen und %2$d Prim mit der Server-Textur-UUID aktualisiert.</item>
         <item quantity="other">\"%1$s\" hochgeladen und %2$d Prims mit der Server-Textur-UUID aktualisiert.</item>
     </plurals>
+    <plurals name="upload_local_texture_promotion_shortfall_status">
+        <item quantity="one">\"%1$s\" hochgeladen, aber nur %2$d von %3$d gebundenen Prims wurde die Server-Textur-UUID gesendet — der Rest wurde im Grid nicht aktualisiert.</item>
+        <item quantity="other">\"%1$s\" hochgeladen, aber nur %2$d von %3$d gebundenen Prims wurde die Server-Textur-UUID gesendet — der Rest wurde im Grid nicht aktualisiert.</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Soundclip aufnehmen</string>
     <string name="upload_mic_discard_body">Beim Schließen wird dein nicht gespeicherter Soundclip verworfen.</string>

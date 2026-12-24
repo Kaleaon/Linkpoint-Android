@@ -10550,6 +10550,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Uploaded \"%1$s\" and updated %2$d prim with the server texture UUID.</item>
         <item quantity="other">Uploaded \"%1$s\" and updated %2$d prims with the server texture UUID.</item>
     </plurals>
+    <plurals name="upload_local_texture_promotion_shortfall_status">
+        <item quantity="one">Uploaded \"%1$s\", but only %2$d of %3$d bound prims were sent the server texture UUID — the rest were not updated on the grid.</item>
+        <item quantity="other">Uploaded \"%1$s\", but only %2$d of %3$d bound prims were sent the server texture UUID — the rest were not updated on the grid.</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Record Sound Clip</string>
     <string name="upload_mic_discard_body">Closing now will discard your unsaved sound clip.</string>

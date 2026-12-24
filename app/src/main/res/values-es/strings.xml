@@ -10778,6 +10778,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Se cargó \"%1$s\" y se actualizaron %2$d prim(s) con el UUID de textura del servidor.</item>
         <item quantity="other">Se cargó \"%1$s\" y se actualizaron %2$d prims con el UUID de textura del servidor.</item>
     </plurals>
+    <plurals name="upload_local_texture_promotion_shortfall_status">
+        <item quantity="one">Se cargó \"%1$s\", pero solo se envió el UUID de textura del servidor a %2$d de %3$d prims vinculados — el resto no se actualizó en la cuadrícula.</item>
+        <item quantity="many">Se cargó \"%1$s\", pero solo se envió el UUID de textura del servidor a %2$d de %3$d prims vinculados — el resto no se actualizó en la cuadrícula.</item>
+        <item quantity="other">Se cargó \"%1$s\", pero solo se envió el UUID de textura del servidor a %2$d de %3$d prims vinculados — el resto no se actualizó en la cuadrícula.</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Grabar clip de sonido</string>
     <string name="upload_mic_discard_body">Si cierras ahora se descartará tu clip de sonido sin guardar.</string>
