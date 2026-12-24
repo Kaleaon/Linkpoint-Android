@@ -16301,11 +16301,10 @@ class ViewerSession(
     // poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
     // for it. Same sentinel set the mesh/material/anim/settings/sound
     // fetchers refuse.
-    private fun isSentinelTextAssetId(assetId: UUID): Boolean =
-        assetId == Messages.NULL_UUID ||
-            assetId == FaceAppearance.BLANK_ID ||
-            AvatarTextureSlots.isInvisibleTexture(assetId) ||
-            AvatarTextureSlots.isBomSentinel(assetId)
+    private fun isSentinelTextAssetId(assetId: UUID): Boolean = assetId == Messages.NULL_UUID ||
+        assetId == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        AvatarTextureSlots.isBomSentinel(assetId)
 
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
         if (isSentinelTextAssetId(assetId)) {
@@ -31896,8 +31895,17 @@ class ViewerSession(
             }
             throw java.io.IOException(err)
         }
-        val rawAssetId = parseNonNilLlsdUuid(m2["new_asset"])
-        val rawItemId = parseNonNilLlsdUuid(m2["new_inventory_item"])
+        // A sentinel id in the completion reply names no minted asset/item:
+        // a blank/invisible/BoM new_asset on a non-texture upload (or a BoM
+        // sentinel on any upload) and any sentinel new_inventory_item are
+        // masked like the null UUID, so the surviving real id is used and a
+        // sentinel is never inserted into inventory or handed back as the
+        // upload result. Blank/invisible stay real on texture uploads.
+        val rawAssetId = parseNonNilLlsdUuid(m2["new_asset"])?.takeUnless {
+            AvatarTextureSlots.isBomSentinel(it) ||
+                (quote.assetType != "texture" && isSentinelTextAssetId(it))
+        }
+        val rawItemId = parseReadableTextAssetId(m2["new_inventory_item"])
         if (rawAssetId == null && rawItemId == null) {
             val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
                 ?: "Asset upload completed without returning an asset or inventory item ID"

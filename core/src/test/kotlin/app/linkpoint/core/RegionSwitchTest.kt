@@ -441,7 +441,7 @@ class RegionSwitchTest {
         val s =
             ViewerSession(
                 Caps().http(),
-                CoroutineScope(Dispatchers.Default),
+                CoroutineScope(SupervisorJob() + kotlinx.coroutines.test.StandardTestDispatcher()),
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
 
