@@ -678,8 +678,7 @@ class McpSessionBridgeWireStatusTest {
 
     @Test
     fun `render-stats resource distinguishes Filament and GLES GPU duration sources`() {
-        val host = FakeHost()
-        val bridge = McpSessionBridgeImpl(host)
+        val (host, bridge) = newBridgeWithHost()
 
         for (source in listOf(
             FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
