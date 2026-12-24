@@ -2331,6 +2331,67 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun emphasisBorderWidthEnforcesWireframeControlWidthAndPreservesNonWireframeWidthsAcrossAllPacks() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            val expectsWireframe = LookResolver.usesWireframeHudChrome(pack)
+
+            assertEquals(
+                "${pack.key} ResolvedLook.usesWireframeHudChrome must match LookResolver.usesWireframeHudChrome",
+                expectsWireframe,
+                resolved.usesWireframeHudChrome,
+            )
+            if (expectsWireframe) {
+                assertEquals("${pack.key} default emphasisBorderWidth", resolved.controlBorderWidth, resolved.emphasisBorderWidth())
+                assertEquals("${pack.key} 1.5dp emphasisBorderWidth", resolved.controlBorderWidth, resolved.emphasisBorderWidth(1.5.dp))
+                assertEquals("${pack.key} 2.5dp emphasisBorderWidth", resolved.controlBorderWidth, resolved.emphasisBorderWidth(2.5.dp))
+                assertEquals("${pack.key} wireframe controlBorderWidth must be 1.dp", 1.dp, resolved.emphasisBorderWidth())
+            } else {
+                assertEquals("${pack.key} default emphasisBorderWidth", 2.dp, resolved.emphasisBorderWidth())
+                assertEquals("${pack.key} 1.5dp emphasisBorderWidth", 1.5.dp, resolved.emphasisBorderWidth(1.5.dp))
+                assertEquals("${pack.key} 2.5dp emphasisBorderWidth", 2.5.dp, resolved.emphasisBorderWidth(2.5.dp))
+            }
+
+            // Explicit width overrides on borderStroke and resolveThemedBorderSpec remain verbatim
+            // and WCAG AA contrast enforcement stays active by default.
+            val translucentBorder = resolved.borderStroke(
+                color = scheme.primary.copy(alpha = 0.25f),
+                width = resolved.emphasisBorderWidth(),
+            )
+            assertEquals(
+                "${pack.key} borderStroke width must match emphasisBorderWidth",
+                resolved.emphasisBorderWidth(),
+                translucentBorder.width,
+            )
+            val resolvedColor = (translucentBorder.brush as androidx.compose.ui.graphics.SolidColor).value
+            assertTrue(
+                "${pack.key} translucent emphasis border must meet WCAG AA chrome contrast >= 3.0:1",
+                ColorContrast.compositedContrastRatio(resolvedColor, resolved.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertEquals(
+                "${pack.key} explicit borderStroke width override must remain verbatim",
+                3.dp,
+                resolved.borderStroke(color = scheme.primary, width = 3.dp).width,
+            )
+        }
+
+        // METRO (TOP_PIVOT) keeps 3.dp for hudChipActiveBorderWidth without leaking 3.dp into emphasisBorderWidth.
+        val metroPack = LayoutPacks.METRO
+        val metroLook = LookResolver.resolve(
+            metroPack,
+            buildLinkpointColorScheme(palette, metroPack),
+            buildLinkpointExtraColors(palette, metroPack),
+        )
+        assertEquals(3.dp, metroLook.hudChipActiveBorderWidth)
+        assertEquals(2.dp, metroLook.emphasisBorderWidth())
+        assertEquals(1.5.dp, metroLook.emphasisBorderWidth(1.5.dp))
+        assertEquals(2.5.dp, metroLook.emphasisBorderWidth(2.5.dp))
+    }
+
+    @Test
     fun themedClickableSurfaceDimsContainerContentAndBorderWhenDisabled() {
         val enabledBorder = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF336699))
         val enabledColors = resolveThemedClickableSurfaceColors(

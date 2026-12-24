@@ -34,8 +34,8 @@ internal data class StudioFaceShadowFlags(
  * Resolves renderable shadow casting and receiving flags from the resolved Filament face shader.
  *
  * Opaque and alpha-masked lit faces both cast and receive directional shadows; translucent
- * `BLEND_LIT` and `REFRACTIVE_LIT` faces receive shadows without casting opaque-looking shadow
- * silhouettes; unlit and hidden faces neither cast nor receive shadows.
+ * blended and refractive lit faces receive shadows without casting opaque-looking shadow silhouettes;
+ * unlit and hidden faces neither cast nor receive shadows.
  */
 internal fun resolveStudioFaceShadowFlags(
     shader: WorldRenderOptimization.FilamentFaceShader,
