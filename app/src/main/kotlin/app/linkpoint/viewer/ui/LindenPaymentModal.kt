@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,7 +96,6 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -864,7 +864,7 @@ fun LindenPaymentModal(
                         val keypadTriggerCd = stringResource(R.string.commerce_linden_payment_keypad_trigger_cd)
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.CARD,
@@ -876,7 +876,7 @@ fun LindenPaymentModal(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 56.dp)
-                                    .audioClickable(
+                                    .clickable(
                                         role = Role.Button,
                                         onClickLabel = keypadTriggerCd,
                                     ) {
@@ -897,7 +897,7 @@ fun LindenPaymentModal(
                                 ) {
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                     ) {
                                         Text(
                                             text = stringResource(R.string.commerce_linden_payment_modal_custom_l_amount),
@@ -907,7 +907,7 @@ fun LindenPaymentModal(
                                         if (customInput.isNotEmpty()) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                             ) {
                                                 Text(
                                                     text = "L$",

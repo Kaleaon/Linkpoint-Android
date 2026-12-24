@@ -312,6 +312,7 @@ internal fun OfflineGridIarPanelContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_grid_iar_inspect_button"),
                 variant = if (inspectedIar == null) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                selected = inspectedIar != null,
             ) {
                 Icon(LinkpointIcons.Inventory.FolderArchive, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(density.listSpacing))
