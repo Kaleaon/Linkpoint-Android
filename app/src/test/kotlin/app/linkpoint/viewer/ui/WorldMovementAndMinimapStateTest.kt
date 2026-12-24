@@ -277,10 +277,13 @@ class WorldMovementAndMinimapStateTest {
                 worldScreen.contains("renderer.stop()"),
         )
 
-        val haltFnStart = worldScreen.indexOf("fun haltWorldInputs()")
-        val ownerLine = worldScreen.indexOf("val owner = LocalLifecycleOwner.current", haltFnStart)
-        assertTrue("haltWorldInputs helper must be defined before lifecycle observer", haltFnStart > 0 && ownerLine > haltFnStart)
-        val haltBody = worldScreen.substring(haltFnStart, ownerLine)
+        val stateHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateHost.kt")
+        val lifecycleEffects = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldEngineLifecycleEffects.kt")
+        val activeContent = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenActiveContent.kt")
+        val haltFnStart = stateHost.indexOf("fun haltWorldInputs(")
+        val haltFnEnd = stateHost.indexOf("fun setTouchFirePressedWithHaptic(", haltFnStart)
+        assertTrue("Extracted state holder must retain haltWorldInputs helper", haltFnStart >= 0 && haltFnEnd > haltFnStart)
+        val haltBody = stateHost.substring(haltFnStart, haltFnEnd)
         for (expected in listOf(
             "fwdStepJob?.cancel()",
             "strafeStepJob?.cancel()",
@@ -298,10 +301,18 @@ class WorldMovementAndMinimapStateTest {
             assertTrue("haltWorldInputs must contain '$expected'", haltBody.contains(expected))
         }
 
-        val disposableEnd = worldScreen.indexOf("// Destroy Filament engine", ownerLine)
-        assertTrue(disposableEnd > ownerLine)
-        val lifecycleBlock = worldScreen.substring(ownerLine, disposableEnd)
-        assertTrue("syncActiveState/onDispose must invoke haltWorldInputs()", lifecycleBlock.contains("haltWorldInputs()"))
+        val stateSync = stateHost.substringAfter("val syncWorldRenderState = remember(").substringBefore("this.syncWorldRenderState = syncWorldRenderState")
+        assertTrue("Hidden viewport branch must halt inputs before stopping renderer",
+            stateSync.contains("else {\n                haltWorldInputs()") &&
+                stateSync.indexOf("haltWorldInputs()") < stateSync.indexOf("renderer.stop()"))
+        assertTrue("Active content must wire the actual lifecycle effects", activeContent.contains("WorldEngineLifecycleEffects()"))
+        val lifecycleStart = lifecycleEffects.indexOf("DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver)")
+        val disposableEnd = lifecycleEffects.indexOf("// Destroy Filament engine", lifecycleStart)
+        assertTrue(lifecycleStart >= 0 && disposableEnd > lifecycleStart)
+        val lifecycleBlock = lifecycleEffects.substring(lifecycleStart, disposableEnd)
+        assertTrue("Pause must synchronize false resumed state", lifecycleBlock.contains("Lifecycle.Event.ON_PAUSE -> syncWorldRenderState(\n                    false,"))
+        assertTrue("Stop must synchronize false visibility", lifecycleBlock.contains("Lifecycle.Event.ON_STOP -> syncWorldRenderState(false, false, latestIsInPip)"))
+        assertTrue("onDispose must halt inputs", lifecycleBlock.substringAfter("onDispose {").contains("haltWorldInputs()"))
 
         assertTrue(
             "60 Hz movement loop must be keyed on (isWorldInputActive, renderer)",
