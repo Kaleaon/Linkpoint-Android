@@ -26,7 +26,6 @@
     <string name="alt_monitor_title">مراقب الحسابات البديلة</string>
     <string name="alt_monitor_topbar_badge">البدائل · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">فتح مراقب الحسابات البديلة</string>
-    <string name="alt_monitor_topbar_badge_unread">البدائل · %1$d (%2$d)</string>
     <plurals name="alt_monitor_unread_count">
         <item quantity="zero">%1$d غير مقروءة</item>
         <item quantity="one">%1$d غير مقروءة</item>
@@ -701,7 +700,14 @@
     <string name="social_accounts_grid_active">%1$s · نشطة</string>
     <string name="social_accounts_remove_resident_cd">إزالة %1$s</string>
     <string name="social_accounts_saved_password_cd">كلمة مرور محفوظة</string>
-    <string name="social_alt_monitor_limit_reached">يمكن مراقبة ما يصل إلى حسابين بديلين في وقت واحد.</string>
+    <plurals name="social_alt_monitor_limit_reached">
+        <item quantity="zero">الحد الأقصى للحسابات البديلة التي يمكن مراقبتها في وقت واحد: %1$d.</item>
+        <item quantity="one">يمكن مراقبة حساب بديل واحد على الأكثر في وقت واحد (%1$d).</item>
+        <item quantity="two">يمكن مراقبة حسابين بديلين على الأكثر في وقت واحد (%1$d).</item>
+        <item quantity="few">يمكن مراقبة ما يصل إلى %1$d حسابات بديلة في وقت واحد.</item>
+        <item quantity="many">يمكن مراقبة ما يصل إلى %1$d حسابًا بديلًا في وقت واحد.</item>
+        <item quantity="other">يمكن مراقبة ما يصل إلى %1$d حساب بديل في وقت واحد.</item>
+    </plurals>
     <string name="social_alt_monitor_password_required">احفظ كلمة مرور هذا الحساب لمراقبته في الخلفية.</string>
     <string name="social_alt_monitor_tos_required">اقبل شروط خدمة هذه الشبكة قبل المراقبة.</string>
     <string name="social_alt_switch_biometric_cancelled">تم إلغاء الفتح بالقياسات الحيوية. تم إلغاء تبديل الحساب.</string>

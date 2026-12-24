@@ -810,6 +810,9 @@ class ThemedModalChromeContractTest {
         "AccountMaturitySettingsPanel.kt",
         "SettingsChatCommandAndAutoReplaceSection.kt",
         "AutoReplaceSettingsDialogHost.kt",
+        "SettingsOverheadChatBubblesSection.kt",
+        "SettingsHudOverlayLayoutPanel.kt",
+        "SettingsDiagnosticsPanel.kt",
         "McpControlCenterScreen.kt",
     )
 

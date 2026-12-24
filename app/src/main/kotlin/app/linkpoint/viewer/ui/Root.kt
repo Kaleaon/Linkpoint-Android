@@ -3054,50 +3054,11 @@ internal fun HeaderActionIcons(
 
         // Anchor 1a: Active Companion Alts badge (visible when 1-2 headless alts are online)
         if (host != null && companionAlts.isNotEmpty() && !collapseSecondary) {
-            val badgeLabel = stringResource(R.string.alt_monitor_topbar_badge, companionAlts.size)
-            val badgeCd = stringResource(
-                R.string.alt_monitor_topbar_badge_cd,
-                companionAlts.size,
-                companionUnreadCount,
+            CompanionAltMonitorBadge(
+                activeCount = companionAlts.size,
+                unreadCount = companionUnreadCount,
+                onOpen = { host.openAltMonitorSheet() },
             )
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                shape = MaterialTheme.shapes.extraLarge,
-                containerColor = if (companionUnreadCount > 0) cs.primaryContainer else lp.hudScrim,
-                borderColor = if (companionUnreadCount > 0) cs.primary else cs.outlineVariant,
-                modifier = Modifier
-                    .padding(end = 2.dp)
-                    .minimumInteractiveComponentSize()
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .audioClickable(
-                        role = Role.Button,
-                        onClickLabel = badgeCd,
-                        onClick = { host.openAltMonitorSheet() },
-                    ).semantics(mergeDescendants = true) {
-                        contentDescription = badgeCd
-                    }.testTag("topbar_alt_monitor_badge"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.FriendsGroups,
-                        contentDescription = null,
-                        tint = if (companionUnreadCount > 0) cs.onPrimaryContainer else cs.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = badgeLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (companionUnreadCount > 0) cs.onPrimaryContainer else cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
 
         if (collapseSecondary) {
@@ -3555,11 +3516,7 @@ internal fun HeaderActionIcons(
                                     headlineContent = { Text(stringResource(R.string.alt_monitor_title)) },
                                     supportingContent = {
                                         Text(
-                                            stringResource(
-                                                R.string.alt_monitor_topbar_badge_cd,
-                                                companionAlts.size,
-                                                companionUnreadCount,
-                                            ),
+                                            stringResource(R.string.alt_monitor_topbar_badge_cd),
                                         )
                                     },
                                     modifier =
