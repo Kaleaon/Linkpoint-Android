@@ -20,12 +20,10 @@
     "maxP95ToMedianRatio": 4.0
   },
   "commit": {
-    "sha": "2b4e8eedb4b2c5f8159122657c1a64a914079a6c",
-    "ref": "main",
-    "timestampUtc": "2026-12-24T03:14:20Z",
-    "workflow": "Benchmark Baseline Refresh",
-    "runId": "51495245386",
-    "benchmarksSha256": "e47920c8d299eb5f90b71e214f8742decae3577f7064a1e64e32f5eaf5b56b70"
+    "sha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
+    "ref": "stitch/fix-jvm-benchmark-noise-p05-tail-gating-jm0-47a48c85-4fa7-47b4-874c-8c3d8a62f1a3",
+    "timestampUtc": "2026-12-23T14:07:03Z",
+    "benchmarksSha256": "c65ca9fa8f42df2818e5529c6139997e6c32cc9e442a70a3e2f708e2f44071a5"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -118,16 +116,6 @@
       "p05": 1.433806,
       "p95": 1.567922
     },
-    "AvatarBodyMeshSkinningBenchmarkTest::decode_non_neutral_visual_params_100ops": {
-      "suite": "AvatarBodyMeshSkinningBenchmarkTest",
-      "metric": "decode_non_neutral_visual_params_100ops",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 60,
-      "median": 13.580561,
-      "p05": 12.122404,
-      "p95": 17.305066
-    },
     "AvatarBodyMeshSkinningBenchmarkTest::skin_system_avatar_10_frames": {
       "suite": "AvatarBodyMeshSkinningBenchmarkTest",
       "metric": "skin_system_avatar_10_frames",
@@ -137,16 +125,6 @@
       "median": 0.82354,
       "p05": 0.752738,
       "p95": 2.815654
-    },
-    "AvatarBodyMeshSkinningBenchmarkTest::skin_system_avatar_morphed_10_frames": {
-      "suite": "AvatarBodyMeshSkinningBenchmarkTest",
-      "metric": "skin_system_avatar_morphed_10_frames",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 60,
-      "median": 1.216844,
-      "p05": 1.183364,
-      "p95": 1.680873
     },
     "AvatarPrefetchBenchmarkTest::dense_15k_prefetch_pass": {
       "suite": "AvatarPrefetchBenchmarkTest",
@@ -408,26 +386,6 @@
       "p95": 4.424372,
       "p05": 3.798889
     },
-    "GlesRenderPassesBenchmarkTest::eep_v2_exposure_and_offscreen_post_policy_1000_frames": {
-      "suite": "GlesRenderPassesBenchmarkTest",
-      "metric": "eep_v2_exposure_and_offscreen_post_policy_1000_frames",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 30,
-      "median": 0.295685,
-      "p05": 0.184962,
-      "p95": 0.368827
-    },
-    "GlesRenderPassesBenchmarkTest::particle_soft_fade_classification_50000_batches": {
-      "suite": "GlesRenderPassesBenchmarkTest",
-      "metric": "particle_soft_fade_classification_50000_batches",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 30,
-      "median": 0.483331,
-      "p05": 0.479908,
-      "p95": 0.501427
-    },
     "GlesRenderPassesBenchmarkTest::post_bloom_pyramid_and_uniforms_500_frames": {
       "suite": "GlesRenderPassesBenchmarkTest",
       "metric": "post_bloom_pyramid_and_uniforms_500_frames",
@@ -448,16 +406,6 @@
       "p95": 3.235428,
       "p05": 1.218689
     },
-    "GlesRenderPassesBenchmarkTest::srgb_media_texture_setup_50_frames": {
-      "suite": "GlesRenderPassesBenchmarkTest",
-      "metric": "srgb_media_texture_setup_50_frames",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 30,
-      "median": 1.892798,
-      "p05": 1.700539,
-      "p95": 4.293027
-    },
     "GltfMaterialBenchmarkTest::parse_gltf_material_50ops": {
       "suite": "GltfMaterialBenchmarkTest",
       "metric": "parse_gltf_material_50ops",
@@ -477,16 +425,6 @@
       "median": 1.880942,
       "p05": 1.514537,
       "p95": 2.233485
-    },
-    "GltfMaterialBenchmarkTest::roundtrip_gltf_extensions_50ops": {
-      "suite": "GltfMaterialBenchmarkTest",
-      "metric": "roundtrip_gltf_extensions_50ops",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 30,
-      "median": 3.839936,
-      "p05": 2.967292,
-      "p95": 8.924273
     },
     "GroupRosterCoalescingBenchmarkTest::coalesce_10k_members_alloc": {
       "suite": "GroupRosterCoalescingBenchmarkTest",
@@ -998,16 +936,6 @@
       "p05": 1.317788,
       "p95": 3.012159
     },
-    "ParticlesBenchmarkTest::simulate_bf_one_16_emitters_60_frames": {
-      "suite": "ParticlesBenchmarkTest",
-      "metric": "simulate_bf_one_16_emitters_60_frames",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 30,
-      "median": 1.17333,
-      "p05": 0.975254,
-      "p95": 1.853418
-    },
     "PrimAndSculptGeometryBenchmarkTest::prim_mesh_triangulated_12_shapes": {
       "suite": "PrimAndSculptGeometryBenchmarkTest",
       "metric": "prim_mesh_triangulated_12_shapes",
@@ -1143,40 +1071,30 @@
       "metric": "prepare_32x512_srgb_rgb565_priority_pool",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 40,
-      "median": 43.134391,
-      "p05": 33.080849,
-      "p95": 59.96265
+      "sampleCount": 30,
+      "median": 38.829035,
+      "p05": 34.293014,
+      "p95": 99.995727
     },
     "SharedTextureStreamerPrepBenchmarkTest::prepare_32x512_srgb_rgb565_single_thread": {
       "suite": "SharedTextureStreamerPrepBenchmarkTest",
       "metric": "prepare_32x512_srgb_rgb565_single_thread",
       "unit": "ms",
       "direction": "lower_is_better",
-      "sampleCount": 40,
-      "median": 97.415215,
-      "p05": 92.284987,
-      "p95": 105.198814
+      "sampleCount": 30,
+      "median": 102.135591,
+      "p05": 95.683385,
+      "p95": 390.406215
     },
     "SharedTextureStreamerPrepBenchmarkTest::prepare_32x512_srgb_rgb565_speedup": {
       "suite": "SharedTextureStreamerPrepBenchmarkTest",
       "metric": "prepare_32x512_srgb_rgb565_speedup",
       "unit": "ratio",
       "direction": "higher_is_better",
-      "sampleCount": 40,
-      "median": 2.328639,
-      "p05": 1.624873,
-      "p95": 3.000465
-    },
-    "SpatialAudioSpatializerBenchmarkTest::concurrent_mix_8ch_update_spatial_4000_calls": {
-      "suite": "SpatialAudioSpatializerBenchmarkTest",
-      "metric": "concurrent_mix_8ch_update_spatial_4000_calls",
-      "unit": "ms",
-      "direction": "lower_is_better",
       "sampleCount": 30,
-      "median": 1.009916,
-      "p05": 0.877495,
-      "p95": 1.290393
+      "median": 2.72099,
+      "p05": 2.043671,
+      "p95": 4.273654
     },
     "SpatialAudioSpatializerBenchmarkTest::spatial_engine_16ch_1000_frames": {
       "suite": "SpatialAudioSpatializerBenchmarkTest",

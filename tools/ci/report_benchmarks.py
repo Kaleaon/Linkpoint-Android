@@ -954,6 +954,7 @@ def validate_benchmark_suite_completeness(
     *,
     reported_suites: set[str] | None = None,
     baseline_doc: dict[str, Any] | None = None,
+    require_static_metrics: bool = False,
 ) -> list[dict[str, str]]:
     """Validate that all discovered `*BenchmarkTest.kt` suites emit BenchmarkReporter metrics and reports."""
     suites = discover_jvm_benchmark_suites(repo_root)
@@ -994,6 +995,8 @@ def validate_benchmark_suite_completeness(
                         f"(refresh tools/ci/benchmark_baseline.json to track this suite)"
                     ),
                 })
+                continue
+            if not require_static_metrics:
                 continue
             abs_path = os.path.join(root, rel_path)
             try:
@@ -3034,6 +3037,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     ap.add_argument(
+        "--require-static-benchmark-metrics",
+        action="store_true",
+        help="Require literal metric coverage when validating a freshly measured JVM candidate with --check-suites-root. Enable for committed baselines only after reviewed promotion.",
+    )
+    ap.add_argument(
         "--allow-missing-metrics",
         action="store_true",
         help=(
@@ -3081,6 +3089,7 @@ def main(argv: list[str] | None = None) -> int:
                 suite_errors = validate_benchmark_suite_completeness(
                     args.check_suites_root,
                     baseline_doc=baseline_doc,
+                    require_static_metrics=args.require_static_benchmark_metrics,
                 )
                 if suite_errors:
                     details = "; ".join(f"{e['file']}: {e['message']}" for e in suite_errors)

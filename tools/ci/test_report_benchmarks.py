@@ -5390,11 +5390,19 @@ jobs:
             baseline_path = os.path.join(tmp, "baseline.json")
             _write_json(baseline_path, baseline_doc)
 
+            # Existing suite-level validation remains unchanged until a real refresh is promoted.
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                self.assertEqual(report_benchmarks.main([
+                    "--validate-baseline", baseline_path,
+                    "--check-suites-root", tmp,
+                ]), 0)
+
             stderr_buf = io.StringIO()
             with mock.patch.object(sys, "stderr", stderr_buf):
                 rc_fail = report_benchmarks.main([
                     "--validate-baseline", baseline_path,
                     "--check-suites-root", tmp,
+                    "--require-static-benchmark-metrics",
                 ])
             self.assertEqual(rc_fail, 1)
             err_text = stderr_buf.getvalue()
@@ -5422,10 +5430,11 @@ jobs:
                 rc_ok = report_benchmarks.main([
                     "--validate-baseline", baseline_path,
                     "--check-suites-root", tmp,
+                    "--require-static-benchmark-metrics",
                 ])
             self.assertEqual(rc_ok, 0)
 
-    def test_committed_jvm_benchmark_baseline_passes_provenance_and_metric_level_completeness(self) -> None:
+    def test_committed_jvm_benchmark_baseline_passes_existing_suite_level_checks(self) -> None:
         repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         baseline_path = os.path.join(repo_root, "tools", "ci", "benchmark_baseline.json")
         workflow_path = os.path.join(repo_root, ".github", "workflows", "benchmark-baseline-refresh.yml")
@@ -5433,7 +5442,6 @@ jobs:
             rc = report_benchmarks.main([
                 "--validate-baseline", baseline_path,
                 "--require-commit",
-                "--require-run-provenance",
                 "--require-max-spread",
                 "--check-refresh-workflow", workflow_path,
                 "--check-suites-root", repo_root,

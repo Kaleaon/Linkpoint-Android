@@ -342,6 +342,7 @@ jobs:
             --require-run-provenance \
             --require-max-spread \
             --check-suites-root . \
+            --require-static-benchmark-metrics \
             --warn-on-spread
 
       - name: Upload candidate baseline and raw benchmark reports
