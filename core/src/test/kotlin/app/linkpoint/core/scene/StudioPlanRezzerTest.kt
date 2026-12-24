@@ -13,6 +13,7 @@ import app.linkpoint.core.model.ParcelGroupPowers
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
@@ -712,6 +713,127 @@ class StudioPlanRezzerTest {
         assertEquals(meshExpectedEstimate, connectedWarning.advisoryLandImpact)
         assertTrue(connectedWarning.exceedsConnectedRemainingCapacity)
         assertTrue(connectedWarning.hasAdvisoryLandImpactWarning)
+    }
+
+    @Test
+    fun preflightEvaluatesMultiLinksetScriptsAndPbrOverridesAccurately() {
+        val torusParams = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0,
+            profileHollow = 0.6f,
+            twist = 0.9f,
+        )
+        val parentUuid = UUID(0x55L, 0x66L)
+        val scriptsAndNotecard = List(8) { idx ->
+            TaskInventoryItem(
+                itemId = UUID(10L, idx.toLong()),
+                parentId = parentUuid,
+                assetId = UUID(11L, idx.toLong()),
+                name = "worker_$idx.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+            )
+        } + TaskInventoryItem(
+            itemId = UUID(12L, 1L),
+            parentId = parentUuid,
+            assetId = UUID(13L, 1L),
+            name = "notes",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+
+        val legacyTorusRoot = LocalScenePrim(
+            localId = 10L,
+            name = "Legacy Torus",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 2f,
+            sy = 2f,
+            sz = 2f,
+            parentId = 0L,
+            params = torusParams,
+        )
+        val legacyChild = LocalScenePrim(
+            localId = 11L,
+            name = "Legacy Child",
+            x = 1f,
+            y = 0f,
+            z = 0f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            parentId = 10L,
+        )
+        val scriptedPbrRoot = LocalScenePrim(
+            localId = 20L,
+            name = "Scripted PBR Controller",
+            x = 3f,
+            y = 0f,
+            z = 0f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            parentId = 0L,
+            taskInventory = scriptsAndNotecard,
+            faceMaterialOverrides = mapOf(0 to MaterialOverride(metallicFactor = 0.6f)),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectName = "MultiLinksetScriptedPbr"),
+            prims = listOf(legacyTorusRoot, legacyChild, scriptedPbrRoot),
+        )
+
+        // Legacy linkset (2 LI) + scripted PBR-overridden box (serverWeight = 0.5 + 8 * 0.5 = 4.5 -> 5 LI) = 7 LI.
+        val tightParcel = defaultParcel(
+            ownerId = SELF_ID,
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            maxPrims = 100,
+            totalPrims = 95,
+        )
+        val overCapacityAndBudget = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = tightParcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = project,
+            targetParcelBudget = 6,
+        )
+        assertTrue(overCapacityAndBudget.canRez)
+        assertEquals(3, overCapacityAndBudget.advisoryLandImpact.primCount)
+        assertEquals(7, overCapacityAndBudget.advisoryLandImpact.landImpact)
+        assertTrue(overCapacityAndBudget.advisoryLandImpact.usesMeshAccounting)
+        assertTrue(overCapacityAndBudget.exceedsConnectedRemainingCapacity)
+        assertEquals(true, overCapacityAndBudget.offlineBudgetEvaluation?.isOverBudget)
+        assertEquals(1, overCapacityAndBudget.offlineBudgetEvaluation?.overBudgetBy)
+        assertTrue(overCapacityAndBudget.hasAdvisoryLandImpactWarning)
+
+        // With 7 remaining prims and budget 7, neither warning fires because the separate legacy torus
+        // linkset is not pooled into mesh accounting with the PBR-overridden linkset.
+        val sufficientParcel = defaultParcel(
+            ownerId = SELF_ID,
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            maxPrims = 100,
+            totalPrims = 93,
+        )
+        val withinCapacityAndBudget = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = sufficientParcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            project = project,
+            targetParcelBudget = 7,
+        )
+        assertTrue(withinCapacityAndBudget.canRez)
+        assertEquals(7, withinCapacityAndBudget.advisoryLandImpact.landImpact)
+        assertFalse(withinCapacityAndBudget.exceedsConnectedRemainingCapacity)
+        assertEquals(false, withinCapacityAndBudget.offlineBudgetEvaluation?.isOverBudget)
+        assertFalse(withinCapacityAndBudget.hasAdvisoryLandImpactWarning)
     }
 
     @Test
