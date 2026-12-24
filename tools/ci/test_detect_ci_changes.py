@@ -2753,6 +2753,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("needs_fallback_detect", wf_text)
 
         workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        # A skipped required job may count as successful. Every open, non-draft PR
+        # label event must still run the gate; workload benchmark labels are gated separately.
+        self.assertEqual(
+            workflow["jobs"]["opensim-live-gate"]["if"],
+            "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+        )
         gate_steps = workflow["jobs"]["opensim-live-gate"]["steps"]
         checkout_steps = [
             step for step in gate_steps if str(step.get("uses") or "").startswith("actions/checkout@")
@@ -3172,7 +3178,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("cron: '0 * * * *'", audit_text)
         self.assertIn("cancel-in-progress: false", audit_text)
         self.assertIn("workflow_dispatch:", audit_text)
-        self.assertIn("- CI", audit_text)
+        self.assertNotIn("workflow_run:", audit_text)
+        self.assertNotIn("- CI", audit_text)
         self.assertNotIn("- Sensitive Path Gate", audit_text)
         self.assertNotIn("- OpenSim Live Tests", audit_text)
 
