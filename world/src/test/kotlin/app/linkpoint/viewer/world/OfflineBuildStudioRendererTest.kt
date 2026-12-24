@@ -2318,6 +2318,8 @@ class OfflineBuildStudioRendererTest {
         val bom = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
         val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
         val realMatId = UUID.randomUUID()
+        val ioDispatcher = StandardTestDispatcher()
+        val mainDispatcher = StandardTestDispatcher()
         val resolver = BuildStudioAsyncAssetResolver(
             projectBaseMaterialProvider = { id ->
                 if (id == bom || id == invisible || id == AvatarTextureSlots.IMG_DEFAULT_AVATAR) {
@@ -2328,6 +2330,8 @@ class OfflineBuildStudioRendererTest {
             },
             projectMeshBytesProvider = { byteArrayOf(1, 2, 3) },
             projectSculptBytesProvider = { byteArrayOf(4, 5, 6) },
+            ioDispatcher = ioDispatcher,
+            mainDispatcher = mainDispatcher,
         )
         assertNull(resolver.peekBaseMaterial(bom))
         assertNull(resolver.peekBaseMaterial(invisible))
@@ -2356,6 +2360,37 @@ class OfflineBuildStudioRendererTest {
         assertEquals(listOf(realMatId), pending.materialIds)
         assertEquals(emptyList<UUID>(), pending.meshIds)
         assertEquals(emptyList<UUID>(), pending.sculptIds)
+    }
+
+    @Test
+    fun asyncAssetResolverDefaultConstructorSucceedsOnJvmWithoutMainDispatcher() {
+        val resolver = BuildStudioAsyncAssetResolver()
+        val matId = UUID.randomUUID()
+        val meshId = UUID.randomUUID()
+        val sculptId = UUID.randomUUID()
+
+        assertNull(resolver.peekBaseMaterial(matId))
+        assertNull(resolver.peekMesh(meshId))
+        assertNull(resolver.peekSculpt(sculptId))
+
+        val pending = resolver.collectPendingAssets(
+            listOf(
+                SimObject(
+                    localId = 1L,
+                    pcode = PCode.PRIM,
+                    materialIds = listOf(matId),
+                    sculpt = SculptInfo(assetId = meshId, type = 5),
+                ),
+                SimObject(
+                    localId = 2L,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(assetId = sculptId, type = 1),
+                ),
+            ),
+        )
+        assertEquals(listOf(matId), pending.materialIds)
+        assertEquals(listOf(meshId), pending.meshIds)
+        assertEquals(listOf(sculptId), pending.sculptIds)
     }
 
     @Test
