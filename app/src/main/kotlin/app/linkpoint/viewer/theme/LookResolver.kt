@@ -799,6 +799,7 @@ data class ResolvedLook(
     // Liquid Glass translucent + damped AGSL contrast-verified tokens
     val liquidGlassForeground: Color,
     val liquidGlassSecondaryForeground: Color,
+    val liquidGlassAccentForeground: Color,
     val liquidGlassRimBorder: Color,
     val liquidGlassActivePillBorder: Color,
     // Profile, login, preview card, and shared chrome tokens
@@ -3373,6 +3374,29 @@ object LookResolver {
         val liquidGlassChromeBaseTint = withPaletteOverlay(colorScheme.surfaceContainerHigh)
         val liquidGlassChromeEnvelope = buildList {
             add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+            if (isFrosted) {
+                addAll(frostedCardEnvelope)
+                val sectionTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = liquidGlassChromeBaseTint,
+                    alpha = 0.78f,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.85f,
+                )
+                val sectionEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = sectionTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.85f,
+                )
+                addAll(sectionEnvelope)
+                val insetOverlay = resolveFrostedInsetContainerColor(
+                    colorScheme = colorScheme,
+                    isLight = extra.isLight,
+                )
+                addAll(sectionEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
+                addAll(frostedCardEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
+            }
             val railTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = liquidGlassChromeBaseTint,
                 alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
@@ -3426,6 +3450,11 @@ object LookResolver {
         )
         val liquidGlassSecondaryForeground = ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurfaceVariant,
+            liquidGlassChromeEnvelope,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+        val liquidGlassAccentForeground = ColorContrast.ensureMinContrastAgainstAll(
+            colorScheme.primary,
             liquidGlassChromeEnvelope,
             ColorContrast.WCAG_AA_TEXT,
         )
@@ -3874,6 +3903,7 @@ object LookResolver {
             focusRingExtraInset = focusRingExtraInsetFor(layout),
             liquidGlassForeground = liquidGlassForeground,
             liquidGlassSecondaryForeground = liquidGlassSecondaryForeground,
+            liquidGlassAccentForeground = liquidGlassAccentForeground,
             liquidGlassRimBorder = liquidGlassRimBorder,
             liquidGlassActivePillBorder = liquidGlassActivePillBorder,
             avatarClipShape = avatarClipShapeFor(layout),

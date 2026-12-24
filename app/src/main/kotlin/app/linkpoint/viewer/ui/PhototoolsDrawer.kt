@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -90,7 +91,12 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
+import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -3003,6 +3009,12 @@ private fun PhototoolsDofControls(
                 .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS)
     }
 
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = LocalFrostedBackdropHost.current
+    val isFrostedDofSurface = (inFrostedHost || look.surfaceTreatment == SurfaceTreatment.FROSTED) &&
+        glassEnabled &&
+        look.surfaceTreatment == SurfaceTreatment.FROSTED
+
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         shape = look.segShape,
@@ -3025,7 +3037,11 @@ private fun PhototoolsDofControls(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     shape = look.segShape,
-                    containerColor = if (selected) look.segActiveContainer else look.segInactiveContainer,
+                    containerColor = when {
+                        selected -> look.segActiveContainer
+                        isFrostedDofSurface -> Color.Transparent
+                        else -> look.segInactiveContainer
+                    },
                     useDefaultBorder = false,
                     modifier = Modifier
                         .weight(1f)
@@ -3100,7 +3116,11 @@ private fun PhototoolsDofControls(
             Text(
                 text = stringResource(statusLabelRes),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = resolveFrostedSecondaryInk(
+                    isFrosted = isFrostedDofSurface,
+                    look = look,
+                    fallback = cs.onSurfaceVariant,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -3111,7 +3131,11 @@ private fun PhototoolsDofControls(
                 text = stringResource(R.string.world_phototools_dof_distance_meters, resolvedDisplayDistance),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = resolveFrostedPrimaryInk(
+                    isFrosted = isFrostedDofSurface,
+                    look = look,
+                    fallback = cs.onSurface,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("phototools_dof_distance_readout"),

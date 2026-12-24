@@ -28,6 +28,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 /**
  * Contrast-verified error, disabled, and selected state tokens derived from [ResolvedLook]
@@ -736,15 +737,31 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     minBackdropAlpha: Float = 0f,
+    inFrostedHost: Boolean = false,
 ): ThemedSurfaceBackdropPolicy {
     val eligibleForBackdrop = resolvedContainerColor != Color.Transparent &&
         resolvedContainerColor.alpha >= minBackdropAlpha
     val resolvedBorder = callerBorder ?: if (useDefaultBorder) defaultBorder else null
-    val useShaderBackdrop = eligibleForBackdrop &&
+    val nestedInFrostedHost = inFrostedHost &&
+        glassEnabled &&
+        surfaceTreatment == SurfaceTreatment.FROSTED
+    val useShaderBackdrop = !nestedInFrostedHost &&
+        eligibleForBackdrop &&
         glassEnabled &&
         surfaceTreatment.usesShaderBackdrop()
+    val contrastRef = if (resolvedContainerColor == Color.Transparent) {
+        colorScheme.surface
+    } else {
+        resolvedContainerColor.copy(alpha = 1f)
+    }
+    val isLightBackdrop = ColorContrast.relativeLuminance(contrastRef) >= 0.35
+    val isNeutralSurfaceContainer = resolvedContainerColor != Color.Transparent &&
+        isNeutralSurfaceRoleColor(resolvedContainerColor.copy(alpha = 1f), colorScheme)
     val surfaceColor = when {
         useShaderBackdrop -> Color.Transparent
+
+        nestedInFrostedHost && isNeutralSurfaceContainer ->
+            resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLightBackdrop)
 
         (surfaceTreatment == SurfaceTreatment.FROSTED || surfaceTreatment == SurfaceTreatment.GLOSS) &&
             !glassEnabled &&
@@ -753,13 +770,7 @@ internal fun resolveThemedSurfaceBackdropPolicy(
 
         else -> resolvedContainerColor
     }
-    val contrastRef = if (resolvedContainerColor == Color.Transparent) {
-        colorScheme.surface
-    } else {
-        resolvedContainerColor.copy(alpha = 1f)
-    }
     val defaultFrostedRimBorderColor = if (surfaceTreatment == SurfaceTreatment.FROSTED) {
-        val isLightBackdrop = ColorContrast.relativeLuminance(contrastRef) >= 0.35
         val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLightBackdrop)
         val frostedTint = ColorContrast.resolveLiquidGlassTint(
             baseTint = contrastRef,
@@ -791,6 +802,9 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     val surfaceBorder = when {
         isFrostedShader && callerBorder == null -> null
         routeCallerBorderToFrostedRim -> null
+        nestedInFrostedHost && callerBorder != null -> callerBorder
+        nestedInFrostedHost && useDefaultBorder -> BorderStroke(1.dp, defaultFrostedRimBorderColor.copy(alpha = 0.42f))
+        nestedInFrostedHost -> null
         useShaderBackdrop -> callerBorder
         else -> resolvedBorder
     }
@@ -804,16 +818,28 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     } else {
         1.dp
     }
+    val suppressElevation = useShaderBackdrop || nestedInFrostedHost
     return ThemedSurfaceBackdropPolicy(
         useShaderBackdrop = useShaderBackdrop,
         surfaceColor = surfaceColor,
         surfaceBorder = surfaceBorder,
-        tonalElevation = if (useShaderBackdrop) 0.dp else tonalElevation,
-        shadowElevation = if (useShaderBackdrop) 0.dp else shadowElevation,
+        tonalElevation = if (suppressElevation) 0.dp else tonalElevation,
+        shadowElevation = if (suppressElevation) 0.dp else shadowElevation,
         frostedRimBorderColor = frostedRimBorderColor,
         frostedRimBorderWidth = frostedRimBorderWidth,
     )
 }
+
+private fun isNeutralSurfaceRoleColor(opaqueColor: Color, colorScheme: ColorScheme): Boolean = opaqueColor == colorScheme.surface.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerLowest.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerLow.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainer.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerHigh.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceContainerHighest.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceVariant.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceDim.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.surfaceBright.copy(alpha = 1f) ||
+    opaqueColor == colorScheme.background.copy(alpha = 1f)
 
 internal fun shouldRouteExplicitCardBorderToRule(
     look: ResolvedLook,
@@ -849,6 +875,7 @@ internal fun resolveThemedCardSurfacePolicy(
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
     allowRuleBorderRouting: Boolean = true,
+    inFrostedHost: Boolean = false,
 ): ThemedCardSurfacePolicy {
     val callerBorder = if (shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)) {
         null
@@ -875,6 +902,7 @@ internal fun resolveThemedCardSurfacePolicy(
             shadowElevation = shadowElevation,
             useShaderBackdrop = false,
         ),
+        inFrostedHost = inFrostedHost,
     )
 }
 
@@ -893,6 +921,7 @@ internal fun resolveThemedSurfacePolicy(
     shadowElevation: Dp? = null,
     allowSurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    inFrostedHost: Boolean = false,
 ): Pair<ThemedSurfaceStyle, ThemedSurfaceBackdropPolicy> {
     val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
         shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)
@@ -941,6 +970,7 @@ internal fun resolveThemedSurfacePolicy(
         tonalElevation = resolvedTonalElevation,
         shadowElevation = resolvedShadowElevation,
         minBackdropAlpha = 0.7f,
+        inFrostedHost = inFrostedHost,
     )
     return style to policy
 }
