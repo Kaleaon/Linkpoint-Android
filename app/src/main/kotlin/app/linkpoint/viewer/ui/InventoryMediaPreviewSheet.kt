@@ -353,6 +353,7 @@ internal fun InventoryMediaPreviewSheet(
         },
         sheetState = sheetState,
         paneTitleText = sheetPaneTitle,
+        scrollableBody = true,
         modifier = Modifier.testTag("inventory_media_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
