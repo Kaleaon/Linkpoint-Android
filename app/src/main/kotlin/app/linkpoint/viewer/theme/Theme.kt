@@ -225,12 +225,33 @@ const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
 const val HUD_OVERLAY_SURFACE_ALPHA: Float = 0.95f
 
 /**
- * Returns a look-aware, scene-safe HUD backdrop fill ([ColorScheme.surfaceContainer]) using
+ * Returns a look-aware, scene-safe HUD backdrop fill ([ColorScheme.surfaceContainerHigh] for
+ * [CardStyle.TONAL] and [ColorScheme.surfaceContainer] for all other card styles) using
  * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor.
  * Resolves to opaque `1.0f` in Brutalist mode while preserving >= 4.5:1 WCAG 2.1 AA text
  * contrast over arbitrary 3D viewports across all 128 canonical palette modes.
  */
-fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color = surfaceContainer.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA))
+fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color {
+    val baseAlpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA)
+    if (look.look.card != CardStyle.TONAL) {
+        return surfaceContainer.copy(alpha = baseAlpha)
+    }
+    var alpha = baseAlpha
+    while (alpha < 1f) {
+        val candidate = surfaceContainerHigh.copy(alpha = alpha)
+        val overBlack = ColorContrast.compositeOver(candidate, Color.Black)
+        val overWhite = ColorContrast.compositeOver(candidate, Color.White)
+        val meetsContrast = ColorContrast.contrastRatio(onSurface, overBlack) >= ColorContrast.WCAG_AA_TEXT &&
+            ColorContrast.contrastRatio(onSurface, overWhite) >= ColorContrast.WCAG_AA_TEXT &&
+            ColorContrast.contrastRatio(onSurfaceVariant, overBlack) >= ColorContrast.WCAG_AA_TEXT &&
+            ColorContrast.contrastRatio(onSurfaceVariant, overWhite) >= ColorContrast.WCAG_AA_TEXT &&
+            ColorContrast.contrastRatio(primary, overBlack) >= ColorContrast.WCAG_AA_TEXT &&
+            ColorContrast.contrastRatio(primary, overWhite) >= ColorContrast.WCAG_AA_TEXT
+        if (meetsContrast) return candidate
+        alpha = (alpha + 0.01f).coerceAtMost(1f)
+    }
+    return surfaceContainerHigh.copy(alpha = 1f)
+}
 
 /**
  * Returns a look-aware HUD overlay border color using [ResolvedLook.hudOverlayBorderAlpha].

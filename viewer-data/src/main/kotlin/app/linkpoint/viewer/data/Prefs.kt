@@ -629,6 +629,11 @@ class Prefs(
         get() = sp.getBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
         set(v) = sp.edit { putBoolean(KEY_PRIVACY_SHIELD_MANUAL_ENABLED, v) }
 
+    /** Persisted toggle for Pocket 3D-Off mode (unmounts 3D viewport and pauses scene downloads). */
+    var pocketModeEnabled: Boolean
+        get() = sp.getBoolean(KEY_POCKET_MODE_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_POCKET_MODE_ENABLED, v) }
+
     /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
     var hideLookAtFromOthers: Boolean
         get() = sp.getBoolean(KEY_LOOKAT_HIDE_FROM_OTHERS, false)
@@ -872,6 +877,7 @@ class Prefs(
         private const val MIN_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 0
         private const val MAX_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 100_000
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
+        const val KEY_POCKET_MODE_ENABLED = "pocket_mode_enabled"
         const val KEY_LOOKAT_HIDE_FROM_OTHERS = "lookat_hide_from_others"
         const val KEY_LOOKAT_DONT_SEND_ANY = "lookat_dont_send_any"
         const val KEY_LOOKAT_SHOW_CROSSHAIRS = "lookat_show_crosshairs"

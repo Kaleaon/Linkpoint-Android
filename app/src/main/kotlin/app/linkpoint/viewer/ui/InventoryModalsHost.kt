@@ -331,6 +331,14 @@ private fun InventoryOrganizeDialogsHost(
         sharingTarget?.let { target ->
             val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
             val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
             val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
                 !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
             }
@@ -338,8 +346,13 @@ private fun InventoryOrganizeDialogsHost(
                 { recipientId: UUID -> !rlvaEnabled || host.session.rlva.canShare(recipientId) }
             }
             val rlvaShareBlockedLabel = stringResource(R.string.core_notice_rlva_share_restricted)
-            val shareCaps = remember(inv, target, rlvaAllowsShare) {
-                InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = rlvaAllowsShare)
+            val shareCaps = remember(inv, target, rlvaAllowsShare, activeWornItemIds) {
+                InventoryActionLogic.capabilitiesFor(
+                    state = inv,
+                    target = target,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    activeWornItemIds = activeWornItemIds,
+                )
             }
             val shareFailedMsg = stringResource(R.string.inventory_share_failed)
             val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
@@ -367,7 +380,12 @@ private fun InventoryOrganizeDialogsHost(
             val shareBlockedMessage = when {
                 subtreeLoadError != null -> subtreeLoadError
 
-                !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target, rlvaAllowsShare = rlvaAllowsShare)
+                !shareCaps.canShare -> InventoryActionLogic.shareValidationError(
+                    state = inv,
+                    target = target,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    activeWornItemIds = activeWornItemIds,
+                )
                     ?.let { ctx.getString(it.messageResId) }
                     ?: shareFailedMsg
 
@@ -1532,6 +1550,14 @@ private fun InventoryBulkActionDialogsHost(
         if (showBulkSharePicker && selectedTargets.isNotEmpty()) {
             val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
             val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
             val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
                 !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
             }
@@ -1568,7 +1594,12 @@ private fun InventoryBulkActionDialogsHost(
             val bulkShareBlockedMessage = when {
                 bulkSubtreeLoadError != null -> bulkSubtreeLoadError
 
-                !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets, rlvaAllowsShare = rlvaAllowsShare)
+                !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(
+                    state = inv,
+                    targets = selectedTargets,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    activeWornItemIds = activeWornItemIds,
+                )
                     ?.let { ctx.getString(it.messageResId) }
                     ?: shareFailedMsg
 
