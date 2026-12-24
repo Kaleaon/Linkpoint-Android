@@ -351,6 +351,7 @@ class UiSemanticTokenGuardrailTest {
      */
     private val coreChromeWrapperFiles = setOf(
         "components/ThemedControls.kt",
+        "components/ThemedControlStateTokens.kt",
         "components/SkinNativeControls.kt",
         "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
@@ -3143,6 +3144,7 @@ class UiSemanticTokenGuardrailTest {
         val wrapperViolations = evaluateCountRatchetGuardrail(
             files = listOf(
                 "components/ThemedControls.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
+                "components/ThemedControlStateTokens.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/SkinNativeControls.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/ThemedBottomSheet.kt" to listOf("Modifier.border(1.dp, cs.outline)"),
                 "components/UndoSnackbar.kt" to listOf("Modifier.border(1.dp, cs.outline)"),

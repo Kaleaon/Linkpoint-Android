@@ -987,13 +987,15 @@ internal fun resolveDesktopTaskbarControlBorderColors(
             borderColor = dualBorder,
         )
     }
+    val lightAnchor = Color(red = 1f, green = 1f, blue = 1f, alpha = 1f)
+    val darkAnchor = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f)
     val borderAnchor = if (
-        ColorContrast.contrastRatio(Color.White, opaqueBackdrop) >=
-        ColorContrast.contrastRatio(Color.Black, opaqueBackdrop)
+        ColorContrast.contrastRatio(lightAnchor, opaqueBackdrop) >=
+        ColorContrast.contrastRatio(darkAnchor, opaqueBackdrop)
     ) {
-        Color.White
+        lightAnchor
     } else {
-        Color.Black
+        darkAnchor
     }
     val adjustedContainer = ColorContrast.ensureMinContrast(
         fg = opaqueContainer,
