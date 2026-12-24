@@ -592,6 +592,7 @@ class HypergridSuitcaseAndIarUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertDoesNotExist()
     }
+
     @Test
     fun offlineGridIarPanelDoesNotRepublishInspectionThatFinishesAfterTrim() {
         val app = RuntimeEnvironment.getApplication()
@@ -658,5 +659,4 @@ class HypergridSuitcaseAndIarUiTest {
             release.countDown()
         }
     }
-
 }
