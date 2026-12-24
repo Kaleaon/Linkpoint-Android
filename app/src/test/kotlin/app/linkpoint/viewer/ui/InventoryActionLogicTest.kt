@@ -5288,6 +5288,86 @@ class InventoryActionLogicTest {
         assertTrue(state.hasWornDescendant(customFolderId, activeWorn))
         assertEquals(wornOriginal, state.firstWornDescendantItem(customFolderId, activeWorn))
         assertFalse(state.hasWornDescendant(notecardsId, activeWorn))
+
+        // Worn copyable item remains shareable even when activeWornItemIds is supplied.
+        assertFalse(state.hasWornNoCopyDescendant(customFolderId, activeWorn))
+        assertNull(state.firstWornNoCopyDescendantItem(customFolderId, activeWorn))
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Item(wornOriginal),
+                activeWornItemIds = activeWorn,
+            ).canShare,
+        )
+        assertNull(
+            InventoryActionLogic.shareValidationError(
+                state = state,
+                target = InventoryTarget.Item(wornOriginal),
+                activeWornItemIds = activeWorn,
+            ),
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Folder(state.folders[nestedDemoFolderId]!!),
+                activeWornItemIds = activeWorn,
+            ).canShare,
+        )
+
+        // Worn no-copy item and its ancestor folders must be blocked from sharing.
+        val wornNoCopyOriginal = wornOriginal.copy(
+            id = UUID.fromString("61000000-0000-4000-8000-000000000019"),
+            name = "NoCopy Worn Jacket",
+            ownerMask = InventoryPermissions.PERM_TRANSFER,
+        )
+        val noCopyState = state.copy(
+            items = state.items + mapOf(
+                nestedDemoFolderId to listOf(wornNoCopyOriginal),
+                cofId to listOf(cofLink.copy(assetId = wornNoCopyOriginal.id)),
+            ),
+        )
+        val noCopyActiveWorn = noCopyState.activeWornItemIds()
+        assertTrue(wornNoCopyOriginal.id in noCopyActiveWorn)
+        assertEquals(wornNoCopyOriginal, noCopyState.firstWornNoCopyDescendantItem(customFolderId, noCopyActiveWorn))
+        assertTrue(noCopyState.hasWornNoCopyDescendant(customFolderId, noCopyActiveWorn))
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(
+                state = noCopyState,
+                target = InventoryTarget.Item(wornNoCopyOriginal),
+                activeWornItemIds = noCopyActiveWorn,
+            ).canShare,
+        )
+        assertEquals(
+            InventoryShareBlockedReason.WORN_NO_COPY_ITEM,
+            InventoryActionLogic.shareValidationError(
+                state = noCopyState,
+                target = InventoryTarget.Item(wornNoCopyOriginal),
+                activeWornItemIds = noCopyActiveWorn,
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(
+                state = noCopyState,
+                target = InventoryTarget.Folder(noCopyState.folders[customFolderId]!!),
+                activeWornItemIds = noCopyActiveWorn,
+            ).canShare,
+        )
+        assertEquals(
+            InventoryShareBlockedReason.FOLDER_CONTAINS_WORN_NO_COPY,
+            InventoryActionLogic.shareValidationError(
+                state = noCopyState,
+                target = InventoryTarget.Folder(noCopyState.folders[customFolderId]!!),
+                activeWornItemIds = noCopyActiveWorn,
+            ),
+        )
+        assertEquals(
+            InventoryShareBlockedReason.FOLDER_CONTAINS_WORN_NO_COPY,
+            InventoryActionLogic.bulkShareValidationError(
+                state = noCopyState,
+                targets = listOf(InventoryTarget.Folder(noCopyState.folders[customFolderId]!!)),
+                activeWornItemIds = noCopyActiveWorn,
+            ),
+        )
     }
 
     @Test

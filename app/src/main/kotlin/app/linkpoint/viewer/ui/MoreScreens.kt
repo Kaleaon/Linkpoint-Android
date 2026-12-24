@@ -24,10 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Public
@@ -105,6 +103,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -304,7 +303,7 @@ internal enum class MoreScreen(
     GROUPS(
         labelRes = R.string.more_groups_label,
         subtitleRes = R.string.more_groups_subtitle,
-        icon = Icons.Filled.Groups,
+        icon = LinkpointIcons.Avatar.NearbyGroup,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
     NOTICES(
@@ -372,7 +371,7 @@ internal enum class MoreScreen(
     OFFLINE_GRID(
         labelRes = R.string.more_offline_grid_label,
         subtitleRes = R.string.more_offline_grid_subtitle,
-        icon = Icons.Filled.Dns,
+        icon = LinkpointIcons.System.Database,
         section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     GRID_CONSOLE(
@@ -999,6 +998,15 @@ private fun MoreHubTile(
                 )
             }
 
+            navChrome == NavChrome.CYBERPUNK -> {
+                Modifier.cyberpunkTacticalFrameForSurface(
+                    accentColor = cs.primary,
+                    containerColor = tileSurfaceColor,
+                    colorScheme = cs,
+                    cutSize = 5.dp,
+                )
+            }
+
             profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
@@ -1016,7 +1024,8 @@ private fun MoreHubTile(
         navChrome == NavChrome.WIN95_CLASSIC ||
         navChrome == NavChrome.SKEUOMORPH ||
         (navChrome == NavChrome.FRUTIGER_AERO && hubChrome.useAeroTileGloss) ||
-        navChrome == NavChrome.STARGATE_COMMAND
+        navChrome == NavChrome.STARGATE_COMMAND ||
+        navChrome == NavChrome.CYBERPUNK
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = tileShape,
@@ -1193,6 +1202,7 @@ private fun MoreSubscreenContent(
             onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, true) },
             onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, true) },
             onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, true) },
+            onOpenSoundMixer = { openRoute(MoreScreen.SOUND, true) },
             onOpenAvatarRenderSettings = { openRoute(MoreScreen.AVATAR_RENDER_SETTINGS, true) },
         )
 

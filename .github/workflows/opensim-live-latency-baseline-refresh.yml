@@ -107,10 +107,13 @@ jobs:
             --min-delta-rel-cap "${MIN_DELTA_REL_CAP}" \
             --commit-sha "${GITHUB_SHA}" \
             --commit-branch "${GITHUB_REF_NAME}" \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
             --step-outcome "${STEP_OUTCOME}"
           python3 tools/ci/report_junit.py \
             --validate-latency-baseline build/reports/opensim_live_latency_baseline_candidate.json \
-            --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml
+            --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml \
+            --require-run-provenance
 
       - name: Upload candidate OpenSim live latency baseline and raw reports
         if: ${{ !cancelled() }}

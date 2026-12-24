@@ -43,6 +43,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -322,12 +323,13 @@ internal fun InventoryTexturePickerDialog(
         )
 
         if (inventory.libraryRootId != null) {
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("profile_texture_picker_scope_switcher"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedChip(
                     selected = !effectiveUseLibrary,
@@ -474,10 +476,10 @@ internal fun InventoryTexturePickerDialog(
         }
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
                 onClick = { onSelectTexture(null) },
@@ -584,9 +586,9 @@ internal fun EditDisplayNameDialog(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        ThemedFlowActionRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
         ) {
             ThemedButton(
                 onClick = onDismiss,

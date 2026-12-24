@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +19,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -31,6 +33,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -55,12 +59,18 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
+import app.linkpoint.viewer.ui.components.resolveHudSurfaceBorderPolicy
+import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
+import app.linkpoint.viewer.ui.components.resolveStargateCornerChamfers
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
+import app.linkpoint.viewer.ui.components.sheetLeadingEdgeShapeFor
+import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
@@ -1091,6 +1101,26 @@ class StargateTacticalFramingComposeRobolectricTest {
 
     @Test
     fun loginCardShellAppliesStargateTacticalFramingAndSuppressesDuplicateBorder() {
+        assertEquals(
+            "STARGATE LoginCardShell chamfer must match LookResolver.cardShapeFor (6.dp)",
+            6.dp,
+            resolveLoginCardShellChamferSize(LayoutPacks.STARGATE),
+        )
+        assertEquals(
+            "LookResolver.cardShapeFor(STARGATE) must match 6.dp CutCornerShape",
+            CutCornerShape(6.dp),
+            LookResolver.cardShapeFor(LayoutPacks.STARGATE),
+        )
+        assertEquals(
+            "LoginCardShell chamfer must coerce smaller cornerMedium values to 6.dp",
+            6.dp,
+            resolveLoginCardShellChamferSize(LayoutPacks.STARGATE.copy(cornerMedium = 2.dp)),
+        )
+        assertEquals(
+            "LoginCardShell chamfer must preserve cornerMedium values larger than 6.dp",
+            10.dp,
+            resolveLoginCardShellChamferSize(LayoutPacks.STARGATE.copy(cornerMedium = 10.dp)),
+        )
         for (targetPalette in stargatePalettes) {
             val stargateCs = buildLinkpointColorScheme(targetPalette, LayoutPacks.STARGATE)
             val stargateLook = LookResolver.resolve(
@@ -1278,6 +1308,126 @@ class StargateTacticalFramingComposeRobolectricTest {
                     composeRule.onNodeWithTag("world_lag_meter_pipboy_health_gauge").assertDoesNotExist()
                 }
             }
+        }
+    }
+
+    @Test
+    fun stargateDockedBottomAndTrailingSideSheetsRespectCornerGeometryInLtrAndRtl() {
+        val density = Density(1f)
+        val topRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.STARGATE,
+            shape = sheetTopShapeFor(LayoutPacks.STARGATE),
+        )
+        val topChamfersLtr = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = topRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 300f,
+            heightPx = 200f,
+            density = density,
+        )
+        assertEquals(8f, topChamfersLtr.topLeftPx, 0.001f)
+        assertEquals(8f, topChamfersLtr.topRightPx, 0.001f)
+        assertEquals(0f, topChamfersLtr.bottomLeftPx, 0.001f)
+        assertEquals(0f, topChamfersLtr.bottomRightPx, 0.001f)
+
+        val sideRadii = resolveSheetShaderCornerRadii(
+            pack = LayoutPacks.STARGATE,
+            shape = sheetLeadingEdgeShapeFor(LayoutPacks.STARGATE),
+        )
+        val sideChamfersLtr = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = sideRadii,
+            layoutDirection = LayoutDirection.Ltr,
+            widthPx = 300f,
+            heightPx = 200f,
+            density = density,
+        )
+        assertEquals(8f, sideChamfersLtr.topLeftPx, 0.001f)
+        assertEquals(0f, sideChamfersLtr.topRightPx, 0.001f)
+        assertEquals(8f, sideChamfersLtr.bottomLeftPx, 0.001f)
+        assertEquals(0f, sideChamfersLtr.bottomRightPx, 0.001f)
+
+        val sideChamfersRtl = resolveStargateCornerChamfers(
+            chamferSize = 8.dp,
+            cornerRadii = sideRadii,
+            layoutDirection = LayoutDirection.Rtl,
+            widthPx = 300f,
+            heightPx = 200f,
+            density = density,
+        )
+        assertEquals(0f, sideChamfersRtl.topLeftPx, 0.001f)
+        assertEquals(8f, sideChamfersRtl.topRightPx, 0.001f)
+        assertEquals(0f, sideChamfersRtl.bottomLeftPx, 0.001f)
+        assertEquals(8f, sideChamfersRtl.bottomRightPx, 0.001f)
+
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var useLeadingEdgeShape by mutableStateOf(false)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("stargate_atlantis"),
+                    layout = LayoutPacks.STARGATE,
+                ) {
+                    val pack = LocalLinkpointLayout.current
+                    ThemedDockedSheetSurface(
+                        modifier = Modifier.testTag("stargate_docked_sheet_test"),
+                        shape = if (useLeadingEdgeShape) sheetLeadingEdgeShapeFor(pack) else sheetTopShapeFor(pack),
+                    ) {
+                        Text("Stargate Docked Sheet Content")
+                    }
+                }
+            }
+        }
+
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            for (leadingEdge in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    layoutDirection = direction
+                    useLeadingEdgeShape = leadingEdge
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("stargate_docked_sheet_test").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun stargateHudSurfaceWithBorderOverrideSuppressesDuplicateBorderAndRendersCleanly() {
+        for (targetPalette in stargatePalettes) {
+            val cs = buildLinkpointColorScheme(targetPalette, LayoutPacks.STARGATE)
+            val overrideBorder = BorderStroke(1.5.dp, cs.tertiary)
+            val policy = resolveHudSurfaceBorderPolicy(
+                pack = LayoutPacks.STARGATE,
+                styleBorder = BorderStroke(1.25.dp, cs.primary),
+                fallbackBorder = BorderStroke(1.dp, cs.outlineVariant),
+                borderOverride = overrideBorder,
+            )
+            assertNull(
+                "STARGATE_COMMAND ThemedHudSurface with borderOverride must suppress surfaceBorder (${targetPalette.key})",
+                policy.surfaceBorder,
+            )
+        }
+
+        var pack by mutableStateOf(LayoutPacks.STARGATE)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_sg1"),
+                layout = pack,
+            ) {
+                ThemedHudSurface(
+                    modifier = Modifier.testTag("stargate_hud_override_surface_test"),
+                    borderOverride = BorderStroke(1.5.dp, Color.Cyan),
+                ) {
+                    Text("Autopilot / MCP Approval")
+                }
+            }
+        }
+
+        for (targetPack in listOf(LayoutPacks.STARGATE, LayoutPacks.CYBERPUNK, LayoutPacks.DEFAULT)) {
+            composeRule.runOnIdle { pack = targetPack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("stargate_hud_override_surface_test").assertIsDisplayed()
         }
     }
 }
