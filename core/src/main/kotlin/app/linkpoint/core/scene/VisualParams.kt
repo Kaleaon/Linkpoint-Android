@@ -41,8 +41,33 @@ data class ClassicVertexMorphWeights(
             abs(jowls) <= EPSILON &&
             abs(upperChinCleft) <= EPSILON
 
+    /** Write all seven morph weights into [out] in canonical Filament `MorphTargetBuffer` target order. */
+    fun writeToFloatArray(out: FloatArray) {
+        require(out.size >= TARGET_COUNT) {
+            "Morph weight output array too small: ${out.size} < $TARGET_COUNT"
+        }
+        out[TARGET_EYELASH_LENGTH] = eyelashLength
+        out[TARGET_EYE_POP] = eyePop
+        out[TARGET_EAR_ANGLE] = earAngle
+        out[TARGET_ATTACHED_EARLOBES] = attachedEarlobes
+        out[TARGET_CHIN_CLEFT] = chinCleft
+        out[TARGET_JOWLS] = jowls
+        out[TARGET_UPPER_CHIN_CLEFT] = upperChinCleft
+    }
+
+    /** Return a new 7-element [FloatArray] containing all morph weights in canonical target order. */
+    fun toFloatArray(): FloatArray = FloatArray(TARGET_COUNT).also(::writeToFloatArray)
+
     companion object {
         const val EPSILON = 1e-6f
+        const val TARGET_COUNT = 7
+        const val TARGET_EYELASH_LENGTH = 0
+        const val TARGET_EYE_POP = 1
+        const val TARGET_EAR_ANGLE = 2
+        const val TARGET_ATTACHED_EARLOBES = 3
+        const val TARGET_CHIN_CLEFT = 4
+        const val TARGET_JOWLS = 5
+        const val TARGET_UPPER_CHIN_CLEFT = 6
         val NEUTRAL = ClassicVertexMorphWeights()
     }
 }

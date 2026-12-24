@@ -2011,24 +2011,51 @@ class LookTokenAndControlContractTest {
                 val resolved = LookResolver.resolve(layout, scheme, extra)
                 val tabRowStyle = resolveThemedTabRowStyle(resolved)
 
-                if (layout.look.seg == SegStyle.PIVOT) {
-                    assertEquals("$tag pivot tab containerColor must be transparent", Color.Transparent, tabRowStyle.containerColor)
-                    assertFalse("$tag pivot tab showDivider must be false", tabRowStyle.showDivider)
-                    assertEquals("$tag pivot tab dividerColor must be transparent", Color.Transparent, tabRowStyle.dividerColor)
-                    assertEquals("$tag pivot tab dividerThickness must be 0.dp", 0.dp, tabRowStyle.dividerThickness)
-                    assertEquals("$tag pivot tab indicatorShape must be RectangleShape", RectangleShape, tabRowStyle.indicatorShape)
-                    assertEquals("$tag pivot tab contentColor must use segActiveContent", resolved.segActiveContent, tabRowStyle.contentColor)
-                    assertEquals("$tag pivot tab unselectedContentColor must use segInactiveContent", resolved.segInactiveContent, tabRowStyle.unselectedContentColor)
-                    assertMinContrast("$tag pivot tab selected content", tabRowStyle.contentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
-                    assertMinContrast("$tag pivot tab unselected content", tabRowStyle.unselectedContentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
-                } else {
-                    assertTrue("$tag tab showDivider must be true", tabRowStyle.showDivider)
-                    assertEquals("$tag tab containerColor must use sectionSurface", resolved.sectionSurface, tabRowStyle.containerColor)
-                    assertEquals("$tag tab indicatorShape must use navIndicatorShape", resolved.navIndicatorShape, tabRowStyle.indicatorShape)
-                    assertEquals("$tag tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
-                    assertMinContrast("$tag tab selected content", tabRowStyle.contentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
-                    assertMinContrast("$tag tab unselected content", tabRowStyle.unselectedContentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
-                    assertMinContrast("$tag tab divider", tabRowStyle.dividerColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_CHROME)
+                when (layout.look.seg) {
+                    SegStyle.PIVOT -> {
+                        assertEquals("$tag pivot tab containerColor must be transparent", Color.Transparent, tabRowStyle.containerColor)
+                        assertFalse("$tag pivot tab showDivider must be false", tabRowStyle.showDivider)
+                        assertEquals("$tag pivot tab dividerColor must be transparent", Color.Transparent, tabRowStyle.dividerColor)
+                        assertEquals("$tag pivot tab dividerThickness must be 0.dp", 0.dp, tabRowStyle.dividerThickness)
+                        assertEquals("$tag pivot tab indicatorShape must be RectangleShape", RectangleShape, tabRowStyle.indicatorShape)
+                        assertEquals("$tag pivot tab contentColor must use segActiveContent", resolved.segActiveContent, tabRowStyle.contentColor)
+                        assertEquals("$tag pivot tab unselectedContentColor must use segInactiveContent", resolved.segInactiveContent, tabRowStyle.unselectedContentColor)
+                        assertMinContrast("$tag pivot tab selected content", tabRowStyle.contentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag pivot tab unselected content", tabRowStyle.unselectedContentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                    }
+
+                    SegStyle.TEXT -> {
+                        assertEquals("$tag text tab containerColor must be transparent", Color.Transparent, tabRowStyle.containerColor)
+                        assertTrue("$tag text tab showDivider must be true", tabRowStyle.showDivider)
+                        assertEquals(
+                            "$tag text tab dividerColor must use headerDividerColor at segmentedDividerAlpha",
+                            resolved.headerDividerColor.copy(alpha = resolved.segmentedDividerAlpha),
+                            tabRowStyle.dividerColor,
+                        )
+                        assertEquals("$tag text tab dividerColor must be opaque", 1.0f, tabRowStyle.dividerColor.alpha, 0.0001f)
+                        assertEquals("$tag text tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
+                        assertEquals("$tag text tab indicatorShape must be RectangleShape", RectangleShape, tabRowStyle.indicatorShape)
+                        assertEquals("$tag text tab contentColor must use segActiveContent", resolved.segActiveContent, tabRowStyle.contentColor)
+                        assertEquals("$tag text tab unselectedContentColor must use segInactiveContent", resolved.segInactiveContent, tabRowStyle.unselectedContentColor)
+                        assertMinContrast("$tag text tab selected content", tabRowStyle.contentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag text tab unselected content", tabRowStyle.unselectedContentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast(
+                            "$tag text tab divider",
+                            ColorContrast.compositeOver(tabRowStyle.dividerColor, scheme.surface),
+                            scheme.surface,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+
+                    SegStyle.FILL -> {
+                        assertTrue("$tag tab showDivider must be true", tabRowStyle.showDivider)
+                        assertEquals("$tag tab containerColor must use sectionSurface", resolved.sectionSurface, tabRowStyle.containerColor)
+                        assertEquals("$tag tab indicatorShape must use navIndicatorShape", resolved.navIndicatorShape, tabRowStyle.indicatorShape)
+                        assertEquals("$tag tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
+                        assertMinContrast("$tag tab selected content", tabRowStyle.contentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag tab unselected content", tabRowStyle.unselectedContentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag tab divider", tabRowStyle.dividerColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_CHROME)
+                    }
                 }
             }
         }

@@ -2406,7 +2406,7 @@ fun ThemedVerticalDivider(
 
 /**
  * Themed primary tab row driven by [LocalLinkpointLook] for default container color,
- * WCAG-verified content color, divider color, and indicator shape (`navIndicatorShape`).
+ * WCAG-verified content color, divider color, and indicator shape (from [resolveThemedTabRowStyle]).
  * Screen files use this instead of raw Material 3 `PrimaryTabRow` so tab chrome stays
  * behind the themed-control boundary (`LookTokenAndControlContractTest`).
  */
@@ -2418,7 +2418,7 @@ fun ThemedTabRow(
     containerColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).containerColor,
     contentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).contentColor,
     dividerColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).dividerColor,
-    indicatorShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
+    indicatorShape: Shape = resolveThemedTabRowStyle(LocalLinkpointLook.current).indicatorShape,
     scrollable: Boolean = false,
     tabs: @Composable () -> Unit,
 ) {
@@ -2427,6 +2427,7 @@ fun ThemedTabRow(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isRetroBevel = look.usesRetroBevelChrome()
     val isPivot = look.look.seg == SegStyle.PIVOT
+    val isTextSeg = look.look.seg == SegStyle.TEXT
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
     val isAquaPorcelain = !isRetroBevel && look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
@@ -2507,13 +2508,13 @@ fun ThemedTabRow(
             edgePadding = 0.dp,
             indicator = {
                 if (!isAquaPorcelain && !isGlossSurface) {
-                    if (isPivot) {
+                    if (isPivot || isTextSeg) {
                         TabRowDefaults.PrimaryIndicator(
                             modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
                             width = Dp.Unspecified,
                             height = 2.dp,
                             color = contentColor,
-                            shape = RectangleShape,
+                            shape = if (isPivot) RectangleShape else indicatorShape,
                         )
                     } else {
                         TabRowDefaults.PrimaryIndicator(
@@ -2536,13 +2537,13 @@ fun ThemedTabRow(
             contentColor = contentColor,
             indicator = {
                 if (!isAquaPorcelain && !isGlossSurface) {
-                    if (isPivot) {
+                    if (isPivot || isTextSeg) {
                         TabRowDefaults.PrimaryIndicator(
                             modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
                             width = Dp.Unspecified,
                             height = 2.dp,
                             color = contentColor,
-                            shape = RectangleShape,
+                            shape = if (isPivot) RectangleShape else indicatorShape,
                         )
                     } else {
                         TabRowDefaults.PrimaryIndicator(

@@ -11,6 +11,7 @@ import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.core.scene.FilamentEngineWorkload
@@ -22,6 +23,7 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
@@ -2310,7 +2312,7 @@ class OfflineBuildStudioRendererTest {
 
     @Test
     fun asyncAssetResolverSkipsSentinelMaterialMeshAndSculptIds() {
-        // BoM/invisible sentinels name no material, mesh, or sculpt map:
+        // BoM/invisible/default-avatar sentinels name no material, mesh, or sculpt map:
         // peek must not consult project providers and collectPendingAssets
         // must not queue them for disk/cache resolution.
         val bom = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
@@ -2318,7 +2320,11 @@ class OfflineBuildStudioRendererTest {
         val realMatId = UUID.randomUUID()
         val resolver = BuildStudioAsyncAssetResolver(
             projectBaseMaterialProvider = { id ->
-                if (id == bom || id == invisible) GltfMaterial(metallicFactor = 0.9f) else null
+                if (id == bom || id == invisible || id == AvatarTextureSlots.IMG_DEFAULT_AVATAR) {
+                    GltfMaterial(metallicFactor = 0.9f)
+                } else {
+                    null
+                }
             },
             projectMeshBytesProvider = { byteArrayOf(1, 2, 3) },
             projectSculptBytesProvider = { byteArrayOf(4, 5, 6) },
@@ -2329,12 +2335,15 @@ class OfflineBuildStudioRendererTest {
         assertNull(resolver.peekMesh(invisible))
         assertNull(resolver.peekSculpt(bom))
         assertNull(resolver.peekSculpt(invisible))
+        assertNull(resolver.peekBaseMaterial(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
+        assertNull(resolver.peekMesh(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
+        assertNull(resolver.peekSculpt(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
         val pending = resolver.collectPendingAssets(
             listOf(
                 SimObject(
                     localId = 1L,
                     pcode = PCode.PRIM,
-                    materialIds = listOf(bom, invisible, realMatId),
+                    materialIds = listOf(bom, invisible, AvatarTextureSlots.IMG_DEFAULT_AVATAR, realMatId),
                     sculpt = SculptInfo(assetId = bom, type = 5),
                 ),
                 SimObject(
@@ -2347,6 +2356,454 @@ class OfflineBuildStudioRendererTest {
         assertEquals(listOf(realMatId), pending.materialIds)
         assertEquals(emptyList<UUID>(), pending.meshIds)
         assertEquals(emptyList<UUID>(), pending.sculptIds)
+    }
+
+    @Test
+    fun buildStudioAssetCacheBudgetDerivesTierAndMemoryProfileCaps() {
+        val constrainedDefault = BuildStudioAssetCacheBudget.forDeviceTier(DeviceTier.CONSTRAINED)
+        val standardDefault = BuildStudioAssetCacheBudget.forDeviceTier(DeviceTier.STANDARD)
+        assertTrue(constrainedDefault.maxMeshBytes < standardDefault.maxMeshBytes)
+        assertTrue(constrainedDefault.maxMeshEntries < standardDefault.maxMeshEntries)
+        assertTrue(constrainedDefault.maxSculptBytes < standardDefault.maxSculptBytes)
+        assertTrue(constrainedDefault.maxSculptEntries < standardDefault.maxSculptEntries)
+        assertTrue(constrainedDefault.maxMaterialBytes < standardDefault.maxMaterialBytes)
+        assertTrue(constrainedDefault.maxMaterialEntries < standardDefault.maxMaterialEntries)
+
+        val standardProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 8L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val constrainedProfile = recomputeMemoryBudgetForDeviceTier(standardProfile, DeviceTier.CONSTRAINED)
+
+        val fromStandard = BuildStudioAssetCacheBudget.forDeviceTier(DeviceTier.STANDARD, standardProfile)
+        val fromConstrained = BuildStudioAssetCacheBudget.forDeviceTier(DeviceTier.CONSTRAINED, constrainedProfile)
+
+        assertEquals(standardProfile.meshDecodedCacheBytes, fromStandard.maxMeshBytes)
+        assertEquals(standardProfile.meshDecodedCacheEntries, fromStandard.maxMeshEntries)
+        assertEquals(standardProfile.sculptCacheBytes, fromStandard.maxSculptBytes)
+        assertEquals(standardProfile.materialCacheBytes, fromStandard.maxMaterialBytes)
+
+        assertEquals(constrainedProfile.meshDecodedCacheBytes, fromConstrained.maxMeshBytes)
+        assertEquals(constrainedProfile.meshDecodedCacheEntries, fromConstrained.maxMeshEntries)
+        assertEquals(constrainedProfile.sculptCacheBytes, fromConstrained.maxSculptBytes)
+        assertEquals(constrainedProfile.materialCacheBytes, fromConstrained.maxMaterialBytes)
+        assertTrue(fromConstrained.maxMeshBytes < fromStandard.maxMeshBytes)
+        assertTrue(fromConstrained.maxMeshEntries < fromStandard.maxMeshEntries)
+        assertTrue(fromConstrained.maxSculptEntries < fromStandard.maxSculptEntries)
+        assertTrue(fromConstrained.maxMaterialEntries < fromStandard.maxMaterialEntries)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverEvictsLruEntriesByCountAndBytesAndAllowsEvictedRetry() = runTest {
+        val ioDispatcher = StandardTestDispatcher(testScheduler)
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+
+        fun makeMesh(vertexCount: Int = 3): LlMesh.Decoded = LlMesh.Decoded(
+            lod = "high_lod",
+            faces = listOf(
+                MeshFace(
+                    faceIndex = 0,
+                    positions = FloatArray(vertexCount * 3),
+                    normals = FloatArray(vertexCount * 3),
+                    uvs = FloatArray(vertexCount * 2),
+                    indices = IntArray(3) { it },
+                ),
+            ),
+            hasSkin = false,
+        )
+
+        val sampleMesh = makeMesh(vertexCount = 3)
+        val singleMeshBytes = MeshFetcher.estimateDecodedMeshBytes(sampleMesh)
+        val singleSculptBytes = 64L
+        val singleMaterial = GltfMaterial(metallicFactor = 0.4f)
+        val matBytes = app.linkpoint.core.llsd.LlsdBinary.encode(
+            mapOf(
+                "version" to "1.0",
+                "type" to GltfMaterial.ASSET_TYPE,
+                "data" to singleMaterial.toGltfJson(),
+            ),
+        )
+        val singleMaterialBytes = BuildStudioAsyncAssetResolver.estimateMaterialBytes(
+            GltfMaterial.parseAsset(matBytes),
+        )
+
+        val mesh1 = UUID.randomUUID()
+        val mesh2 = UUID.randomUUID()
+        val mesh3 = UUID.randomUUID()
+        val sculpt1 = UUID.randomUUID()
+        val sculpt2 = UUID.randomUUID()
+        val sculpt3 = UUID.randomUUID()
+        val mat1 = UUID.randomUUID()
+        val mat2 = UUID.randomUUID()
+        val mat3 = UUID.randomUUID()
+
+        val meshesById = mapOf(
+            mesh1 to makeMesh(3),
+            mesh2 to makeMesh(3),
+            mesh3 to makeMesh(3),
+        )
+        val sculptsById = mapOf(
+            sculpt1 to J2kImage(width = 4, height = 4, components = 4, data = ByteArray(singleSculptBytes.toInt())),
+            sculpt2 to J2kImage(width = 4, height = 4, components = 4, data = ByteArray(singleSculptBytes.toInt())),
+            sculpt3 to J2kImage(width = 4, height = 4, components = 4, data = ByteArray(singleSculptBytes.toInt())),
+        )
+        val cacheDir = Files.createTempDirectory("build_studio_lru_test").toFile()
+        try {
+            val cacheManager = AssetCacheManager(cacheDir)
+            val grid = GridCacheKey.DEFAULT
+            cacheManager.gltfAssets.put("mat_$mat1", matBytes)
+            cacheManager.gltfAssets.put("mat_$mat2", matBytes)
+            cacheManager.gltfAssets.put("mat_$mat3", matBytes)
+
+            val meshDecodes = AtomicInteger(0)
+            val sculptDecodes = AtomicInteger(0)
+            val matParses = AtomicInteger(0)
+
+            // Entry cap = 2 for meshes and materials; byte cap = 2 * singleSculptBytes for sculpts.
+            val budget = BuildStudioAssetCacheBudget(
+                maxMeshBytes = singleMeshBytes * 10L,
+                maxMeshEntries = 2,
+                maxSculptBytes = singleSculptBytes * 2L,
+                maxSculptEntries = 10,
+                maxMaterialBytes = singleMaterialBytes * 2L,
+                maxMaterialEntries = 2,
+            )
+
+            val resolver = BuildStudioAsyncAssetResolver(
+                projectMeshBytesProvider = { id -> if (id in meshesById) id.toString().encodeToByteArray() else null },
+                projectSculptBytesProvider = { id -> if (id in sculptsById) id.toString().encodeToByteArray() else null },
+                assetCacheManager = cacheManager,
+                effectiveGridKeyProvider = { grid },
+                initialBudget = budget,
+                ioDispatcher = ioDispatcher,
+                mainDispatcher = mainDispatcher,
+                materialParser = { bytes ->
+                    val _ = matParses.incrementAndGet()
+                    GltfMaterial.parseAsset(bytes)
+                },
+                meshDecoder = { bytes, _, _ ->
+                    val _ = meshDecodes.incrementAndGet()
+                    meshesById[UUID.fromString(bytes.decodeToString())]
+                },
+                sculptDecoder = { bytes, _ ->
+                    val _ = sculptDecodes.incrementAndGet()
+                    sculptsById[UUID.fromString(bytes.decodeToString())]
+                },
+            )
+
+            fun objFor(localId: Long, matId: UUID?, meshId: UUID?, sculptId: UUID?): SimObject = SimObject(
+                localId = localId,
+                pcode = PCode.PRIM,
+                materialIds = listOfNotNull(matId),
+                sculpt = when {
+                    meshId != null -> SculptInfo(assetId = meshId, type = 5)
+                    sculptId != null -> SculptInfo(assetId = sculptId, type = 1)
+                    else -> null
+                },
+            )
+
+            // Load items 1 and 2 into all three caches.
+            val _ = resolver.scheduleResolution(
+                scope = this,
+                objects = listOf(
+                    objFor(1L, mat1, mesh1, null),
+                    objFor(2L, mat2, mesh2, null),
+                    objFor(3L, null, null, sculpt1),
+                    objFor(4L, null, null, sculpt2),
+                ),
+                onResolved = {},
+            )
+            advanceUntilIdle()
+            assertEquals(2, resolver.residentMeshCount)
+            assertEquals(2, resolver.residentSculptCount)
+            assertEquals(2, resolver.residentMaterialCount)
+            assertEquals(singleMeshBytes * 2L, resolver.residentMeshBytes)
+            assertEquals(singleSculptBytes * 2L, resolver.residentSculptBytes)
+            assertEquals(singleMaterialBytes * 2L, resolver.residentMaterialBytes)
+
+            // Peek item 1 in each cache so item 2 becomes least-recently-used.
+            assertNotNull(resolver.peekMesh(mesh1))
+            assertNotNull(resolver.peekSculpt(sculpt1))
+            assertNotNull(resolver.peekBaseMaterial(mat1))
+
+            // Insert item 3: item 2 must be evicted, while recently peeked item 1 stays resident.
+            val _ = resolver.scheduleResolution(
+                scope = this,
+                objects = listOf(
+                    objFor(5L, mat3, mesh3, null),
+                    objFor(6L, null, null, sculpt3),
+                ),
+                onResolved = {},
+            )
+            advanceUntilIdle()
+
+            assertNotNull(resolver.peekMesh(mesh1))
+            assertNull(resolver.peekMesh(mesh2))
+            assertNotNull(resolver.peekMesh(mesh3))
+
+            assertNotNull(resolver.peekSculpt(sculpt1))
+            assertNull(resolver.peekSculpt(sculpt2))
+            assertNotNull(resolver.peekSculpt(sculpt3))
+
+            assertNotNull(resolver.peekBaseMaterial(mat1))
+            assertNull(resolver.peekBaseMaterial(mat2))
+            assertNotNull(resolver.peekBaseMaterial(mat3))
+
+            // Evicted item 2 must have been removed from attempted* so it can re-resolve on demand.
+            val reResolveSummary = arrayOfNulls<BuildStudioResolvedAssetsSummary>(1)
+            val reResolveJob = resolver.scheduleResolution(
+                scope = this,
+                objects = listOf(
+                    objFor(7L, mat2, mesh2, null),
+                    objFor(8L, null, null, sculpt2),
+                ),
+                onResolved = { summary -> reResolveSummary[0] = summary },
+            )
+            assertNotNull(reResolveJob)
+            advanceUntilIdle()
+
+            assertEquals(
+                BuildStudioResolvedAssetsSummary(materialsResolved = 1, meshesResolved = 1, sculptsResolved = 1),
+                reResolveSummary[0],
+            )
+            assertNotNull(resolver.peekMesh(mesh2))
+            assertNotNull(resolver.peekSculpt(sculpt2))
+            assertNotNull(resolver.peekBaseMaterial(mat2))
+            assertEquals(4, meshDecodes.get())
+            assertEquals(4, sculptDecodes.get())
+            assertEquals(4, matParses.get())
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverSkipsOversizedEntryWithoutEvictingExistingAndRetriesOnUpgrade() = runTest {
+        val ioDispatcher = StandardTestDispatcher(testScheduler)
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+
+        val smallMesh = LlMesh.Decoded(
+            lod = "high_lod",
+            faces = listOf(
+                MeshFace(
+                    faceIndex = 0,
+                    positions = FloatArray(9),
+                    normals = FloatArray(9),
+                    uvs = FloatArray(6),
+                    indices = intArrayOf(0, 1, 2),
+                ),
+            ),
+            hasSkin = false,
+        )
+        val largeMesh = LlMesh.Decoded(
+            lod = "high_lod",
+            faces = listOf(
+                MeshFace(
+                    faceIndex = 0,
+                    positions = FloatArray(300),
+                    normals = FloatArray(300),
+                    uvs = FloatArray(200),
+                    indices = IntArray(100) { it },
+                ),
+            ),
+            hasSkin = false,
+        )
+        val smallMeshBytes = MeshFetcher.estimateDecodedMeshBytes(smallMesh)
+        val largeMeshBytes = MeshFetcher.estimateDecodedMeshBytes(largeMesh)
+        assertTrue(largeMeshBytes > smallMeshBytes)
+
+        val smallId = UUID.randomUUID()
+        val largeId = UUID.randomUUID()
+        val decodeCalls = AtomicInteger(0)
+
+        val tightBudget = BuildStudioAssetCacheBudget(
+            maxMeshBytes = smallMeshBytes * 2L,
+            maxMeshEntries = 4,
+            maxSculptBytes = 1024L,
+            maxSculptEntries = 4,
+            maxMaterialBytes = 1024L,
+            maxMaterialEntries = 4,
+        )
+        assertTrue(largeMeshBytes > tightBudget.maxMeshBytes)
+
+        val resolver = BuildStudioAsyncAssetResolver(
+            projectMeshBytesProvider = { id ->
+                when (id) {
+                    smallId -> byteArrayOf(1)
+                    largeId -> byteArrayOf(2)
+                    else -> null
+                }
+            },
+            initialBudget = tightBudget,
+            ioDispatcher = ioDispatcher,
+            mainDispatcher = mainDispatcher,
+            meshDecoder = { bytes, _, _ ->
+                val _ = decodeCalls.incrementAndGet()
+                if (bytes[0] == 1.toByte()) smallMesh else largeMesh
+            },
+        )
+
+        val smallObj = SimObject(localId = 1L, pcode = PCode.PRIM, sculpt = SculptInfo(assetId = smallId, type = 5))
+        val largeObj = SimObject(localId = 2L, pcode = PCode.PRIM, sculpt = SculptInfo(assetId = largeId, type = 5))
+
+        val _ = resolver.scheduleResolution(scope = this, objects = listOf(smallObj), onResolved = {})
+        advanceUntilIdle()
+        assertSame(smallMesh, resolver.peekMesh(smallId))
+        assertEquals(1, decodeCalls.get())
+
+        // Oversized mesh is decoded once, skipped from cache, and does not evict smallMesh.
+        var largeCallbackInvoked = false
+        val _ = resolver.scheduleResolution(
+            scope = this,
+            objects = listOf(largeObj),
+            onResolved = { largeCallbackInvoked = true },
+        )
+        advanceUntilIdle()
+        assertFalse(largeCallbackInvoked)
+        assertNull(resolver.peekMesh(largeId))
+        assertSame(smallMesh, resolver.peekMesh(smallId))
+        assertEquals(2, decodeCalls.get())
+
+        // Re-scheduling while budget is unchanged does not thrash/re-decode the oversized mesh.
+        assertNull(resolver.scheduleResolution(scope = this, objects = listOf(largeObj), onResolved = {}))
+        assertEquals(2, decodeCalls.get())
+
+        // Upgrading budget drops non-resident attempted entries so the large mesh retries and caches.
+        val upgradedBudget = tightBudget.copy(maxMeshBytes = smallMeshBytes + largeMeshBytes + 1024L)
+        resolver.updateBudget(upgradedBudget)
+        val retryJob = resolver.scheduleResolution(
+            scope = this,
+            objects = listOf(largeObj),
+            onResolved = { largeCallbackInvoked = true },
+        )
+        assertNotNull(retryJob)
+        advanceUntilIdle()
+        assertTrue(largeCallbackInvoked)
+        assertSame(largeMesh, resolver.peekMesh(largeId))
+        assertSame(smallMesh, resolver.peekMesh(smallId))
+        assertEquals(3, decodeCalls.get())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverOnTrimMemoryEvictsByTierAndAllowsEvictedRetry() = runTest {
+        val ioDispatcher = StandardTestDispatcher(testScheduler)
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+
+        val ids = List(4) { UUID.randomUUID() }
+        val sculpts = ids.associateWith {
+            J2kImage(width = 4, height = 4, components = 4, data = ByteArray(64))
+        }
+        val budget = BuildStudioAssetCacheBudget(
+            maxMeshBytes = 4096L,
+            maxMeshEntries = 4,
+            maxSculptBytes = 4L * 64L,
+            maxSculptEntries = 4,
+            maxMaterialBytes = 4096L,
+            maxMaterialEntries = 4,
+        )
+        val resolver = BuildStudioAsyncAssetResolver(
+            projectSculptBytesProvider = { id -> if (id in sculpts) id.toString().encodeToByteArray() else null },
+            initialBudget = budget,
+            ioDispatcher = ioDispatcher,
+            mainDispatcher = mainDispatcher,
+            sculptDecoder = { bytes, _ -> sculpts[UUID.fromString(bytes.decodeToString())] },
+        )
+
+        val objs = ids.mapIndexed { idx, id ->
+            SimObject(localId = idx.toLong() + 1L, pcode = PCode.PRIM, sculpt = SculptInfo(assetId = id, type = 1))
+        }
+        val _ = resolver.scheduleResolution(scope = this, objects = objs, onResolved = {})
+        advanceUntilIdle()
+        assertEquals(4, resolver.residentSculptCount)
+
+        // Touch ids[0] so recency order (eldest -> newest) is: ids[1], ids[2], ids[3], ids[0].
+        assertNotNull(resolver.peekSculpt(ids[0]))
+
+        // MODERATE (75% of 4 = 3): evicts ids[1].
+        resolver.onTrimMemory(MemoryTrimTier.MODERATE)
+        assertEquals(3, resolver.residentSculptCount)
+        assertNull(resolver.peekSculpt(ids[1]))
+        assertNotNull(resolver.peekSculpt(ids[0]))
+        assertTrue(ids[1] in resolver.collectPendingAssets(listOf(objs[1])).sculptIds)
+
+        // NORMAL (50% of 4 = 2): evicts ids[2].
+        resolver.onTrimMemory(MemoryTrimTier.NORMAL)
+        assertEquals(2, resolver.residentSculptCount)
+        assertNull(resolver.peekSculpt(ids[2]))
+        assertNotNull(resolver.peekSculpt(ids[3]))
+        assertNotNull(resolver.peekSculpt(ids[0]))
+        assertTrue(ids[2] in resolver.collectPendingAssets(listOf(objs[2])).sculptIds)
+
+        // AGGRESSIVE: clears all caches and attempt tracking.
+        resolver.onTrimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(0, resolver.residentSculptCount)
+        assertEquals(0L, resolver.residentSculptBytes)
+        assertEquals(ids, resolver.collectPendingAssets(objs).sculptIds)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverUpdateBudgetDowngradeEvictsImmediatelyAndGenerationRejectsStaleInFlight() = runTest {
+        val ioDispatcher = StandardTestDispatcher(testScheduler)
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+
+        val ids = List(4) { UUID.randomUUID() }
+        val sculpts = ids.associateWith {
+            J2kImage(width = 4, height = 4, components = 4, data = ByteArray(100))
+        }
+        val initialBudget = BuildStudioAssetCacheBudget(
+            maxMeshBytes = 4096L,
+            maxMeshEntries = 4,
+            maxSculptBytes = 400L,
+            maxSculptEntries = 4,
+            maxMaterialBytes = 4096L,
+            maxMaterialEntries = 4,
+        )
+        val resolver = BuildStudioAsyncAssetResolver(
+            projectSculptBytesProvider = { id -> if (id in sculpts) id.toString().encodeToByteArray() else null },
+            initialBudget = initialBudget,
+            ioDispatcher = ioDispatcher,
+            mainDispatcher = mainDispatcher,
+            sculptDecoder = { bytes, _ -> sculpts[UUID.fromString(bytes.decodeToString())] },
+        )
+
+        val objs = ids.mapIndexed { idx, id ->
+            SimObject(localId = idx.toLong() + 1L, pcode = PCode.PRIM, sculpt = SculptInfo(assetId = id, type = 1))
+        }
+        val _ = resolver.scheduleResolution(scope = this, objects = objs, onResolved = {})
+        advanceUntilIdle()
+        assertEquals(4, resolver.residentSculptCount)
+        assertEquals(400L, resolver.residentSculptBytes)
+
+        // Downgrade to 2 entries / 200 bytes: eldest 2 (ids[0], ids[1]) evicted immediately.
+        resolver.updateBudget(initialBudget.copy(maxSculptEntries = 2, maxSculptBytes = 200L))
+        assertEquals(2, resolver.residentSculptCount)
+        assertEquals(200L, resolver.residentSculptBytes)
+        assertNull(resolver.peekSculpt(ids[0]))
+        assertNull(resolver.peekSculpt(ids[1]))
+        assertNotNull(resolver.peekSculpt(ids[2]))
+        assertNotNull(resolver.peekSculpt(ids[3]))
+        assertEquals(listOf(ids[0], ids[1]), resolver.collectPendingAssets(objs).sculptIds)
+
+        // Schedule a background resolution, then call clearAll() before ioDispatcher runs.
+        var staleCallbackInvoked = false
+        val inFlight = resolver.scheduleResolution(
+            scope = this,
+            objects = listOf(objs[0]),
+            onResolved = { staleCallbackInvoked = true },
+        )
+        assertNotNull(inFlight)
+        resolver.clearAll()
+        advanceUntilIdle()
+
+        assertFalse(staleCallbackInvoked)
+        assertEquals(0, resolver.residentSculptCount)
+        assertNull(resolver.peekSculpt(ids[0]))
     }
 
     @Test

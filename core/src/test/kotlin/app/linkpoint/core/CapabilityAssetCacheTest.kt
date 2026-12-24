@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
@@ -280,6 +281,7 @@ class CapabilityAssetCacheTest {
             assertNull(cache.request(nullId, forceRetry = true))
             assertNull(cache.peek(nullId))
             assertNull(cache.failure(nullId))
+            assertTrue("bulk snapshot must not serve the null UUID", cache.completedEntries().isEmpty())
             assertEquals(0, cache.pending)
             assertTrue(http.gets.isEmpty())
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
@@ -289,16 +291,18 @@ class CapabilityAssetCacheTest {
     }
 
     @Test
-    fun animAndSettingsFetchersRefuseSentinelTextureIdsWithoutFetching() = runBlocking {
+    fun animSettingsAndSoundFetchersRefuseSentinelTextureIdsWithoutFetching() = runBlocking {
         val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val anim = AnimFetcher(http, scope, { "https://sim.example/ViewerAsset" })
             val settings = SettingsAssetFetcher(http, scope, { "https://sim.example/ViewerAsset" })
+            val sound = SoundFetcher(http, scope, { "https://sim.example/ViewerAsset" })
             val sentinels = listOf(
                 FaceAppearance.BLANK_ID,
                 AvatarTextureSlots.IMG_INVISIBLE,
                 AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
                 AvatarTextureSlots.BOM_HEAD,
                 AvatarTextureSlots.BOM_AUX3,
             )
@@ -312,6 +316,12 @@ class CapabilityAssetCacheTest {
                 assertNull(settings.peek(id))
                 assertNull(settings.failure(id))
                 assertTrue(runCatching { settings.fetch(id) }.isFailure)
+                sound.request(id)
+                assertNull(sound.peek(id))
+                assertNull(sound.failure(id))
+                assertTrue("sentinel $id must not be a ready sound", !sound.isReady(id))
+                assertTrue(sound.fetch(id).isFailure)
+                assertTrue("sentinel $id must not name a text asset", isSentinelTextAssetId(id))
             }
             assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
             assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
@@ -490,6 +500,7 @@ class CapabilityAssetCacheTest {
             val sentinels = listOf(
                 AvatarTextureSlots.IMG_INVISIBLE,
                 AvatarTextureSlots.IMG_TRANSPARENT,
+                AvatarTextureSlots.IMG_DEFAULT_AVATAR,
                 AvatarTextureSlots.BOM_HEAD,
                 AvatarTextureSlots.BOM_AUX3,
             )

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterFog
@@ -63,6 +64,8 @@ data class WaterSurfaceParams(
     val shoreFadeDepth: Float = WaterMaterialDriver.DEFAULT_SHORE_FADE_DEPTH_METERS,
     val shoreFoamDepth: Float = WaterMaterialDriver.DEFAULT_SHORE_FOAM_DEPTH_METERS,
     val shoreFoamStrength: Float = WaterMaterialDriver.DEFAULT_SHORE_FOAM_STRENGTH,
+    val waveDisplacementScale: Float = WaterMaterialDriver.DEFAULT_WAVE_DISPLACEMENT_SCALE,
+    val waterCameraFollow: Boolean = false,
 )
 
 /**
@@ -129,6 +132,8 @@ class WaterMaterialDriver(
     private var appliedRippleInvWorldSize: Float = 0f
     private var appliedRippleStrength: Float = 0f
     private var appliedMeniscusFactor: Float = -1f
+    private var appliedWaveDisplacementScale: Float = DEFAULT_WAVE_DISPLACEMENT_SCALE
+    private var appliedWaterCameraFollow: Boolean = false
 
     /** Dedicated planar water reflection binding state (identity-gated). */
     private val planarReflectionState = WaterPlanarReflectionBindingState<Texture>()
@@ -177,7 +182,14 @@ class WaterMaterialDriver(
         waterMi.setParameter("uUsePlanarReflection", 0f)
         waterMi.setParameter("uPlanarReflectionMaxLod", 0f)
         waterMi.setParameter("uPlanarReflectionMatrix", MaterialInstance.FloatElement.MAT4, IDENTITY_MATRIX_4X4, 0, 1)
+        waterMi.setParameter("uWaveDisplacementScale", DEFAULT_WAVE_DISPLACEMENT_SCALE)
+        waterMi.setParameter("uWaterCameraFollow", 0f)
         waterLitMi?.let { initSurfaceDefaults(it) }
+        initWaveTableUniforms(underwaterMi)
+        underwaterMi.setParameter("uTime", 0f)
+        underwaterMi.setParameter("uDynamicWaves", 1f)
+        underwaterMi.setParameter("uWaveDisplacementScale", DEFAULT_WAVE_DISPLACEMENT_SCALE)
+        underwaterMi.setParameter("uWaterCameraFollow", 0f)
         underwaterMi.setParameter("uLightDir", 0f, 0f, 1f)
         underwaterMi.setParameter("uVolumetric", 0f)
         underwaterMi.setParameter("uSnellStrength", 0f)
@@ -353,6 +365,26 @@ class WaterMaterialDriver(
         underwaterMi.setParameter("uMeniscusFactor", clamped)
     }
 
+    /** Updates the vertex wave displacement scale on `water.mat`, `water_lit.mat`, and `underwater.mat`. */
+    fun setWaveDisplacementScale(scale: Float) {
+        val safeScale = if (scale.isFinite()) scale.coerceAtLeast(0f) else 0f
+        if (kotlin.math.abs(safeScale - appliedWaveDisplacementScale) < 1e-5f) return
+        appliedWaveDisplacementScale = safeScale
+        waterMi.setParameter("uWaveDisplacementScale", safeScale)
+        waterLitMi?.setParameter("uWaveDisplacementScale", safeScale)
+        underwaterMi.setParameter("uWaveDisplacementScale", safeScale)
+    }
+
+    /** Enables or disables quantized camera-centered LOD grid snapping in `materialVertex`. */
+    fun setWaterCameraFollow(enabled: Boolean) {
+        if (appliedWaterCameraFollow == enabled) return
+        appliedWaterCameraFollow = enabled
+        val flag = if (enabled) 1f else 0f
+        waterMi.setParameter("uWaterCameraFollow", flag)
+        waterLitMi?.setParameter("uWaterCameraFollow", flag)
+        underwaterMi.setParameter("uWaterCameraFollow", flag)
+    }
+
     /**
      * Lazily create and hydrate [waterLitMi] when [Materials.waterLit] becomes available mid-session
      * (e.g. after a runtime `CONSTRAINED` -> `STANDARD`/`HIGH_END` tier upgrade). Initializes surface
@@ -403,6 +435,8 @@ class WaterMaterialDriver(
         if (appliedMeniscusFactor >= 0f) {
             litMi.setParameter("uMeniscusFactor", appliedMeniscusFactor)
         }
+        litMi.setParameter("uWaveDisplacementScale", appliedWaveDisplacementScale)
+        litMi.setParameter("uWaterCameraFollow", if (appliedWaterCameraFollow) 1f else 0f)
         val planarTex = planarReflectionState.currentTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         if (planarTex != null && planarReflectionState.hasCurrentMatrix) {
             val sampler = if (planarReflectionState.currentMaxLod > 0f) {
@@ -548,9 +582,19 @@ class WaterMaterialDriver(
         val shoreFadeDepth = params.shoreFadeDepth.coerceAtLeast(0.05f)
         val shoreFoamDepth = params.shoreFoamDepth.coerceAtLeast(0.05f)
         val shoreFoamStrength = params.shoreFoamStrength.coerceIn(0f, 1f)
+        val waveDisplacementScale = if (params.waveDisplacementScale.isFinite()) {
+            params.waveDisplacementScale.coerceAtLeast(0f)
+        } else {
+            0f
+        }
+        val waterCameraFollowFlag = if (params.waterCameraFollow) 1f else 0f
+        appliedWaveDisplacementScale = waveDisplacementScale
+        appliedWaterCameraFollow = params.waterCameraFollow
         waterMi.setParameter("uShoreFadeDepth", shoreFadeDepth)
         waterMi.setParameter("uShoreFoamDepth", shoreFoamDepth)
         waterMi.setParameter("uShoreFoamStrength", shoreFoamStrength)
+        waterMi.setParameter("uWaveDisplacementScale", waveDisplacementScale)
+        waterMi.setParameter("uWaterCameraFollow", waterCameraFollowFlag)
         waterLitMi?.let { litMi ->
             setAtmosphereUniforms(litMi, sample)
             litMi.setParameter("uFogColor", params.fogColorR, params.fogColorG, params.fogColorB)
@@ -584,9 +628,12 @@ class WaterMaterialDriver(
             litMi.setParameter("uShoreFadeDepth", shoreFadeDepth)
             litMi.setParameter("uShoreFoamDepth", shoreFoamDepth)
             litMi.setParameter("uShoreFoamStrength", shoreFoamStrength)
+            litMi.setParameter("uWaveDisplacementScale", waveDisplacementScale)
+            litMi.setParameter("uWaterCameraFollow", waterCameraFollowFlag)
         }
 
-        // All 8 underwater.mat uniforms ride every sync so the swap never shows stale values.
+        // Underwater uniforms ride every sync so the swap never shows stale values and overhead
+        // wave displacement stays continuous with water.mat / water_lit.mat.
         underwaterMi.setParameter("uFogColor", params.fogColorR, params.fogColorG, params.fogColorB)
         underwaterMi.setParameter(
             "uFogDensity",
@@ -600,6 +647,10 @@ class WaterMaterialDriver(
         underwaterMi.setParameter("uVolumetric", if (params.volumetricLighting) 1f else 0f)
         underwaterMi.setParameter("uSnellStrength", params.snellStrength.coerceIn(0f, 1f))
         underwaterMi.setParameter("uSkyZenithColor", params.skyZenithR, params.skyZenithG, params.skyZenithB)
+        underwaterMi.setParameter("uTime", params.timeSeconds)
+        underwaterMi.setParameter("uDynamicWaves", if (params.dynamicWaves) 1f else 0f)
+        underwaterMi.setParameter("uWaveDisplacementScale", waveDisplacementScale)
+        underwaterMi.setParameter("uWaterCameraFollow", waterCameraFollowFlag)
         setMeniscusFactor(params.meniscusFactor)
 
         if (wantUnderwater != frameState.underwaterApplied) {
@@ -645,6 +696,7 @@ class WaterMaterialDriver(
             onWaterUniforms = { time ->
                 waterMi.setParameter("uTime", time)
                 waterLitMi?.setParameter("uTime", time)
+                underwaterMi.setParameter("uTime", time)
             },
             onWaterHeightChanged = { resolvedHeight ->
                 waterMi.setParameter("uWaterHeight", resolvedHeight)
@@ -675,12 +727,16 @@ class WaterMaterialDriver(
         }
     }
 
-    private fun initSurfaceDefaults(mi: MaterialInstance) {
+    private fun initWaveTableUniforms(mi: MaterialInstance) {
         mi.setParameter("uFrequency", 17.951958f, 12.566371f, 8.975979f, 15.707963f)
         mi.setParameter("uPhase", 1.73f, 0.64f, 1.27f, 0.9f)
         mi.setParameter("uAmplitude", 0.5f, 0.5f, 0.3f, 0.4f)
         mi.setParameter("uDirection01", 1f, 0.3f, 0.4f, 0.75f)
         mi.setParameter("uDirection23", -0.5f, 0.7f, 0.63f, -0.3f)
+    }
+
+    private fun initSurfaceDefaults(mi: MaterialInstance) {
+        initWaveTableUniforms(mi)
         mi.setParameter("uNormalScale", 0.06f)
         mi.setParameter("uSunUp", 1f)
         mi.setParameter("uNormalMap", materials.white, materials.sampler)
@@ -712,6 +768,8 @@ class WaterMaterialDriver(
         mi.setParameter("uUsePlanarReflection", 0f)
         mi.setParameter("uPlanarReflectionMaxLod", 0f)
         mi.setParameter("uPlanarReflectionMatrix", MaterialInstance.FloatElement.MAT4, IDENTITY_MATRIX_4X4, 0, 1)
+        mi.setParameter("uWaveDisplacementScale", DEFAULT_WAVE_DISPLACEMENT_SCALE)
+        mi.setParameter("uWaterCameraFollow", 0f)
     }
 
     /** Readiness-gated normal-map bind via [resolveWaterNormalBind] (supports both cross-fades and single-map prims). */
@@ -830,6 +888,25 @@ class WaterMaterialDriver(
 
         /** Default intensity scalar `[0..1]` for procedural shallow-water shoreline foam. */
         const val DEFAULT_SHORE_FOAM_STRENGTH: Float = 0.55f
+
+        /** Default vertex wave displacement scale (`0.0` keeps water prims & constrained devices flat). */
+        const val DEFAULT_WAVE_DISPLACEMENT_SCALE: Float = 0f
+
+        /** Region water vertex wave displacement scale on [DeviceTier.CONSTRAINED]. */
+        const val CONSTRAINED_WAVE_DISPLACEMENT_SCALE: Float = 0f
+
+        /** Region water vertex wave displacement scale on [DeviceTier.STANDARD] (moderate swells). */
+        const val STANDARD_WAVE_DISPLACEMENT_SCALE: Float = 0.14f
+
+        /** Region water vertex wave displacement scale on [DeviceTier.HIGH_END] (full swells). */
+        const val HIGH_END_WAVE_DISPLACEMENT_SCALE: Float = 0.22f
+
+        /** Resolve region water vertex wave displacement scale for [deviceTier]. */
+        fun waveDisplacementScaleForTier(deviceTier: DeviceTier): Float = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> CONSTRAINED_WAVE_DISPLACEMENT_SCALE
+            DeviceTier.STANDARD -> STANDARD_WAVE_DISPLACEMENT_SCALE
+            DeviceTier.HIGH_END -> HIGH_END_WAVE_DISPLACEMENT_SCALE
+        }
 
         private val IDENTITY_MATRIX_4X4: FloatArray = floatArrayOf(
             1f, 0f, 0f, 0f,

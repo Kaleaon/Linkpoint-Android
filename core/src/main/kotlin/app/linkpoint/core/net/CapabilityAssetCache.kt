@@ -435,6 +435,9 @@ internal class CapabilityAssetCache<T>(
     fun completedEntries(): Map<UUID, T> {
         val result = LinkedHashMap<UUID, T>()
         for ((id, deferred) in cache.entries) {
+            // The null UUID names no asset; never serve a poisoned
+            // entry for it in the bulk snapshot either.
+            if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) continue
             val value = deferred.completedValueOrNull()
             if (value != null) result[id] = value
         }
