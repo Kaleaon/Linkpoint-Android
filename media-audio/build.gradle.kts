@@ -9,9 +9,9 @@ plugins {
     id("linkpoint.android-library")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
-    // Intentionally omits alias(libs.plugins.kotlin.compose) so audio, voice, and media
-    // subsystems compile without Compose IR overhead.
-    alias(libs.plugins.kotlin.serialization)
+    // Intentionally omits alias(libs.plugins.kotlin.compose) and
+    // alias(libs.plugins.kotlin.serialization) so audio, voice, and media subsystems
+    // compile without Compose or serialization IR overhead.
 }
 
 val hasLocalTestSuites =
@@ -61,7 +61,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.common)
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.stream.webrtc.android)
     implementation(libs.media3.exoplayer)
