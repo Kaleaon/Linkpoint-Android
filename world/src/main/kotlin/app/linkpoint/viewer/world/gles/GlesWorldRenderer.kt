@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Build
@@ -244,6 +245,9 @@ class GlesWorldRenderer(
     Choreographer.FrameCallback {
     @Volatile
     private var deviceTier: DeviceTier = deviceTier
+
+    private val isDebuggableBuild: Boolean =
+        (context.applicationInfo?.flags?.and(ApplicationInfo.FLAG_DEBUGGABLE) ?: 0) != 0
 
     override val backend: RenderEngineBackend = RenderEngineBackend.OPENGL_ES
 
@@ -1141,6 +1145,7 @@ class GlesWorldRenderer(
                     deviceTier = deviceTier,
                     maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                     allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
+                    validateGlErrors = isDebuggableBuild,
                 ),
                 textureFetcher = textureFetcher,
                 waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1384,6 +1389,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                 allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
+                validateGlErrors = isDebuggableBuild,
             ),
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
@@ -1666,6 +1672,7 @@ class GlesWorldRenderer(
                 deviceTier = deviceTier,
                 maxTextureAnisotropy = glContext.maxTextureAnisotropy,
                 allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
+                validateGlErrors = isDebuggableBuild,
             ).also {
                 it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
                 it.initFallbacks()

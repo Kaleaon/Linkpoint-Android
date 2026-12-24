@@ -1,9 +1,14 @@
 package app.linkpoint.viewer.world.gles
 
+import android.opengl.GLES20
 import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.RegionEnvironment
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
@@ -12,9 +17,18 @@ import app.linkpoint.core.scene.ResolvedPlanarMirror
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.util.UUID
 
 /**
  * Deterministic pure-JVM microbenchmarks for GLES render-pass CPU hot paths:
@@ -204,5 +218,166 @@ class GlesRenderPassesBenchmarkTest {
             metric = "post_bloom_pyramid_and_uniforms_500_frames",
             samplesNanos = postBloomSamplesNs,
         )
+    }
+
+    @Test
+    fun benchmarkGlesTextureCacheUploadBurst() {
+        val dummyHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        class CountingGlesTextureGlOps : GlesTextureGlOps {
+            var nextHandle: Int = 1
+            var glGetErrorCalls: Int = 0
+            var texImage2DCalls: Int = 0
+
+            override fun glGenTexture(): Int = nextHandle++
+            override fun glDeleteTexture(glId: Int) = Unit
+            override fun glActiveTexture(texture: Int) = Unit
+            override fun glBindTexture(target: Int, texture: Int) = Unit
+            override fun glTexParameteri(target: Int, pname: Int, param: Int) = Unit
+            override fun glPixelStorei(pname: Int, param: Int) = Unit
+            override fun glTexImage2D(
+                target: Int,
+                level: Int,
+                internalFormat: Int,
+                width: Int,
+                height: Int,
+                border: Int,
+                format: Int,
+                type: Int,
+                pixels: ByteBuffer,
+            ) {
+                texImage2DCalls++
+            }
+
+            override fun glCompressedTexImage2D(
+                target: Int,
+                level: Int,
+                internalFormat: Int,
+                width: Int,
+                height: Int,
+                border: Int,
+                imageSize: Int,
+                data: ByteBuffer,
+            ) = Unit
+
+            override fun glGenerateMipmap(target: Int) = Unit
+            override fun glGetError(): Int {
+                glGetErrorCalls++
+                return GLES20.GL_NO_ERROR
+            }
+        }
+
+        val burstSize = 8
+        val textureIds = Array(burstSize) { UUID(0x1000L, it.toLong() + 1L) }
+        val payload = ByteArray(64 * 64 * 4) { idx -> (idx and 0xFF).toByte() }
+        val textureData = TextureData(
+            width = 64,
+            height = 64,
+            hasAlpha = true,
+            levels = listOf(payload),
+        )
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val fullTierBudget = AdaptiveFrameGovernor().currentSnapshot
+
+            fun runUploadBurst(
+                validateGlErrors: Boolean,
+                glOps: CountingGlesTextureGlOps,
+            ): Long {
+                val pool = SharedRenderResourcePool()
+                val cache = GlesTextureCache(
+                    fetcher = fetcher,
+                    isEs3 = true,
+                    sharedPool = pool,
+                    blockCompressor = null,
+                    clockNs = { 0L },
+                    glOps = glOps,
+                    validateGlErrors = validateGlErrors,
+                )
+                cache.beginFrame(fullTierBudget)
+                for (id in textureIds) {
+                    val _ = pool.putTexture(id, textureData)
+                }
+                var acc = 0L
+                for (id in textureIds) {
+                    val uploaded = cache.get(id)
+                    acc += uploaded?.glId?.toLong() ?: 0L
+                }
+                return acc
+            }
+
+            val checkedOps = CountingGlesTextureGlOps()
+            val checkedAcc = runUploadBurst(validateGlErrors = true, glOps = checkedOps)
+            assertTrue("Expected >= 16 glGetError() calls for 8-texture burst with validation enabled", checkedOps.glGetErrorCalls >= 16)
+            assertEquals(burstSize, checkedOps.texImage2DCalls)
+
+            val uncheckedOps = CountingGlesTextureGlOps()
+            val uncheckedAcc = runUploadBurst(validateGlErrors = false, glOps = uncheckedOps)
+            assertEquals("Expected 0 glGetError() calls for 8-texture burst with validation disabled", 0, uncheckedOps.glGetErrorCalls)
+            assertEquals(burstSize, uncheckedOps.texImage2DCalls)
+            assertEquals(checkedAcc, uncheckedAcc)
+
+            val blackhole = BenchmarkBlackhole()
+            val initialBlackholeState = blackhole.flush()
+
+            // Warmup JIT
+            repeat(8) {
+                blackhole.consume(runUploadBurst(validateGlErrors = true, glOps = CountingGlesTextureGlOps()))
+                blackhole.consume(runUploadBurst(validateGlErrors = false, glOps = CountingGlesTextureGlOps()))
+            }
+
+            val samples = 30
+            val checkedSamplesNs = LongArray(samples)
+            val uncheckedSamplesNs = LongArray(samples)
+
+            for (s in 0 until samples) {
+                val checkedRunOps = CountingGlesTextureGlOps()
+                val t0 = System.nanoTime()
+                val acc0 = runUploadBurst(validateGlErrors = true, glOps = checkedRunOps)
+                checkedSamplesNs[s] = System.nanoTime() - t0
+                blackhole.consume(acc0 + checkedRunOps.glGetErrorCalls.toLong())
+
+                val uncheckedRunOps = CountingGlesTextureGlOps()
+                val t1 = System.nanoTime()
+                val acc1 = runUploadBurst(validateGlErrors = false, glOps = uncheckedRunOps)
+                uncheckedSamplesNs[s] = System.nanoTime() - t1
+                blackhole.consume(acc1 + uncheckedRunOps.glGetErrorCalls.toLong())
+            }
+
+            val flushed = blackhole.flush()
+            assertTrue("Expected blackhole consumption", blackhole.consumedCount >= samples * 2L)
+            assertNotEquals("Blackhole accumulator should advance", initialBlackholeState, flushed)
+
+            BenchmarkReporter.recordNanos(
+                suite = "GlesRenderPassesBenchmarkTest",
+                metric = "gles_texture_cache_upload_burst_8_validate_gl_errors_true",
+                samplesNanos = checkedSamplesNs,
+            )
+            BenchmarkReporter.recordNanos(
+                suite = "GlesRenderPassesBenchmarkTest",
+                metric = "gles_texture_cache_upload_burst_8_validate_gl_errors_false",
+                samplesNanos = uncheckedSamplesNs,
+            )
+        } finally {
+            scope.cancel()
+        }
     }
 }

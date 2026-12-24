@@ -325,6 +325,7 @@ class GlesTextureCache(
     private val applyAnisotropyOverride: ((glId: Int, level: Float) -> Unit)? = null,
     private val glOps: GlesTextureGlOps = DefaultGlesTextureGlOps,
     private val allowGpuMipmapGeneration: Boolean = true,
+    private val validateGlErrors: Boolean = (glOps !== DefaultGlesTextureGlOps),
 ) {
     val maxTextureSize: Int =
         if (maxTextureSize > 0) {
@@ -943,9 +944,15 @@ class GlesTextureCache(
         glOps.glActiveTexture(GLES20.GL_TEXTURE0)
         glOps.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
         return try {
-            drainGlErrors()
+            if (validateGlErrors) {
+                drainGlErrors()
+            }
             block()
-            glOps.glGetError()
+            if (validateGlErrors) {
+                glOps.glGetError()
+            } else {
+                GLES20.GL_NO_ERROR
+            }
         } finally {
             if (restoreUnpackAlignment) {
                 glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
