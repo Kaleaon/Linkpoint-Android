@@ -519,6 +519,43 @@ class CapabilityAssetCacheTest {
     }
 
     @Test
+    fun textureFetcherRefusesNullAndBoMSentinelIdsWithoutFetching() = runBlocking {
+        val http = RecordingHttp { HttpResponse(200, ByteArray(0)) }
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val fetcher = TextureFetcher(http, scope, { "https://sim.example/GetTexture" })
+            // The null UUID and Bakes on Mesh sentinels name no texture asset.
+            // Blank/invisible/default-avatar stay fetchable real textures, so
+            // they are deliberately absent here (covered by the sculpt,
+            // material, anim, settings, and sound sentinel tests instead).
+            val sentinels = listOf(
+                FaceAppearance.NULL_ID,
+                AvatarTextureSlots.BOM_HEAD,
+                AvatarTextureSlots.BOM_AUX3,
+            )
+            for (id in sentinels) {
+                assertFalse("sentinel $id must not start a download", fetcher.request(id))
+                assertFalse(fetcher.requestForDistance(id, targetMaxDimension = 256))
+                assertFalse(fetcher.requestAvatarProgressive(id))
+                assertFalse(fetcher.requestMip(id))
+                assertFalse(fetcher.observeFullAsync(id, onReady = {}))
+                assertFalse(fetcher.observeMipAsync(id, onReady = {}))
+                assertNull("sentinel $id must not peek a texture", fetcher.peek(id))
+                assertNull(fetcher.peekMip(id))
+                assertNull(fetcher.peekBest(id))
+                assertFalse(fetcher.hasAny(id))
+                assertNull("sentinel $id must not record a failure", fetcher.failure(id))
+                assertNull(fetcher.requestedTargetDimension(id))
+                assertNull(fetcher.awaitTexture(id))
+            }
+            assertEquals("no sentinel may reach HTTP", 0, http.gets.size)
+            assertTrue("rejected requests must not schedule any background job", scope.coroutineContext[Job]!!.children.none())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun sculptFetcherDownscales128PxMapTo64PxUsingSharedJ2kDiscardHelper() = runBlocking {
         val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
         assertEquals(128 to 128, J2kHeader.size(checker128))
