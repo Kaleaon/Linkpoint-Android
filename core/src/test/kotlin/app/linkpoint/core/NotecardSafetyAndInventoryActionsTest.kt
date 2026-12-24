@@ -1810,6 +1810,31 @@ class NotecardSafetyAndInventoryActionsTest {
     }
 
     @Test
+    fun viewerAssetUrlReplacesStaleAssetParamAndPreservesOtherQueryParts() {
+        val assetId = UUID.fromString("00000000-0000-4000-8000-0000000000aa")
+        assertEquals(
+            "https://sim.test/asset?lsltext_id=$assetId",
+            ViewerSession.viewerAssetUrl("https://sim.test/asset", "lsltext_id", assetId),
+        )
+        assertEquals(
+            "https://sim.test/asset?session=abc&lsltext_id=$assetId",
+            ViewerSession.viewerAssetUrl("https://sim.test/asset?session=abc", "lsltext_id", assetId),
+        )
+        assertEquals(
+            "https://sim.test/asset?session=abc&notecard_id=$assetId",
+            ViewerSession.viewerAssetUrl(
+                "https://sim.test/asset?notecard_id=stale&session=abc",
+                "notecard_id",
+                assetId,
+            ),
+        )
+        assertEquals(
+            "https://sim.test/asset?lsltext_id=$assetId#frag",
+            ViewerSession.viewerAssetUrl("https://sim.test/asset?lsltext_id=stale#frag", "lsltext_id", assetId),
+        )
+    }
+
+    @Test
     fun readNotecardRejectsNullAssetUuidEvenWhenDiskCacheContainsNilEntry() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val cacheDir = Files.createTempDirectory("null-asset-read-test").toFile()
@@ -1820,6 +1845,10 @@ class NotecardSafetyAndInventoryActionsTest {
         diskCache.put(
             "notecard_${Messages.NULL_UUID}",
             NotecardParser.encodeLindenNotecard("Poisoned cached notecard", null),
+        )
+        diskCache.put(
+            "${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}${Messages.NULL_UUID}",
+            "Poisoned cached script".toByteArray(),
         )
 
         val http = object : Http {
@@ -1846,6 +1875,13 @@ class NotecardSafetyAndInventoryActionsTest {
             try {
                 val _ = session.fetchAssetText(Messages.NULL_UUID, assetType = 7)
                 fail("Expected IOException when calling fetchAssetText(Messages.NULL_UUID, assetType = 7)")
+            } catch (_: IOException) {
+                // expected
+            }
+
+            try {
+                val _ = session.fetchAssetText(Messages.NULL_UUID, assetType = 10)
+                fail("Expected IOException when calling fetchAssetText(Messages.NULL_UUID, assetType = 10)")
             } catch (_: IOException) {
                 // expected
             }
