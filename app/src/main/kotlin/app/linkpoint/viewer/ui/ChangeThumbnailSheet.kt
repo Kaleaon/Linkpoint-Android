@@ -1106,7 +1106,7 @@ private fun ChangeThumbnailPreviewHeader(
         ThemedSurface(
             shape = MaterialTheme.shapes.large,
             containerColor = cs.surfaceContainer,
-            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
                 .width(176.dp)
                 .aspectRatio(4f / 3f)

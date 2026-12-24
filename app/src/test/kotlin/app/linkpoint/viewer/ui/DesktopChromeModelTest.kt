@@ -811,15 +811,18 @@ class DesktopChromeModelTest {
             }
         }
 
-        // Destination-backed direct actions suppress audio because handleSelectDestination emits TAB_SWITCH
-        val destinationActions = listOf(
+        // Destination-backed direct actions suppress audio because handleSelectDestination emits TAB_SWITCH,
+        // and OpenCommandPalette suppresses audio because activeTool transition emits DRAWER_OPEN.
+        val suppressedDirectActions = listOf(
             DesktopMenuAction.OpenOutfits,
             DesktopMenuAction.ToggleWorldMap,
             DesktopMenuAction.OpenParcel,
+            DesktopMenuAction.OpenCommandPalette,
         )
-        for (action in destinationActions) {
+        for (action in suppressedDirectActions) {
             assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = false))
             assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true))
+            assertNull(resolveDesktopDropdownItemSound(action))
         }
 
         // All other non-ToggleFloater actions emit BUTTON_TAP in both modes
@@ -864,6 +867,11 @@ class DesktopChromeModelTest {
                 "Expected BUTTON_TAP for $action in desktop floaters mode",
                 UiInteractionSound.BUTTON_TAP,
                 resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true),
+            )
+            assertEquals(
+                "Expected pointer dropdown BUTTON_TAP for $action",
+                UiInteractionSound.BUTTON_TAP,
+                resolveDesktopDropdownItemSound(action),
             )
         }
 
