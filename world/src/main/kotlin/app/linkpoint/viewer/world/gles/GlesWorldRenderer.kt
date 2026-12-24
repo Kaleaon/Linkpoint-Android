@@ -9059,9 +9059,19 @@ class GlesWorldRenderer(
         if (nextTier == deviceTier) return
         val previousEffectiveArc = effectiveMaxAvatarComplexity()
         deviceTier = nextTier
+        if (glInitialized) {
+            softwareRendererCaps = resolveGlesSoftwareRendererCapabilities(
+                isSoftwareRenderer = softwareRendererCaps.isSoftwareRenderer,
+                maxTextureSize = glContext.maxTextureSize,
+                deviceTier = nextTier,
+            )
+        }
         envPasses?.releaseParticleBuffers()
         envPasses?.releaseWeatherBuffers()
-        envPasses?.updateDeviceTier(nextTier)
+        envPasses?.updateDeviceTier(
+            tier = nextTier,
+            hasCurrentGlContext = nextTier != DeviceTier.CONSTRAINED && glInitialized,
+        )
         shaders?.updateWarmupPolicy(deviceTier = nextTier, shadowDetail = shadowDetail)
         textures?.updateDeviceTier(nextTier)
         skyIblManager?.updateDeviceTier(nextTier)
@@ -9096,6 +9106,8 @@ class GlesWorldRenderer(
                 waterReflectionPass?.releaseTargets()
                 localProbeCapturePass?.releaseTargets()
                 planarMirrorPass?.releaseTargets()
+                envPasses?.releaseShadowTargets()
+                envPasses?.releaseTerrainPbrArrays()
             },
             resetLocalProbeBinding = ::resetLocalProbeBindingState,
             refreshGpuMemoryStats = {
@@ -9143,7 +9155,9 @@ class GlesWorldRenderer(
     private fun hasAllocatedOffscreenPostTargets(): Boolean = postBloomPass?.hasAllocatedTargets == true ||
         waterReflectionPass?.hasAllocatedTargets == true ||
         localProbeCapturePass?.hasAllocatedTargets == true ||
-        planarMirrorPass?.hasAllocatedTargets == true
+        planarMirrorPass?.hasAllocatedTargets == true ||
+        envPasses?.hasAllocatedShadowTargets == true ||
+        envPasses?.hasAllocatedTerrainPbrArrays == true
 
     private fun releaseOffscreenPostTargets() {
         postBloomPass?.releaseTargets()

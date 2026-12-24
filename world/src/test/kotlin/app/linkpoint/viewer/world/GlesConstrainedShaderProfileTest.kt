@@ -229,26 +229,30 @@ class GlesConstrainedShaderProfileTest {
         assertNotNull(lib[GlesShaderProgramId.PARTICLE])
         assertNotNull(lib.getInstanced(GlesShaderProgramId.PRIM_LIT))
         assertNotNull(lib.getInstanced(GlesShaderProgramId.PRIM_UNLIT))
+        assertEquals("gles30", lib.peek(GlesShaderProgramId.TERRAIN)!!.glslVersionLabel)
         assertEquals("gles30", lib.peek(GlesShaderProgramId.PRIM_LIT)!!.glslVersionLabel)
         assertEquals("gles30", lib.peekInstanced(GlesShaderProgramId.PRIM_LIT)!!.glslVersionLabel)
         val skyHandleBefore = lib.peek(GlesShaderProgramId.SKY)!!.handle
 
-        // Downgrade to CONSTRAINED: profile-sensitive programs are destroyed and evicted, SKY remains cached.
+        // Downgrade to CONSTRAINED: profile-sensitive programs (including TERRAIN) are destroyed and evicted, SKY remains cached.
         assertTrue(lib.updateShaderProfile(DeviceTier.CONSTRAINED))
         assertFalse("Repeated switch to same tier is a no-op", lib.updateShaderProfile(DeviceTier.CONSTRAINED))
         assertEquals(GlesShaderProfile.CONSTRAINED, lib.shaderProfile)
-        assertEquals(6, destroyedHandles.size) // PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, PARTICLE + 2 instanced
+        assertFalse("CONSTRAINED profile must disable ES 3.0 terrain shader", lib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+        assertEquals(7, destroyedHandles.size) // TERRAIN, PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, PARTICLE + 2 instanced
         assertEquals(skyHandleBefore, lib.peek(GlesShaderProgramId.SKY)!!.handle)
+        assertNull(lib.peek(GlesShaderProgramId.TERRAIN))
         assertNull(lib.peek(GlesShaderProgramId.PRIM_LIT))
         assertNull(lib.peekInstanced(GlesShaderProgramId.PRIM_LIT))
 
-        // Recompiling under CONSTRAINED records gles30_low in MaterialCompileRecord.
+        // Recompiling under CONSTRAINED records gles20 for TERRAIN and gles30_low for ES 3.0 shaders in MaterialCompileRecord.
         lib.beginFrame(10)
         lib.compileCore()
         assertNotNull(lib[GlesShaderProgramId.RIGGED_MESH])
         assertNotNull(lib[GlesShaderProgramId.PARTICLE])
         assertNotNull(lib.getInstanced(GlesShaderProgramId.PRIM_LIT))
         assertNotNull(lib.getInstanced(GlesShaderProgramId.PRIM_UNLIT))
+        assertEquals("gles20", lib.peek(GlesShaderProgramId.TERRAIN)!!.glslVersionLabel)
         assertEquals("gles30_low", lib.peek(GlesShaderProgramId.PRIM_LIT)!!.glslVersionLabel)
         assertEquals("gles30_low", lib.peek(GlesShaderProgramId.RIGGED_MESH)!!.glslVersionLabel)
         assertEquals("gles30_low", lib.peek(GlesShaderProgramId.PRIM_UNLIT)!!.glslVersionLabel)
@@ -256,15 +260,19 @@ class GlesConstrainedShaderProfileTest {
         assertEquals("gles30_low", lib.peekInstanced(GlesShaderProgramId.PRIM_LIT)!!.glslVersionLabel)
         assertEquals("gles30_low", lib.peekInstanced(GlesShaderProgramId.PRIM_UNLIT)!!.glslVersionLabel)
         val lowRecords = lib.compileRecords().associateBy { it.name }
+        assertEquals("gles20", lowRecords["gles_terrain"]?.source)
         assertEquals("gles30_low", lowRecords["gles_prim_lit"]?.source)
         assertEquals("gles30_low", lowRecords["gles_prim_lit_instanced"]?.source)
         assertEquals("gles30_low", lowRecords["gles_rigged_mesh"]?.source)
         assertEquals("gles30_low", lowRecords["gles_particle"]?.source)
 
-        // Upgrade back to HIGH_END restores STANDARD profile.
+        // Upgrade back to HIGH_END restores STANDARD profile and ES 3.0 terrain shader.
         assertTrue(lib.updateShaderProfile(DeviceTier.HIGH_END))
         assertEquals(GlesShaderProfile.STANDARD, lib.shaderProfile)
+        assertTrue("Upgrading hardware GPU back to HIGH_END restores ES 3.0 terrain shader", lib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+        assertNull(lib.peek(GlesShaderProgramId.TERRAIN))
         lib.beginFrame(10)
+        assertEquals("gles30", lib[GlesShaderProgramId.TERRAIN]!!.glslVersionLabel)
         assertEquals("gles30", lib[GlesShaderProgramId.PRIM_LIT]!!.glslVersionLabel)
 
         // Library initialized directly on CONSTRAINED defaults useEs3TerrainShader to false.
@@ -273,6 +281,25 @@ class GlesConstrainedShaderProfileTest {
         assertFalse(constrainedLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
         assertEquals("gles20", constrainedLib.resolvedShaderPair(GlesShaderProgramId.TERRAIN).glslVersionLabel)
         assertEquals("gles30_low", constrainedLib.resolvedShaderPair(GlesShaderProgramId.PRIM_LIT).glslVersionLabel)
+    }
+
+    @Test
+    fun `software renderer preserves useEs3TerrainShader false when upgrading from CONSTRAINED to STANDARD`() {
+        val swLib = GlesShaderLibrary(
+            preferEs3 = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            useEs3TerrainShader = false,
+        )
+        assertFalse(swLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN))
+        assertEquals("gles20", swLib.resolvedShaderPair(GlesShaderProgramId.TERRAIN).glslVersionLabel)
+
+        assertTrue(swLib.updateShaderProfile(DeviceTier.STANDARD))
+        assertEquals(GlesShaderProfile.STANDARD, swLib.shaderProfile)
+        assertFalse(
+            "Software renderer must preserve useEs3TerrainShader = false after upgrading to STANDARD",
+            swLib.shouldUseEs3Program(GlesShaderProgramId.TERRAIN),
+        )
+        assertEquals("gles20", swLib.resolvedShaderPair(GlesShaderProgramId.TERRAIN).glslVersionLabel)
     }
 
     @Test
