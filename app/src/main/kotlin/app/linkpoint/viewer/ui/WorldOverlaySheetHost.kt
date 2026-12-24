@@ -1470,7 +1470,15 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     isOffline = connectionState != ConnectionState.CONNECTED,
                                     onSelectTool = { tool ->
                                         selectedPick = null
+                                        if (tool == ActiveWorldTool.COMMAND_PALETTE) {
+                                            commandPaletteStartVoice = false
+                                        }
                                         activeTool = tool
+                                    },
+                                    complexityXRayEnabled = complexityXRayEnabled,
+                                    onToggleComplexityXRay = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.setComplexityXRayEnabled(!complexityXRayEnabled)
                                     },
                                     onCaptureSnapshot = {
                                         activeTool = ActiveWorldTool.NONE

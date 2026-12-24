@@ -51,8 +51,48 @@ internal val HUD_BOTTOM_CLUSTER_EDGE_PADDING: Dp = 12.dp
 internal val HUD_SHORT_JOYSTICK_DIAMETER: Dp = 88.dp
 internal val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 96.dp
 internal val HUD_STANDARD_JOYSTICK_DIAMETER: Dp = 136.dp
-internal val DEFAULT_TOP_START_CHIP_WIDTHS_DP: List<Float> = listOf(68f, 62f, 62f)
-internal val DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP: List<Float> = listOf(62f) + DEFAULT_TOP_START_CHIP_WIDTHS_DP
+
+/**
+ * Canonical registry for default (idle) chips rendered in Slot 1 (`WorldHudTopEssentialsChips`).
+ *
+ * Both [WorldHudTopEssentialsChips] and [WorldHudSlotLayout] derive their idle top-start bar
+ * definitions from [defaultTopEssentialsChips] so rendered chips and chrome-budget / slot-geometry
+ * math stay in lockstep.
+ */
+internal enum class DefaultTopEssentialsChip(
+    val testTag: String,
+    val estimatedWidthDp: Float,
+    val tabletOnly: Boolean = false,
+) {
+    AUDIO_MUTE(
+        testTag = "world_audio_mute_chip",
+        estimatedWidthDp = 62f,
+        tabletOnly = true,
+    ),
+    VOICE(
+        testTag = "voice_cockpit_pill",
+        estimatedWidthDp = 68f,
+    ),
+    QUICK_PREFS(
+        testTag = "world_quick_prefs_chip",
+        estimatedWidthDp = 62f,
+    ),
+    TOOLS_MENU(
+        testTag = "world_tools_menu_chip",
+        estimatedWidthDp = 62f,
+    ),
+}
+
+internal fun defaultTopEssentialsChips(isTabletViewport: Boolean): List<DefaultTopEssentialsChip> = if (isTabletViewport) {
+    DefaultTopEssentialsChip.entries
+} else {
+    DefaultTopEssentialsChip.entries.filterNot { it.tabletOnly }
+}
+
+internal val DEFAULT_TOP_START_CHIP_WIDTHS_DP: List<Float> =
+    defaultTopEssentialsChips(isTabletViewport = false).map { it.estimatedWidthDp }
+internal val DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP: List<Float> =
+    defaultTopEssentialsChips(isTabletViewport = true).map { it.estimatedWidthDp }
 internal val HUD_PERF_OVERLAY_MIN_WIDTH: Dp = 148.dp
 internal const val ONE_HANDED_LOWER_HUD_TOP_PADDING: Float = HudLayout.MAX_EDGE_PADDING
 internal val HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH: Dp = 112.dp
