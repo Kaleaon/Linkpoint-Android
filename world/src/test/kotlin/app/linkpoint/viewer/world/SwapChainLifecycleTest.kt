@@ -124,37 +124,162 @@ class SwapChainLifecycleTest {
     }
 
     @Test
-    fun `rapid surfaceDestroyed and surfaceCreated while stalled preserves FIFO order without leaking`() {
+    fun `rapid surfaceDestroyed and surfaceCreated while stalled defers creation, coalesces, cancels on destroy, and drains in FIFO order`() {
         var backendDrained = false
+        val events = mutableListOf<String>()
         val destroyed = mutableListOf<FakeSwapChain>()
         val scheduledDelays = mutableListOf<Long>()
 
         val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
             flushAndWait = { backendDrained },
-            destroySwapChain = { destroyed += it },
+            destroySwapChain = {
+                events += "destroy:${it.id}"
+                destroyed += it
+            },
             scheduleDeferredDrain = { scheduledDelays += it },
         )
 
-        val sc1 = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        val sc1 = coordinator.onSurfaceCreated {
+            events += "create:win-1"
+            FakeSwapChain("win-1")
+        }
         assertFalse(coordinator.onSurfaceDestroyed())
         assertEquals(1, coordinator.pendingDestroyCount)
+        assertTrue(coordinator.hasPendingDestroy)
+        events.clear()
 
-        // User switches back to World tab before backend finished draining sc1.
-        val sc2 = coordinator.onSurfaceCreated { FakeSwapChain("win-2") }
-        assertSame(sc2, coordinator.windowSwapChain)
-        assertEquals(1, coordinator.pendingDestroyCount)
-
-        // User switches away again before backend drains: sc2 queues behind sc1 in FIFO order.
-        assertFalse(coordinator.onSurfaceDestroyed())
+        // User switches back to World tab before backend finished draining sc1: creation must defer.
+        val deferredStale = coordinator.onSurfaceCreated {
+            events += "create:win-2-stale"
+            FakeSwapChain("win-2-stale")
+        }
+        assertNull("Surface creation must defer while sc1 teardown is pending", deferredStale)
         assertNull(coordinator.windowSwapChain)
-        assertEquals(2, coordinator.pendingDestroyCount)
+        assertTrue(coordinator.hasPendingWindowCreate)
+        assertEquals(1, coordinator.pendingDestroyCount)
+        assertTrue("Queued creation lambda must not run while stalled", events.isEmpty())
+
+        // Follow-up surfaceChanged / onSurfaceCreated coalesces onto pendingWindowCreate.
+        val deferredCoalesced = coordinator.onSurfaceCreated {
+            events += "create:win-2-coalesced"
+            FakeSwapChain("win-2-coalesced")
+        }
+        assertNull(deferredCoalesced)
+        assertNull(coordinator.windowSwapChain)
+        assertTrue(coordinator.hasPendingWindowCreate)
+        assertTrue(events.isEmpty())
+
+        // User switches away again before backend drains: queued creation is cancelled while sc1 stays queued.
+        assertTrue(coordinator.onSurfaceDestroyed())
+        assertNull(coordinator.windowSwapChain)
+        assertFalse(coordinator.hasPendingWindowCreate)
+        assertEquals(1, coordinator.pendingDestroyCount)
         assertTrue(destroyed.isEmpty())
 
-        // Once backend drains, both are reclaimed in FIFO order.
+        // User returns once more while still stalled, then backend drains: sc1 destroys before win-3 creates.
+        assertNull(
+            coordinator.onSurfaceCreated {
+                events += "create:win-3"
+                FakeSwapChain("win-3")
+            },
+        )
+        assertTrue(coordinator.hasPendingWindowCreate)
+
+        backendDrained = true
+        assertEquals(1, coordinator.drainPending())
+        assertEquals(listOf(sc1), destroyed)
+        assertEquals(FakeSwapChain("win-3"), coordinator.windowSwapChain)
+        assertEquals(listOf("destroy:win-1", "create:win-3"), events)
+        assertEquals(0, coordinator.pendingDestroyCount)
+        assertFalse(coordinator.hasPendingWindowCreate)
+
+        // When both window and external SwapChains stall on teardown, they drain in FIFO order.
+        val sc3 = coordinator.windowSwapChain!!
+        val ext1 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-1") }!!
+        backendDrained = false
+        assertFalse(coordinator.onSurfaceDestroyed())
+        assertFalse(coordinator.onExternalSurfaceDestroyed())
+        assertEquals(2, coordinator.pendingDestroyCount)
+
         backendDrained = true
         assertEquals(2, coordinator.drainPending())
-        assertEquals(listOf(sc1, sc2), destroyed)
+        assertEquals(listOf(sc1, sc3, ext1), destroyed)
         assertEquals(0, coordinator.pendingDestroyCount)
+    }
+
+    @Test
+    fun `onSurfaceCreated after surfaceDestroyed drains synchronously when backend has already recovered`() {
+        var backendDrained = false
+        val events = mutableListOf<String>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { backendDrained },
+            destroySwapChain = { events += "destroy:${it.id}" },
+        )
+
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        assertFalse(coordinator.onSurfaceDestroyed())
+        assertEquals(1, coordinator.pendingDestroyCount)
+        events.clear()
+
+        // Backend recovers before the next surfaceCreated arrives: drainPending destroys win-1 and
+        // completes win-2 synchronously inside onSurfaceCreated.
+        backendDrained = true
+        val sc2 = coordinator.onSurfaceCreated {
+            events += "create:win-2"
+            FakeSwapChain("win-2")
+        }
+        assertEquals(FakeSwapChain("win-2"), sc2)
+        assertSame(sc2, coordinator.windowSwapChain)
+        assertEquals(0, coordinator.pendingDestroyCount)
+        assertFalse(coordinator.hasPendingDestroy)
+        assertFalse(coordinator.hasPendingWindowCreate)
+        assertEquals(listOf("destroy:win-1", "create:win-2"), events)
+    }
+
+    @Test
+    fun `onSurfaceCreated defers creation when surfaceDestroyed timed out on post-destroy flush`() {
+        val flushResponses = ArrayDeque<Boolean>()
+        val events = mutableListOf<String>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = {
+                val ok = flushResponses.removeFirst()
+                events += "flush:$ok"
+                ok
+            },
+            destroySwapChain = { events += "destroy:${it.id}" },
+        )
+
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        events.clear()
+
+        // Pre-destroy flush succeeds, destroySwapChain(win-1) runs, post-destroy flush times out.
+        flushResponses.addLast(true)
+        flushResponses.addLast(false)
+        assertFalse(coordinator.onSurfaceDestroyed())
+        assertEquals(0, coordinator.pendingDestroyCount)
+        assertTrue(coordinator.hasPendingDestroy)
+
+        // New surface arrives while post-destroy flush is still pending and stalled: creation defers.
+        flushResponses.addLast(false)
+        val deferred = coordinator.onSurfaceCreated {
+            events += "create:win-2"
+            FakeSwapChain("win-2")
+        }
+        assertNull("Creation must defer while post-destroy flush is pending", deferred)
+        assertNull(coordinator.windowSwapChain)
+        assertTrue(coordinator.hasPendingWindowCreate)
+        assertTrue("create:win-2" !in events)
+
+        // Once post-destroy flush succeeds, win-2 is created without double-destroying win-1.
+        flushResponses.addLast(true)
+        assertEquals(0, coordinator.drainPending())
+        assertEquals(FakeSwapChain("win-2"), coordinator.windowSwapChain)
+        assertFalse(coordinator.hasPendingDestroy)
+        assertFalse(coordinator.hasPendingWindowCreate)
+        assertEquals(
+            listOf("flush:true", "destroy:win-1", "flush:false", "flush:false", "flush:true", "create:win-2"),
+            events,
+        )
     }
 
     @Test
@@ -300,10 +425,12 @@ class SwapChainLifecycleTest {
             destroySwapChain = { events += "destroy:${it.id}" },
         )
 
-        // Seed pendingDestroy with an older destroyed surface, then create win-1 on a new surface.
-        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-0") }
-        assertFalse(coordinator.onSurfaceDestroyed())
+        // Seed an active window SwapChain and a pre-existing pendingDestroy entry (from an external surface).
+        backendDrained = true
         val win1 = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
+        val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-0") }
+        backendDrained = false
+        assertFalse(coordinator.onExternalSurfaceDestroyed())
         assertSame(win1, coordinator.windowSwapChain)
         assertEquals(1, coordinator.pendingDestroyCount)
 
@@ -324,13 +451,13 @@ class SwapChainLifecycleTest {
             flushTimeouts.all { it == SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS },
         )
         assertEquals(
-            listOf("destroy:win-0", "destroy:win-1", "create:win-2"),
+            listOf("destroy:ext-0", "destroy:win-1", "create:win-2"),
             events.filterNot { it.startsWith("flush:") },
         )
 
-        // Case 2: Pre-existing pendingDestroy while backend remains stalled queues win-2 behind win-old in FIFO order.
-        backendDrained = false
+        // Case 2: Pre-existing pendingDestroy while backend remains stalled queues win-2 behind ext-old in FIFO order.
         val _ = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-old") }
+        backendDrained = false
         assertFalse(coordinator.onExternalSurfaceDestroyed())
         assertEquals(1, coordinator.pendingDestroyCount)
         events.clear()
@@ -586,16 +713,20 @@ class SwapChainLifecycleTest {
         assertSame(headless, coordinator.headlessSwapChain)
 
         // Returning to World tab when backend is temporarily busy defers headless destruction
-        // instead of stalling surfaceCreated.
+        // and queues window SwapChain creation until the backend drains.
         backendDrained = false
         val win2 = coordinator.onSurfaceCreated { FakeSwapChain("win-2") }
-        assertSame(win2, coordinator.windowSwapChain)
+        assertNull("Window creation must defer while headless teardown is pending", win2)
+        assertNull(coordinator.windowSwapChain)
+        assertTrue(coordinator.hasPendingWindowCreate)
         assertNull(coordinator.headlessSwapChain)
         assertEquals(1, coordinator.pendingDestroyCount)
 
         backendDrained = true
         assertEquals(1, coordinator.drainPending())
         assertEquals(listOf(win1, headless), destroyed)
+        assertEquals(FakeSwapChain("win-2"), coordinator.windowSwapChain)
+        assertFalse(coordinator.hasPendingWindowCreate)
     }
 
     @Test
@@ -608,11 +739,13 @@ class SwapChainLifecycleTest {
             cancelDeferredDrain = { cancelCalls++ },
         )
 
-        val sc1 = coordinator.onSurfaceCreated { FakeSwapChain("win-pending") }
+        val sc1 = coordinator.onSurfaceCreated { FakeSwapChain("win-pending") }!!
         assertFalse(coordinator.onSurfaceDestroyed())
         val headless = coordinator.ensureHeadlessSwapChain { FakeSwapChain("headless-live") }!!
-        val sc2 = coordinator.onSurfaceCreated { FakeSwapChain("win-live") }
-        // headless was moved to pendingDestroy when sc2 was created while stalled.
+        val sc2 = coordinator.onSurfaceCreated { FakeSwapChain("win-deferred") }
+        // headless moved to pendingDestroy and win-deferred was queued behind pending teardown.
+        assertNull(sc2)
+        assertTrue(coordinator.hasPendingWindowCreate)
         assertEquals(2, coordinator.pendingDestroyCount)
 
         coordinator.destroyAll()
@@ -620,9 +753,10 @@ class SwapChainLifecycleTest {
         assertEquals(1, cancelCalls)
         assertNull(coordinator.windowSwapChain)
         assertNull(coordinator.headlessSwapChain)
+        assertFalse(coordinator.hasPendingWindowCreate)
         assertEquals(0, coordinator.pendingDestroyCount)
-        assertEquals(setOf(sc1, headless, sc2), destroyed.toSet())
-        assertEquals(3, destroyed.size)
+        assertEquals(setOf(sc1, headless), destroyed.toSet())
+        assertEquals(2, destroyed.size)
     }
 
     @Test
@@ -953,15 +1087,23 @@ class SwapChainLifecycleTest {
         assertEquals(listOf(SwapChainLifecycleCoordinator.DEFAULT_RETRY_DELAY_MS), scheduledDelays)
         assertTrue(destroyed.isEmpty())
 
-        // Reconnect external display before backend finishes draining ext1, then destroyAll().
-        val ext2 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-live") }
-        assertSame(ext2, coordinator.externalSwapChain)
+        // Reconnect external display before backend finishes draining ext1: creation defers until drain completes.
+        val deferredExt2 = coordinator.onExternalSurfaceCreated { FakeSwapChain("ext-live") }
+        assertNull("External creation must defer while ext1 teardown is pending", deferredExt2)
+        assertNull(coordinator.externalSwapChain)
+        assertTrue(coordinator.hasPendingExternalCreate)
         assertEquals(1, coordinator.pendingDestroyCount)
+        assertNull(
+            "Headless SwapChain must stay blocked while external creation is pending",
+            coordinator.ensureHeadlessSwapChain { FakeSwapChain("headless-should-not-exist") },
+        )
 
         backendDrained = true
         assertEquals(1, coordinator.drainPending())
         assertEquals(listOf(ext1), destroyed)
-        assertSame(ext2, coordinator.externalSwapChain)
+        val ext2 = coordinator.externalSwapChain
+        assertEquals(FakeSwapChain("ext-live"), ext2)
+        assertFalse(coordinator.hasPendingExternalCreate)
 
         coordinator.destroyAll()
         assertNull(coordinator.externalSwapChain)
@@ -1775,6 +1917,47 @@ class SwapChainLifecycleTest {
                 effectiveBatterySaver = false,
                 hasVisibleAttachedSurface = true,
                 pocketModeEnabled = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `isFilamentVulkanNativeCrashTrace classifies issue 4350 Vulkan surface aborts and rejects non-Vulkan traces`() {
+        val issue4350Tombstone = """
+            SIGABRT
+            SI_QUEUEr
+            terminating due to uncaught exception of type N5utils18PostconditionPanicE: Postcondition\12in createVkSurfaceKHR:682\12reason: vkCreateAndroidSurfaceKHR with error=-1000000001
+            ServiceThread
+            /data/app/app.linkpoint.viewer/base.apk!libfilament-jni.so
+            /apex/com.android.runtime/lib64/bionic/libc.so
+        """.trimIndent()
+        assertTrue(
+            "Issue #4350 createVkSurfaceKHR tombstone without libvulkan frame must classify as Vulkan crash",
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = issue4350Tombstone,
+                message = "Native Crash (SIG6)",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "in createVkSurfaceKHR:682",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "vkCreateAndroidSurfaceKHR failed with VK_ERROR_NATIVE_WINDOW_IN_USE_KHR",
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "SIGABRT in /data/app/app.linkpoint.viewer/base.apk!libfilament-jni.so\n/vendor/lib64/egl/libGLES_mali.so",
+                message = "Native Crash (SIG6)",
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "SIGSEGV in /system/lib64/libhwui.so",
+                message = "Native Crash (SIG11)",
             ),
         )
     }

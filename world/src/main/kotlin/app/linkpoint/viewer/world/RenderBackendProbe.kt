@@ -704,7 +704,8 @@ object RenderBackendProbe {
     /**
      * Substrings in native tombstone traces or exit messages that uniquely identify a crash in
      * Filament's Vulkan backend (e.g., Filament 1.82.0's `CommandBufferAgeCounter` precondition
-     * panic after a failed `vkQueueSubmit`).
+     * panic after a failed `vkQueueSubmit`, or `createVkSurfaceKHR` / `vkCreateAndroidSurfaceKHR`
+     * aborting with `VK_ERROR_NATIVE_WINDOW_IN_USE_KHR`).
      */
     internal val FILAMENT_VULKAN_NATIVE_CRASH_TOKENS: List<String> = listOf(
         "commandbufferagecounter",
@@ -713,6 +714,9 @@ object RenderBackendProbe {
         "vkqueuesubmit",
         "vkwaitforfences",
         "filamentvulkan",
+        "createvksurfacekhr",
+        "vkcreateandroidsurfacekhr",
+        "vk_error_native_window_in_use_khr",
     )
 
     const val VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL: String =
