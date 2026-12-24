@@ -291,6 +291,7 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
@@ -378,6 +379,7 @@ import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
+import app.linkpoint.viewer.ui.AppearanceBomPreviewCoordinator
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
@@ -1654,6 +1656,16 @@ class ViewerHost(
         batterySaverEnabledProvider = { batterySaverEnabled.value },
         appInForegroundProvider = { appInForeground.value },
     )
+    private val danceDeckController = ViewerHostDanceDeckController(
+        sessionProvider = { session },
+        hapticsController = hapticsController,
+        selfDisplayNameProvider = {
+            val selfId = session.selfId
+            selfId?.let { session.knownNames.value[it] }?.takeIf { it.isNotBlank() }
+                ?: session.selfName?.takeIf { it.isNotBlank() }
+                ?: "You"
+        },
+    )
     private var backgroundCacheRef: BackgroundAssetCacheEngine? = null
     private var webViewStorageRef: GridWebViewStorageManager? = null
     internal var chatTranslationControllerRef: ChatTranslationController? = null
@@ -1679,6 +1691,9 @@ class ViewerHost(
 
     @Volatile
     private var studioLocalAssetStoreRef: StudioLocalAssetStore? = null
+
+    @Volatile
+    private var studioBuildSyncManifestStoreRef: FileStudioBuildSyncManifestStore? = null
 
     @Volatile
     private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
@@ -1758,6 +1773,54 @@ class ViewerHost(
         eagerScan = false,
         externalStorageContributors = listOf(
             ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP,
+                purgePriority = -6,
+                bytesUsedProvider = {
+                    ViewportVideoRecorder.orphanClipBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    ViewportVideoRecorder.reclaimOrphanClipBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES,
+                purgePriority = -5,
+                bytesUsedProvider = {
+                    InboundShareStager.stagedBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    val activeUpload = pendingInboundUpload.value
+                    val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+                    val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+                    InboundShareStager.reclaimStaleBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                        keepFilePath = activeStagedPath,
+                        keepDirPath = activeBatchDir,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL,
+                purgePriority = -4,
+                bytesUsedProvider = {
+                    BulkUploadSpooler.spooledBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    BulkUploadSpooler.reclaimStaleBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                        keepDirPath = activeBulkUploadSpoolDirPath,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_UPDATE_APKS,
                 purgePriority = -3,
                 bytesUsedProvider = {
@@ -1813,6 +1876,7 @@ class ViewerHost(
                         ExternalStorageSnapshot(
                             sharedBytes = snapshot.sharedBytes,
                             perGridBytes = snapshot.perGridBytes,
+                            sharedReclaimableBytes = 0L,
                         )
                     }
                 },
@@ -1824,7 +1888,10 @@ class ViewerHost(
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
                 purgePriority = 1,
-                bytesUsedProvider = { chatTranslationControllerRef?.cachedStorageBytes() ?: 0L },
+                snapshotProvider = {
+                    chatTranslationControllerRef?.externalStorageSnapshot()
+                        ?: ExternalStorageSnapshot(sharedReclaimableBytes = 0L)
+                },
                 reclaimer = { bytesToFree ->
                     chatTranslationControllerRef?.reclaimUnusedLanguagePacksBlocking(bytesToFree) ?: PurgeResult()
                 },
@@ -1960,6 +2027,13 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     studioLocalAssetStoreRef?.reclaimOrphanTempBytes(bytesToFree) ?: PurgeResult()
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC,
+                purgePriority = 17,
+                bytesUsedProvider = { studioBuildSyncManifestStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { studioBuildSyncManifestStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -2343,6 +2417,29 @@ class ViewerHost(
         avatarAppearanceProvider = session.scene::avatarAppearance,
     )
 
+    /** Coordinates client-only BoM compositing previews while editing wearable textures. */
+    internal val appearanceBomPreview = AppearanceBomPreviewCoordinator(
+        scope = scope,
+        localTextures = session.localTextures,
+        applyLocalBomOverride = ::applyLocalBomOverride,
+        clearLocalBomOverride = ::clearLocalBomOverride,
+        hotReloadLocalTexture = { id, width, height, rgbaBottomUp, hasAlpha ->
+            hotReloadLocalTexture(
+                localTextureId = id,
+                width = width,
+                height = height,
+                rgbaBottomUp = rgbaBottomUp,
+                hasAlpha = hasAlpha,
+            )
+        },
+        removeLocalTexture = ::removeLocalTexture,
+        evictLocalTextureIds = ::evictLocalTextureIds,
+        wornWearablesProvider = { session.wornWearables.value },
+        editorStateProvider = { appearanceDraft.state.value },
+        fetchWornWearable = { type, itemId -> session.fetchWornWearable(type, itemId) },
+        awaitTexture = { id, maxDim -> textures.awaitTexture(id, targetMaxDimension = maxDim) },
+    )
+
     /** Controls the top-level slide-over Notification Center drawer across all shells and Zen mode. */
     val notificationDrawerOpen = MutableStateFlow(false)
 
@@ -2661,8 +2758,8 @@ class ViewerHost(
         hideLocation = parcelAudioHideLocation,
         trackJournalStore = trackJournalStore,
         autoReconnectActive = parcelAudioAutoReconnectActive,
-        musicBeatProcessor = hapticsController.parcelAudioBeatProcessor,
-        onMusicPlaybackInactive = hapticsController::onMusicPlaybackInactive,
+        musicBeatProcessor = danceDeckController.parcelAudioBeatProcessor,
+        onMusicPlaybackInactive = danceDeckController::onMusicPlaybackInactive,
         headsetPttStandbyActive = backgroundHeadsetPttStandbyActive,
         onMediaButtonEvent = ::dispatchBackgroundHeadsetPttMediaButton,
         mediaDomainFilter = mediaDomainFilterStore,
@@ -3347,6 +3444,7 @@ class ViewerHost(
         rootDir = File(app.filesDir, "offline_outbox"),
         maxCachedPeersPerAccount = prefs.deviceTierDefaults.offlineOutboxMaxCachedPeersPerAccount,
         maxTotalBytes = prefs.deviceTierDefaults.offlineOutboxMaxBytes,
+        maxStagedBuildBytes = prefs.deviceTierDefaults.offlineOutboxStagedBuildsMaxBytes,
     ).also { offlineOutboxStoreRef = it }
         internal set(value) {
             field = value
@@ -3354,7 +3452,7 @@ class ViewerHost(
         }
     val studioBuildSyncManifestStore = FileStudioBuildSyncManifestStore(
         rootDir = File(app.filesDir, "studio_build_sync"),
-    )
+    ).also { studioBuildSyncManifestStoreRef = it }
     internal var offlineOutboxGatewayOverride: OfflineOutboxSyncGateway? = null
     val pendingOutboxItems = MutableStateFlow<List<OfflineOutboxItem>>(emptyList())
     val outboxReviewBannerVisible = MutableStateFlow(false)
@@ -5250,6 +5348,10 @@ class ViewerHost(
     val musicBeatHapticsEnabled get() = hapticsController.musicBeatHapticsEnabled
     val musicBeatHapticsIntensity get() = hapticsController.musicBeatHapticsIntensity
     val worldHaptics: WorldHapticEngine get() = hapticsController.worldHaptics
+    val parcelBeatHub get() = danceDeckController.parcelBeatHub
+    val beatClock get() = danceDeckController.beatClock
+    val danceDeckState get() = danceDeckController.danceDeckState
+    val syncedGroupDanceState get() = danceDeckController.syncedGroupDanceState
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
@@ -6333,6 +6435,7 @@ class ViewerHost(
             }
         }
         hapticsController.attachObservers(scope, session, displayPowerMonitor)
+        danceDeckController.attachObservers(scope, session)
         scope.launch {
             displayPowerMonitor.externalDisplays.collect { displays ->
                 _externalPresentationState.update { current ->
@@ -6369,6 +6472,7 @@ class ViewerHost(
             session.appearanceDraftResetRevision.drop(1).collect {
                 val sid = session.selfId
                 appearanceDraft.reset(selfId = sid, appearance = session.scene.avatarAppearance(sid))
+                appearanceBomPreview.clearAll()
             }
         }
         scope.launch {
@@ -6380,6 +6484,9 @@ class ViewerHost(
                     appearance = session.scene.avatarAppearance(sid),
                     itemIds = invalidation.itemIds,
                 )
+                for (slot in invalidation.slots) {
+                    appearanceBomPreview.clearForWearableType(slot, recompositeRemainingDirty = true)
+                }
             }
         }
         scope.launch {
@@ -6495,20 +6602,11 @@ class ViewerHost(
                                 gridScope = prefs.activeGridCacheKey,
                             )
                             _hudTapMacros.value = multiHudState.hudTapMacros
-                            val savedHover = prefs.avatarHoverHeight(selfId)
-                            if (kotlin.math.abs(savedHover) > 0.005f) {
-                                localHoverHeight.value = savedHover
-                                session.setLocalHoverHeight(
-                                    zMeters = savedHover,
-                                    syncToGrid = true,
-                                )
-                            } else {
-                                val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
-                                    ?.takeIf { it.isFinite() }
-                                    ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
-                                    ?: 0f
-                                localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
-                            }
+                            val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
+                                ?.takeIf { it.isFinite() }
+                                ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                                ?: 0f
+                            localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                         }
                         val accountKey = activeAccountKey()
                         val legacyAccount = legacyActiveAccountKey()
@@ -6634,6 +6732,7 @@ class ViewerHost(
                             hoverSyncJob?.cancel()
                             localHoverHeight.value = 0f
                             appearanceDraft.reset(selfId = null, appearance = null)
+                            appearanceBomPreview.clearAll()
                             pendingTeleportPrompt.value = null
                             pendingCrossGridReminderTeleport.value = null
                             pendingMapDestination.value = null
@@ -6739,14 +6838,16 @@ class ViewerHost(
                 }
             }
         }
-        // Synchronize UI hover sliders to authoritative server AvatarAppearance.hoverHeight.z
-        // whenever no local hover override is pending.
+        // Synchronize UI hover sliders and persisted preference to authoritative server
+        // AvatarAppearance.hoverHeight.z whenever no local hover override is pending.
         scope.launch {
             session.authoritativeSelfHoverHeight.collect { update ->
                 val (_, serverHoverZ) = update ?: return@collect
                 if (!session.hasPendingHoverHeightOverride) {
                     val clamped = serverHoverZ.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
-                    localHoverHeight.value = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
+                    val snapped = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
+                    session.selfId?.let { prefs.setAvatarHoverHeight(it, snapped) }
+                    localHoverHeight.value = snapped
                 }
             }
         }
@@ -6794,9 +6895,9 @@ class ViewerHost(
             }
         }
         // Drive built-in client-side Animation Overrider whenever locomotion, region, simulator
-        // animation epoch, HUD animation sources, or AO profile changes. On disconnects, local
-        // teleports, or simulator handoffs, invalidate stale simulator playback tracking without
-        // sending a stop packet to the old or disconnected simulator.
+        // animation epoch, HUD/world animation sources, local attachments, or AO profile changes.
+        // On disconnects, local teleports, or simulator handoffs, invalidate stale simulator
+        // playback tracking without sending a stop packet to the old or disconnected simulator.
         scope.launch {
             var lastRegionHandle: Long? = null
             var lastAnimationEpoch: Long? = null
@@ -6811,14 +6912,8 @@ class ViewerHost(
                 _aoMouselookActive,
                 aoProfile,
                 session.selfAnimationSources,
-            ) { locomotion, mouselook, profile, sources ->
-                val effectiveLocomotion = if (mouselook && !locomotion.isMouselook) {
-                    locomotion.copy(isMouselook = true)
-                } else {
-                    locomotion
-                }
-                Triple(effectiveLocomotion, profile, sources)
-            }
+                session.scene.selfAttachmentRevision,
+            ) { _, _, _, _, selfAttachmentRevision -> selfAttachmentRevision }
             combine(connectionAndSimulatorFlow, aoInputsFlow) { simState, _ -> simState }
                 .collect { (st, regionHandle, animationEpoch) ->
                     if (st == ConnectionState.CONNECTED) {
@@ -8705,10 +8800,51 @@ class ViewerHost(
         retryActiveRecovery()
     }
 
-    /** Cancels any active or exhausted auto-reconnect loop without tearing down unrelated local grid state. */
+    /** Cancels any active or exhausted auto-reconnect loop and tears down its foreground service and continuity state. */
     fun cancelAutoReconnect() {
-        autoReconnectController.cancel()
-        autoReconnectController.resetIfExhausted()
+        val wasAutoReconnectActive = autoReconnectController.isActive
+        val currentReconnectState = autoReconnectState.value
+        val _ = executeCancelAutoReconnect(
+            wasAutoReconnectActive = wasAutoReconnectActive,
+            autoReconnectState = currentReconnectState,
+            connectionState = session.state.value,
+            clearUserWantsConnected = { userWantsConnected = false },
+            cancelController = { autoReconnectController.cancel() },
+            resetExhausted = { autoReconnectController.resetIfExhausted() },
+            cancelReconnectLogin = {
+                loginJob?.cancel()
+                loginJob = null
+                loginUi.value = LoginUi.Idle
+            },
+            refreshActiveGrid = { refreshActiveGrid() },
+            drainOutboundChat = { outboundChatQueue.drainAll().map { it.clientId } },
+            clearContinuityState = {
+                session.clearReconnectSnapshot()
+                session.clearVoiceContinuity()
+                chatTranslationController.resetSessionState()
+                chatIntelligenceController.resetSessionState()
+                voiceLiveCaptions.resetForDisconnect()
+                parcelAudio.resetMeteredAudioOverride()
+                parcelAudio.clearReconnectMediaContinuity()
+                clearUntilRelogGroupSnoozes()
+            },
+            cancelConnectionAndStopService = {
+                scope.launch {
+                    session.cancelConnection()
+                    stopViewerService()
+                    syncActiveGridSelection()
+                }
+            },
+            stopServiceAndSyncGrid = {
+                stopViewerService()
+                syncActiveGridSelection()
+            },
+            failTrackedDirectReplies = { drainedIds ->
+                backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
+                    clearSessionNotifications()
+                }
+            },
+        )
     }
 
     fun clearLoginPrompt() {
@@ -9376,6 +9512,7 @@ class ViewerHost(
                             CacheBucket.GLTF_ASSETS -> {
                                 materials.clear()
                                 legacyMaterials.clear()
+                                sharedRenderPool.splitSpecularPackCache.clear()
                                 activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                             }
 
@@ -9494,6 +9631,19 @@ class ViewerHost(
                             bypassGraceWindow = true,
                         )
                         val _ = uiSounds.reclaimCachedWavs(Long.MAX_VALUE)
+                        val activeUpload = pendingInboundUpload.value
+                        val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+                        val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+                        val _ = InboundShareStager.cleanupStaleFiles(
+                            cacheDir = app.cacheDir,
+                            keepFilePath = activeStagedPath,
+                            keepDirPath = activeBatchDir,
+                        )
+                        val _ = BulkUploadSpooler.cleanupStaleDirs(
+                            cacheDir = app.cacheDir,
+                            keepDirPath = activeBulkUploadSpoolDirPath,
+                        )
+                        val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
                         recentTeleportLocations.value = emptyList()
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
@@ -9986,6 +10136,7 @@ class ViewerHost(
         inventoryNavigationHistory.value = InventoryNavigationHistoryState()
         inventoryUndoCoordinator.clear()
         appearanceDraft.reset(selfId = null, appearance = null)
+        appearanceBomPreview.clearAll()
         clearSessionLocalTextureBindings()
     }
 
@@ -10233,6 +10384,7 @@ class ViewerHost(
 
     /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
     fun teleportToLocation(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 25f) {
+        if (session.state.value != ConnectionState.CONNECTED) return
         val target = regionName.trim()
         if (target.isEmpty()) return
         scope.launch {
@@ -14451,6 +14603,7 @@ class ViewerHost(
         offlineOutboxStore.updateLimits(
             maxCachedPeersPerAccount = nextDefaults.offlineOutboxMaxCachedPeersPerAccount,
             maxTotalBytes = nextDefaults.offlineOutboxMaxBytes,
+            maxStagedBuildBytes = nextDefaults.offlineOutboxStagedBuildsMaxBytes,
         )
         offlineInventorySnapshotStore.updateLimits(
             maxBytesPerAccount = nextDefaults.inventorySnapshotMaxBytesPerAccount,
@@ -15102,6 +15255,7 @@ class ViewerHost(
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
                                     hopItineraryController.clearAccount(accountScope)
+                                    studioBuildSyncManifestStore.clearAccount(accountScope)
                                     cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                     offlineInventorySnapshotStore.clearAccount(accountScope)
                                 }
@@ -15146,6 +15300,10 @@ class ViewerHost(
                                 lindenLedger.clearGrid(removedCacheKey)
                                 landWatchdog.clearGrid(removedCacheKey)
                                 notecardDraftStore.clearGrid(removedCacheKey)
+                                studioBuildSyncManifestStore.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    studioBuildSyncManifestStore.clearAccount(accountScope)
+                                }
                                 hopItineraryController.clearGrid(removedCacheKey)
                                 for (accountScope in exclusiveScopesToPurge) {
                                     if (!HopItineraryStore.matchesGrid(accountScope, removedCacheKey)) {
@@ -15822,6 +15980,7 @@ class ViewerHost(
                 cacheDir = app.cacheDir,
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
+            val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         }
         if (aggressive) {
@@ -16076,16 +16235,22 @@ class ViewerHost(
     fun setHud2dClusterPosition(
         clusterId: Hud2dClusterId,
         position: Hud2dClusterPosition,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
     ) {
-        updateHudOverlayLayoutSettings { it.withClusterPosition(clusterId, position) }
+        updateHudOverlayLayoutSettings { it.withClusterPosition(clusterId, position, orientation) }
     }
 
-    fun clearHud2dClusterPosition(clusterId: Hud2dClusterId) {
-        updateHudOverlayLayoutSettings { it.withoutClusterPosition(clusterId) }
+    fun clearHud2dClusterPosition(
+        clusterId: Hud2dClusterId,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ) {
+        updateHudOverlayLayoutSettings { it.withoutClusterPosition(clusterId, orientation) }
     }
 
-    fun resetHud2dClusterPositions() {
-        updateHudOverlayLayoutSettings { it.withClearedClusterPositions() }
+    fun resetHud2dClusterPositions(
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ) {
+        updateHudOverlayLayoutSettings { it.withClearedClusterPositions(orientation) }
     }
 
     fun requestHud2dEditLayoutMode() {
@@ -17555,6 +17720,38 @@ class ViewerHost(
 
     fun cycleAoStandNow() = stepAoSlotNow(AoStepDirection.NEXT)
 
+    // ---- Unified Beat Clock, Dance Deck & Synced Group Dance -----------------------------------
+
+    fun setDanceDeckVisible(visible: Boolean) = danceDeckController.setDanceDeckVisible(visible)
+
+    fun addDanceToDeck(item: InventoryItem) = danceDeckController.addDance(item)
+
+    fun removeDanceFromDeck(assetId: UUID) = danceDeckController.removeDance(assetId)
+
+    fun moveDanceInDeck(fromIndex: Int, toIndex: Int) = danceDeckController.moveDance(fromIndex, toIndex)
+
+    fun setDanceBarInterval(interval: app.linkpoint.core.tools.DanceBarInterval) = danceDeckController.setBarInterval(interval)
+
+    fun playDanceNow(assetId: UUID) = danceDeckController.playDanceNow(assetId)
+
+    fun toggleDanceDeckPlayback() = danceDeckController.togglePlayback()
+
+    fun setDanceDeckPlaying(playing: Boolean) = danceDeckController.setPlaying(playing)
+
+    fun tapDanceTempo() = danceDeckController.recordTapTempo()
+
+    fun clearManualDanceTempo() = danceDeckController.clearManualTempo()
+
+    fun startSyncedGroupDance() = danceDeckController.startSyncedGroupDance()
+
+    fun inviteNearbyToSyncedDance(peerId: UUID, peerName: String) = danceDeckController.inviteNearbyToSyncedDance(peerId, peerName)
+
+    fun acceptSyncedDanceInvite() = danceDeckController.acceptSyncedDanceInvite()
+
+    fun declineSyncedDanceInvite() = danceDeckController.declineSyncedDanceInvite()
+
+    fun leaveSyncedGroupDance() = danceDeckController.leaveSyncedGroupDance()
+
     /**
      * Fetches a ZHAO-II / Firestorm AO configuration notecard from inventory, loads its parent
      * folder if unloaded, resolves referenced animation names against sibling folder items first
@@ -17650,6 +17847,7 @@ class ViewerHost(
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
         hopItineraryController.clearAccount(removedScope)
+        studioBuildSyncManifestStore.clearAccount(removedScope)
         cancelPendingInventorySnapshotWritesForAccount(removedScope)
         offlineInventorySnapshotStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
@@ -18595,6 +18793,45 @@ internal suspend fun cleanupCancelledReconnectAttempt(
     cancelSessionConnection()
     resetLoginUi()
     return true
+}
+
+internal fun executeCancelAutoReconnect(
+    wasAutoReconnectActive: Boolean,
+    autoReconnectState: AutoReconnectState,
+    connectionState: ConnectionState,
+    clearUserWantsConnected: () -> Unit,
+    cancelController: () -> Unit,
+    resetExhausted: () -> Unit,
+    cancelReconnectLogin: () -> Unit,
+    refreshActiveGrid: () -> Unit,
+    drainOutboundChat: () -> List<String>,
+    clearContinuityState: () -> Unit,
+    cancelConnectionAndStopService: () -> Unit,
+    stopServiceAndSyncGrid: () -> Unit,
+    failTrackedDirectReplies: (List<String>) -> Unit,
+): Boolean {
+    val wasAutoReconnectExhausted = autoReconnectState is AutoReconnectState.Exhausted
+    if ((wasAutoReconnectActive || wasAutoReconnectExhausted) && connectionState != ConnectionState.CONNECTED) {
+        clearUserWantsConnected()
+        cancelController()
+        resetExhausted()
+        if (wasAutoReconnectActive) {
+            cancelReconnectLogin()
+        }
+        refreshActiveGrid()
+        val drainedIds = drainOutboundChat()
+        clearContinuityState()
+        if (connectionState != ConnectionState.DISCONNECTED) {
+            cancelConnectionAndStopService()
+        } else {
+            stopServiceAndSyncGrid()
+        }
+        failTrackedDirectReplies(drainedIds)
+        return true
+    }
+    cancelController()
+    resetExhausted()
+    return false
 }
 
 internal fun upsertSavedLookPreset(

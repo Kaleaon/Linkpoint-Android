@@ -15,8 +15,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ButtonDefaults
@@ -946,7 +944,7 @@ private fun ParcelFlagStatusTile(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = if (enabled) Icons.Filled.Check else Icons.Filled.Close,
+                imageVector = if (enabled) LinkpointIcons.Status.Confirm else LinkpointIcons.Action.Close,
                 contentDescription = null,
                 tint = if (enabled) cs.primary else cs.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
