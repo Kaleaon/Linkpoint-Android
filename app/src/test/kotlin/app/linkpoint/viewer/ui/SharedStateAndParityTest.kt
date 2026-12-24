@@ -79,10 +79,10 @@ class SharedStateAndParityTest {
         assertEquals(listOf(2L), TransactionsLogic.filterNotices(notices, "all", "tip jar").map { it.id })
 
         val receipt = TransactionsLogic.formatReceiptText(notices.first())
-        assertTrue(receipt.contains("Transaction ID: 1"))
-        assertTrue(receipt.contains("Alice Resident"))
-        assertTrue(receipt.contains("-L$ 150"))
-        assertTrue(receipt.contains("Balance After: L$ 850"))
+        assertTrue("Transaction ID: 1" in receipt)
+        assertTrue("Alice Resident" in receipt)
+        assertTrue("-L$ 150" in receipt)
+        assertTrue("Balance After: L$ 850" in receipt)
     }
 
     @Test
@@ -113,7 +113,9 @@ class SharedStateAndParityTest {
         val wrappers = if (relativePath == "components/ThemedControls.kt") {
             Regex("""(?ms)^fun[ \t]+ThemedLinearProgressIndicator[ \t]*\(.*?^}""")
                 .findAll(code).toList()
-        } else emptyList()
+        } else {
+            emptyList()
+        }
         val delegated = wrappers.take(2).flatMap { wrapper ->
             calls.filter { it.range.first in wrapper.range }.take(2)
         }.map { it.range.first }.toSet()

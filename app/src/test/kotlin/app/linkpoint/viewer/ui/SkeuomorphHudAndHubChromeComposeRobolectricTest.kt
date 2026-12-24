@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ModifierInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -39,7 +43,10 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.supportsGlassEffects
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
+import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.resolveHudSurfaceOverrideCornerRadii
 import app.linkpoint.viewer.ui.components.resolveRoundedTactileBevelPalette
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
@@ -47,6 +54,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -493,6 +501,108 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("more_item_my_profile").assertExists().assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("more_section_card_world_and_assets").assertExists().assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("more_item_outfits").assertExists().assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun themedHudSurfaceAndChipPropagateShapeOverrideRadiiToRoundedTactileBevelAndPreserveSharpBevels() {
+        assertNull(resolveHudSurfaceOverrideCornerRadii(null))
+        assertEquals(SurfaceCornerRadii.Zero, resolveHudSurfaceOverrideCornerRadii(RectangleShape))
+        assertEquals(SurfaceCornerRadii.all(10.dp), resolveHudSurfaceOverrideCornerRadii(RoundedCornerShape(10.dp)))
+
+        var activePack by mutableStateOf(LayoutPacks.SKEUOMORPH)
+        var surfaceShapeOverride by mutableStateOf<Shape?>(RoundedCornerShape(10.dp))
+        var chipShapeOverride by mutableStateOf<Shape?>(RoundedCornerShape(8.dp))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = lightPalette(), layout = activePack) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedHudSurface(
+                        shapeOverride = surfaceShapeOverride,
+                        modifier = Modifier.testTag("bevel_override_surface"),
+                    ) {
+                        Text("HUD Surface")
+                    }
+                    ThemedHudChip(
+                        label = "Cam HUD",
+                        onClick = {},
+                        shape = chipShapeOverride,
+                        modifier = Modifier.testTag("bevel_override_chip"),
+                    )
+                }
+            }
+        }
+
+        // 1. Skeuomorph with rounded shape overrides (10.dp surface, 8.dp chip)
+        composeRule.waitForIdle()
+        val surfaceBevel10 = modifierInfoForTag("bevel_override_surface")
+            .map { it.modifier }
+            .filterIsInstance<RoundedTactileBevelElement>()
+            .single()
+        assertEquals(10.dp, surfaceBevel10.cornerRadius)
+        assertEquals(SurfaceCornerRadii.all(10.dp), surfaceBevel10.cornerRadii)
+
+        val chipBevel8 = modifierInfoForTag("bevel_override_chip")
+            .map { it.modifier }
+            .filterIsInstance<RoundedTactileBevelElement>()
+            .single()
+        assertEquals(8.dp, chipBevel8.cornerRadius)
+        assertEquals(SurfaceCornerRadii.all(8.dp), chipBevel8.cornerRadii)
+
+        // 2. Skeuomorph with RectangleShape override -> SurfaceCornerRadii.Zero (not pack.cornerLarge / 999.dp)
+        composeRule.runOnUiThread {
+            surfaceShapeOverride = RectangleShape
+            chipShapeOverride = RectangleShape
+        }
+        composeRule.waitForIdle()
+        val surfaceBevelZero = modifierInfoForTag("bevel_override_surface")
+            .map { it.modifier }
+            .filterIsInstance<RoundedTactileBevelElement>()
+            .single()
+        assertEquals(0.dp, surfaceBevelZero.cornerRadius)
+        assertEquals(SurfaceCornerRadii.Zero, surfaceBevelZero.cornerRadii)
+
+        val chipBevelZero = modifierInfoForTag("bevel_override_chip")
+            .map { it.modifier }
+            .filterIsInstance<RoundedTactileBevelElement>()
+            .single()
+        assertEquals(0.dp, chipBevelZero.cornerRadius)
+        assertEquals(SurfaceCornerRadii.Zero, chipBevelZero.cornerRadii)
+
+        // 3. Skeuomorph with null shapeOverride -> preserves default pack.cornerLarge fallback and null cornerRadii
+        composeRule.runOnUiThread {
+            surfaceShapeOverride = null
+        }
+        composeRule.waitForIdle()
+        val surfaceBevelDefault = modifierInfoForTag("bevel_override_surface")
+            .map { it.modifier }
+            .filterIsInstance<RoundedTactileBevelElement>()
+            .single()
+        assertEquals(LayoutPacks.SKEUOMORPH.cornerLarge, surfaceBevelDefault.cornerRadius)
+        assertNull(surfaceBevelDefault.cornerRadii)
+
+        // 4. WIN95 and WINAMP keep sharp Bevel3DFrameElement without RoundedTactileBevelElement
+        for (sharpPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnUiThread {
+                activePack = sharpPack
+                surfaceShapeOverride = RectangleShape
+                chipShapeOverride = RectangleShape
+            }
+            composeRule.waitForIdle()
+            val sharpSurfaceModifiers = modifierInfoForTag("bevel_override_surface").map { it.modifier }
+            assertTrue(
+                "${sharpPack.key} ThemedHudSurface must install Bevel3DFrameElement",
+                sharpSurfaceModifiers.any { it is Bevel3DFrameElement },
+            )
+            assertTrue(
+                "${sharpPack.key} ThemedHudSurface must not install RoundedTactileBevelElement",
+                sharpSurfaceModifiers.none { it is RoundedTactileBevelElement },
+            )
+            val sharpChipModifiers = modifierInfoForTag("bevel_override_chip").map { it.modifier }
+            assertTrue(
+                "${sharpPack.key} ThemedHudChip must not install RoundedTactileBevelElement",
+                sharpChipModifiers.none { it is RoundedTactileBevelElement },
+            )
         }
     }
 }

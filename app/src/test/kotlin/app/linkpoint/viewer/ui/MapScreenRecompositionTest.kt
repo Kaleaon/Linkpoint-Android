@@ -435,36 +435,16 @@ class MapScreenRecompositionTest {
         )
         assertTrue("MapScreen must delegate tile grid to WorldMapTileLayer", mapScreenRoot.contains("WorldMapTileLayer("))
         assertTrue(
-            "MapScreen must observe device-tier changes from the host",
-            mapScreenRoot.contains("val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()"),
+            "MapScreen must derive tier defaults and tile bitmap cache reactively via rememberReactiveMapTierCacheState",
+            mapScreenRoot.contains("rememberReactiveMapTierCacheState<ImageBitmap>("),
         )
-        assertTrue(
-            "MapScreen must update cached tier defaults when the host tier changes",
-            mapScreenRoot.contains("val tierDefaults = remember(deviceTier) { DeviceTierDefaults.forTier(deviceTier) }"),
-        )
-        assertTrue(
-            "MapScreen must recreate the tile bitmap cache when its tier-scaled capacity changes",
-            mapScreenRoot.contains("remember(activeGridCacheKey, tierDefaults.worldMapTileBitmapCacheEntries)") &&
-                mapScreenRoot.contains("MapTileBitmapLruCache<ImageBitmap>(maxEntries = tierDefaults.worldMapTileBitmapCacheEntries)"),
-        )
-        assertTrue(
-            "MapScreen must clear tileBitmapCache when host.mapTileCacheTrimSignal fires",
-            mapScreenRoot.contains("LaunchedEffect(host, tileBitmapCache) {\n" +
-                "        host.mapTileCacheTrimSignal.drop(1).collect {\n" +
-                "            tileBitmapCache.clear()"),
-        )
-        val canvasPanelIdx = src.indexOf("private fun WorldMapCanvasPanel(")
-        assertTrue("MapScreen must delegate drawing to WorldMapCanvasPanel", canvasPanelIdx in mapScreenStart until tileLayerIdx)
-        val screenBody = src.substring(mapScreenStart, canvasPanelIdx)
-        val canvasPanelBody = src.substring(canvasPanelIdx, tileLayerIdx)
         assertTrue(
             "MapScreen must pass tier defaults into WorldMapCanvasPanel",
-            screenBody.contains("WorldMapCanvasPanel(") && screenBody.contains("tierDefaults = tierDefaults"),
+            mapScreenRoot.contains("tierDefaults = tierDefaults"),
         )
         assertTrue(
             "WorldMapCanvasPanel must pass tier-scaled maxHalfSpan to WorldMapTileLayer",
-            canvasPanelBody.contains("WorldMapTileLayer(") &&
-                canvasPanelBody.contains("maxHalfSpan = tierDefaults.worldMapRenderHalfSpan"),
+            mapScreenRoot.contains("maxHalfSpan = tierDefaults.worldMapRenderHalfSpan"),
         )
         assertTrue("MapScreen must delegate live overlay to WorldMapLiveOverlay", mapScreenRoot.contains("WorldMapLiveOverlay("))
         assertTrue("MapScreen must delegate inspector subtitle to MapInspectorSubtitle", mapScreenRoot.contains("MapInspectorSubtitle("))
@@ -553,6 +533,87 @@ class MapScreenRecompositionTest {
             composition.dispose()
             recomposer.cancel()
             recomposerJob.cancel()
+        }
+    }
+
+    @Test
+    fun reactiveMapTierCacheStateTracksDeviceTierGridKeyAndTrimSignal() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
+        val frameContext = dispatcher + ImmediateFrameClock
+        val recomposer = Recomposer(frameContext)
+        val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
+        val composition = Composition(EmptyApplier, recomposer)
+
+        val gridKeyFlow = MutableStateFlow("grid-alpha")
+        val deviceTierFlow = MutableStateFlow(DeviceTier.CONSTRAINED)
+        val trimSignalFlow = MutableStateFlow(5L)
+        var latestState: ReactiveMapTierCacheState<String>? = null
+
+        try {
+            advanceUntilIdle()
+            Snapshot.sendApplyNotifications()
+            composition.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    latestState = rememberReactiveMapTierCacheState(
+                        activeGridCacheKeyFlow = gridKeyFlow,
+                        deviceTierFlow = deviceTierFlow,
+                        trimSignalFlow = trimSignalFlow,
+                    )
+                }
+            }
+            flushCompose()
+
+            val initialState = checkNotNull(latestState)
+            val constrainedDefaults = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+            assertEquals(DeviceTier.CONSTRAINED, initialState.deviceTier)
+            assertEquals(constrainedDefaults, initialState.tierDefaults)
+            assertEquals(constrainedDefaults.worldMapTileBitmapCacheEntries, initialState.tileBitmapCache.maxEntries)
+
+            // Initial trim signal value must be dropped so newly cached tiles survive mount.
+            initialState.tileBitmapCache.put("tile-1", "bmp-1")
+            flushCompose()
+            assertEquals(1, initialState.tileBitmapCache.size())
+
+            // Emitting a trim signal clears the active tile cache in place.
+            trimSignalFlow.value = 6L
+            flushCompose()
+            assertEquals(0, initialState.tileBitmapCache.size())
+
+            // Changing deviceTier updates tierDefaults and recreates the tile bitmap cache with the new capacity.
+            initialState.tileBitmapCache.put("tile-2", "bmp-2")
+            deviceTierFlow.value = DeviceTier.STANDARD
+            flushCompose()
+
+            val standardState = checkNotNull(latestState)
+            val standardDefaults = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+            assertEquals(DeviceTier.STANDARD, standardState.deviceTier)
+            assertEquals(standardDefaults, standardState.tierDefaults)
+            assertEquals(standardDefaults.worldMapTileBitmapCacheEntries, standardState.tileBitmapCache.maxEntries)
+            assertTrue("Cache instance must be recreated when tier capacity changes", standardState.tileBitmapCache !== initialState.tileBitmapCache)
+            assertEquals(0, standardState.tileBitmapCache.size())
+
+            // Changing activeGridCacheKey also recreates the tile bitmap cache cleanly.
+            standardState.tileBitmapCache.put("tile-3", "bmp-3")
+            gridKeyFlow.value = "grid-beta"
+            flushCompose()
+
+            val switchedGridState = checkNotNull(latestState)
+            assertTrue("Cache instance must be recreated when activeGridCacheKey changes", switchedGridState.tileBitmapCache !== standardState.tileBitmapCache)
+            assertEquals(0, switchedGridState.tileBitmapCache.size())
+
+            // Trim signal continues to clear the recreated cache instance.
+            switchedGridState.tileBitmapCache.put("tile-4", "bmp-4")
+            assertEquals(1, switchedGridState.tileBitmapCache.size())
+            trimSignalFlow.value = 7L
+            flushCompose()
+            assertEquals(0, switchedGridState.tileBitmapCache.size())
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            recomposerJob.cancel()
+            Dispatchers.resetMain()
         }
     }
 }

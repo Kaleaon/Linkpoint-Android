@@ -41,20 +41,6 @@ class ConstrainedTestLinkpointApp : LinkpointApp() {
     }
 }
 
-class HighEndTestLinkpointApp : LinkpointApp() {
-    override fun probeDeviceHardwareProfile(): DeviceHardwareProfile = DeviceHardwareProfile(
-        isLowRamDevice = false,
-        totalRamBytes = 12L * DeviceTierThresholds.BYTES_PER_GIB,
-        memoryClassMb = 512,
-        largeMemoryClassMb = 1024,
-        maxHeapBytes = 1024L * DeviceTierThresholds.BYTES_PER_MIB,
-    )
-
-    override fun initNativeGraphics() {
-        // Native Android .so libraries are not loaded on the host JVM.
-    }
-}
-
 private class RecordingTrimmableEngine : RenderMemoryTrimmable {
     val tiers = CopyOnWriteArrayList<MemoryTrimTier>()
     val aggressiveLatch = CountDownLatch(1)
@@ -377,12 +363,23 @@ class BackgroundWorldTeardownConstrainedTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = HighEndTestLinkpointApp::class)
 class BackgroundWorldTeardownHighEndTest {
 
     @Test
     fun highEndDevicePreservesNormalTierOnUiHiddenTrim() {
-        val app = ApplicationProvider.getApplicationContext<HighEndTestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previousProfile = app.deviceHardwareProfile
+        val previousTier = app.deviceTier
+        app.updateRuntimeDeviceTier(
+            profile = DeviceHardwareProfile(
+                isLowRamDevice = false,
+                totalRamBytes = 12L * DeviceTierThresholds.BYTES_PER_GIB,
+                memoryClassMb = 512,
+                largeMemoryClassMb = 1024,
+                maxHeapBytes = 1024L * DeviceTierThresholds.BYTES_PER_MIB,
+            ),
+            tier = DeviceTier.HIGH_END,
+        )
         assertEquals(DeviceTier.HIGH_END, app.deviceTier)
 
         val engine = RecordingTrimmableEngine()
@@ -392,6 +389,7 @@ class BackgroundWorldTeardownHighEndTest {
             assertEquals(listOf(MemoryTrimTier.NORMAL), engine.tiers)
         } finally {
             app.host.unregisterActiveRenderEngine(engine)
+            app.updateRuntimeDeviceTier(previousProfile, previousTier)
         }
     }
 }
