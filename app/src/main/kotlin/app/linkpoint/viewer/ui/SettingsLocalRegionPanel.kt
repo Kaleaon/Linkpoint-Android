@@ -40,6 +40,7 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.security.SensitiveClipboard
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -213,8 +214,13 @@ internal fun LocalRegionSettingsPanel(
             }
             if (shareable && inviteCode != null) {
                 var showLocalRegionQr by rememberSaveable { mutableStateOf(false) }
-                val localRegionQrPayload = remember(loginUrl, inviteCode) {
-                    PairingPayloadCodec.encodeLocalRegion(loginUrl = loginUrl, inviteCode = inviteCode)
+                val tlsFingerprintSha256 = (status as? LocalGridStatus.Hosting)?.tlsFingerprintSha256
+                val localRegionQrPayload = remember(loginUrl, inviteCode, tlsFingerprintSha256) {
+                    PairingPayloadCodec.encodeLocalRegion(
+                        loginUrl = loginUrl,
+                        inviteCode = inviteCode,
+                        tlsFingerprintSha256 = tlsFingerprintSha256,
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -252,7 +258,7 @@ internal fun LocalRegionSettingsPanel(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.qr_action_show))
                     }
                     if (showLocalRegionQr) {

@@ -300,4 +300,40 @@ class PairingPayloadCodecTest {
         assertEquals(PairingPayloadCodec.MAX_DISPLAY_NAME_LENGTH, parsedCrafted.recipientName?.length)
         assertEquals(PairingPayloadCodec.MAX_PAYMENT_MEMO_LENGTH, parsedCrafted.memo?.length)
     }
+
+    @Test
+    fun `round-trips LocalRegion QR payload with tlsFingerprintSha256 and stays backward compatible`() {
+        val fp = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+        val encodedWithTls = PairingPayloadCodec.encodeLocalRegion(
+            loginUrl = "https://192.168.1.42:9000/login",
+            inviteCode = "48291037",
+            label = "LAN Studio",
+            tlsFingerprintSha256 = fp,
+        )
+        assertNotNull(encodedWithTls)
+        val parsedWithTls = PairingPayloadCodec.parse(encodedWithTls!!) as? PairingPayload.LocalRegion
+        assertNotNull(parsedWithTls)
+        assertEquals("https://192.168.1.42:9000/login", parsedWithTls!!.loginUrl)
+        assertEquals("48291037", parsedWithTls.inviteCode)
+        assertEquals("LAN Studio", parsedWithTls.label)
+        assertEquals(fp, parsedWithTls.tlsFingerprintSha256)
+
+        // Legacy QR payloads omitting `tls` remain valid with null tlsFingerprintSha256.
+        val legacyUri = "linkpoint://pair/local-region?loginUrl=https%3A%2F%2F192.168.1.42%3A9000%2Flogin&inviteCode=48291037"
+        val parsedLegacy = PairingPayloadCodec.parse(legacyUri) as? PairingPayload.LocalRegion
+        assertNotNull(parsedLegacy)
+        assertNull(parsedLegacy!!.tlsFingerprintSha256)
+
+        // Malformed TLS fingerprints are rejected on both encode and parse.
+        assertNull(
+            PairingPayloadCodec.encodeLocalRegion(
+                loginUrl = "https://192.168.1.42:9000/login",
+                inviteCode = "48291037",
+                tlsFingerprintSha256 = "not-valid-hex!",
+            ),
+        )
+        assertNull(
+            PairingPayloadCodec.parse("$legacyUri&tls=not-valid-hex!"),
+        )
+    }
 }

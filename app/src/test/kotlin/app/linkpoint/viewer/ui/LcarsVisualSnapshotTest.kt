@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -44,8 +43,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -64,7 +61,9 @@ import java.util.TimeZone
  * Shared specification for dedicated LCARS Roborazzi visual snapshots enforced by
  * [CatalogVisualSnapshotCompletenessTest].
  */
-object LcarsVisualSnapshotSpec {
+object LcarsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
+    override val suiteClassName: String = "LcarsVisualSnapshotTest"
+
     const val SNAPSHOT_PHONE_TNG_SHELL = "lcars_phone_360dp_tng_shell.png"
     const val SNAPSHOT_PHONE_CLASSIC_SHELL = "lcars_phone_360dp_classic_shell.png"
     const val SNAPSHOT_PHONE_BLUE_SHELL = "lcars_phone_360dp_blue_shell.png"
@@ -103,6 +102,11 @@ object LcarsVisualSnapshotSpec {
         SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL,
         SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL,
     )
+
+    override val expectedSnapshotFileNames: List<String>
+        get() = REQUIRED_SNAPSHOTS
+
+    override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("lcars_")
 }
 
 /**
@@ -178,9 +182,12 @@ class LcarsVisualSnapshotTest {
         settleTimeMs: Long = 0L,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
-        composeRule.onRoot().captureRoboImage(
+        val configName = VisualSnapshotTestSupport.invariantConfigNameForSnapshot(fileName)
+        VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+            composeRule = composeRule,
+            surfaceId = configName,
+            configName = configName,
             filePath = snapshotOutputPath(fileName),
-            roborazziOptions = SNAPSHOT_OPTIONS,
         )
     }
 
@@ -681,13 +688,5 @@ class LcarsVisualSnapshotTest {
             }
         }
         captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL)
-    }
-
-    private companion object {
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.01f,
-            ),
-        )
     }
 }

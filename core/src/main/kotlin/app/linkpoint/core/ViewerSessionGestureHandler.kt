@@ -67,11 +67,10 @@ internal class ViewerSessionGestureHandler(
     // poisoned disk entry, download ?gesture_id= for it, or send
     // ActivateGestures naming it. Same sentinel set the other fetchers
     // refuse.
-    private fun isSentinelGestureId(assetId: UUID): Boolean =
-        assetId == Messages.NULL_UUID ||
-            assetId == FaceAppearance.BLANK_ID ||
-            AvatarTextureSlots.isInvisibleTexture(assetId) ||
-            AvatarTextureSlots.isBomSentinel(assetId)
+    private fun isSentinelGestureId(assetId: UUID): Boolean = assetId == Messages.NULL_UUID ||
+        assetId == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        AvatarTextureSlots.isBomSentinel(assetId)
 
     suspend fun fetchPendingGestureAssets() {
         val pending = session._activeGestures.value
