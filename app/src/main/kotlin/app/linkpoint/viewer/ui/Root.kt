@@ -3660,6 +3660,12 @@ private fun PolishedGlassShell(
         glassEnabled = glassEnabled,
     )
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp)
+    val railBudget = resolveCompactDockRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
     val imeVisible = rememberImeVisible()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -3691,8 +3697,11 @@ private fun PolishedGlassShell(
                     horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                     vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                 ),
-                baseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 64.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val useHorizontalRow = state.isCompactHeight || fitMetrics.compressionPass > 0
@@ -6468,9 +6477,10 @@ private fun Modifier.orbitalNavPillBorder(
 ): Modifier = this.themedBorder(color = if (active) activeColor else inactiveColor, width = if (active) (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp) else chromeRuleWidth, shape = shape)
 
 /**
- * Fixed vertical chrome budget passed from [CompactDockShell] to [ScrollableShellRail] so
- * [computeFitRailMetrics] accounts for the conditional 48dp [ShellCompactRailHeaderSection],
- * divider thickness, and extra `Column` gap when the top header is merged into the rail.
+ * Fixed vertical chrome budget passed from [CompactDockShell] and [PolishedGlassShell] to
+ * [ScrollableShellRail] so [computeFitRailMetrics] accounts for the conditional 48dp
+ * [ShellCompactRailHeaderSection], divider thickness, and extra `Column` gap when the top header
+ * is merged into the rail.
  */
 @Immutable
 internal data class CompactDockRailChromeBudget(
