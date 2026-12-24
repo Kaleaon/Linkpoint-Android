@@ -47,6 +47,12 @@ data class StudioProjectRecoveryStatus(
         get() = hasUncommittedTempFile || journalEntryCount > 0 || (!hasProjectFile && hasBackupFile)
 }
 
+/** Result returned by [StudioProjectStore.replayJournalEntries]. */
+data class StudioJournalReplayResult(
+    val project: PrimforgeProject?,
+    val appliedEntries: List<StudioJournalEntry>,
+)
+
 /** Result returned by [StudioProjectStore.openWithRecovery]. */
 data class StudioProjectRecoveryResult(
     val project: PrimforgeProject?,
@@ -533,5 +539,54 @@ class StudioProjectStore(
             maxJournalBytes = tierDefaults.buildStudioJournalMaxBytes,
             defaultReadLimits = tierDefaults.pfsReadLimits,
         )
+
+        /**
+         * Replays [entries] in ascending [StudioJournalEntry.sequence] order onto [project],
+         * applying prim creations/updates and deletions encoded via
+         * [PrimforgeProjectCodec.encodePrimJson].
+         */
+        fun replayJournalEntries(
+            project: PrimforgeProject?,
+            entries: List<StudioJournalEntry>,
+            defaultProjectName: String = LocalGridServer.REGION_NAME,
+        ): StudioJournalReplayResult {
+            if (entries.isEmpty()) {
+                return StudioJournalReplayResult(project = project, appliedEntries = emptyList())
+            }
+            val primsById = LinkedHashMap<Long, LocalScenePrim>()
+            project?.prims.orEmpty().forEach { prim ->
+                primsById[prim.localId] = prim
+            }
+            val applied = ArrayList<StudioJournalEntry>(entries.size)
+            for (entry in entries.sortedBy { it.sequence }) {
+                val afterTrimmed = entry.afterJson.trim()
+                if (afterTrimmed.isNotEmpty()) {
+                    val decoded = PrimforgeProjectCodec.decodePrimJson(afterTrimmed) ?: continue
+                    primsById[decoded.localId] = decoded
+                    val _ = applied.add(entry)
+                } else if (entry.editKind.equals(JOURNAL_EDIT_KIND_DELETE, ignoreCase = true) || entry.beforeJson.isNotBlank()) {
+                    val removed = primsById.remove(entry.localId)
+                    if (removed != null || entry.editKind.equals(JOURNAL_EDIT_KIND_DELETE, ignoreCase = true)) {
+                        val _ = applied.add(entry)
+                    }
+                }
+            }
+            if (applied.isEmpty()) {
+                return StudioJournalReplayResult(project = project, appliedEntries = emptyList())
+            }
+            val base = project ?: PrimforgeProject(
+                manifest = PfsManifest(projectName = defaultProjectName),
+                regionName = defaultProjectName,
+                prims = emptyList(),
+            )
+            return StudioJournalReplayResult(
+                project = base.copy(prims = primsById.values.toList()),
+                appliedEntries = applied,
+            )
+        }
+
+        const val JOURNAL_EDIT_KIND_CREATE = "CREATE"
+        const val JOURNAL_EDIT_KIND_UPDATE = "UPDATE"
+        const val JOURNAL_EDIT_KIND_DELETE = "DELETE"
     }
 }

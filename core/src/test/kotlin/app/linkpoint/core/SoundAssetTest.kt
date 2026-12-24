@@ -189,7 +189,7 @@ class SoundAssetTest {
 
     @Test fun theCacheEvictsTheLeastRecentlyUsedSound() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = CoroutineScope(coroutineContext + SupervisorJob())
         val f = SoundFetcher(http, sc, { cap }, maxCacheBytes = tone.size * 2L + 10)
         val a = UUID.randomUUID()
         val b = UUID.randomUUID()
@@ -214,7 +214,7 @@ class SoundAssetTest {
 
     @Test fun clearForgetsEverything() = runBlocking {
         val http = FakeHttp { _, _ -> HttpResponse(200, tone) }
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sc = CoroutineScope(coroutineContext + SupervisorJob())
         val f = SoundFetcher(http, sc, { cap })
         val id = UUID.randomUUID()
         f.request(id)

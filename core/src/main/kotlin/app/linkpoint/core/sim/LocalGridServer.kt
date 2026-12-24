@@ -56,6 +56,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -219,6 +220,7 @@ class LocalGridServer(
     @Volatile private var sceneObjects: List<LocalScenePrim> = DEFAULT_SCENE_PRIMS
 
     @Volatile private var sceneColliders: List<LocalSimPhysics.PrimCollider> = SCENE_COLLIDERS
+    private val sceneRevisionCounter = AtomicLong(0L)
     private val activeHttpSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val sequence = AtomicInteger()
     private val httpWorkerIds = AtomicInteger()
@@ -256,6 +258,7 @@ class LocalGridServer(
 
     val endpoint: Endpoint get() = Endpoint(advertisedHost, http?.localPort ?: httpPort, udp?.localPort ?: udpPort)
     val connectedPeerCount: Int get() = peerByAgent.size
+    val sceneRevision: Long get() = sceneRevisionCounter.get()
     internal val httpWorkerMaxPoolSize: Int get() = workers.maximumPoolSize
     internal val httpQueueCapacity: Int get() = config.maxHttpQueueCapacity
     internal val maxHttpBodyBytes: Int get() = config.maxHttpBodyBytes
@@ -659,6 +662,7 @@ class LocalGridServer(
             val prev = sceneObjects
             sceneObjects = nextPrims
             sceneColliders = newColliders
+            val _ = sceneRevisionCounter.incrementAndGet()
             prev
         }
         synchronized(mapTileLock) {

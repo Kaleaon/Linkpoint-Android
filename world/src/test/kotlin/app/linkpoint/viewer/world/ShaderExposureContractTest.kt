@@ -111,8 +111,8 @@ class ShaderExposureContractTest {
         for (fileName in listOf("prim_lit.mat", "prim_lit_mask.mat", "terrain.mat")) {
             val fragment = stripComments(materials.getValue(fileName).fragmentCode)
             assertTrue(
-                "$fileName must scale above-water postAdd by exposure while keeping alpha 0.0",
-                fragment.contains("material.postLightingColor = vec4(postAdd * exposure, 0.0);"),
+                "$fileName must scale above-water postAdd and aerial fog by exposure while keeping fogFactor alpha unscaled",
+                fragment.contains("material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);"),
             )
             assertTrue(
                 "$fileName must scale underwater postLightingColor RGB by exposure while keeping transmittance alpha unscaled",
